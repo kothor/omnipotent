@@ -1,0 +1,45 @@
+# Application locale (hors Notion) : périmètre du MVP
+
+Proposition du 10/12/2026, validée par Kothor le même jour. Point de départ : sa liste de fonctionnalités à long terme. La liste d'actions viendra après validation.
+
+## Principe d'architecture (dès la v1)
+
+- Les données vivent dans une base SQLite locale, et tout passe par une API locale (un petit serveur sur le PC).
+- L'interface de la v1 est une page web ouverte dans le navigateur, qui parle à cette API.
+- Plus tard, le site, l'appli mobile et l'IA locale (« Claudine ») se branchent sur la même API, sans refaire le cœur.
+- Le schéma prévoit dès le départ des valeurs datées (une propriété peut avoir une date de début et de fin), même si la v1 ne les affiche pas encore : c'est ce qui rendra possibles les sliders temporels et l'espace-temps.
+- Code sur un dépôt GitHub privé, pour pouvoir continuer depuis le cloud.
+
+## Indispensable à la v1 (MVP)
+
+1. **Récupération depuis Notion** : import de l'export « Markdown & CSV » (bases, propriétés, notes), avec reconstruction des relations à partir du texte exporté, et un rapport des liens non retrouvés.
+2. **Consultation** : liste de chaque base (Histoire, Factions, Cultures, Géographie, Personnages…), fiche avec ses propriétés, sa note en Markdown, ses liens cliquables et ses rétroliens.
+3. **Édition** : propriétés, tags, relations et notes Markdown, avec création et suppression de fiches.
+4. **Recherche et vues** : recherche plein texte, filtres et tris, vues enregistrées (l'équivalent des vues Notion).
+5. **Univers** : filtre par univers (les univers existants, dont « Univers réels »), sans encore la hiérarchie cosmique.
+6. **Champs calculés essentiels** : la Sorte et les quelques formules dont le travail quotidien dépend, recodées.
+7. **Exports** : CSV par base ou par vue, et Markdown par fiche.
+8. **Sauvegarde** : copie automatique de la base, pour ne rien perdre.
+
+## Ensuite (v2)
+
+- Toutes les formules de vérification recodées en une page « Contrôles ».
+- Graphiques (comptages par sorte, par période…).
+- Frise chronologique simple avec slider de dates (premier pas vers l'espace-temps).
+- Ticketing : en v1, la base « Faire » est importée comme une base ordinaire ; un vrai suivi (statuts, priorités) vient ici.
+- Connexion à internet pour des requêtes (Wikidata, Wikipédia) depuis l'appli.
+- Images placeholder sur les fiches.
+- Site web en lecture seule, branché sur l'API.
+
+## Plus tard
+
+- IA locale « Claudine » pour les manipulations simples.
+- Appli mobile connectée.
+- Multivers, Univers, Galaxie, Système, Planète, « Bizarrerie », avec assistant de création et liens temporels entre univers.
+- Espace-temps en 3D avec déplacement dans le temps et propriétés qui changent.
+- Moteur de prédiction matérialiste.
+- Notion gardé seulement pour les jeux.
+
+## Ce que le MVP laisse volontairement de côté
+
+L'IA, le mobile, le site, la 3D et le moteur : chacun est un chantier en soi. Le MVP doit d'abord prouver qu'on peut travailler sur la base aussi bien qu'avec Notion, sans Notion.
