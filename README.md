@@ -1,4 +1,4 @@
-# thanarchy-local
+# omnipotent
 
 Application locale pour la base de worldbuilding, pour remplacer Notion.
 
