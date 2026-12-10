@@ -26,7 +26,14 @@ Proposition du 10/12/2026, écrite sans relire la base. Les versions des outils 
 12. **Sauvegarde** : copie datée automatique de la base.
 13. **Recette** : comparer les comptes (fiches, liens, sortes) avec Notion, corriger, puis basculer.
 
+## Travailler à la fois en local et dans le cloud (décidé le 10/12)
+
+- Les données vivent dans un second dépôt privé, à part du code, sous forme de fichiers texte (un fichier par fiche, ou un export par base), pas du fichier SQLite lui-même.
+- Au démarrage, l'application reconstruit la base SQLite à partir de ces fichiers ; après une modification, elle les réécrit.
+- En local : récupérer (pull) avant de travailler, envoyer (push) après. Dans le cloud : pareil, sur le même dépôt.
+- Règle simple pour éviter les conflits : ne pas modifier la même fiche aux deux endroits en même temps.
+- Avantage en plus : chaque modification est historisée et réversible, et Claude peut travailler sur les données depuis le cloud.
+
 ## Points à trancher en route
 
-- Où vit la base de données elle-même : sur le PC seulement, ou aussi dans un dépôt privé séparé pour y accéder depuis le cloud fin décembre.
 - Quelles formules sont « essentielles » pour la v1 (à choisir à l'étape 10, à partir de formules.md).
