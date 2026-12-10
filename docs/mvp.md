@@ -10,6 +10,14 @@ Proposition du 10/12/2026, validée par Kothor le même jour. Point de départ :
 - Le schéma prévoit dès le départ des valeurs datées (une propriété peut avoir une date de début et de fin), même si la v1 ne les affiche pas encore : c'est ce qui rendra possibles les sliders temporels et l'espace-temps.
 - Code sur un dépôt GitHub privé, pour pouvoir continuer depuis le cloud.
 
+## Le temps (décidé dans le schéma dès la v1)
+
+- Une date est stockée comme un nombre entier de jours depuis une origine, sur 64 bits : cela couvre des milliers de milliards d'années dans les deux sens, donc la vie entière d'un univers. Une seconde optionnelle permet la précision infra-journalière.
+- Chaque date porte sa **précision** (jour, mois, année, siècle, million d'années…), ce qui règle aussi les dates imprécises actuelles.
+- Chaque date porte son **horloge** : celle de sa ligne temporelle ou de son univers. Les **calendriers** (grégorien, julien, inventés) ne sont que des façons de saisir et d'afficher ce nombre.
+- Le **temps relatif** se gère par des correspondances entre horloges (par exemple « 1 an ici = 3 ans là-bas », ou une table de points pour un voyage près de la vitesse de la lumière).
+- En v1 : le stockage, la précision et le calendrier grégorien. Plusieurs calendriers et le temps relatif viennent plus tard, sans changer le schéma.
+
 ## Indispensable à la v1 (MVP)
 
 1. **Récupération depuis Notion** : import de l'export « Markdown & CSV » (bases, propriétés, notes), avec reconstruction des relations à partir du texte exporté, et un rapport des liens non retrouvés.
@@ -33,6 +41,7 @@ Proposition du 10/12/2026, validée par Kothor le même jour. Point de départ :
 
 ## Plus tard
 
+- Calendriers multiples (saisie et affichage), horloges relatives entre univers et pour les voyageurs.
 - Divergences avancées : modifier dans une ligne une fiche héritée sans toucher l'originale, comparer deux lignes côte à côte, assistant pour créer une divergence.
 
 - IA locale « Claudine » pour les manipulations simples.
