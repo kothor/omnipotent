@@ -1,0 +1,32 @@
+# omnipotent : liste d'actions de la v1
+
+Proposition du 10/12/2026, écrite sans relire la base. Les versions des outils seront vérifiées au démarrage.
+
+## Pile technique proposée (gratuite)
+
+- **Données** : SQLite (un seul fichier), recherche plein texte avec FTS5 (inclus dans SQLite).
+- **Cœur** : Python avec FastAPI, qui expose une API JSON locale. Tout passe par elle : l'interface v1 aujourd'hui, le site, le mobile et Claudine plus tard.
+- **Interface** : une application web (Svelte + Vite) ouverte dans le navigateur. Elle pourra devenir une appli installable (PWA) pour le mobile.
+- **Plus tard pour Claudine** : un modèle local via Ollama, qui appellera la même API.
+- **Code** : dépôt privé kothor/omnipotent, tests automatiques avec pytest.
+
+## Étapes
+
+1. **Poste de travail** : installer Python, Node et Git sur le PC, cloner le dépôt dans un seul dossier dédié.
+2. **Analyse de l'export Notion** : inventaire des bases, colonnes, formats des relations, des dates et des sous-pages. Résultat dans docs/analyse-export.md.
+3. **Échantillon de test** : extraire quelques dizaines de fiches de l'export et les mettre dans le dépôt, pour pouvoir développer et tester depuis le cloud sans le PC ni la base complète.
+4. **Schéma SQLite** : bases, fiches, définitions de propriétés, valeurs (avec date de début et de fin), liens, tags, notes Markdown, vues enregistrées.
+5. **Importeur** : CSV vers fiches et valeurs, Markdown vers notes, reconstruction des relations à partir du texte, rapport des liens non retrouvés. Il doit pouvoir être relancé sans créer de doublons.
+6. **API de lecture** : listes, fiches, rétroliens, recherche.
+7. **Interface de consultation** : listes par base, fiche complète, liens cliquables.
+8. **Édition** : propriétés, tags, relations, notes, création et suppression.
+9. **Vues** : filtres, tris, vues enregistrées, filtre par univers.
+10. **Champs calculés** : la Sorte et les formules essentielles, recodées en Python et testées sur l'échantillon.
+11. **Exports** : CSV par base ou par vue, Markdown par fiche.
+12. **Sauvegarde** : copie datée automatique de la base.
+13. **Recette** : comparer les comptes (fiches, liens, sortes) avec Notion, corriger, puis basculer.
+
+## Points à trancher en route
+
+- Où vit la base de données elle-même : sur le PC seulement, ou aussi dans un dépôt privé séparé pour y accéder depuis le cloud fin décembre.
+- Quelles formules sont « essentielles » pour la v1 (à choisir à l'étape 10, à partir de formules.md).
