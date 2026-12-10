@@ -16,7 +16,7 @@ Proposition du 10/12/2026, validée par Kothor le même jour. Point de départ :
 2. **Consultation** : liste de chaque base (Histoire, Factions, Cultures, Géographie, Personnages…), fiche avec ses propriétés, sa note en Markdown, ses liens cliquables et ses rétroliens.
 3. **Édition** : propriétés, tags, relations et notes Markdown, avec création et suppression de fiches.
 4. **Recherche et vues** : recherche plein texte, filtres et tris, vues enregistrées (l'équivalent des vues Notion).
-5. **Univers** : filtre par univers (les univers existants, dont « Univers réels »), sans encore la hiérarchie cosmique.
+5. **Univers et embranchements** : filtre par univers, et dès le schéma, des « lignes temporelles » : chacune a une ligne parente et une date de divergence (ex. Thanarchy part de la ligne réelle le 11/01/2015). Une ligne hérite de tout ce que sa parente contient avant la divergence, puis a ses propres fiches. En v1 : rattacher chaque fiche à une ligne et afficher une ligne avec ce dont elle hérite. Sans encore la hiérarchie cosmique.
 6. **Champs calculés essentiels** : la Sorte et les quelques formules dont le travail quotidien dépend, recodées.
 7. **Exports** : CSV par base ou par vue, et Markdown par fiche.
 8. **Sauvegarde** : copie automatique de la base, pour ne rien perdre.
@@ -32,6 +32,8 @@ Proposition du 10/12/2026, validée par Kothor le même jour. Point de départ :
 - Site web en lecture seule, branché sur l'API.
 
 ## Plus tard
+
+- Divergences avancées : modifier dans une ligne une fiche héritée sans toucher l'originale, comparer deux lignes côte à côte, assistant pour créer une divergence.
 
 - IA locale « Claudine » pour les manipulations simples.
 - Appli mobile connectée.
