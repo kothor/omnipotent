@@ -26,6 +26,18 @@ Proposition du 10/12/2026, écrite sans relire la base. Les versions des outils 
 12. **Sauvegarde** : copie datée automatique de la base.
 13. **Recette** : comparer les comptes (fiches, liens, sortes) avec Notion, corriger, puis basculer.
 
+## Calendrier : le MVP en une semaine (objectif de Kothor, à partir du samedi 12/12)
+
+- **Jour 1 (sam.)** : poste de travail (étape 1), analyse de l'export (2), échantillon (3).
+- **Jour 2** : schéma SQLite (4) et début de l'importeur (5).
+- **Jour 3** : importeur complet sur toute la base, rapport des liens non retrouvés, dépôt des données.
+- **Jour 4** : API de lecture (6) et interface de consultation (7).
+- **Jour 5** : édition (8) et écriture des fichiers de données.
+- **Jour 6** : vues, univers et lignes temporelles (9), Sorte et formules essentielles (10).
+- **Jour 7** : exports (11), sauvegarde (12), recette contre Notion (13).
+
+Le point le plus risqué est l'importeur (jour 3) : la reconstruction des relations dépend de la forme réelle de l'export. Si ça déborde, on retarde les formules plutôt que la consultation et l'édition.
+
 ## Travailler à la fois en local et dans le cloud (décidé le 10/12)
 
 - Les données vivent dans un second dépôt privé, à part du code, sous forme de fichiers texte (un fichier par fiche, ou un export par base), pas du fichier SQLite lui-même.
