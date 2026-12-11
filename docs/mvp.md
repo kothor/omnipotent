@@ -10,6 +10,17 @@ Proposition du 10/12/2026, validée par Kothor le même jour. Point de départ :
 - Le schéma prévoit dès le départ des valeurs datées (une propriété peut avoir une date de début et de fin), même si la v1 ne les affiche pas encore : c'est ce qui rendra possibles les sliders temporels et l'espace-temps.
 - Code sur un dépôt GitHub privé, pour pouvoir continuer depuis le cloud.
 
+## Tout est un objet (principe validé le 11/12)
+
+- **Une seule table d'objets** : univers, ligne temporelle, personnage, faction, culture, lieu, événement, article, calendrier, horloge… sont tous des objets, avec un identifiant stable, un type, des noms, un état de rédaction et un statut canonique.
+- **L'arbre des types** dit ce qu'est chaque objet ; **chaque type déclare ses champs** (texte, nombre, date, séries chiffrées, axes de tags) et ses sous-types en héritent.
+- **Tout ce qui relie** passe par des tables de jointure génériques entre n'importe quels objets : relations, successions, perceptions, « s'applique à » des articles, appartenance aux lignes et univers, classements sur les axes, verdicts.
+- **Les catalogues** (types, champs, types de relations et leurs qualificatifs, axes et vocabulaires) sont eux aussi des données, modifiables sans toucher au code.
+- **Garde-fous** :
+  - intégrité : l'API refuse ce que le catalogue n'autorise pas (un champ non déclaré pour ce type, une relation entre types non admis, une valeur hors vocabulaire), et les contrôles le vérifient aussi sur l'existant ;
+  - performances : index sur le type, les dates, les deux bouts de chaque relation et les axes ; recherche plein texte FTS5 ; si une requête fréquente devient lente, une table de lecture calculée (vue matérialisée) que l'on régénère ;
+  - les TNR couvrent ces règles, pour qu'une évolution du catalogue ne casse rien sans qu'on le voie.
+
 ## Fondations du schéma (validées le 11/12)
 
 Ces champs existent dans le schéma dès la v1 ; l'interface complète peut venir plus tard.
