@@ -15,7 +15,7 @@ Proposition du 10/12/2026, écrite sans relire la base. Les versions des outils 
 1. **Poste de travail** : installer Python, Node et Git sur le PC, cloner le dépôt dans un seul dossier dédié.
 2. **Analyse de l'export Notion** : inventaire des bases, colonnes, formats des relations, des dates et des sous-pages. Résultat dans docs/analyse-export.md.
 3. **Échantillon de test** : extraire quelques dizaines de fiches de l'export et les mettre dans le dépôt, pour pouvoir développer et tester depuis le cloud sans le PC ni la base complète.
-4. **Schéma SQLite** : bases, fiches, définitions de propriétés, valeurs (avec date de début et de fin), lignes temporelles (parente + date de divergence), dates (jours sur 64 bits + précision + horloge, voir mvp.md), liens, tags, notes Markdown, vues enregistrées.
+4. **Schéma SQLite** : bases, fiches, définitions de propriétés, valeurs (avec date de début et de fin), lignes temporelles (parente + date de divergence), dates (secondes en deux entiers + précision + horloge, voir mvp.md), liens, tags, notes Markdown, vues enregistrées.
 5. **Importeur** : CSV vers fiches et valeurs, Markdown vers notes, reconstruction des relations à partir du texte, rapport des liens non retrouvés. Il doit pouvoir être relancé sans créer de doublons.
 6. **API de lecture** : listes, fiches, rétroliens, recherche.
 7. **Interface de consultation** : listes par base, fiche complète, liens cliquables.

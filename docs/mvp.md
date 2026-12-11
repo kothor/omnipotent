@@ -12,9 +12,9 @@ Proposition du 10/12/2026, validée par Kothor le même jour. Point de départ :
 
 ## Le temps (décidé dans le schéma dès la v1)
 
-- Une date est stockée comme un nombre entier de jours depuis une origine, sur 64 bits : cela couvre des milliers de milliards d'années dans les deux sens, donc la vie entière d'un univers. Une seconde optionnelle permet la précision infra-journalière.
+- Une date est stockée en **secondes**, l'unité physique, qui ne suppose ni jour, ni mois, ni planète. Pour dépasser la limite d'un seul nombre (environ 292 milliards d'années), elle est stockée en deux entiers : des milliards d'années et des secondes restantes. La portée devient pratiquement illimitée, et le tri reste simple.
 - Chaque date porte sa **précision** (jour, mois, année, siècle, million d'années…), ce qui règle aussi les dates imprécises actuelles.
-- Chaque date porte son **horloge** : celle de sa ligne temporelle ou de son univers. Les **calendriers** (grégorien, julien, inventés) ne sont que des façons de saisir et d'afficher ce nombre.
+- Chaque date porte son **horloge** : celle de sa ligne temporelle ou de son univers. Les **calendriers** ne sont que des façons de saisir et d'afficher ce nombre. Un calendrier se définit librement : une origine, puis une suite d'unités de durées quelconques (« rotation », « cycle de 37 rotations », « âge »…), régulières ou réglées par une formule. Le grégorien n'est qu'un calendrier parmi d'autres.
 - Le **temps relatif** se gère par des correspondances entre horloges (par exemple « 1 an ici = 3 ans là-bas », ou une table de points pour un voyage près de la vitesse de la lumière).
 - En v1 : le stockage, la précision et le calendrier grégorien. Plusieurs calendriers et le temps relatif viennent plus tard, sans changer le schéma.
 
