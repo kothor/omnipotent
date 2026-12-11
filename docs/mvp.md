@@ -10,6 +10,16 @@ Proposition du 10/12/2026, validée par Kothor le même jour. Point de départ :
 - Le schéma prévoit dès le départ des valeurs datées (une propriété peut avoir une date de début et de fin), même si la v1 ne les affiche pas encore : c'est ce qui rendra possibles les sliders temporels et l'espace-temps.
 - Code sur un dépôt GitHub privé, pour pouvoir continuer depuis le cloud.
 
+## Catégorisation robuste (exigence du 11/12, au cœur du schéma v1)
+
+- **Le type** dit ce qu'est une fiche (Événement > Guerre > Guerre civile ; Scène > Scène d'action). Chaque fiche a un seul type, dans un arbre.
+- **Les axes de classement** sont indépendants du type et chacun a son vocabulaire : Univers, Champ, Portée, Appartenance, Sorte, domaine des inventions, type anthropologique des cultures… On peut en créer d'autres sans toucher au code. Un axe peut autoriser une ou plusieurs valeurs par fiche.
+- **Vocabulaires contrôlés et hiérarchiques** : chaque valeur a une définition, un parent éventuel et des synonymes. Filtrer sur « Énergie » inclut ses sous-valeurs. Renommer ou fusionner deux valeurs ne casse aucun lien. Fini les tags hors règle : un nouveau terme est proposé, puis validé.
+- **Provenance** : chaque classement est marqué manuel ou calculé (comme la Sorte calculée et la Sorte manuelle d'aujourd'hui), et le manuel l'emporte.
+- **Classement daté** si besoin : une organisation peut changer de nature au fil du temps (s'appuie sur les valeurs datées).
+- **Règles par type** : quels axes sont obligatoires ou permis pour chaque type, ce qui alimente les contrôles.
+- En v1 : le schéma complet, l'attribution et le filtrage avec sous-valeurs ; l'import reprend les Catégories et la Sorte de Notion. En v2 : écran de gestion des vocabulaires, fusions, statistiques par axe.
+
 ## Ce que le schéma prévoit dès la v1 pour les articles
 
 - Les articles sont des fiches comme les autres (une base « Articles »), donc consultables, éditables et exportables dès la v1.
@@ -31,10 +41,11 @@ Proposition du 10/12/2026, validée par Kothor le même jour. Point de départ :
 2. **Consultation** : liste de chaque base (Histoire, Factions, Cultures, Géographie, Personnages…), fiche avec ses propriétés, sa note en Markdown, ses liens cliquables et ses rétroliens.
 3. **Édition** : propriétés, tags, relations et notes Markdown, avec création et suppression de fiches.
 4. **Recherche et vues** : recherche plein texte, filtres et tris, vues enregistrées (l'équivalent des vues Notion).
-5. **Univers et embranchements** : filtre par univers, et dès le schéma, des « lignes temporelles » : chacune a une ligne parente et une date de divergence (ex. Thanarchy part de la ligne réelle le 11/01/2015). Une ligne hérite de tout ce que sa parente contient avant la divergence, puis a ses propres fiches. En v1 : rattacher chaque fiche à une ligne et afficher une ligne avec ce dont elle hérite. Sans encore la hiérarchie cosmique.
-6. **Champs calculés essentiels** : la Sorte et les quelques formules dont le travail quotidien dépend, recodées.
-7. **Exports** : CSV par base ou par vue, et Markdown par fiche.
-8. **Sauvegarde** : copie automatique de la base, pour ne rien perdre.
+5. **Catégorisation** : types hiérarchiques et axes de classement à vocabulaire contrôlé (voir plus haut), filtrage avec sous-valeurs.
+6. **Univers et embranchements** : filtre par univers, et dès le schéma, des « lignes temporelles » : chacune a une ligne parente et une date de divergence (ex. Thanarchy part de la ligne réelle le 11/01/2015). Une ligne hérite de tout ce que sa parente contient avant la divergence, puis a ses propres fiches. En v1 : rattacher chaque fiche à une ligne et afficher une ligne avec ce dont elle hérite. Sans encore la hiérarchie cosmique.
+7. **Champs calculés essentiels** : la Sorte et les quelques formules dont le travail quotidien dépend, recodées.
+8. **Exports** : CSV par base ou par vue, et Markdown par fiche.
+9. **Sauvegarde** : copie automatique de la base, pour ne rien perdre.
 
 ## Ensuite (v2)
 
