@@ -10,6 +10,20 @@ Proposition du 10/12/2026, écrite sans relire la base. Les versions des outils 
 - **Plus tard pour Claudine** : un modèle local via Ollama, qui appellera la même API.
 - **Code** : dépôt privé kothor/omnipotent, tests automatiques avec pytest.
 
+## Processus de développement (demandé le 11/12)
+
+- **Branches** : `main` contient toujours une version qui marche. Chaque fonctionnalité se développe sur sa propre branche, puis passe par une pull request.
+- **Revue** : Claude ouvre la pull request et décrit ce qui change. Kothor relit et fusionne, ou délègue la fusion quand tout est vert.
+- **Tests automatisés (pytest)** :
+  - tests unitaires pour chaque fonction délicate (dates et calendriers, héritage des lignes temporelles, formules, reconstruction des relations) ;
+  - **TNR** : l'échantillon de test est importé, puis le résultat est comparé à un instantané de référence validé (fiches, liens, sortes, exports). Tout écart fait échouer les tests ; un changement voulu se valide en mettant à jour l'instantané dans la même pull request ;
+  - tests de l'API (chaque point d'accès répond comme prévu).
+- **Qualité** : vérification du style et des erreurs courantes avec ruff.
+- **Intégration continue** : GitHub Actions lance tout cela à chaque pull request. Pas de fusion si c'est rouge. On reste dans le quota gratuit (2 000 minutes par mois, partagées avec recherche-web) : un seul job court, déclenché seulement sur les pull requests.
+- **TNR sur la vraie base** : avant chaque fusion importante, un script local compare la base complète avant et après (comptes par base, par sorte, liens non retrouvés).
+- **Versions** : chaque étape terminée reçoit une étiquette (v0.1, v0.2…) et une ligne dans un journal des changements.
+- Mis en place dès le jour 1, avec les premiers fichiers de code.
+
 ## Étapes
 
 1. **Poste de travail** : installer Python, Node et Git sur le PC, cloner le dépôt dans un seul dossier dédié.
@@ -28,7 +42,7 @@ Proposition du 10/12/2026, écrite sans relire la base. Les versions des outils 
 
 ## Calendrier : le MVP en une semaine (objectif de Kothor, à partir du samedi 12/12)
 
-- **Jour 1 (sam.)** : poste de travail (étape 1), analyse de l'export (2), échantillon (3).
+- **Jour 1 (sam.)** : poste de travail (étape 1), processus de développement (CI, tests, branches), analyse de l'export (2), échantillon (3).
 - **Jour 2** : schéma SQLite (4) et début de l'importeur (5).
 - **Jour 3** : importeur complet sur toute la base, rapport des liens non retrouvés, dépôt des données.
 - **Jour 4** : API de lecture (6) et interface de consultation (7).
