@@ -10,6 +10,13 @@ Proposition du 10/12/2026, validée par Kothor le même jour. Point de départ :
 - Le schéma prévoit dès le départ des valeurs datées (une propriété peut avoir une date de début et de fin), même si la v1 ne les affiche pas encore : c'est ce qui rendra possibles les sliders temporels et l'espace-temps.
 - Code sur un dépôt GitHub privé, pour pouvoir continuer depuis le cloud.
 
+## Ce que le schéma prévoit dès la v1 pour les articles
+
+- Les articles sont des fiches comme les autres (une base « Articles »), donc consultables, éditables et exportables dès la v1.
+- Un lien « s'applique à » relie un article à un univers, une ligne, une histoire, un type ou une fiche précise.
+- Les **types sont hiérarchiques** (Scène > Scène d'action ; Événement > Guerre…), et les fiches ont un parent (univers > ligne > histoire > élément). C'est ce qui permet de calculer tous les articles hérités.
+- Une table de **verdicts** : élément, article, version de l'article, verdict, justification, vérificateur (Claude, Claudine, Kothor), date. Quand un article change, les verdicts liés repassent « à revérifier ».
+
 ## Le temps (décidé dans le schéma dès la v1)
 
 - Une date est stockée en **secondes**, l'unité physique, qui ne suppose ni jour, ni mois, ni planète. Pour dépasser la limite d'un seul nombre (environ 292 milliards d'années), elle est stockée en deux entiers : des milliards d'années et des secondes restantes. La portée devient pratiquement illimitée, et le tri reste simple.
@@ -30,6 +37,8 @@ Proposition du 10/12/2026, validée par Kothor le même jour. Point de départ :
 8. **Sauvegarde** : copie automatique de la base, pour ne rien perdre.
 
 ## Ensuite (v2)
+
+- **Articles et vérification de conformité** (proposé le 11/12) : des articles (règles, conventions) rattachés à un univers, une ligne temporelle, une histoire, un type ou un élément. Un élément doit respecter ses propres articles et tous ceux hérités du dessus (une scène d'action respecte les articles sur les scènes en général, et ceux de son univers). Un rapport de conformité liste pour chaque élément les articles respectés ou non, avec la justification. Au début, c'est Claude qui vérifie ; plus tard, Claudine.
 
 - Toutes les formules de vérification recodées en une page « Contrôles ».
 - Graphiques (comptages par sorte, par période…).
