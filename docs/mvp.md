@@ -34,6 +34,21 @@ En v1, l'interface montre l'identifiant, le type et les dates des relations, les
 - **Point de vue interne (piste, non figée)** : un fait peut porter un champ « selon » : vide, c'est la vérité de l'univers ; rempli, c'est ce qu'en dit une faction, un personnage ou une source interne (croyance, propagande). Le champ est prévu dans le schéma, l'usage sera décidé plus tard.
 - **Géographie (plus tard)** : formes datées des territoires (GeoJSON), comme les images. Rien en v1, mais le schéma ne la bloque pas (une forme sera un fichier joint daté).
 
+## Relations et perceptions (ajout du 11/12)
+
+**Relations entre éléments** (factions, personnages, cultures…), dans une seule table :
+- source, cible, **type**, dates de début et de fin, et si besoin l'événement qui ouvre ou ferme la relation (règle « même événement » de relations.md) ;
+- chaque type est déclaré dans un catalogue : son nom inverse (« Scission de » / « Scissions »), s'il est symétrique (alliance, « Membres ») ou orienté (loyauté, mentorat), et les types d'éléments qu'il accepte des deux côtés ;
+- **intensité** facultative (de -3 à +3, ou de 0 à 3 selon le type) : une alliance peut être faible ou forte, une rivalité tiède ou mortelle ;
+- source, certitude, statut canonique et champ « selon », comme tout fait.
+- Le catalogue reprend tel quel les relations de relations.md (Hérite de, Scission de, Intégration dans, Interlude, parent / sous-élément, Membres), puis ajoute alliance, rivalité, loyauté, parenté, mentorat, emploi, etc. Une relation asymétrique se saisit en deux relations orientées (A loyal à B ne dit rien de B envers A).
+
+**Perceptions** : comment un personnage, une faction ou une culture voit un autre élément (technologie, personnage, faction, religion, événement…) :
+- porteur, objet, dates, **valence** (de -3 hostile à +3 favorable), une ou plusieurs **attitudes** tirées d'un vocabulaire contrôlé (confiance, peur, admiration, mépris, indifférence, convoitise…), une **justification** en texte, une source ;
+- une perception évolue en ajoutant une nouvelle ligne datée : on garde la trajectoire (l'Église et l'imprimerie, une culture et le nucléaire).
+- **Lien avec « selon »** : la perception dit ce que X *pense* ou *ressent* de Y ; le champ « selon » dit ce que X *affirme comme fait* (une croyance, une propagande). Les deux ensemble forment le point de vue interne d'un élément, à côté de la vérité de l'univers.
+- En v1 : les deux tables dans le schéma, l'affichage sur la fiche (relations et perceptions, entrantes et sortantes), la saisie simple. En v2 : graphes de relations, courbes d'évolution d'une perception, agrégats (comment une culture voit une technologie au fil du temps).
+
 ## Catégorisation robuste (exigence du 11/12, au cœur du schéma v1)
 
 - **Le type** dit ce qu'est une fiche (Événement > Guerre > Guerre civile ; Scène > Scène d'action). Chaque fiche a un seul type, dans un arbre.
