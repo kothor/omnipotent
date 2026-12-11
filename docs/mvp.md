@@ -18,7 +18,7 @@ Ces champs existent dans le schéma dès la v1 ; l'interface complète peut veni
 2. **Relations typées et datées** : chaque lien a un type (membre de, dirigeant de, allié de…) et peut avoir une date de début et de fin.
 3. **Noms multiples** : nom principal, alias, noms datés et noms par langue.
 4. **Source et degré de certitude** par fait (valeur, lien, date).
-5. **Statut canonique** de chaque fiche ou fait : réel, canon de l'univers, brouillon ou hypothèse, prédiction.
+5. **Statut canonique** de chaque fiche ou fait : réel, canon de l'univers, hypothèse, prédiction. (Le brouillon est un état de rédaction à part, voir « Brouillons ».)
 6. **Historique des modifications** avec l'auteur (Kothor, Claude, Claudine), la date et la possibilité d'annuler.
 7. **Migrations de schéma** : scripts numérotés appliqués au démarrage, couverts par les TNR.
 8. **Pièces jointes et images** stockées hors de la base, dans un dossier de fichiers ; la base ne garde que leur chemin.
@@ -48,6 +48,12 @@ En v1, l'interface montre l'identifiant, le type et les dates des relations, les
 - une perception évolue en ajoutant une nouvelle ligne datée : on garde la trajectoire (l'Église et l'imprimerie, une culture et le nucléaire).
 - **Lien avec « selon »** : la perception dit ce que X *pense* ou *ressent* de Y ; le champ « selon » dit ce que X *affirme comme fait* (une croyance, une propagande). Les deux ensemble forment le point de vue interne d'un élément, à côté de la vérité de l'univers.
 - En v1 : les deux tables dans le schéma, l'affichage sur la fiche (relations et perceptions, entrantes et sortantes), la saisie simple. En v2 : graphes de relations, courbes d'évolution d'une perception, agrégats (comment une culture voit une technologie au fil du temps).
+
+## Brouillons (ajout du 11/12, les deux sens)
+
+- **Fiches en brouillon** : chaque fiche a un état de rédaction (brouillon, à relire, validée), distinct du statut canonique (on peut avoir une hypothèse validée, ou un fait réel encore en brouillon). Les brouillons sont exclus par défaut des vues, des exports et du futur site, et visibles dans une vue « Mes brouillons ».
+- **Modifications en brouillon (propositions)** : un lot de changements sur une ou plusieurs fiches existantes, pas encore appliqué. Il a un auteur (Kothor, Claude, Claudine, ou l'import Notion en cas de conflit), une description, et se lit comme un avant/après. On l'accepte ou on le refuse ; accepté, il est appliqué et inscrit dans l'historique avec son auteur. Par défaut, ce que proposent Claude et Claudine passe par là.
+- En v1 : l'état de rédaction complet ; les propositions dans le schéma, avec un écran simple qui les liste, montre l'avant/après et permet d'accepter ou refuser un lot entier. En v2 : accepter ou refuser changement par changement, retoucher une proposition avant de l'accepter.
 
 ## Catégorisation robuste (exigence du 11/12, au cœur du schéma v1)
 
