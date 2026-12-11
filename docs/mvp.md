@@ -10,6 +10,21 @@ Proposition du 10/12/2026, validée par Kothor le même jour. Point de départ :
 - Le schéma prévoit dès le départ des valeurs datées (une propriété peut avoir une date de début et de fin), même si la v1 ne les affiche pas encore : c'est ce qui rendra possibles les sliders temporels et l'espace-temps.
 - Code sur un dépôt GitHub privé, pour pouvoir continuer depuis le cloud.
 
+## Fondations du schéma (validées le 11/12)
+
+Ces champs existent dans le schéma dès la v1 ; l'interface complète peut venir plus tard.
+
+1. **Identifiant stable** pour chaque fiche, distinct du titre et de l'ID Notion (l'ID Notion est gardé à part, pour l'import).
+2. **Relations typées et datées** : chaque lien a un type (membre de, dirigeant de, allié de…) et peut avoir une date de début et de fin.
+3. **Noms multiples** : nom principal, alias, noms datés et noms par langue.
+4. **Source et degré de certitude** par fait (valeur, lien, date).
+5. **Statut canonique** de chaque fiche ou fait : réel, canon de l'univers, brouillon ou hypothèse, prédiction.
+6. **Historique des modifications** avec l'auteur (Kothor, Claude, Claudine), la date et la possibilité d'annuler.
+7. **Migrations de schéma** : scripts numérotés appliqués au démarrage, couverts par les TNR.
+8. **Pièces jointes et images** stockées hors de la base, dans un dossier de fichiers ; la base ne garde que leur chemin.
+
+En v1, l'interface montre l'identifiant, le type et les dates des relations, les noms, le statut et l'historique en lecture ; la saisie fine des sources, de la certitude et l'annulation depuis l'écran viennent en v2.
+
 ## Catégorisation robuste (exigence du 11/12, au cœur du schéma v1)
 
 - **Le type** dit ce qu'est une fiche (Événement > Guerre > Guerre civile ; Scène > Scène d'action). Chaque fiche a un seul type, dans un arbre.
