@@ -25,6 +25,15 @@ Ces champs existent dans le schéma dès la v1 ; l'interface complète peut veni
 
 En v1, l'interface montre l'identifiant, le type et les dates des relations, les noms, le statut et l'historique en lecture ; la saisie fine des sources, de la certitude et l'annulation depuis l'écran viennent en v2.
 
+## Compléments validés le 11/12
+
+- **Successions d'entités (v1)** : relations typées « devient », « fusionne avec », « se scinde en », « succède à », datées, et possibles d'une ligne temporelle ou d'un univers à l'autre. Une entité peut appartenir à plusieurs lignes ou univers à la fois.
+- **Champs modulaires par type (v1)** : chaque type déclare ses champs, ses données chiffrées (séries datées avec unité et source) et ses axes de tags ; les sous-types en héritent. Une culture n'a pas les mêmes champs qu'une guerre. C'est la même mécanique que les règles par type de la catégorisation.
+- **Visibilité (v1, simple champ)** : privé, partageable, public, pour le futur site.
+- **Transition depuis Notion (v1)** : l'import se relance sans doublons (chaque fiche garde son ID Notion), et il n'écrase jamais ce qui a été modifié dans l'appli (l'historique dit qui a modifié quoi) ; les conflits sont listés dans un rapport.
+- **Point de vue interne (piste, non figée)** : un fait peut porter un champ « selon » : vide, c'est la vérité de l'univers ; rempli, c'est ce qu'en dit une faction, un personnage ou une source interne (croyance, propagande). Le champ est prévu dans le schéma, l'usage sera décidé plus tard.
+- **Géographie (plus tard)** : formes datées des territoires (GeoJSON), comme les images. Rien en v1, mais le schéma ne la bloque pas (une forme sera un fichier joint daté).
+
 ## Catégorisation robuste (exigence du 11/12, au cœur du schéma v1)
 
 - **Le type** dit ce qu'est une fiche (Événement > Guerre > Guerre civile ; Scène > Scène d'action). Chaque fiche a un seul type, dans un arbre.
@@ -57,7 +66,7 @@ En v1, l'interface montre l'identifiant, le type et les dates des relations, les
 3. **Édition** : propriétés, tags, relations et notes Markdown, avec création et suppression de fiches.
 4. **Recherche et vues** : recherche plein texte, filtres et tris, vues enregistrées (l'équivalent des vues Notion).
 5. **Catégorisation** : types hiérarchiques et axes de classement à vocabulaire contrôlé (voir plus haut), filtrage avec sous-valeurs.
-6. **Univers et embranchements** : filtre par univers, et dès le schéma, des « lignes temporelles » : chacune a une ligne parente et une date de divergence (ex. Thanarchy part de la ligne réelle le 11/01/2015). Une ligne hérite de tout ce que sa parente contient avant la divergence, puis a ses propres fiches. En v1 : rattacher chaque fiche à une ligne et afficher une ligne avec ce dont elle hérite. Sans encore la hiérarchie cosmique.
+6. **Univers et embranchements** : filtre par univers, et dès le schéma, des « lignes temporelles » : chacune a une ligne parente et une date de divergence (ex. Thanarchy part de la ligne réelle le 11/01/2015). Une ligne hérite de tout ce que sa parente contient avant la divergence, puis a ses propres fiches. En v1 : rattacher chaque fiche à une ou plusieurs lignes ou univers (le lien n'est pas exclusif : un empire peut traverser plusieurs univers ou temporalités), et afficher une ligne avec ce dont elle hérite. Sans encore la hiérarchie cosmique.
 7. **Champs calculés essentiels** : la Sorte et les quelques formules dont le travail quotidien dépend, recodées.
 8. **Exports** : CSV par base ou par vue, et Markdown par fiche.
 9. **Sauvegarde** : copie automatique de la base, pour ne rien perdre.
@@ -76,6 +85,7 @@ En v1, l'interface montre l'identifiant, le type et les dates des relations, les
 
 ## Plus tard
 
+- Géographie : formes datées des territoires (GeoJSON) et cartes.
 - Calendriers multiples (saisie et affichage), horloges relatives entre univers et pour les voyageurs.
 - Divergences avancées : modifier dans une ligne une fiche héritée sans toucher l'originale, comparer deux lignes côte à côte, assistant pour créer une divergence.
 
