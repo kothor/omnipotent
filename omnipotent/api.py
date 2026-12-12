@@ -200,6 +200,7 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
             return r
         return travail.lancer(synchroniser_, auto=auto)
 
+    app.state.arret = False  # « Quitter » demandé : le serveur finit son ménage puis s'arrête
     app.state.presences = []  # marques des autres postes (le cloud), vues lors du dernier coup d'œil
 
     def regarder_presences() -> None:
@@ -279,7 +280,7 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
         t = dict(travail.etat)
         reponse = {"auteur": auteur, "base": str(base), "base_presente": base.exists(),
                    "synchro": donnees is not None, "travail": t, "quitter": arreter is not None,
-                   "sauvegarde_auto": sauvegarde_auto, "version": version, "essai": essai}
+                   "sauvegarde_auto": sauvegarde_auto, "version": version, "arret": app.state.arret, "essai": essai}
         if essais is not None:
             reponse["essais"] = dict(essais.etat)
         if donnees is not None and not t["en_cours"]:
@@ -459,19 +460,31 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
     def quitter():
         if arreter is None:
             raise HTTPException(400, "arrêt impossible d'ici : fermer la fenêtre du programme")
-        if essais is not None:
+        if app.state.arret:
+            return {"arrete": True}
+        app.state.arret = True
+
+        def fermer():
+            """Le ménage de fin (version d'essai, retrait de la marque de présence : un envoi, parfois précédé
+            d'une récupération si le cloud a envoyé entre-temps, ou l'attente d'une synchronisation en
+            cours) se fait après la réponse : la fenêtre se ferme tout de suite."""
             try:
-                essais.fermer()  # la version d'essai ne survit pas à la version normale
-            except Exception:  # noqa: BLE001, S110
-                pass
-        if poste and donnees is not None and travail.ecriture.acquire(timeout=60):
-            try:
-                retirer_presence(donnees, base, poste, auteur)
-            except ErreurSynchro:
-                pass  # la marque se périmera d'elle-même
+                if essais is not None:
+                    try:
+                        essais.fermer()  # la version d'essai ne survit pas à la version normale
+                    except Exception:  # noqa: BLE001, S110
+                        pass
+                if poste and donnees is not None and travail.ecriture.acquire(timeout=60):
+                    try:
+                        retirer_presence(donnees, base, poste, auteur)
+                    except Exception:  # noqa: BLE001, S110 — la marque se périmera d'elle-même
+                        pass
+                    finally:
+                        travail.ecriture.release()
             finally:
-                travail.ecriture.release()
-        arreter()
+                arreter()
+
+        threading.Thread(target=fermer, daemon=False).start()
         return {"arrete": True}
 
     # interface -----------------------------------------------------------------------------------
