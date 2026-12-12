@@ -1,4 +1,5 @@
-"""Organisation de la base : axes de classement tirés de l'arbre des concepts, rôles temporels des liens.
+"""Organisation de la base : axes de classement tirés de l'arbre des concepts, rôles temporels et
+libellés des liens.
 
 À l'import, les catégories Notion arrivent toutes sur un seul axe (« Catégories (Notion) »). Or chaque
 catégorie est un concept, rangé sous un concept racine (« Univers », « Champ politique »,
@@ -88,13 +89,30 @@ def poser_roles(cx: sqlite3.Connection, roles: dict[str, str]) -> int:
     return n
 
 
+def poser_libelles(cx: sqlite3.Connection, libelles: dict[str, list]) -> int:
+    """Libellés des types de lien ({code: [libellé, libellé inverse]}, None : inchangé).
+
+    Un lien symétrique (« Parallèles ») n'a pas de libellé inverse : il se lit pareil dans les deux sens."""
+    n = 0
+    for code, (libelle, inverse) in libelles.items():
+        if libelle is not None:
+            n += cx.execute("UPDATE type_relation SET libelle=? WHERE code=? AND libelle IS NOT ?",
+                            (libelle, code, libelle)).rowcount
+        if inverse is not None:
+            n += cx.execute("UPDATE type_relation SET libelle_inverse=? WHERE code=? AND NOT symetrique "
+                            "AND libelle_inverse IS NOT ?",
+                            (inverse, code, inverse)).rowcount
+    return n
+
+
 def organiser(cx: sqlite3.Connection, config: dict, transaction: bool = True) -> dict:
     """Applique toute l'organisation (import, ou base existante par ``python -m omnipotent organiser``)."""
     if transaction:
         cx.execute("BEGIN")
     try:
         resultat = {"axes": ranger_categories(cx, config.get("axes_categories", {}), config.get("lien_parent_concepts")),
-                    "roles": poser_roles(cx, config.get("roles_temps", {}))}
+                    "roles": poser_roles(cx, config.get("roles_temps", {})),
+                    "libelles": poser_libelles(cx, config.get("libelles_liens", {}))}
     except BaseException:
         if transaction:
             cx.execute("ROLLBACK")

@@ -51,6 +51,16 @@
       /^https?:\/\/(?!app\.notion\.com|www\.notion\.so)/.test(debut) ? m : `href="#/objet/${notion}"`);
   }
 
+  // Une note longue : le début s'affiche, les sections suivantes (« ## À revoir »…) sont repliées.
+  const NOTE_LONGUE = 1200;
+  function decouperNote(md) {
+    const i = md.search(/^#{1,3} /m);
+    if (md.length <= NOTE_LONGUE || i <= 0) return { debut: md, suite: "", titres: [] };
+    const suite = md.slice(i);
+    const titres = [...suite.matchAll(/^#{1,3} +(.+)$/gm)].map((m) => m[1].trim());
+    return { debut: md.slice(0, i), suite, titres: [...new Set(titres)] };
+  }
+
   async function commencerEdition() {
     form = {
       nom: f.noms[0]?.texte ?? "", alias: "", etat: f.etat_redaction, note: f.note,
@@ -168,6 +178,18 @@
     </p>
   {/if}
 
+  <!-- la note juste sous le titre, comme dans Notion ; une longue note garde ses sections de travail
+       (À revoir, Ancienne note…) repliées -->
+  {#if f.note && !edition}
+    {@const parties = decouperNote(f.note_affichee ?? f.note)}
+    <div class="note note-haut">{@html noteHtml(parties.debut)}</div>
+    {#if parties.suite}
+      <details class="suite-note"><summary>Suite de la note{#if parties.titres.length}{" : " + parties.titres.join(", ")}{/if}</summary>
+        <div class="note">{@html noteHtml(parties.suite)}</div>
+      </details>
+    {/if}
+  {/if}
+
   {#if edition}
     <form class="edition" onsubmit={(e) => { e.preventDefault(); enregistrer(); }}>
       <label>Nom <input bind:value={form.nom} /></label>
@@ -277,11 +299,6 @@
       {#each f.cite_par as o, i}{#if i}{", "}{/if}<a href={"#/objet/" + o.id}>{o.nom}</a>{/each}
       {#if f.cite_par_total > f.cite_par.length}<button class="lien" onclick={() => { tout = true; charger(); }}>… et {f.cite_par_total - f.cite_par.length} autres</button>{/if}
     </p>
-  {/if}
-
-  {#if f.note && !edition}
-    <h2>Note</h2>
-    <div class="note">{@html noteHtml(f.note)}</div>
   {/if}
 
   {#if sources.length}

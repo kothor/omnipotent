@@ -136,3 +136,7 @@ ul.vie li { margin: 2px 0; }
 ul.chrono { list-style: none; padding: 0; margin: 4px 0 4px 4px; }
 ul.chrono li { display: flex; gap: 10px; align-items: baseline; padding: 1px 0; }
 .date-lien { flex: 0 0 140px; color: var(--discret); font-variant-numeric: tabular-nums; text-align: right; }
+.note-haut { margin: 10px 0 6px; font-size: 15px; }
+.suite-note { margin: 0 0 10px; }
+.suite-note > summary { cursor: pointer; color: var(--discret); font-size: 13px; }
+.note abbr.introuvable { color: var(--discret); text-decoration: underline dotted; cursor: help; }
