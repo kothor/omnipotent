@@ -18,6 +18,7 @@ Dossiers : le code dans `omnipotent/`, les données dans `omnipotent-donnees/` j
 ```
 python -m omnipotent recuperer            # avant de travailler : récupère les données, reconstruit la base
 python -m omnipotent envoyer "message"    # après : enregistre et envoie les changements
+python -m omnipotent synchroniser         # les deux à la suite, message écrit à partir des fiches changées
 python -m omnipotent importer export.zip  # (ré)importe un export Notion
 ```
 

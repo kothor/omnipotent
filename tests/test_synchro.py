@@ -180,3 +180,24 @@ def test_recuperer_ne_relit_que_les_fiches_changees(deux_postes, monkeypatch):
     monkeypatch.undo()
     recuperer(t / "cloud", t / "cloud.db")
     assert nom_de(t / "cloud.db", "Nestor Makhno") == "Nestor Makhno (pc)"
+
+
+def test_synchroniser_en_une_fois_avec_message_automatique(deux_postes):
+    from omnipotent.synchro import synchroniser
+    t = deux_postes
+    importer(ouvrir(t / "pc.db"), Export(ICI / "echantillon"))
+    envoyer(t / "pc", t / "pc.db", "Import initial")
+    recuperer(t / "cloud", t / "cloud.db")
+    _editer(t / "cloud.db", "Anarchisme", "Anarchisme (cloud)", "Claude")
+    _editer(t / "pc.db", "Nestor Makhno", "Nestor Makhno (pc)", "Kothor")
+    r = synchroniser(t / "cloud", t / "cloud.db", "Claude")
+    assert r == {"recupere": False, "envoye": True, "message": "1 fiche : Anarchisme (cloud)"}
+    r = synchroniser(t / "pc", t / "pc.db", "Kothor")  # récupère le cloud, puis envoie le PC
+    assert r["recupere"] and r["envoye"] and r["message"] == "1 fiche : Nestor Makhno (pc)"
+    dernier = subprocess.run(["git", "-C", str(t / "pc"), "log", "-1", "--format=%an|%s"], check=True,
+                             capture_output=True, text=True).stdout.strip()
+    assert dernier == "Kothor|1 fiche : Nestor Makhno (pc)"
+    assert synchroniser(t / "cloud", t / "cloud.db", "Claude") == {
+        "recupere": True, "envoye": False, "message": "Synchronisation"}
+    assert nom_de(t / "cloud.db", "Nestor Makhno") == "Nestor Makhno (pc)"
+    assert nom_de(t / "pc.db", "Anarchisme") == "Anarchisme (cloud)"

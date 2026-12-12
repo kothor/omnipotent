@@ -116,8 +116,11 @@ def _lire_repere(base: Path) -> tuple[str, int | None]:
     return (lignes[0] if lignes else ""), (int(lignes[1]) if len(lignes) > 1 else None)
 
 
-def _ecrire_repere(donnees: Path, base: Path) -> None:
-    _repere(base).write_text(f"{_version(donnees)}\n{_changements(base)}\n", encoding="utf-8")
+def _ecrire_repere(donnees: Path, base: Path, version: str | None = None) -> None:
+    """Retient la version des données d'où vient la base (par défaut, l'actuelle) et le dernier
+    numéro d'historique, à partir duquel commencent les changements pas encore envoyés."""
+    version = _version(donnees) if version is None else version
+    _repere(base).write_text(f"{version}\n{_changements(base)}\n", encoding="utf-8")
 
 
 def _enregistrer_changements_locaux(donnees: Path, base: Path) -> None:
@@ -217,3 +220,53 @@ def envoyer(donnees: str | Path, base: str | Path, message: str, auteur: str = "
                                 "Lancer « recuperer », puis « envoyer » à nouveau.\n" + str(e)) from e
     _ecrire_repere(donnees, base)
     return True
+
+
+def message_automatique(base: str | Path) -> str:
+    """Décrit les changements pas encore envoyés : « 2 fiches : Nestor Makhno, Test »."""
+    base = Path(base)
+    _, dernier = _lire_repere(base)
+    cx = ouvrir(base)
+    ids = [r[0] for r in cx.execute("SELECT ligne_id FROM historique WHERE id > ? GROUP BY ligne_id "
+                                    "ORDER BY max(id)", (dernier or 0,))]
+    noms = []
+    for ident in ids[:5]:
+        r = cx.execute("SELECT texte FROM nom WHERE objet_id=? ORDER BY sorte != 'principal', id", (ident,)).fetchone()
+        noms.append(r[0] if r else ident)
+    cx.close()
+    if not ids:
+        return "Synchronisation"
+    suite = ", …" if len(ids) > len(noms) else ""
+    return f"{len(ids)} fiche{'s' if len(ids) > 1 else ''} : {', '.join(noms)}{suite}"
+
+
+def synchroniser(donnees: str | Path, base: str | Path, auteur: str = "Kothor", message: str | None = None,
+                 progres: Progres = _rien) -> dict:
+    """Récupère puis envoie, en une fois : ce que fait le bouton « Synchroniser » (et la sauvegarde
+    automatique). Le message, s'il n'est pas donné, est écrit à partir des fiches changées."""
+    donnees, base = Path(donnees), Path(base)
+    message = message or message_automatique(base) if base.exists() else (message or "Synchronisation")
+    if base.exists() and non_envoyes(base):
+        # les changements locaux sont enregistrés (commit) sous le bon auteur et avec le bon message
+        progres("Enregistrement des changements", 0, 0)
+        avant = _version(donnees)
+        _ecrire_changes(donnees, base)
+        _git(donnees, "add", "-A")
+        if not _ok(donnees, "diff", "--cached", "--quiet"):
+            _git(donnees, "-c", f"user.name={auteur}", "-c", "user.email=omnipotent@localhost",
+                 "commit", "-q", "-m", message)
+            if _lire_repere(base)[0] == avant:
+                # la base correspond exactement à cette nouvelle version : rien à relire de ce côté
+                _ecrire_repere(donnees, base)
+    for essai in range(2):
+        recupere = recuperer(donnees, base, progres)
+        if not _en_avance(donnees) or not _a_une_origine(donnees):
+            return {"recupere": recupere, "envoye": False, "message": message}
+        progres("Envoi des changements", 0, 0)
+        try:
+            _git(donnees, "push", "-q", "-u", "origin", _branche(donnees))
+            return {"recupere": recupere, "envoye": True, "message": message}
+        except ErreurSynchro:
+            if essai:  # l'autre côté a encore envoyé entre-temps : un second tour, puis on abandonne
+                raise
+    raise AssertionError("inaccessible")

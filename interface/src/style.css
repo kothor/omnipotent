@@ -34,7 +34,6 @@ aside { background: var(--panneau); border-right: 1px solid var(--bord); padding
 .principal-zone { min-width: 0; }
 .barre { display: flex; gap: 8px; align-items: center; padding: 10px 20px; border-bottom: 1px solid var(--bord); flex-wrap: wrap; position: sticky; top: 0; background: var(--fond); z-index: 5; }
 .barre .recherche { flex: 1; min-width: 260px; }
-.synchro { display: flex; gap: 4px; }
 main { padding: 16px 28px 60px; max-width: 1000px; }
 h1 { font-size: 24px; margin: 8px 0 12px; }
 h2 { font-size: 16px; margin: 22px 0 6px; border-bottom: 1px solid var(--bord); padding-bottom: 3px; }
@@ -87,3 +86,5 @@ h3.discret { font-size: 14px; margin: 14px 0 4px; }
 .progression progress { width: 100%; height: 14px; }
 .arrete { max-width: 560px; margin: 120px auto; text-align: center; }
 button.quitter { margin-left: auto; }
+.a-envoyer { color: #c8811a; font-size: 0.9em; }
+.synchro { display: flex; gap: 8px; align-items: center; }

@@ -3,6 +3,7 @@
     python -m omnipotent importer <export.zip>          importe (ou réimporte) l'export Notion
     python -m omnipotent recuperer                      récupère les données et reconstruit la base
     python -m omnipotent envoyer "message"              enregistre et envoie les changements
+    python -m omnipotent synchroniser                   les deux à la suite, message automatique
 
     python -m omnipotent interface [--recuperer]        ouvre l'interface dans le navigateur
 
@@ -27,7 +28,7 @@ from pathlib import Path
 
 from omnipotent import edition as ed
 from omnipotent.base import ouvrir
-from omnipotent.synchro import ErreurSynchro, envoyer, recuperer
+from omnipotent.synchro import ErreurSynchro, envoyer, recuperer, synchroniser
 
 RACINE = Path(__file__).resolve().parent.parent
 
@@ -48,11 +49,16 @@ def main(argv: list[str] | None = None) -> int:
     env = sous.add_parser("envoyer", help="enregistrer et envoyer les changements")
     env.add_argument("message")
     env.add_argument("--auteur", default="Kothor")
+    syn = sous.add_parser("synchroniser", help="récupérer puis envoyer, message écrit automatiquement")
+    syn.add_argument("--message", help="sinon : la liste des fiches changées")
+    syn.add_argument("--auteur", default="Kothor")
     ihm = sous.add_parser("interface", help="ouvrir l'interface dans le navigateur")
     ihm.add_argument("--port", type=int, default=8765)
     ihm.add_argument("--auteur", default="Kothor")
     ihm.add_argument("--sans-navigateur", action="store_true")
     ihm.add_argument("--recuperer", action="store_true", help="récupérer les données à l'ouverture")
+    ihm.add_argument("--sauvegarde-auto", type=float, default=3, metavar="MINUTES",
+                     help="synchroniser les changements toutes les N minutes (0 : jamais)")
     _commandes_edition(sous)
     a = p.parse_args(argv)
     try:
@@ -70,6 +76,10 @@ def main(argv: list[str] | None = None) -> int:
             print(r.resume(), f"— rapport : {a.rapport}")
         elif a.commande == "recuperer":
             print("Base reconstruite." if recuperer(a.donnees, a.base) else "Déjà à jour.")
+        elif a.commande == "synchroniser":
+            r = synchroniser(a.donnees, a.base, a.auteur, a.message)
+            print(("Récupéré. " if r["recupere"] else "") + (f"Envoyé : {r['message']}" if r["envoye"]
+                                                              else "Rien à envoyer."))
         elif a.commande == "envoyer":
             print("Changements envoyés." if envoyer(a.donnees, a.base, a.message, a.auteur)
                   else "Aucun changement à envoyer.")
@@ -108,7 +118,8 @@ def _interface(a) -> int:
     def arreter() -> None:
         serveur.should_exit = True
 
-    app = creer_app(a.base, donnees, a.auteur, recuperer_au_demarrage=a.recuperer, arreter=arreter)
+    app = creer_app(a.base, donnees, a.auteur, recuperer_au_demarrage=a.recuperer, arreter=arreter,
+                    sauvegarde_auto=a.sauvegarde_auto * 60 or None)
     serveur = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=a.port, log_level="warning",
                                             log_config=None))
     print(f"Interface sur {url} (bouton « Quitter » ou Ctrl+C pour arrêter)")
