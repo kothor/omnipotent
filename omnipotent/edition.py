@@ -256,15 +256,81 @@ def note_affichee(cx: sqlite3.Connection, markdown: str) -> str:
     return "".join(sortie) + markdown[pos:]
 
 
-def section_a_revoir(markdown: str) -> tuple[str, str]:
-    """(contenu de la section « À revoir » d'une note, la note sans cette section) ; ("", note) sans section."""
-    m = re.search(r"^(#{1,3}) *À revoir *$", markdown or "", re.MULTILINE | re.IGNORECASE)
-    if not m:
-        return "", markdown or ""
-    reste = markdown[m.end():]
-    fin = re.search(rf"^#{{1,{len(m.group(1))}}} ", reste, re.MULTILINE)
-    section = reste[:fin.start()] if fin else reste
-    return section.strip(), (markdown[:m.start()] + (reste[fin.start():] if fin else "")).strip()
+def _annees(date: str | None) -> int | None:
+    m = re.match(r"^(-?\d+)", date or "")
+    return int(m.group(1)) if m else None
+
+
+def encart(cx: sqlite3.Connection, o: str, f: dict) -> list[dict]:
+    """L'encart de la fiche (comme l'infobox de Wikipédia), d'après la définition de son type.
+
+    La définition (colonne ``encart`` du type, ou du plus proche parent qui en a une) est une liste
+    d'entrées, chacune d'une sorte : ``lien`` (fiches liées par ce type de lien ; un lien daté —
+    naissance, apparition… — donne « date · lieu »), ``inverse`` (fiches qui lient celle-ci ;
+    ``compte`` : leur nombre seulement), ``axe`` (classements sur cet axe), ``champ``, ``periode``
+    (dates de la fiche), ``duree`` (années entre début et fin), ``univers``. ``max`` : nombre de
+    fiches montrées (4 par défaut). Renvoie [{libelle, valeurs: [[{texte, id?, date?}…]…], reste}] ;
+    une entrée vide n'est pas montrée.
+    """
+    definition = None
+    for t in ascendance(cx, f["_type_id"]):
+        r = cx.execute("SELECT encart FROM type WHERE objet_id=?", (t,)).fetchone()
+        if r and r[0]:
+            definition = json.loads(r[0])
+            break
+    lignes = []
+    for e in definition or []:
+        valeurs, total = [], 0
+        maxi = e.get("max", 4)
+        if "lien" in e or "inverse" in e:
+            sortant = "lien" in e
+            ici, autre = ("source_id", "cible_id") if sortant else ("cible_id", "source_id")
+            rows = cx.execute(
+                f"SELECT r.{autre}, t.role_temps FROM relation r JOIN type_relation t ON t.id = r.type_relation_id "
+                f"JOIN objet x ON x.id = r.{autre} WHERE r.{ici} = ? AND t.code = ? AND x.supprime_le IS NULL "
+                "ORDER BY r.ordre, r.id", (o, e.get("lien") or e.get("inverse"))).fetchall()
+            total = len(rows)
+            if e.get("compte"):
+                valeurs = [[{"texte": f"{total:,}".replace(",", "\u202f")}]] if total else []
+                total = len(valeurs)
+            else:
+                for autre_id, role in rows[:maxi]:
+                    if sortant and role in ("debut", "fin"):
+                        date = _date_champ(cx, autre_id, "début")
+                        lieux = _lieux(cx, autre_id) + _lieux(cx, o, f"lieu-{role}")
+                        vus = []
+                        for x in lieux:
+                            if x not in vus:
+                                vus.append(x)
+                        valeurs.append([{"texte": date or "date inconnue", "id": autre_id, "date": bool(date)}]
+                                       + [{"texte": x["nom"], "id": x["id"]} for x in vus[:2]])
+                    else:
+                        valeurs.append([{"texte": nom_principal(cx, autre_id), "id": autre_id}])
+        elif "axe" in e:
+            termes = [c["terme"] for c in f["classements_detail"] if c["axe_code"] == e["axe"]]
+            total = len(termes)
+            valeurs = [[{"texte": x}] for x in termes[:maxi]]
+        elif "champ" in e:
+            vals = [c["valeur"] for c in f["champs"] if c["champ"] == e["champ"]]
+            total = len(vals)
+            valeurs = [[{"texte": v, "date": bool(re.match(r"^-?\d+(-\d\d){0,2}$", v))
+                         and e.get("nature") == "date"}] for v in vals[:maxi]]
+        elif e.get("sorte") == "periode":
+            d, fin = f["periode"].get("debut"), f["periode"].get("fin")
+            if d or fin:
+                valeurs = [[{"texte": d or "?", "date": bool(d)}] + ([{"texte": fin, "date": True}] if fin else [])]
+            total = len(valeurs)
+        elif e.get("sorte") == "duree":
+            a, b = _annees(f["periode"].get("debut")), _annees(f["periode"].get("fin"))
+            if a is not None and b is not None and b >= a:
+                valeurs = [[{"texte": f"{b - a} an{'s' if b - a > 1 else ''}"}]]
+            total = len(valeurs)
+        elif e.get("sorte") == "univers":
+            valeurs = [[{"texte": u}] for u in f["univers"]]
+            total = len(valeurs)
+        if valeurs:
+            lignes.append({"libelle": e.get("libelle", ""), "valeurs": valeurs, "reste": max(0, total - len(valeurs))})
+    return lignes
 
 
 LISTE_LONGUE = 6  # à partir de combien de fiches liées une liste s'affiche en tableau
@@ -313,7 +379,8 @@ def _cle_date(texte: str | None) -> tuple:
     return (0, int(m.group(1)), int(m.group(2) or 0), int(m.group(3) or 0)) if m else (1, 0, 0, 0)
 
 
-def fiche(cx: sqlite3.Connection, o: str, limite_relations: int | None = 50, entrantes: bool = True) -> dict:
+def fiche(cx: sqlite3.Connection, o: str, limite_relations: int | None = 50, entrantes: bool = True,
+          avec_encart: bool = True) -> dict:
     """Tout ce qu'on sait d'un objet, sous une forme lisible."""
     obj = cx.execute("SELECT * FROM objet WHERE id=?", (o,)).fetchone()
     if not obj:
@@ -413,14 +480,12 @@ def fiche(cx: sqlite3.Connection, o: str, limite_relations: int | None = 50, ent
                   "commentaire": r["commentaire"], "role": r["role"], "rang": r["rang"]}
                  for r in cx.execute("SELECT * FROM citation WHERE cible_table='objet' AND cible_id=? "
                                      "ORDER BY rang IS NULL, rang, id", (o,))]
-    affichee = note_affichee(cx, note[0] if note else "")
-    a_revoir, sans_a_revoir = section_a_revoir(affichee)
     historique = [{"le": r["le"], "auteur": r["auteur"], "action": r["action"],
                    "resume": resumer_changement(cx, r["action"], r["avant"], r["apres"], r["auteur"])}
                   for r in cx.execute("SELECT le, auteur, action, avant, apres FROM historique WHERE table_nom='objet' "
                                       "AND ligne_id=? ORDER BY id DESC LIMIT 5", (o,))]
-    return {
-        "id": o, "notion_id": obj["notion_id"], "type": type_de(cx, o),
+    resultat = {
+        "id": o, "notion_id": obj["notion_id"], "type": type_de(cx, o), "_type_id": obj["type_id"],
         "noms": [{"texte": r[0], "sorte": r[1]} for r in cx.execute(
             "SELECT texte, sorte FROM nom WHERE objet_id=? ORDER BY sorte != 'principal', id", (o,))],
         "etat_redaction": obj["etat_redaction"], "statut_canonique": obj["statut_canonique"],
@@ -428,12 +493,13 @@ def fiche(cx: sqlite3.Connection, o: str, limite_relations: int | None = 50, ent
         "univers": univers, "periode": periode,
         "cite_par": cite_par, "cite_par_total": cite_total,
         "relations": sortantes, "relations_entrantes": entrantes,
-        "note": note[0] if note else "", "note_affichee": affichee,
-        # pourquoi la fiche est à relire : affiché en tête, et plus répété dans la note
-        "a_revoir": a_revoir, "note_sans_a_revoir": sans_a_revoir,
+        "note": note[0] if note else "", "note_affichee": note_affichee(cx, note[0] if note else ""),
         "citations": citations,
         "historique": historique, "modifie_le": obj["modifie_le"], "supprime_le": obj["supprime_le"],
     }
+    resultat["encart"] = encart(cx, o, resultat) if avec_encart else []
+    del resultat["_type_id"]
+    return resultat
 
 
 def fiche_en_texte(f: dict) -> str:
@@ -605,7 +671,7 @@ class Edition:
 
     def _etat(self, o: str) -> dict:
         """Photo compacte de l'objet pour l'historique (sans les relations entrantes)."""
-        f = fiche(self.cx, o, limite_relations=None, entrantes=False)
+        f = fiche(self.cx, o, limite_relations=None, entrantes=False, avec_encart=False)
         return {"type": f["type"], "noms": f["noms"], "etat_redaction": f["etat_redaction"],
                 "supprimee": bool(f["supprime_le"]),
                 "champs": f["champs"], "classements": f["classements"], "note": f["note"],

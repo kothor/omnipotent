@@ -19,6 +19,7 @@ from pydantic import BaseModel
 from omnipotent import edition as ed
 from omnipotent import presence, vues
 from omnipotent.base import ouvrir
+from omnipotent.essai import ErreurEssai, Essais, info_essai
 from omnipotent.synchro import (
     ErreurSynchro,
     a_envoyer,
@@ -108,6 +109,11 @@ class Envoi(BaseModel):
     message: str
 
 
+class DemandeEssai(BaseModel):
+    numero: int
+    titre: str = ""
+
+
 def voyant(travail: "Travail", a_envoyer_: bool, sauvegarde_auto: float | None, attente: str = "") -> dict:
     """Couleur du voyant à côté de « Synchroniser » : rouge = dernier échec (raison au survol),
     orange = changements en attente, vert = synchronisation automatique active et dernière réussie."""
@@ -172,12 +178,13 @@ class Travail:
 
 def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str = "Kothor",
               recuperer_au_demarrage: bool = False, arreter=None, sauvegarde_auto: float | None = None,
-              poste: str | None = None, surveillance: float = 120) -> FastAPI:
+              poste: str | None = None, surveillance: float = 120, essais: Essais | None = None) -> FastAPI:
     """``recuperer_au_demarrage`` : lance la récupération dès l'ouverture (l'interface affiche l'avancement).
     ``arreter`` : fonction qui arrête le serveur (bouton « Quitter »).
     ``sauvegarde_auto`` : toutes les N secondes, synchronise s'il y a des changements pas encore envoyés.
     ``poste`` (« pc ») : pose la marque de présence à l'ouverture (après la récupération) et la retire
-    en quittant ; toutes les ``surveillance`` secondes, regarde si un autre poste travaille (cloud)."""
+    en quittant ; toutes les ``surveillance`` secondes, regarde si un autre poste travaille (cloud).
+    ``essais`` : permet d'essayer la version d'une PR sur une copie de la base (bouton « Essayer une PR »)."""
     base = Path(base)
     app = FastAPI(title="omnipotent", docs_url="/api/docs", openapi_url="/api/openapi.json")
     travail = Travail()
@@ -259,18 +266,22 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
 
     @app.exception_handler(ed.ErreurEdition)
     @app.exception_handler(ErreurSynchro)
+    @app.exception_handler(ErreurEssai)
     async def erreur(_: Request, e: Exception):
         return JSONResponse(status_code=400, content={"detail": str(e)})
 
     # lecture -------------------------------------------------------------------------------------
     version = version_code()
+    essai = info_essai()  # cette version est-elle un essai de PR ? (bandeau dans l'interface)
 
     @app.get("/api/etat")
     def etat():
         t = dict(travail.etat)
         reponse = {"auteur": auteur, "base": str(base), "base_presente": base.exists(),
                    "synchro": donnees is not None, "travail": t, "quitter": arreter is not None,
-                   "sauvegarde_auto": sauvegarde_auto, "version": version}
+                   "sauvegarde_auto": sauvegarde_auto, "version": version, "essai": essai}
+        if essais is not None:
+            reponse["essais"] = dict(essais.etat)
         if donnees is not None and not t["en_cours"]:
             attente = en_attente(donnees, base)
             reponse["a_envoyer"] = bool(attente["texte"])
@@ -416,10 +427,43 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
         with travail.ecriture:
             return {"envoye": envoyer(donnees, base, d.message.strip(), auteur, poste)}
 
+    # essayer une PR ------------------------------------------------------------------------------
+    def essais_():
+        if essais is None:
+            raise HTTPException(400, "essai de PR impossible ici (seulement depuis la version normale, "
+                                     "installée avec git)")
+        return essais
+
+    def copier_hors_synchro(source, cible):
+        from omnipotent.essai import copier_base
+        if not travail.ecriture.acquire(timeout=600):
+            raise ErreurEssai("synchronisation en cours : réessayer dans un instant")
+        try:
+            copier_base(source, cible)
+        finally:
+            travail.ecriture.release()
+
+    @app.get("/api/essais/prs")
+    def essais_prs():
+        return essais_().lister()
+
+    @app.post("/api/essais/lancer")
+    def essais_lancer(d: DemandeEssai):
+        return {"lance": essais_().lancer(d.numero, d.titre, copier=copier_hors_synchro)}
+
+    @app.post("/api/essais/fermer")
+    def essais_fermer():
+        return {"ferme": essais_().fermer()}
+
     @app.post("/api/arreter")
     def quitter():
         if arreter is None:
             raise HTTPException(400, "arrêt impossible d'ici : fermer la fenêtre du programme")
+        if essais is not None:
+            try:
+                essais.fermer()  # la version d'essai ne survit pas à la version normale
+            except Exception:  # noqa: BLE001, S110
+                pass
         if poste and donnees is not None and travail.ecriture.acquire(timeout=60):
             try:
                 retirer_presence(donnees, base, poste, auteur)

@@ -12,6 +12,7 @@ Les identifiants des termes ne changent pas : les fichiers des fiches ne bougent
 catalogue des termes change.
 """
 
+import json
 import re
 import sqlite3
 import unicodedata
@@ -105,6 +106,15 @@ def poser_libelles(cx: sqlite3.Connection, libelles: dict[str, list]) -> int:
     return n
 
 
+def poser_encarts(cx: sqlite3.Connection, encarts: dict[str, list]) -> int:
+    """Encart de chaque type ({code du type: [entrées…]}), rangé dans le catalogue des types."""
+    n = 0
+    for code, entrees in encarts.items():
+        texte = json.dumps(entrees, ensure_ascii=False)
+        n += cx.execute("UPDATE type SET encart=? WHERE code=? AND encart IS NOT ?", (texte, code, texte)).rowcount
+    return n
+
+
 def organiser(cx: sqlite3.Connection, config: dict, transaction: bool = True) -> dict:
     """Applique toute l'organisation (import, ou base existante par ``python -m omnipotent organiser``)."""
     if transaction:
@@ -112,7 +122,8 @@ def organiser(cx: sqlite3.Connection, config: dict, transaction: bool = True) ->
     try:
         resultat = {"axes": ranger_categories(cx, config.get("axes_categories", {}), config.get("lien_parent_concepts")),
                     "roles": poser_roles(cx, config.get("roles_temps", {})),
-                    "libelles": poser_libelles(cx, config.get("libelles_liens", {}))}
+                    "libelles": poser_libelles(cx, config.get("libelles_liens", {})),
+                    "encarts": poser_encarts(cx, config.get("encarts", {}))}
     except BaseException:
         if transaction:
             cx.execute("ROLLBACK")
@@ -120,25 +131,6 @@ def organiser(cx: sqlite3.Connection, config: dict, transaction: bool = True) ->
     if transaction:
         cx.execute("COMMIT")
     return resultat
-
-
-def accorder_etats(cx: sqlite3.Connection, regles: dict[str, str], auteur: str = "import") -> int:
-    """Fiches « validée » qui portent une catégorie « À revoir »… : elles passent à l'état de la règle
-    ({libellé de la catégorie: état}), comme l'import le fait maintenant. Chaque fiche changée garde la
-    trace dans son historique (auteur « import » : ce n'est pas une modification faite dans l'appli, un
-    nouvel import Notion peut encore la remettre à jour). Renvoie le nombre de fiches changées."""
-    from omnipotent.edition import Edition  # edition dépend de ce module
-
-    e = Edition(cx, auteur)
-    n = 0
-    for libelle, etat in regles.items():
-        fiches = [r[0] for r in cx.execute(
-            "SELECT DISTINCT o.id FROM objet o JOIN classement c ON c.objet_id = o.id JOIN terme t ON t.id = c.terme_id "
-            "WHERE t.libelle = ? AND o.etat_redaction = 'validée' AND o.supprime_le IS NULL ORDER BY o.id", (libelle,))]
-        for o in fiches:
-            e.modifier(o, etat=etat)
-            n += 1
-    return n
 
 
 def descendants(cx: sqlite3.Connection, terme_id: str) -> list[str]:

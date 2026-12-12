@@ -80,7 +80,7 @@ def main(argv: list[str] | None = None) -> int:
     pre = sous.add_parser("presence", help="qui travaille en ce moment (PC, cloud) ; poser ou retirer sa marque")
     pre.add_argument("action", nargs="?", choices=["voir", "poser", "retirer"], default="voir")
     pre.add_argument("--qui", default="Claude", help="nom affiché (par défaut : Claude)")
-    sous.add_parser("organiser", help="ranger les catégories Notion par axe (univers…), dater et nommer les liens, accorder les états")
+    sous.add_parser("organiser", help="ranger les catégories Notion par axe (univers…), dater et nommer les liens")
     rac = sous.add_parser("raccourci", help="Windows : raccourci « omnipotent » avec le logo")
     rac.add_argument("--sans-bureau", action="store_true", help="seulement dans le dossier d'omnipotent")
     _commandes_edition(sous)
@@ -98,14 +98,12 @@ def main(argv: list[str] | None = None) -> int:
             from omnipotent.base import ouvrir as ouvrir_base
             from omnipotent.notion.importer import CONFIG
             from omnipotent.organisation import organiser
-            cx_org = ouvrir_base(a.base)
-            r = organiser(cx_org, CONFIG)
+            r = organiser(ouvrir_base(a.base), CONFIG)
             print("Axes : " + ", ".join(f"{k} ({v} termes)" for k, v in sorted(r["axes"].items())) if r["axes"]
                   else "Catégories déjà rangées.")
             print(f"Types de lien datés : {r['roles']}")
             print(f"Libellés de lien changés : {r['libelles']}")
-            from omnipotent.organisation import accorder_etats
-            print(f"Fiches « À revoir » passées « à relire » : {accorder_etats(cx_org, CONFIG['etat_selon_categorie'])}")
+            print(f"Encarts de types changés : {r['encarts']}")
             return 0
         if a.commande == "raccourci":
             from omnipotent.raccourci import ErreurRaccourci, creer_raccourcis
@@ -244,8 +242,11 @@ def _interface(a) -> int:
     def arreter() -> None:
         serveur.should_exit = True
 
+    from omnipotent.essai import Essais, info_essai
+    # « Essayer une PR » : seulement dans la version normale, installée avec git (pas dans un essai)
+    essais = Essais(RACINE, Path(a.base), url) if (RACINE / ".git").exists() and info_essai() is None else None
     app = creer_app(a.base, donnees, a.auteur, recuperer_au_demarrage=a.recuperer, arreter=arreter,
-                    sauvegarde_auto=a.sauvegarde_auto * 60 or None, poste=_poste(a))
+                    sauvegarde_auto=a.sauvegarde_auto * 60 or None, poste=_poste(a), essais=essais)
     serveur = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=a.port, log_level="warning",
                                             log_config=None))
     print(f"Interface sur {url} (bouton « Quitter » ou Ctrl+C pour arrêter)")

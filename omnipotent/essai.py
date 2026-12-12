@@ -1,0 +1,277 @@
+"""Essayer une demande de fusion (pull request) avant de la fusionner.
+
+Depuis l'interface (bouton « Essayer une PR »), Kothor choisit une PR dans la liste des PR
+ouvertes. omnipotent télécharge le code de cette PR dans ``essais/pr-N`` (à côté du code
+normal, jamais à sa place), y recopie la base, et lance cette version sur un autre port, sans
+dossier de données : elle ne synchronise rien et n'envoie rien. Ce qu'on y modifie reste dans la
+copie, effacée à la fermeture de l'essai. La version normale continue de tourner pendant ce temps.
+
+La liste vient de l'API de GitHub, avec les identifiants que git utilise déjà pour la
+synchronisation (``git credential fill``) : pas de jeton à créer. Si GitHub ne répond pas,
+repli sur ``git ls-remote`` (numéros seulement, PR déjà fusionnées retirées).
+"""
+
+import json
+import os
+import re
+import shutil
+import sqlite3
+import subprocess
+import sys
+import threading
+import time
+import tomllib
+import urllib.error
+import urllib.request
+import zipfile
+from pathlib import Path
+
+from omnipotent.processus import CREATE_NO_WINDOW, lancer
+
+PORT_ESSAI = 8766
+VARIABLE = "OMNIPOTENT_ESSAI"  # décrit l'essai à la version lancée (bandeau, bouton de retour)
+_SANS_INVITE = {"GIT_TERMINAL_PROMPT": "0", "GCM_INTERACTIVE": "never", "GIT_ASKPASS": "", "SSH_ASKPASS": ""}
+
+
+class ErreurEssai(Exception):
+    pass
+
+
+def info_essai() -> dict | None:
+    """Pour la version lancée en essai : numéro, titre et adresse de retour (sinon None)."""
+    texte = os.environ.get(VARIABLE)
+    if not texte:
+        return None
+    try:
+        d = json.loads(texte)
+    except ValueError:
+        return None
+    return d if isinstance(d, dict) else None
+
+
+def _git(code: Path, *args: str, entree: str | None = None, timeout: float = 120) -> str:
+    r = lancer(["git", "-c", "core.autocrlf=false", *args], cwd=code, capture_output=True, text=True,
+               encoding="utf-8", errors="replace", input=entree, timeout=timeout,
+               env={**os.environ, **_SANS_INVITE})
+    if r.returncode != 0:
+        raise ErreurEssai(f"git {args[0]} : {(r.stderr or r.stdout).strip()}")
+    return r.stdout
+
+
+def depot_github(url: str) -> tuple[str, str] | None:
+    """« https://github.com/kothor/omnipotent.git » → (« kothor », « omnipotent »)."""
+    m = re.search(r"github\.com[/:]([^/]+)/([^/]+?)(?:\.git)?/?$", url.strip())
+    return (m.group(1), m.group(2)) if m else None
+
+
+def jeton(code: Path) -> str | None:
+    """Le mot de passe (jeton) que git utilise pour github.com, sans rien demander à l'écran."""
+    try:
+        sortie = _git(code, "credential", "fill", entree="protocol=https\nhost=github.com\n\n", timeout=20)
+    except (ErreurEssai, OSError, subprocess.TimeoutExpired):
+        return None
+    for ligne in sortie.splitlines():
+        if ligne.startswith("password="):
+            return ligne[len("password="):] or None
+    return None
+
+
+def _api_github(chemin: str, jeton_: str | None, timeout: float = 15):
+    req = urllib.request.Request("https://api.github.com" + chemin, headers={
+        "Accept": "application/vnd.github+json", "User-Agent": "omnipotent",
+        **({"Authorization": f"Bearer {jeton_}"} if jeton_ else {})})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.load(r)
+
+
+def prs_ouvertes(code: Path, api=_api_github) -> dict:
+    """{"prs": [{numero, titre, auteur, maj, brouillon}], "complet": bool, "remarque": str}."""
+    code = Path(code)
+    url = _git(code, "config", "--get", "remote.origin.url").strip()
+    depot = depot_github(url)
+    remarque = ""
+    if depot:
+        try:
+            liste = api(f"/repos/{depot[0]}/{depot[1]}/pulls?state=open&per_page=50&sort=created&direction=desc",
+                        jeton(code))
+            return {"complet": True, "remarque": "", "prs": [
+                {"numero": p["number"], "titre": p["title"], "auteur": (p.get("user") or {}).get("login", ""),
+                 "maj": p.get("updated_at", ""), "brouillon": bool(p.get("draft"))} for p in liste]}
+        except (urllib.error.URLError, OSError, ValueError, KeyError, TypeError) as e:
+            remarque = f"GitHub n'a pas donné la liste ({e})"
+    # repli : les références des PR, moins celles déjà dans main (fusionnées)
+    refs = _git(code, "ls-remote", "origin", "refs/pull/*/head", timeout=60)
+    try:
+        dans_main = set(_git(code, "rev-list", "origin/main").split())
+    except ErreurEssai:
+        dans_main = set()
+    prs = []
+    for ligne in refs.splitlines():
+        sha, _, ref = ligne.partition("\t")
+        m = re.fullmatch(r"refs/pull/(\d+)/head", ref.strip())
+        if m and sha not in dans_main:
+            prs.append({"numero": int(m.group(1)), "titre": "", "auteur": "", "maj": "", "brouillon": False})
+    prs.sort(key=lambda p: -p["numero"])
+    return {"prs": prs[:15], "complet": False,
+            "remarque": (remarque + " : " if remarque else "")
+            + "titres indisponibles, et la liste peut contenir des PR fermées sans être fusionnées."}
+
+
+def dependances(pyproject: Path) -> list[str]:
+    try:
+        return sorted(tomllib.loads(pyproject.read_text(encoding="utf-8"))["project"].get("dependencies", []))
+    except (OSError, ValueError, KeyError):
+        return []
+
+
+def copier_base(source: Path, cible: Path) -> None:
+    """Copie cohérente de la base, même ouverte ailleurs (copie page à page de SQLite)."""
+    cible.parent.mkdir(parents=True, exist_ok=True)
+    src = sqlite3.connect(source)
+    dst = sqlite3.connect(cible)
+    try:
+        src.backup(dst)
+    finally:
+        dst.close()
+        src.close()
+
+
+def _python_de(venv: Path) -> Path:
+    if sys.platform == "win32":
+        return venv / "Scripts" / ("pythonw.exe" if (venv / "Scripts" / "pythonw.exe").exists() else "python.exe")
+    return venv / "bin" / "python"
+
+
+def _effacer(dossier: Path) -> None:
+    for _ in range(10):  # sous Windows, les fichiers peuvent rester verrouillés un instant après l'arrêt
+        shutil.rmtree(dossier, ignore_errors=True)
+        if not dossier.exists():
+            return
+        time.sleep(0.5)
+
+
+class Essais:
+    """Prépare, lance et ferme la version d'essai d'une PR (une seule à la fois)."""
+
+    def __init__(self, code: Path, base: Path, url_principale: str, port: int = PORT_ESSAI,
+                 python: str | None = None, api=_api_github):
+        self.code = Path(code)
+        self.base = Path(base)
+        self.dossier = self.code / "essais"
+        self.url_principale = url_principale
+        self.port = port
+        self.python = python or sys.executable
+        self.api = api
+        self.verrou = threading.Lock()
+        self.processus: subprocess.Popen | None = None
+        self.etat: dict = {"statut": "aucun"}  # aucun | preparation | lance | erreur
+
+    @property
+    def url(self) -> str:
+        return f"http://127.0.0.1:{self.port}/"
+
+    def lister(self) -> dict:
+        return prs_ouvertes(self.code, self.api)
+
+    def lancer(self, numero: int, titre: str = "", copier=None, attente: float = 90) -> bool:
+        """Prépare et lance l'essai en arrière-plan (avancement dans ``etat``). ``copier`` : fonction
+        qui fait la copie de la base (par défaut ``copier_base`` ; l'interface l'appelle hors synchronisation)."""
+        with self.verrou:
+            if self.etat["statut"] == "preparation":
+                return False
+            self.etat = {"statut": "preparation", "numero": numero, "titre": titre, "etape": "Démarrage"}
+        threading.Thread(target=self._preparer, args=(int(numero), titre, copier or copier_base, attente),
+                         daemon=True).start()
+        return True
+
+    def _etape(self, texte: str) -> None:
+        self.etat["etape"] = texte
+
+    def _preparer(self, numero: int, titre: str, copier, attente: float) -> None:
+        try:
+            self._etape("Arrêt d'un essai précédent")
+            self.fermer(garder_etat=True)
+            dossier = self.dossier / f"pr-{numero}"
+            self._etape(f"Téléchargement du code de la PR #{numero}")
+            _git(self.code, "fetch", "-q", "origin", f"+refs/pull/{numero}/head:refs/omnipotent-essai/pr-{numero}")
+            archive = self.dossier / f"pr-{numero}.zip"
+            self.dossier.mkdir(parents=True, exist_ok=True)
+            _git(self.code, "archive", "--format=zip", "-o", str(archive), f"refs/omnipotent-essai/pr-{numero}")
+            with zipfile.ZipFile(archive) as z:
+                z.extractall(dossier)
+            archive.unlink(missing_ok=True)
+            python = self.python
+            if dependances(dossier / "pyproject.toml") != dependances(self.code / "pyproject.toml"):
+                self._etape("Installation des composants demandés par la PR (une à deux minutes)")
+                venv = dossier / ".venv"
+                lancer([self.python, "-m", "venv", str(venv)], check=True, capture_output=True, timeout=300)
+                pip = venv / ("Scripts/python.exe" if sys.platform == "win32" else "bin/python")
+                lancer([str(pip), "-m", "pip", "install", "-q", *dependances(dossier / "pyproject.toml")],
+                       check=True, capture_output=True, timeout=600)
+                python = str(_python_de(venv))
+            self._etape("Copie de ta base (tes vraies données ne sont pas touchées)")
+            copier(self.base, dossier / "omnipotent.db")
+            self._etape("Lancement de la version d'essai")
+            info = {"numero": numero, "titre": titre, "retour": self.url_principale}
+            env = {**os.environ, VARIABLE: json.dumps(info, ensure_ascii=False), "PYTHONPATH": str(dossier)}
+            options = {"creationflags": CREATE_NO_WINDOW} if sys.platform == "win32" else {}
+            self.processus = subprocess.Popen(
+                [python, "-m", "omnipotent", "--base", str(dossier / "omnipotent.db"),
+                 "--donnees", str(dossier / "pas-de-donnees"), "interface", "--port", str(self.port),
+                 "--sans-navigateur", "--sauvegarde-auto", "0"],
+                cwd=dossier, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL, **options)
+            fin = time.monotonic() + attente
+            while time.monotonic() < fin:
+                if self.processus.poll() is not None:
+                    raise ErreurEssai("la version d'essai s'est arrêtée au démarrage" + self._fin_journal(dossier))
+                if self._repond():
+                    self.etat = {"statut": "lance", "numero": numero, "titre": titre, "url": self.url}
+                    return
+                time.sleep(0.5)
+            raise ErreurEssai("la version d'essai ne répond pas" + self._fin_journal(dossier))
+        except Exception as e:  # noqa: BLE001 — affiché tel quel dans l'interface
+            self.fermer(garder_etat=True)
+            self.etat = {"statut": "erreur", "numero": numero, "titre": titre, "erreur": str(e)}
+
+    @staticmethod
+    def _fin_journal(dossier: Path) -> str:
+        journal = dossier / "omnipotent.log"
+        if journal.exists():
+            lignes = journal.read_text(encoding="utf-8", errors="replace").strip().splitlines()[-6:]
+            if lignes:
+                return " :\n" + "\n".join(lignes)
+        return ""
+
+    def _repond(self) -> bool:
+        try:
+            with urllib.request.urlopen(self.url + "api/etat", timeout=2) as r:
+                return r.status == 200
+        except (OSError, ValueError):
+            return False
+
+    def fermer(self, garder_etat: bool = False) -> bool:
+        """Arrête la version d'essai et efface sa copie. Renvoie True s'il y avait un essai."""
+        y_avait = self.processus is not None or self._repond()
+        try:
+            urllib.request.urlopen(urllib.request.Request(self.url + "api/arreter", method="POST"), timeout=5)
+        except OSError:
+            pass
+        if self.processus is not None:
+            try:
+                self.processus.wait(timeout=30)
+            except subprocess.TimeoutExpired:
+                self.processus.kill()
+                self.processus.wait(timeout=10)
+            self.processus = None
+        if self.dossier.exists():
+            for d in self.dossier.iterdir():
+                _effacer(d) if d.is_dir() else d.unlink(missing_ok=True)
+        try:
+            for ref in _git(self.code, "for-each-ref", "--format=%(refname)", "refs/omnipotent-essai/").split():
+                _git(self.code, "update-ref", "-d", ref)
+        except (ErreurEssai, OSError):
+            pass
+        if not garder_etat:
+            self.etat = {"statut": "aucun"}
+        return y_avait

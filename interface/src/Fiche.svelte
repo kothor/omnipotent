@@ -192,17 +192,26 @@
     </p>
   {/if}
 
-  <!-- pourquoi la fiche est à relire : la section « À revoir » de sa note -->
-  {#if f.a_revoir && !edition}
-    <details class="a-revoir"><summary><strong>À revoir</strong> : {f.a_revoir.replace(/\]\([^)]*\)|<[^>]*>|[#*_`>\[\]-]/g, "").split("\n").find((l) => l.trim())?.trim().slice(0, 160)}…</summary>
-      <div class="note">{@html noteHtml(f.a_revoir)}</div>
-    </details>
+  <!-- encart, comme l'infobox de Wikipédia : l'essentiel, selon le type (défini dans le catalogue des types) -->
+  {#if f.encart?.length && !edition}
+    <aside class="encart">
+      <div class="encart-titre">{f.noms[0]?.texte}</div>
+      <dl>
+        {#each f.encart as e}
+          <dt>{e.libelle}</dt>
+          <dd>
+            {#each e.valeurs as v, i}{#if i}<br />{/if}{#each v as seg, j}{#if j}{" · "}{/if}{#if seg.id}<a href={"#/objet/" + seg.id}>{seg.date ? dateFr(seg.texte) : seg.texte}</a>{:else}{seg.date ? dateFr(seg.texte) : nombreFr(seg.texte)}{/if}{/each}{/each}
+            {#if e.reste}<span class="discret"> et {e.reste} autre{e.reste > 1 ? "s" : ""}</span>{/if}
+          </dd>
+        {/each}
+      </dl>
+    </aside>
   {/if}
 
   <!-- la note juste sous le titre, comme dans Notion ; une longue note garde ses sections de travail
        (À revoir, Ancienne note…) repliées -->
-  {#if (f.note_sans_a_revoir ?? f.note) && !edition}
-    {@const parties = decouperNote(f.note_sans_a_revoir ?? f.note_affichee ?? f.note)}
+  {#if f.note && !edition}
+    {@const parties = decouperNote(f.note_affichee ?? f.note)}
     <div class="note note-haut">{@html noteHtml(parties.debut)}</div>
     {#if parties.suite}
       <details class="suite-note"><summary>Suite de la note{#if parties.titres.length}{" : " + parties.titres.join(", ")}{/if}</summary>
@@ -246,7 +255,7 @@
     </dl>
   {/if}
 
-  {#if !edition && evenements.length}
+  {#if !edition && evenements.length && !f.encart?.length}
     <ul class="vie">
       {#each evenements as [libelle, g]}
         {#each g.objets as o}

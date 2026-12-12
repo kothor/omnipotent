@@ -127,9 +127,62 @@ CONFIG = {
         "Personnages:Parallèles": [None, "Parallèles"], "Cultures:Parallèles": [None, "Parallèles"],
         "Histoire:Parallèles": [None, "Parallèles"], "Biologie:Parallèles": [None, "Parallèles"],
     },
-    # catégories Notion qui disent que la fiche n'est pas terminée : son état de rédaction suit
-    # (sinon « validée », l'état par défaut, contredirait la marque)
-    "etat_selon_categorie": {"À revoir": "à relire", "À fusionner": "à relire", "À supprimer": "à relire"},
+    # encart de chaque type, comme l'infobox de Wikipédia (sortes d'entrées : voir edition.encart)
+    "encarts": {
+        "Personnage": [
+            {"lien": "Personnages:Naissance", "libelle": "Naissance"},
+            {"lien": "Personnages:Mort", "libelle": "Mort"},
+            {"sorte": "duree", "libelle": "Âge à la mort"},
+            {"lien": "Personnages:Culture", "libelle": "Culture"},
+            {"lien": "Personnages:Espèce", "libelle": "Espèce"},
+            {"sorte": "univers", "libelle": "Univers"},
+        ],
+        "Faction": [
+            {"axe": "forme-faction", "libelle": "Forme"},
+            {"lien": "Factions:Apparition", "libelle": "Apparition"},
+            {"lien": "Factions:Disparition", "libelle": "Disparition"},
+            {"sorte": "duree", "libelle": "Durée"},
+            {"lien": "Factions:Géographie", "libelle": "Territoire", "max": 3},
+            {"lien": "Factions:Culture dominante", "libelle": "Culture dominante", "max": 4},
+            {"lien": "Factions:Hérite de", "libelle": "Prédécesseur"},
+            {"inverse": "Factions:Hérite de", "libelle": "Successeurs"},
+            {"lien": "Factions:élément parent", "libelle": "Élément parent"},
+            {"sorte": "univers", "libelle": "Univers"},
+        ],
+        "Événement": [
+            {"sorte": "periode", "libelle": "Date"},
+            {"axe": "sorte", "libelle": "Sorte"},
+            {"lien": "Histoire:Géographie", "libelle": "Lieu", "max": 3},
+            {"lien": "Histoire:Factions (événements)", "libelle": "Factions", "max": 5},
+            {"lien": "Histoire:Personnages", "libelle": "Personnages", "max": 5},
+            {"sorte": "univers", "libelle": "Univers"},
+        ],
+        "Culture": [
+            {"lien": "Cultures:élément parent", "libelle": "Élément parent"},
+            {"lien": "Cultures:Dérive de", "libelle": "Dérive de"},
+            {"inverse": "Factions:Culture dominante", "libelle": "Factions liées", "compte": True},
+            {"inverse": "Personnages:Culture", "libelle": "Personnages liés", "compte": True},
+            {"sorte": "univers", "libelle": "Univers"},
+        ],
+        "Lieu": [
+            {"champ": "Type", "libelle": "Type"},
+            {"lien": "Géographie:Élément parent", "libelle": "Élément parent"},
+            {"sorte": "univers", "libelle": "Univers"},
+        ],
+        "Population": [
+            {"champ": "Total (fin)", "libelle": "Effectif"},
+            {"lien": "Population:Cultures", "libelle": "Cultures"},
+            {"inverse": "Factions:Related to Population (Factions)", "libelle": "Faction"},
+            {"sorte": "univers", "libelle": "Univers"},
+        ],
+        "Espèce": [
+            {"lien": "Biologie:Apparition", "libelle": "Apparition"},
+            {"lien": "Biologie:Extinction", "libelle": "Extinction"},
+            {"lien": "Biologie:Ancêtre probable", "libelle": "Ancêtre probable"},
+            {"lien": "Biologie:Géographie", "libelle": "Régions", "max": 3},
+            {"sorte": "univers", "libelle": "Univers"},
+        ],
+    },
 }
 
 TYPES_SYSTEME = ["Type", "Source", "Ligne temporelle"]
@@ -313,12 +366,9 @@ class Importeur:
             cx.execute("INSERT INTO note (objet_id, markdown) VALUES (?,?)", (o, note))
         cx.execute("INSERT INTO citation (source_id, cible_table, cible_id, localisation, role) "
                    "VALUES (?,?,?,?, 'provenance')", (self.source_export, "objet", o, p.notion_id))
-        # catégories -> classements ; une catégorie « À revoir »… donne aussi l'état de rédaction
-        etat = "validée"
+        # catégories -> classements
         for cible in extraire_ids(p.proprietes.get(CONFIG["categories"], "")):
             titre = self.par_id[cible].titre if cible in self.par_id else None
-            if titre in CONFIG["etat_selon_categorie"]:
-                etat = CONFIG["etat_selon_categorie"][titre]
             if titre:
                 terme = self._terme("axe:categories-notion", titre, oid(cible))
                 cx.execute("INSERT INTO classement (objet_id, terme_id) VALUES (?,?)", (o, terme))
@@ -329,7 +379,6 @@ class Importeur:
                 terme = self._terme("axe:" + axe.lower(), p.proprietes[colonne].strip())
                 cx.execute("INSERT INTO classement (objet_id, terme_id, provenance) VALUES (?,?, 'calculé')",
                            (o, terme))
-        cx.execute("UPDATE objet SET etat_redaction=? WHERE id=?", (etat, o))
         if multiple:
             cx.execute("INSERT INTO valeur (objet_id, champ_id, texte) VALUES (?,?,?)",
                        (o, self._champ(tid(racine), multiple[0]), multiple[1]))

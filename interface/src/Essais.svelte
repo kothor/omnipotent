@@ -1,0 +1,57 @@
+<script>
+  // « Essayer une PR » : choisir une demande de fusion ouverte et ouvrir sa version sur une copie de la base.
+  import { api } from "./api.js";
+
+  let { onfermer } = $props();
+  let liste = $state(null);
+  let erreur = $state("");
+  let essai = $state(null);  // état de la préparation, suivi par /api/etat
+
+  api.essaisPrs().then((r) => (liste = r)).catch((e) => (erreur = e.message));
+
+  const date = (iso) => iso ? new Date(iso).toLocaleString("fr", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }) : "";
+
+  async function essayer(pr) {
+    erreur = "";
+    try { await api.lancerEssai({ numero: pr.numero, titre: pr.titre }); } catch (e) { erreur = e.message; return; }
+    for (;;) {
+      await new Promise((r) => setTimeout(r, 700));
+      try { essai = (await api.etat()).essais; } catch (e) { erreur = e.message; return; }
+      if (essai?.statut === "lance") { location.href = essai.url; return; }
+      if (essai?.statut === "erreur") { erreur = essai.erreur; essai = null; return; }
+    }
+  }
+</script>
+
+<div class="fond-essais" onclick={(e) => { if (e.target === e.currentTarget && !essai) onfermer(); }} role="presentation">
+  <div class="panneau-essais" role="dialog" aria-label="Essayer une PR">
+    <h1>Essayer une PR avant de la fusionner</h1>
+    <p class="discret">La version de la PR s'ouvre sur une <strong>copie</strong> de ta base : elle ne synchronise rien et
+      n'envoie rien. Tu peux tout y modifier sans risque ; la copie est effacée quand tu fermes l'essai, et tu reviens ici.</p>
+    {#if essai}
+      <div class="progression">
+        <p><strong>PR #{essai.numero}</strong> {essai.titre}</p>
+        <p>{essai.etape}…</p>
+        <progress></progress>
+      </div>
+    {:else if liste === null && !erreur}
+      <p>Recherche des PR ouvertes…</p>
+    {:else if liste}
+      {#if liste.remarque}<p class="discret">Liste incomplète : {liste.remarque}</p>{/if}
+      {#if liste.prs.length}
+        <ul class="liste-essais">
+          {#each liste.prs as pr (pr.numero)}
+            <li>
+              <button class="principal" onclick={() => essayer(pr)}>Essayer</button>
+              <span><strong>#{pr.numero}</strong> {pr.titre || "(titre indisponible)"}
+                {#if pr.brouillon}<span class="badge">brouillon</span>{/if}
+                {#if pr.maj}<span class="discret">· mise à jour le {date(pr.maj)}</span>{/if}</span>
+            </li>
+          {/each}
+        </ul>
+      {:else}<p>Aucune PR ouverte en ce moment.</p>{/if}
+    {/if}
+    {#if erreur}<p class="erreur" style="white-space: pre-wrap">{erreur}</p>{/if}
+    {#if !essai}<p><button onclick={onfermer}>Fermer</button></p>{/if}
+  </div>
+</div>
