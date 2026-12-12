@@ -47,9 +47,9 @@ Proposition du 10/12/2026, écrite sans relire la base. Les versions des outils 
 Le développement se fait dans le cloud (par Claude, sur GitHub) ; sur le PC, Kothor n'a qu'à installer les outils, récupérer le code et lancer l'appli.
 
 - **12-13/12** : poste de travail, CI et tests, analyse de l'export, échantillon de test. Il faut que l'export soit accessible depuis le cloud (déposé dans le projet).
-- **14-16/12** : schéma (objets, types, champs, relations, dates, historique) et importeur complet sur toute la base, avec rapport des liens non retrouvés.
+- **14-16/12** : schéma (objets, types, champs, relations, dates, sources et citations, historique) et importeur complet sur toute la base, sources existantes comprises, avec rapport des liens non retrouvés.
 - **17/12** : dépôt de données privé en fichiers texte, reconstruction de la base SQLite au démarrage, synchronisation (récupérer / envoyer). Essai complet PC ↔ cloud.
-- **18/12** : outil en ligne de commande pour chercher, lire, créer et modifier des objets, avec historique. C'est ce qui permet à Claude de travailler sur la base depuis le cloud.
+- **18/12** : outil en ligne de commande pour chercher, lire, créer et modifier des objets, avec historique et citation des sources. C'est ce qui permet à Claude de travailler sur la base depuis le cloud.
 - **19-20/12** : interface locale minimale : liste, fiche, recherche, édition simple.
 - **21/12** : répétition générale : une journée de travail réel depuis le cloud, sans le PC, puis corrections.
 - **22/12** : marge et gel. Notion reste intact en lecture, comme filet de sécurité.

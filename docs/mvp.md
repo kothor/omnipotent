@@ -66,6 +66,15 @@ En v1, l'interface montre l'identifiant, le type et les dates des relations, les
 - **Modifications en brouillon (propositions)** : un lot de changements sur une ou plusieurs fiches existantes, pas encore appliqué. Il a un auteur (Kothor, Claude, Claudine, ou l'import Notion en cas de conflit), une description, et se lit comme un avant/après. On l'accepte ou on le refuse ; accepté, il est appliqué et inscrit dans l'historique avec son auteur. Par défaut, ce que proposent Claude et Claudine passe par là.
 - En v1 : l'état de rédaction complet ; les propositions dans le schéma, avec un écran simple qui les liste, montre l'avant/après et permet d'accepter ou refuser un lot entier. En v2 : accepter ou refuser changement par changement, retoucher une proposition avant de l'accepter.
 
+## Gestion des sources (détail, 12/12)
+
+- **Les sources sont des objets** de type « Source », avec des sous-types déclarés : ouvrage, article, page web, jeu de données (Archigos, COW, Cliopatria…), entité Wikidata, page Notion d'origine, et aussi **sources internes à un univers** (chronique, archive, témoignage fictifs), qui rejoignent le champ « selon ».
+- **Une citation relie une source à un fait** : la valeur d'un champ, une date, une relation, une perception, un classement ou l'existence même d'un objet. Elle porte : où chercher dans la source (page, URL, QID, ligne du jeu de données), un extrait éventuel, la date de consultation, un **degré de certitude** (vocabulaire déclaré dans le catalogue, pas codé en dur) et un rôle (confirme, contredit, nuance).
+- Plusieurs sources par fait : les contradictions restent visibles au lieu d'être écrasées.
+- **À l'import** : chaque fait importé cite la page Notion d'origine (export du 10/12), et les sources déjà présentes dans Notion (propriété Source, QID Wikidata, jeux de données) deviennent des objets Source reliés.
+- Requêtes utiles : faits sans source, faits à une seule source, faits contredits, tout ce qui vient d'une source donnée.
+- En v1 (avant le 23/12) : le schéma, la reprise à l'import, et l'ajout de sources par l'outil en ligne de commande (pour que Claude source ce qu'il écrit depuis le cloud) ; affichage des sources sur la fiche. En v2 : saisie confortable dans l'interface, écran des contradictions.
+
 ## Catégorisation robuste (exigence du 11/12, au cœur du schéma v1)
 
 - **Le type** dit ce qu'est une fiche (Événement > Guerre > Guerre civile ; Scène > Scène d'action). Chaque fiche a un seul type, dans un arbre.
