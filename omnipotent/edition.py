@@ -1,0 +1,500 @@
+"""Lecture et édition de la base, pour la ligne de commande (et plus tard l'interface).
+
+Toute modification passe par ``Edition`` : elle se fait dans une transaction, met à jour la
+recherche plein texte et laisse une ligne d'historique (auteur, avant, après) sur l'objet.
+Un objet ainsi modifié n'est plus écrasé par un nouvel import Notion.
+
+Rien n'est codé en dur : types, champs, axes, termes et types de relations sont lus dans les
+catalogues de la base. Ce module refuse ce qui n'y figure pas, sauf demande explicite
+(``creer_champ``).
+"""
+
+import json
+import re
+import sqlite3
+import uuid
+
+from omnipotent.temps import analyser_date, formater_date
+
+ESPACE = uuid.UUID("6f6d6e69-706f-7465-6e74-2d6e6f74696f")  # le même que l'import (sources par URL)
+MAINTENANT = "strftime('%Y-%m-%dT%H:%M:%SZ','now')"
+
+
+class ErreurEdition(Exception):
+    """Demande impossible : référence inconnue ou ambiguë, valeur illisible…"""
+
+
+# -- lecture ----------------------------------------------------------------------------------------
+
+def nom_principal(cx: sqlite3.Connection, o: str) -> str:
+    r = cx.execute("SELECT texte FROM nom WHERE objet_id=? ORDER BY sorte != 'principal', id", (o,)).fetchone()
+    return r[0] if r else o
+
+
+def resoudre(cx: sqlite3.Connection, ref: str) -> str:
+    """Identifiant d'un objet à partir de son identifiant, de son identifiant Notion ou de son nom exact."""
+    ref = ref.strip()
+    if cx.execute("SELECT 1 FROM objet WHERE id=?", (ref,)).fetchone():
+        return ref
+    hexa = ref.replace("-", "").lower()
+    if re.fullmatch(r"[0-9a-f]{32}", hexa):
+        r = cx.execute("SELECT id FROM objet WHERE notion_id=?", (hexa,)).fetchone()
+        if r:
+            return r[0]
+    ids = [r[0] for r in cx.execute("SELECT DISTINCT objet_id FROM nom WHERE texte = ? COLLATE NOCASE", (ref,))]
+    if len(ids) == 1:
+        return ids[0]
+    if not ids:
+        raise ErreurEdition(f"aucun objet « {ref} » (chercher d'abord avec « chercher »)")
+    def indices(i: str) -> str:  # quelques classements, pour reconnaître le bon (univers…)
+        termes = [r[0] for r in cx.execute("SELECT DISTINCT t.libelle FROM classement c JOIN terme t ON t.id = c.terme_id "
+                                           "WHERE c.objet_id=? ORDER BY t.libelle LIMIT 4", (i,))]
+        return f" — {', '.join(termes)}" if termes else ""
+    choix = "\n".join(f"  {i}  [{type_de(cx, i)}] {nom_principal(cx, i)}{indices(i)}" for i in ids[:20])
+    raise ErreurEdition(f"« {ref} » désigne {len(ids)} objets, préciser l'identifiant :\n{choix}")
+
+
+def type_de(cx: sqlite3.Connection, o: str) -> str:
+    r = cx.execute("SELECT t.code FROM objet o JOIN type t ON t.objet_id = o.type_id WHERE o.id=?", (o,)).fetchone()
+    return r[0] if r else "?"
+
+
+def resoudre_type(cx: sqlite3.Connection, code: str) -> str:
+    r = cx.execute("SELECT objet_id FROM type WHERE code = ? COLLATE NOCASE", (code.strip(),)).fetchone()
+    if not r:
+        raise ErreurEdition(f"type inconnu : « {code} » (liste : « types »)")
+    return r[0]
+
+
+def ascendance(cx: sqlite3.Connection, type_id: str) -> list[str]:
+    """Le type, puis ses parents jusqu'à la racine."""
+    chaine = []
+    while type_id and type_id not in chaine:
+        chaine.append(type_id)
+        r = cx.execute("SELECT parent_id FROM type WHERE objet_id=?", (type_id,)).fetchone()
+        type_id = r[0] if r else None
+    return chaine
+
+
+def _sous_types(cx: sqlite3.Connection, type_id: str) -> list[str]:
+    return [r[0] for r in cx.execute(
+        "WITH RECURSIVE t(id) AS (SELECT ? UNION SELECT type.objet_id FROM type JOIN t ON type.parent_id = t.id) "
+        "SELECT id FROM t", (type_id,))]
+
+
+def chercher(cx: sqlite3.Connection, texte: str, type_code: str | None = None, limite: int = 20) -> list[dict]:
+    """Recherche plein texte (noms d'abord, puis notes), accents et casse ignorés."""
+    mots = [m for m in re.split(r"\s+", texte.strip()) if m]
+    if not mots:
+        return []
+    requete = " ".join('"' + m.replace('"', '""') + '"' for m in mots)
+    sql = ("SELECT r.objet_id, bm25(recherche, 0, 10, 1) AS score FROM recherche r "
+           "JOIN objet o ON o.id = r.objet_id WHERE recherche MATCH ?")
+    params: list = [requete]
+    if type_code:
+        types = _sous_types(cx, resoudre_type(cx, type_code))
+        sql += f" AND o.type_id IN ({','.join('?' * len(types))})"
+        params += types
+    sql += " ORDER BY score LIMIT ?"
+    params.append(limite)
+    resultats = []
+    for o, _ in cx.execute(sql, params).fetchall():
+        resultats.append({"id": o, "type": type_de(cx, o), "nom": nom_principal(cx, o)})
+    exact = texte.strip().casefold()
+    resultats.sort(key=lambda r: r["nom"].casefold() != exact)  # le nom exact en tête
+    return resultats
+
+
+def _valeur_affichee(v: sqlite3.Row) -> str:
+    if v["date_giga"] is not None:
+        return formater_date(v["date_giga"], v["date_reste"], v["date_precision"])
+    if v["texte"] is not None:
+        return v["texte"]
+    if v["nombre"] is not None:
+        return f"{v['nombre']:g}"
+    return ""
+
+
+def fiche(cx: sqlite3.Connection, o: str, limite_relations: int | None = 50, entrantes: bool = True) -> dict:
+    """Tout ce qu'on sait d'un objet, sous une forme lisible."""
+    obj = cx.execute("SELECT * FROM objet WHERE id=?", (o,)).fetchone()
+    if not obj:
+        raise ErreurEdition(f"objet inconnu : {o}")
+    note = cx.execute("SELECT markdown FROM note WHERE objet_id=?", (o,)).fetchone()
+    champs = [{"champ": v["code"], "valeur": _valeur_affichee(v)} for v in cx.execute(
+        "SELECT c.code, v.* FROM valeur v JOIN champ c ON c.id = v.champ_id WHERE v.objet_id=? ORDER BY c.code, v.id",
+        (o,))]
+    classements = [f"{r[0]}:{r[1]}" + (" (calculé)" if r[2] == "calculé" else "") for r in cx.execute(
+        "SELECT a.code, t.libelle, c.provenance FROM classement c JOIN terme t ON t.id = c.terme_id "
+        "JOIN axe a ON a.id = t.axe_id WHERE c.objet_id=? ORDER BY a.code, t.libelle", (o,))]
+
+    def groupes(sql: str, sens: str) -> dict[str, dict]:
+        res: dict[str, dict] = {}
+        for r in cx.execute(sql, (o,)):
+            libelle = r["libelle"] if sens == "sortant" else (r["libelle_inverse"] or r["libelle"])
+            if sens == "entrant" and not r["libelle_inverse"] and not r["symetrique"]:
+                libelle = f"← {r['libelle']} [{r['code']}]"  # pas de libellé inverse : on montre le lien d'origine
+            g = res.setdefault(libelle, {"type_relation": r["code"], "objets": [], "total": 0})
+            g["total"] += 1
+            if limite_relations is None or len(g["objets"]) < limite_relations:
+                autre = r["cible_id"] if sens == "sortant" else r["source_id"]
+                g["objets"].append({"id": autre, "nom": nom_principal(cx, autre)})
+        return res
+
+    base = ("SELECT r.*, t.code, t.libelle, t.libelle_inverse, t.symetrique FROM relation r "
+            "JOIN type_relation t ON t.id = r.type_relation_id ")
+    sortantes = groupes(base + "WHERE r.source_id=? ORDER BY t.libelle, r.ordre, r.id", "sortant")
+    entrantes = groupes(base + "WHERE r.cible_id=? ORDER BY t.libelle, r.ordre, r.id", "entrant") if entrantes else {}
+    citations = [{"source": nom_principal(cx, r["source_id"]), "source_id": r["source_id"],
+                  "localisation": r["localisation"], "extrait": r["extrait"]}
+                 for r in cx.execute("SELECT * FROM citation WHERE cible_table='objet' AND cible_id=? ORDER BY id", (o,))]
+    historique = [dict(r) for r in cx.execute(
+        "SELECT le, auteur, action FROM historique WHERE table_nom='objet' AND ligne_id=? ORDER BY id DESC LIMIT 5",
+        (o,))]
+    return {
+        "id": o, "notion_id": obj["notion_id"], "type": type_de(cx, o),
+        "noms": [{"texte": r[0], "sorte": r[1]} for r in cx.execute(
+            "SELECT texte, sorte FROM nom WHERE objet_id=? ORDER BY sorte != 'principal', id", (o,))],
+        "etat_redaction": obj["etat_redaction"], "statut_canonique": obj["statut_canonique"],
+        "champs": champs, "classements": classements,
+        "relations": sortantes, "relations_entrantes": entrantes,
+        "note": note[0] if note else "", "citations": citations,
+        "historique": historique, "modifie_le": obj["modifie_le"],
+    }
+
+
+def fiche_en_texte(f: dict) -> str:
+    lignes = [f"# {f['noms'][0]['texte'] if f['noms'] else f['id']}",
+              f"id : {f['id']}   type : {f['type']}   état : {f['etat_redaction']}   statut : {f['statut_canonique']}"]
+    autres = [n["texte"] + (f" ({n['sorte']})" if n["sorte"] != "alias" else "") for n in f["noms"][1:]]
+    if autres:
+        lignes.append("autres noms : " + " ; ".join(autres))
+    if f["champs"]:
+        lignes.append("\n## Champs")
+        lignes += [f"- {c['champ']} : {c['valeur']}" for c in f["champs"]]
+    if f["classements"]:
+        lignes.append("\n## Classements")
+        lignes += [f"- {c}" for c in f["classements"]]
+    for titre, cle in (("Relations", "relations"), ("Relations entrantes", "relations_entrantes")):
+        if f[cle]:
+            lignes.append(f"\n## {titre}")
+            for libelle, g in f[cle].items():
+                noms = ", ".join(f"{x['nom']} [{x['id']}]" for x in g["objets"])
+                reste = g["total"] - len(g["objets"])
+                lignes.append(f"- {libelle} : {noms}" + (f" … et {reste} autres (--tout)" if reste else ""))
+    if f["note"]:
+        lignes += ["\n## Note", f["note"]]
+    if f["citations"]:
+        lignes.append("\n## Sources")
+        lignes += [f"- {c['source']}" + (f" — {c['localisation']}" if c["localisation"] else "")
+                   + (f" — « {c['extrait']} »" if c["extrait"] else "") for c in f["citations"]]
+    if f["historique"]:
+        lignes.append("\n## Derniers changements")
+        lignes += [f"- {h['le']} {h['auteur']} : {h['action']}" for h in f["historique"]]
+    return "\n".join(lignes)
+
+
+def lister_types(cx: sqlite3.Connection) -> list[dict]:
+    comptes = dict(cx.execute("SELECT type_id, count(*) FROM objet GROUP BY type_id").fetchall())
+    return [{"code": r[0], "parent": r[1], "objets": comptes.get(r[2], 0)} for r in cx.execute(
+        "SELECT t.code, p.code, t.objet_id FROM type t LEFT JOIN type p ON p.objet_id = t.parent_id ORDER BY t.code")]
+
+
+def lister_champs(cx: sqlite3.Connection, type_code: str) -> list[dict]:
+    chaine = ascendance(cx, resoudre_type(cx, type_code))
+    return [{"code": r[0], "nature": r[1], "type": r[2]} for r in cx.execute(
+        f"SELECT c.code, c.nature, t.code FROM champ c JOIN type t ON t.objet_id = c.type_id "
+        f"WHERE c.type_id IN ({','.join('?' * len(chaine))}) ORDER BY c.code", chaine)]
+
+
+def lister_types_relation(cx: sqlite3.Connection, pour: str | None = None) -> list[dict]:
+    """Types de relation, avec le nombre d'usages ; ``pour`` = un objet : ceux que son type utilise déjà."""
+    sql = ("SELECT t.code, t.libelle, t.libelle_inverse, t.symetrique, count(r.id) FROM type_relation t "
+           "LEFT JOIN relation r ON r.type_relation_id = t.id ")
+    params: list = []
+    if pour:
+        sql += "LEFT JOIN objet s ON s.id = r.source_id WHERE s.type_id = ? "
+        params.append(cx.execute("SELECT type_id FROM objet WHERE id=?", (resoudre(cx, pour),)).fetchone()[0])
+    sql += "GROUP BY t.id ORDER BY t.code"
+    return [{"code": r[0], "libelle": r[1], "libelle_inverse": r[2], "symetrique": bool(r[3]), "usages": r[4]}
+            for r in cx.execute(sql, params)]
+
+
+def lister_termes(cx: sqlite3.Connection, axe: str) -> list[str]:
+    return [r[0] for r in cx.execute(
+        "SELECT t.libelle FROM terme t JOIN axe a ON a.id = t.axe_id WHERE a.code = ? ORDER BY t.libelle", (axe,))]
+
+
+def historique(cx: sqlite3.Connection, o: str, limite: int = 20) -> list[dict]:
+    return [dict(r) for r in cx.execute(
+        "SELECT le, auteur, action, avant, apres FROM historique WHERE table_nom='objet' AND ligne_id=? "
+        "ORDER BY id DESC LIMIT ?", (o, limite))]
+
+
+# -- édition ----------------------------------------------------------------------------------------
+
+class Edition:
+    """Modifications d'un auteur, chacune dans une transaction, avec historique."""
+
+    def __init__(self, cx: sqlite3.Connection, auteur: str):
+        if not auteur.strip():
+            raise ErreurEdition("l'auteur est obligatoire")
+        self.cx, self.auteur = cx, auteur.strip()
+
+    # outils internes ----------------------------------------------------------------------------
+    def _transaction(self, fonction, *args, **kw):
+        self.cx.execute("BEGIN")
+        try:
+            resultat = fonction(*args, **kw)
+            self.cx.execute("COMMIT")
+            return resultat
+        except BaseException:
+            self.cx.execute("ROLLBACK")
+            raise
+
+    def _etat(self, o: str) -> dict:
+        """Photo compacte de l'objet pour l'historique (sans les relations entrantes)."""
+        f = fiche(self.cx, o, limite_relations=None, entrantes=False)
+        return {"type": f["type"], "noms": f["noms"], "etat_redaction": f["etat_redaction"],
+                "champs": f["champs"], "classements": f["classements"], "note": f["note"],
+                "relations": {k: [x["id"] for x in g["objets"]] for k, g in f["relations"].items()},
+                "citations": [[c["source_id"], c["localisation"]] for c in f["citations"]]}
+
+    def _historiser(self, o: str, action: str, avant: dict | None, apres: dict | None) -> None:
+        dump = lambda x: None if x is None else json.dumps(x, ensure_ascii=False, sort_keys=True)
+        self.cx.execute("INSERT INTO historique (auteur, table_nom, ligne_id, action, avant, apres) "
+                        "VALUES (?, 'objet', ?, ?, ?, ?)", (self.auteur, o, action, dump(avant), dump(apres)))
+        self.cx.execute(f"UPDATE objet SET modifie_le={MAINTENANT} WHERE id=?", (o,))
+
+    def _rafraichir_recherche(self, o: str) -> None:
+        self.cx.execute("DELETE FROM recherche WHERE objet_id=?", (o,))
+        self.cx.execute(
+            "INSERT INTO recherche (objet_id, noms, note) SELECT ?, "
+            "(SELECT group_concat(texte, ' ') FROM nom WHERE objet_id=?), "
+            "coalesce((SELECT markdown FROM note WHERE objet_id=?), '')", (o, o, o))
+
+    def _champ(self, o: str, code: str, creer: bool, exemple: str) -> sqlite3.Row:
+        type_id = self.cx.execute("SELECT type_id FROM objet WHERE id=?", (o,)).fetchone()[0]
+        chaine = ascendance(self.cx, type_id)
+        marques = ",".join("?" * len(chaine))
+        r = self.cx.execute(f"SELECT * FROM champ WHERE type_id IN ({marques}) AND (code = ? COLLATE NOCASE "
+                            f"OR libelle = ? COLLATE NOCASE)", (*chaine, code, code)).fetchone()
+        if r:
+            return r
+        if not creer:
+            raise ErreurEdition(f"le type « {type_de(self.cx, o)} » n'a pas de champ « {code} » "
+                                f"(liste : « champs {type_de(self.cx, o)} » ; pour le créer : --creer-champ)")
+        racine = chaine[-1]  # le champ est déclaré sur le type racine : tous les sous-types en héritent
+        nature = "nombre" if _nombre(exemple) is not None else "texte"
+        cid = f"champ:{racine[5:]}:{code}"
+        self.cx.execute("INSERT INTO champ (id, type_id, code, libelle, nature) VALUES (?,?,?,?,?)",
+                        (cid, racine, code, code, nature))
+        return self.cx.execute("SELECT * FROM champ WHERE id=?", (cid,)).fetchone()
+
+    def _poser_valeur(self, o: str, code: str, valeur: str, creer: bool) -> None:
+        champ = self._champ(o, code, creer, valeur)
+        self.cx.execute("DELETE FROM valeur WHERE objet_id=? AND champ_id=? AND debut_giga IS NULL "
+                        "AND fin_giga IS NULL AND selon_id IS NULL", (o, champ["id"]))
+        if champ["nature"] == "date":
+            try:
+                d = analyser_date(valeur)
+            except ValueError as e:
+                raise ErreurEdition(str(e)) from None
+            giga, reste = d.instant.en_paire()
+            self.cx.execute("INSERT INTO valeur (objet_id, champ_id, date_giga, date_reste, date_precision) "
+                            "VALUES (?,?,?,?,?)", (o, champ["id"], giga, reste, d.precision.value))
+        else:
+            self.cx.execute("INSERT INTO valeur (objet_id, champ_id, texte, nombre) VALUES (?,?,?,?)",
+                            (o, champ["id"], valeur, _nombre(valeur)))
+
+    def _terme(self, ref: str) -> str:
+        if ":" not in ref:
+            raise ErreurEdition(f"classement attendu sous la forme axe:terme, reçu « {ref} »")
+        axe, libelle = (x.strip() for x in ref.split(":", 1))
+        r = self.cx.execute(
+            "SELECT t.id FROM terme t JOIN axe a ON a.id = t.axe_id WHERE a.code = ? AND (t.libelle = ? COLLATE NOCASE "
+            "OR t.id IN (SELECT terme_id FROM synonyme WHERE texte = ? COLLATE NOCASE))", (axe, libelle, libelle)
+        ).fetchone()
+        if not r:
+            raise ErreurEdition(f"terme inconnu : « {libelle} » dans l'axe « {axe} » (liste : « termes {axe} »)")
+        return r[0]
+
+    def _source(self, ref: str) -> tuple[str, str | None]:
+        """Une URL (crée au besoin la source « Page web ») ou un objet existant."""
+        if re.match(r"https?://", ref):
+            sid = "source:" + str(uuid.uuid5(ESPACE, ref))
+            if not self.cx.execute("SELECT 1 FROM objet WHERE id=?", (sid,)).fetchone():
+                type_page = resoudre_type(self.cx, "Page web")
+                self.cx.execute("INSERT INTO objet (id, type_id) VALUES (?,?)", (sid, type_page))
+                self.cx.execute("INSERT INTO nom (objet_id, texte) VALUES (?,?)", (sid, ref))
+                self.cx.execute("INSERT OR IGNORE INTO champ (id, type_id, code, libelle, nature) "
+                                "VALUES ('champ:Source:url', 'type:Source', 'url', 'url', 'texte')")
+                self.cx.execute("INSERT INTO valeur (objet_id, champ_id, texte) VALUES (?, 'champ:Source:url', ?)",
+                                (sid, ref))
+                self._historiser(sid, "création", None, {"url": ref})
+                self._rafraichir_recherche(sid)
+            return sid, ref
+        return resoudre(self.cx, ref), None
+
+    def _citer(self, cible_table: str, cible_id: str, sources: list[str], extrait: str | None) -> None:
+        for ref in sources:
+            sid, url = self._source(ref)
+            self.cx.execute("INSERT INTO citation (source_id, cible_table, cible_id, localisation, extrait, "
+                            "consulte_le) VALUES (?,?,?,?,?, date('now'))", (sid, cible_table, cible_id, url, extrait))
+
+    def _type_relation(self, ref: str, source: str) -> tuple[str, bool]:
+        """(identifiant, inversé ?) d'après le code, le libellé ou le libellé inverse."""
+        r = self.cx.execute("SELECT id FROM type_relation WHERE code = ? COLLATE NOCASE", (ref,)).fetchone()
+        if r:
+            return r[0], False
+        trouves = [(x[0], False) for x in self.cx.execute(
+            "SELECT id FROM type_relation WHERE libelle = ? COLLATE NOCASE", (ref,))]
+        trouves += [(x[0], True) for x in self.cx.execute(
+            "SELECT id FROM type_relation WHERE libelle_inverse = ? COLLATE NOCASE", (ref,))]
+        if len(trouves) > 1:  # départager par l'usage : le type de relation déjà employé par ce type d'objet
+            type_id = self.cx.execute("SELECT type_id FROM objet WHERE id=?", (source,)).fetchone()[0]
+            col = {False: "source_id", True: "cible_id"}
+            usages = [t for t in trouves if self.cx.execute(
+                f"SELECT 1 FROM relation r JOIN objet o ON o.id = r.{col[t[1]]} "
+                "WHERE r.type_relation_id=? AND o.type_id=? LIMIT 1", (t[0], type_id)).fetchone()]
+            if len(usages) == 1:
+                return usages[0]
+            codes = ", ".join(self.cx.execute("SELECT code FROM type_relation WHERE id=?", (t[0],)).fetchone()[0]
+                              for t in trouves)
+            raise ErreurEdition(f"« {ref} » est ambigu, préciser le code parmi : {codes}")
+        if not trouves:
+            raise ErreurEdition(f"type de relation inconnu : « {ref} » (liste : « types-relation --pour <objet> »)")
+        return trouves[0]
+
+    # opérations ---------------------------------------------------------------------------------
+    def creer(self, type_code: str, nom: str, note: str | None = None, champs: dict[str, str] | None = None,
+              classements: list[str] = (), sources: list[str] = (), extrait: str | None = None,
+              etat: str = "validée", creer_champ: bool = False) -> str:
+        def faire() -> str:
+            if not nom.strip():
+                raise ErreurEdition("le nom est obligatoire")
+            type_id = resoudre_type(self.cx, type_code)
+            o = str(uuid.uuid4())
+            self.cx.execute("INSERT INTO objet (id, type_id, etat_redaction) VALUES (?,?,?)", (o, type_id, etat))
+            self.cx.execute("INSERT INTO nom (objet_id, texte) VALUES (?,?)", (o, nom.strip()))
+            if note:
+                self.cx.execute("INSERT INTO note (objet_id, markdown) VALUES (?,?)", (o, note))
+            for code, valeur in (champs or {}).items():
+                self._poser_valeur(o, code, valeur, creer_champ)
+            for ref in classements:
+                self.cx.execute("INSERT INTO classement (objet_id, terme_id) VALUES (?,?)", (o, self._terme(ref)))
+            self._citer("objet", o, list(sources), extrait)
+            self._rafraichir_recherche(o)
+            self._historiser(o, "création", None, self._etat(o))
+            return o
+        return self._transaction(faire)
+
+    def modifier(self, ref: str, nom: str | None = None, alias: list[str] = (), retirer_alias: list[str] = (),
+                 note: str | None = None, ajout_note: str | None = None, champs: dict[str, str] | None = None,
+                 retirer_champs: list[str] = (), classer: list[str] = (), declasser: list[str] = (),
+                 etat: str | None = None, type_code: str | None = None, sources: list[str] = (),
+                 extrait: str | None = None, creer_champ: bool = False) -> str:
+        def faire() -> str:
+            o = resoudre(self.cx, ref)
+            avant = self._etat(o)
+            cx = self.cx
+            if nom is not None:
+                if not nom.strip():
+                    raise ErreurEdition("le nom ne peut pas être vide")
+                r = cx.execute("SELECT id FROM nom WHERE objet_id=? AND sorte='principal' ORDER BY id", (o,)).fetchone()
+                if r:
+                    cx.execute("UPDATE nom SET texte=? WHERE id=?", (nom.strip(), r[0]))
+                else:
+                    cx.execute("INSERT INTO nom (objet_id, texte) VALUES (?,?)", (o, nom.strip()))
+            for a in alias:
+                cx.execute("INSERT INTO nom (objet_id, texte, sorte) VALUES (?,?, 'alias')", (o, a.strip()))
+            for a in retirer_alias:
+                if not cx.execute("DELETE FROM nom WHERE objet_id=? AND sorte != 'principal' AND texte=?",
+                                  (o, a)).rowcount:
+                    raise ErreurEdition(f"pas d'autre nom « {a} » sur cette fiche")
+            if note is not None or ajout_note:
+                texte = note if note is not None else ""
+                if ajout_note:
+                    ancien = cx.execute("SELECT markdown FROM note WHERE objet_id=?", (o,)).fetchone()
+                    base = texte if note is not None else (ancien[0] if ancien else "")
+                    texte = (base.rstrip() + "\n\n" + ajout_note) if base.strip() else ajout_note
+                cx.execute("DELETE FROM note WHERE objet_id=?", (o,))
+                if texte.strip():
+                    cx.execute("INSERT INTO note (objet_id, markdown) VALUES (?,?)", (o, texte))
+            if type_code:
+                cx.execute("UPDATE objet SET type_id=? WHERE id=?", (resoudre_type(cx, type_code), o))
+            for code, valeur in (champs or {}).items():
+                self._poser_valeur(o, code, valeur, creer_champ)
+            for code in retirer_champs:
+                champ = self._champ(o, code, False, "")
+                cx.execute("DELETE FROM valeur WHERE objet_id=? AND champ_id=?", (o, champ["id"]))
+            for t in classer:
+                terme = self._terme(t)
+                if not cx.execute("SELECT 1 FROM classement WHERE objet_id=? AND terme_id=? AND provenance='manuel'",
+                                  (o, terme)).fetchone():
+                    cx.execute("INSERT INTO classement (objet_id, terme_id) VALUES (?,?)", (o, terme))
+            for t in declasser:
+                if not cx.execute("DELETE FROM classement WHERE objet_id=? AND terme_id=?",
+                                  (o, self._terme(t))).rowcount:
+                    raise ErreurEdition(f"la fiche n'est pas classée « {t} »")
+            if etat:
+                cx.execute("UPDATE objet SET etat_redaction=? WHERE id=?", (etat, o))
+            self._citer("objet", o, list(sources), extrait)
+            apres = self._etat(o)
+            if apres == avant:
+                raise ErreurEdition("rien à modifier")
+            self._rafraichir_recherche(o)
+            self._historiser(o, "modification", avant, apres)
+            return o
+        return self._transaction(faire)
+
+    def lier(self, source_ref: str, type_ref: str, cible_ref: str, sources: list[str] = (),
+             extrait: str | None = None) -> str:
+        def faire() -> str:
+            s, c = resoudre(self.cx, source_ref), resoudre(self.cx, cible_ref)
+            tr, inverse = self._type_relation(type_ref, s)
+            if inverse:
+                s, c = c, s
+            sym = self.cx.execute("SELECT symetrique FROM type_relation WHERE id=?", (tr,)).fetchone()[0]
+            if sym:
+                s, c = min(s, c), max(s, c)
+            if self.cx.execute("SELECT 1 FROM relation WHERE type_relation_id=? AND source_id=? AND cible_id=?",
+                               (tr, s, c)).fetchone():
+                raise ErreurEdition("ce lien existe déjà")
+            avant = self._etat(s)
+            ordre = self.cx.execute("SELECT coalesce(max(ordre), -1) + 1 FROM relation WHERE source_id=? "
+                                    "AND type_relation_id=?", (s, tr)).fetchone()[0]
+            rid = self.cx.execute("INSERT INTO relation (type_relation_id, source_id, cible_id, ordre) "
+                                  "VALUES (?,?,?,?)", (tr, s, c, ordre)).lastrowid
+            self._citer("relation", str(rid), list(sources), extrait)
+            self._historiser(s, "modification", avant, self._etat(s))
+            return s
+        return self._transaction(faire)
+
+    def delier(self, source_ref: str, type_ref: str, cible_ref: str) -> str:
+        def faire() -> str:
+            s, c = resoudre(self.cx, source_ref), resoudre(self.cx, cible_ref)
+            tr, inverse = self._type_relation(type_ref, s)
+            if inverse:
+                s, c = c, s
+            avant = self._etat(s)
+            ids = [r[0] for r in self.cx.execute(
+                "SELECT id FROM relation WHERE type_relation_id=? AND ((source_id=? AND cible_id=?) "
+                "OR (source_id=? AND cible_id=? AND (SELECT symetrique FROM type_relation WHERE id=?)))",
+                (tr, s, c, c, s, tr))]
+            if not ids:
+                raise ErreurEdition("ce lien n'existe pas")
+            for rid in ids:
+                self.cx.execute("DELETE FROM citation WHERE cible_table='relation' AND cible_id=?", (str(rid),))
+                self.cx.execute("DELETE FROM relation WHERE id=?", (rid,))
+            self._historiser(s, "modification", avant, self._etat(s))
+            return s
+        return self._transaction(faire)
+
+
+def _nombre(texte: str) -> float | None:
+    t = texte.strip().replace(" ", "").replace(" ", "").replace(",", ".")
+    try:
+        return float(t) if re.fullmatch(r"-?\d+(\.\d+)?", t) else None
+    except ValueError:
+        return None

@@ -1,10 +1,15 @@
 import datetime
 
+import pytest
+
 from omnipotent.temps import (
     SECONDES_PAR_JOUR,
     Instant,
     Precision,
+    analyser_date,
+    civil_depuis_jours,
     date_notion,
+    formater_date,
     jours_depuis_1970,
 )
 
@@ -35,3 +40,17 @@ def test_precision_selon_l_export():
     d = date_notion(1958, 7, 14)
     assert d.precision is Precision.JOUR
     assert d.instant.secondes % SECONDES_PAR_JOUR == 0
+
+
+def test_civil_depuis_jours_inverse_jours_depuis_1970():
+    for jours in list(range(-800_000, 800_000, 997)) + [0, -1, 59, 60, -719_468]:
+        assert jours_depuis_1970(*civil_depuis_jours(jours)) == jours
+    assert civil_depuis_jours(0) == (1970, 1, 1)
+
+
+def test_analyser_et_formater_une_date():
+    for saisie in ("1914", "1914-07", "1914-07-28", "-500", "-500-03-15"):
+        d = analyser_date(saisie)
+        assert formater_date(*d.instant.en_paire(), d.precision.value) == saisie
+    with pytest.raises(ValueError):
+        analyser_date("1914-13")

@@ -1,6 +1,8 @@
 # Journal des changements
 
 ## v0.0.2 (en cours)
+- Lecture et édition en ligne de commande, pour travailler depuis le cloud : `chercher` (sans tenir compte des accents), `lire` (fiche complète : champs, classements, relations dans les deux sens, note, sources, derniers changements), `types`, `champs`, `types-relation`, `termes`, `historique` ; `creer`, `modifier` (nom, autres noms, note, champs, dates, classements, état, type), `lier`, `delier`. Chaque changement est fait d'un bloc (une erreur n'écrit rien), garde l'auteur et l'état avant/après dans l'historique, et peut citer une source (URL ou fiche) avec un extrait. Seuls les types, champs, termes et types de relation déjà déclarés sont acceptés (`--creer-champ` pour déclarer un champ). Une fiche modifiée ainsi n'est plus écrasée par un nouvel import Notion.
+- Dates : saisie « AAAA », « AAAA-MM » ou « AAAA-MM-JJ » (années négatives comprises) et affichage selon la précision.
 - Correction : l'import complet échouait quand une fiche était classée dans un concept lu plus loin dans l'export (tous les objets sont maintenant créés avant leurs liens). Test de non-régression ajouté.
 - Synchronisation PC / cloud (`python -m omnipotent recuperer` / `envoyer`) par le dépôt de données : récupération avec reconstruction de la base, envoi avec message, changements sur des fiches différentes rejoints automatiquement, conflit signalé sans rien perdre si la même fiche a changé des deux côtés.
 - Ligne de commande `python -m omnipotent` (importer, recuperer, envoyer).

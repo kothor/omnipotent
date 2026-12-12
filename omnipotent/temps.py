@@ -73,3 +73,40 @@ def date_notion(annee: int, mois: int | None = None, jour: int | None = None) ->
     if mois:
         return Date(Instant.gregorien(annee, mois, 1), Precision.MOIS)
     return Date(Instant.gregorien(annee), Precision.ANNEE)
+
+
+def civil_depuis_jours(jours: int) -> tuple[int, int, int]:
+    """Inverse de ``jours_depuis_1970`` : (année, mois, jour). Algorithme « civil_from_days » de Hinnant."""
+    z = jours + 719_468
+    ere = z // 146_097
+    jour_ere = z - ere * 146_097
+    annee_ere = (jour_ere - jour_ere // 1460 + jour_ere // 36_524 - jour_ere // 146_096) // 365
+    jour_annee = jour_ere - (365 * annee_ere + annee_ere // 4 - annee_ere // 100)
+    mp = (5 * jour_annee + 2) // 153
+    jour = jour_annee - (153 * mp + 2) // 5 + 1
+    mois = mp + (3 if mp < 10 else -9)
+    return annee_ere + ere * 400 + (1 if mois <= 2 else 0), mois, jour
+
+
+def analyser_date(texte: str) -> Date:
+    """Lit une date saisie : « 1914 », « 1914-07 », « 1914-07-28 », « -500 » (an 0 = 1 av. J.-C.)."""
+    import re
+
+    m = re.fullmatch(r"\s*(-?\d+)(?:-(\d{1,2})(?:-(\d{1,2}))?)?\s*", texte)
+    if not m:
+        raise ValueError(f"date illisible : « {texte} » (attendu AAAA, AAAA-MM ou AAAA-MM-JJ)")
+    annee, mois, jour = int(m[1]), int(m[2]) if m[2] else None, int(m[3]) if m[3] else None
+    if (mois and not 1 <= mois <= 12) or (jour and not 1 <= jour <= 31):
+        raise ValueError(f"date impossible : « {texte} »")
+    return date_notion(annee, mois, jour)
+
+
+def formater_date(giga: int, reste: int, precision: str | None) -> str:
+    """Affiche une date stockée, selon sa précision (calendrier grégorien)."""
+    jours = Instant.depuis_paire(giga, reste).secondes // SECONDES_PAR_JOUR
+    a, m, j = civil_depuis_jours(jours)
+    if precision == Precision.JOUR.value or precision == Precision.SECONDE.value:
+        return f"{a}-{m:02d}-{j:02d}"
+    if precision == Precision.MOIS.value:
+        return f"{a}-{m:02d}"
+    return str(a)

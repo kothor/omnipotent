@@ -4,14 +4,26 @@
     python -m omnipotent recuperer                      récupère les données et reconstruit la base
     python -m omnipotent envoyer "message"              enregistre et envoie les changements
 
+Lecture : chercher, lire, types, champs, types-relation, termes, historique.
+Édition (avec historique ; auteur par défaut « Claude ») : creer, modifier, lier, delier.
+Exemples :
+    python -m omnipotent chercher "makhno" --type Personnage
+    python -m omnipotent lire "Nestor Makhno"
+    python -m omnipotent creer Personnage "Jean Dupont" --champ "Naissance=1850-03-02" --source https://…
+    python -m omnipotent modifier <id> --ajout-note "…" --classer "categories-notion:Univers réels"
+    python -m omnipotent lier <id> "Membres" <id>
+Après des modifications : « envoyer "message" » pour les partager.
+
 Dossiers par défaut : données dans ../omnipotent-donnees (à côté du dossier du code),
 base dans omnipotent.db (dans le dossier du code). Modifiables avec --donnees et --base.
 """
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
+from omnipotent import edition as ed
 from omnipotent.base import ouvrir
 from omnipotent.synchro import ErreurSynchro, envoyer, recuperer
 
@@ -30,8 +42,11 @@ def main(argv: list[str] | None = None) -> int:
     env = sous.add_parser("envoyer", help="enregistrer et envoyer les changements")
     env.add_argument("message")
     env.add_argument("--auteur", default="Kothor")
+    _commandes_edition(sous)
     a = p.parse_args(argv)
     try:
+        if a.commande in COMMANDES_EDITION:
+            return _edition(a)
         if a.commande == "importer":
             from omnipotent.notion.export import Export
             from omnipotent.notion.importer import importer
@@ -43,9 +58,141 @@ def main(argv: list[str] | None = None) -> int:
         elif a.commande == "envoyer":
             print("Changements envoyés." if envoyer(a.donnees, a.base, a.message, a.auteur)
                   else "Aucun changement à envoyer.")
-    except ErreurSynchro as e:
+    except (ErreurSynchro, ed.ErreurEdition) as e:
         print(e, file=sys.stderr)
         return 1
+    return 0
+
+
+COMMANDES_EDITION = {"chercher", "lire", "types", "champs", "types-relation", "termes", "historique",
+                     "creer", "modifier", "lier", "delier"}
+
+
+def _commandes_edition(sous) -> None:
+    def ajouter(nom: str, aide: str, ecriture: bool = False) -> argparse.ArgumentParser:
+        c = sous.add_parser(nom, help=aide)
+        c.add_argument("--json", action="store_true", help="sortie JSON")
+        if ecriture:
+            c.add_argument("--auteur", default="Claude")
+            c.add_argument("--source", dest="sources", action="append", default=[], help="URL ou objet source (répétable)")
+            c.add_argument("--extrait", help="passage cité de la source")
+        return c
+
+    c = ajouter("chercher", "recherche plein texte")
+    c.add_argument("texte")
+    c.add_argument("--type")
+    c.add_argument("--limite", type=int, default=20)
+    c = ajouter("lire", "afficher une fiche")
+    c.add_argument("objet")
+    c.add_argument("--tout", action="store_true", help="toutes les relations, sans limite")
+    ajouter("types", "lister les types")
+    ajouter("champs", "champs d'un type (hérités compris)").add_argument("type")
+    ajouter("types-relation", "types de relation").add_argument("--pour", help="objet : ceux de son type")
+    ajouter("termes", "termes d'un axe de classement").add_argument("axe")
+    c = ajouter("historique", "changements d'un objet")
+    c.add_argument("objet")
+    c.add_argument("--limite", type=int, default=20)
+
+    def contenu(c: argparse.ArgumentParser) -> None:
+        c.add_argument("--note", help="remplace la note (« - » : lire l'entrée standard)")
+        c.add_argument("--note-fichier", help="remplace la note par le contenu d'un fichier")
+        c.add_argument("--champ", action="append", default=[], metavar="CODE=VALEUR")
+        c.add_argument("--creer-champ", action="store_true", help="déclarer un champ absent du type")
+        c.add_argument("--classer", action="append", default=[], metavar="AXE:TERME")
+        c.add_argument("--etat", choices=["brouillon", "à relire", "validée"])
+
+    c = ajouter("creer", "créer un objet", ecriture=True)
+    c.add_argument("type")
+    c.add_argument("nom")
+    contenu(c)
+    c = ajouter("modifier", "modifier un objet", ecriture=True)
+    c.add_argument("objet")
+    c.add_argument("--nom")
+    c.add_argument("--type", dest="nouveau_type", help="changer de type")
+    c.add_argument("--alias", action="append", default=[])
+    c.add_argument("--retirer-alias", action="append", default=[])
+    c.add_argument("--ajout-note", help="ajoute un paragraphe à la fin de la note")
+    c.add_argument("--retirer-champ", action="append", default=[])
+    c.add_argument("--declasser", action="append", default=[], metavar="AXE:TERME")
+    contenu(c)
+    for nom, aide in (("lier", "ajouter une relation"), ("delier", "retirer une relation")):
+        c = ajouter(nom, aide, ecriture=(nom == "lier"))
+        c.add_argument("source")
+        c.add_argument("relation", help="code, libellé ou libellé inverse du type de relation")
+        c.add_argument("cible")
+        if nom == "delier":
+            c.add_argument("--auteur", default="Claude")
+
+
+def _note(a) -> str | None:
+    if a.note_fichier:
+        return Path(a.note_fichier).read_text(encoding="utf-8")
+    if a.note == "-":
+        return sys.stdin.read()
+    return a.note
+
+
+def _champs(a) -> dict[str, str]:
+    res = {}
+    for x in a.champ:
+        if "=" not in x:
+            raise ed.ErreurEdition(f"--champ attend CODE=VALEUR, reçu « {x} »")
+        code, valeur = x.split("=", 1)
+        res[code.strip()] = valeur.strip()
+    return res
+
+
+def _edition(a) -> int:
+    if not Path(a.base).exists():
+        raise ed.ErreurEdition(f"pas de base {a.base} : lancer d'abord « recuperer »")
+    cx = ouvrir(a.base)
+    sortie = None
+    texte = None
+    if a.commande == "chercher":
+        sortie = ed.chercher(cx, a.texte, a.type, a.limite)
+        texte = "\n".join(f"{r['id']}  [{r['type']}] {r['nom']}" for r in sortie) or "Aucun résultat."
+    elif a.commande == "lire":
+        sortie = ed.fiche(cx, ed.resoudre(cx, a.objet), None if a.tout else 50)
+        texte = ed.fiche_en_texte(sortie)
+    elif a.commande == "types":
+        sortie = ed.lister_types(cx)
+        texte = "\n".join(f"{t['code']}" + (f" (sous-type de {t['parent']})" if t["parent"] else "")
+                          + f" : {t['objets']}" for t in sortie)
+    elif a.commande == "champs":
+        sortie = ed.lister_champs(cx, a.type)
+        texte = "\n".join(f"{c['code']} ({c['nature']}, déclaré sur {c['type']})" for c in sortie)
+    elif a.commande == "types-relation":
+        sortie = ed.lister_types_relation(cx, a.pour)
+        texte = "\n".join(f"{t['code']} : « {t['libelle']} »"
+                          + (f" / inverse « {t['libelle_inverse']} »" if t["libelle_inverse"] else "")
+                          + (" (symétrique)" if t["symetrique"] else "") + f" — {t['usages']} liens"
+                          for t in sortie if t["usages"] or not a.pour)
+    elif a.commande == "termes":
+        sortie = ed.lister_termes(cx, a.axe)
+        texte = "\n".join(sortie) or "Aucun terme (axes : categories-notion, sorte…)."
+    elif a.commande == "historique":
+        sortie = ed.historique(cx, ed.resoudre(cx, a.objet), a.limite)
+        texte = "\n".join(f"{h['le']} {h['auteur']} : {h['action']}" for h in sortie)
+    else:
+        e = ed.Edition(cx, a.auteur)
+        if a.commande == "creer":
+            o = e.creer(a.type, a.nom, _note(a), _champs(a), a.classer, a.sources, a.extrait,
+                        a.etat or "validée", a.creer_champ)
+            texte = f"Créé : {o}"
+        elif a.commande == "modifier":
+            o = e.modifier(a.objet, nom=a.nom, alias=a.alias, retirer_alias=a.retirer_alias, note=_note(a),
+                           ajout_note=a.ajout_note, champs=_champs(a), retirer_champs=a.retirer_champ,
+                           classer=a.classer, declasser=a.declasser, etat=a.etat, type_code=a.nouveau_type,
+                           sources=a.sources, extrait=a.extrait, creer_champ=a.creer_champ)
+            texte = f"Modifié : {o}"
+        elif a.commande == "lier":
+            o = e.lier(a.source, a.relation, a.cible, a.sources, a.extrait)
+            texte = f"Lien ajouté (sur {o})"
+        else:
+            o = e.delier(a.source, a.relation, a.cible)
+            texte = f"Lien retiré (sur {o})"
+        sortie = {"id": o}
+    print(json.dumps(sortie, ensure_ascii=False, indent=1) if a.json else texte)
     return 0
 
 

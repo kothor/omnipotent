@@ -17,4 +17,19 @@ python -m omnipotent envoyer "message"    # après : enregistre et envoie les ch
 python -m omnipotent importer export.zip  # (ré)importe un export Notion
 ```
 
+Lire et modifier la base (l'auteur par défaut est « Claude », `--auteur Kothor` sinon) :
+
+```
+python -m omnipotent chercher "makhno" --type Personnage
+python -m omnipotent lire "Nestor Makhno"              # nom exact, identifiant ou identifiant Notion
+python -m omnipotent types | champs Personnage | types-relation --pour "Nestor Makhno" | termes sorte
+python -m omnipotent creer Personnage "Jean Dupont" --note "…" --source https://… --extrait "…"
+python -m omnipotent modifier <id> --champ "début=1917-11-07" --ajout-note "…" --classer "sorte:Guerre"
+python -m omnipotent lier <id> "Culture" <id> --source https://…
+python -m omnipotent delier <id> "Culture" <id>
+python -m omnipotent historique <id>
+```
+
+`--json` donne une sortie lisible par un programme. Une note longue peut venir d'un fichier (`--note-fichier`).
+
 Règle : récupérer avant de travailler, envoyer après, et ne pas modifier la même fiche sur le PC et dans le cloud en même temps.
