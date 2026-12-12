@@ -60,6 +60,7 @@ def main(argv: list[str] | None = None) -> int:
     ihm.add_argument("--recuperer", action="store_true", help="récupérer les données à l'ouverture")
     ihm.add_argument("--sauvegarde-auto", type=float, default=3, metavar="MINUTES",
                      help="synchroniser les changements toutes les N minutes (0 : jamais)")
+    sous.add_parser("organiser", help="ranger les catégories Notion par axe (univers…) et dater les liens")
     rac = sous.add_parser("raccourci", help="Windows : raccourci « omnipotent » avec le logo")
     rac.add_argument("--sans-bureau", action="store_true", help="seulement dans le dossier d'omnipotent")
     _commandes_edition(sous)
@@ -69,6 +70,15 @@ def main(argv: list[str] | None = None) -> int:
             return _edition(a)
         if a.commande == "interface":
             return _interface(a)
+        if a.commande == "organiser":
+            from omnipotent.base import ouvrir as ouvrir_base
+            from omnipotent.notion.importer import CONFIG
+            from omnipotent.organisation import organiser
+            r = organiser(ouvrir_base(a.base), CONFIG)
+            print("Axes : " + ", ".join(f"{k} ({v} termes)" for k, v in sorted(r["axes"].items())) if r["axes"]
+                  else "Catégories déjà rangées.")
+            print(f"Types de lien datés : {r['roles']}")
+            return 0
         if a.commande == "raccourci":
             from omnipotent.raccourci import ErreurRaccourci, creer_raccourcis
             try:

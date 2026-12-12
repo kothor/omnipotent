@@ -4,9 +4,13 @@
   import { aller } from "./route.svelte.js";
   import Recherche from "./Recherche.svelte";
   import { dateFr, horodatage, differences } from "./format.js";
+  import { choisirUnivers } from "./univers.svelte.js";
 
   let { id } = $props();
   let f = $state(null);
+  // naissance, mort, apparition… : affichés à part, par leur date et leur lieu
+  let evenements = $derived(f ? Object.entries(f.relations).filter(([, g]) => g.role)
+    .sort(([, a], [, b]) => (a.role === "debut" ? 0 : 1) - (b.role === "debut" ? 0 : 1)) : []);
   let erreur = $state("");
   let message = $state("");
   let edition = $state(false);
@@ -121,6 +125,12 @@
       {#if f.statut_canonique !== "réel"}<span class="badge">{f.statut_canonique}</span>{/if}
       <span class="discret">modifiée le {horodatage(f.modifie_le)}</span>
     </div>
+    {#if f.periode?.debut || f.periode?.fin || f.univers?.length}
+      <div class="periode">
+        {#if f.periode.debut || f.periode.fin}<span class="dates">{#if f.periode.propre && !f.periode.fin}{dateFr(f.periode.debut)}{:else}{f.periode.debut ? dateFr(f.periode.debut) : "?"} – {f.periode.fin ? dateFr(f.periode.fin) : ""}{/if}</span>{/if}
+        {#each f.univers as u}<a class="badge univers" href={"#/type/" + f.type} onclick={() => choisirUnivers(u)} title="Afficher cet univers">{u}</a>{/each}
+      </div>
+    {/if}
     {#if !edition && !f.supprime_le}
       <span class="actions-fiche">
         <button onclick={commencerEdition}>Modifier</button>
@@ -180,6 +190,16 @@
     </dl>
   {/if}
 
+  {#if !edition && evenements.length}
+    <ul class="vie">
+      {#each evenements as [libelle, g]}
+        {#each g.objets as o}
+          <li><strong>{libelle}</strong> : <a href={"#/objet/" + o.id} title={o.nom}>{o.date ? dateFr(o.date) : "date inconnue"}</a>{#each o.lieux as l}{" · "}<a href={"#/objet/" + l.id}>{l.nom}</a>{/each}</li>
+        {/each}
+      {/each}
+    </ul>
+  {/if}
+
   {#if f.classements.length || edition}
     <h2>Classements</h2>
     <dl class="champs">
@@ -203,7 +223,7 @@
   {#if Object.keys(f.relations).length || edition}
     <h2>Relations</h2>
     <ul class="relations">
-      {#each Object.entries(f.relations) as [libelle, g]}
+      {#each Object.entries(f.relations).filter(([, g]) => edition || !g.role) as [libelle, g]}
         <li><strong>{libelle}</strong> :
           {#each g.objets as o, i}{#if i}{", "}{/if}<a href={"#/objet/" + o.id}>{o.nom}</a>{#if edition}<button class="x" title="Retirer ce lien" onclick={() => delier(g, o)}>×</button>{/if}{/each}
           {#if g.total > g.objets.length}<button class="lien" onclick={() => { tout = true; charger(); }}>… et {g.total - g.objets.length} autres</button>{/if}

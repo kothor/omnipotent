@@ -23,6 +23,7 @@ from dataclasses import dataclass, field
 from omnipotent.notion.export import Export, Page
 from omnipotent.notion.liens import extraire_ids
 from omnipotent.notion.sources import extraire_sources, liens_au_fil
+from omnipotent.organisation import organiser
 from omnipotent.temps import date_notion
 
 ESPACE = uuid.UUID("6f6d6e69-706f-7465-6e74-2d6e6f74696f")
@@ -52,6 +53,32 @@ CONFIG = {
                      "Culture dominante", "Factions (événements)", "Factions (périodes)"},
     "categories": "Catégories",
     "notes": "Notes",
+    # les catégories vont sur l'axe de leur concept racine (voir omnipotent/organisation.py) ;
+    # ici seulement les racines regroupées sur un même axe, et le nom de l'axe
+    "lien_parent_concepts": "Concepts:élément parent",
+    "axes_categories": {
+        "univers|Univers": ["Univers"],
+        "champ|Champ": ["Champ politique", "Champ militaire", "Champ économique", "Champ naturel",
+                        "Champ scientifique", "Champ du travail", "Champ de la reproduction sociale",
+                        "Champ esthétique", "Champ judiciaire"],
+        "camp|Camp": ["Camps progressiste", "Camps réactionnaire"],
+        "personnage|Personnage": ["Personnage réel", "Personnage fictif"],
+        "organisation-perso|Organisation perso": ["Organisation perso"],
+        "forme-faction|Forme de faction": ["Faction"],
+        "appartenance|Appartenance collective": ["Appartenance collective"],
+        "recit|Récit": ["Récit"],
+        "portee|Portée": ["Histoire"],
+    },
+    # liens qui datent une fiche : son début, sa fin, et les lieux qui vont avec
+    "roles_temps": {
+        "Personnages:Naissance": "debut", "Personnages:Mort": "fin",
+        "Personnages:Lieu de naissance": "lieu-debut", "Personnages:Lieu de mort": "lieu-fin",
+        "Factions:Apparition": "debut", "Factions:Disparition": "fin",
+        "Biologie:Apparition": "debut", "Biologie:Extinction": "fin",
+        "Histoire:Début de période": "debut", "Histoire:Fin de période": "fin",
+        "Géographie:Fin": "fin",
+        "Histoire:Géographie": "lieu",  # lieu d'un événement
+    },
 }
 
 TYPES_SYSTEME = ["Type", "Source", "Ligne temporelle"]
@@ -175,6 +202,7 @@ class Importeur:
                 self._importer_page(p, colonnes_relation.get(p.base, set()))
             self._hierarchie_concepts(pages)
             self._relations(pages, colonnes_relation)
+            organiser(cx, CONFIG, transaction=False)
             self._recherche()
             cx.execute("COMMIT")
         except BaseException:

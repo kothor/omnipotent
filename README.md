@@ -45,6 +45,7 @@ python -m omnipotent delier <id> "Culture" <id>
 python -m omnipotent historique <id>
 python -m omnipotent supprimer <id>                    # corbeille (masquée partout, restaurable)
 python -m omnipotent restaurer <id> | corbeille
+python -m omnipotent organiser                          # catégories Notion rangées par axe (univers…), liens datés
 ```
 
 `--json` donne une sortie lisible par un programme. Une note longue peut venir d'un fichier (`--note-fichier`).

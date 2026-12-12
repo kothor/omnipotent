@@ -5,6 +5,7 @@
   import { api } from "./api.js";
   import { aller } from "./route.svelte.js";
   import { dateFr, sorte } from "./format.js";
+  import { univers } from "./univers.svelte.js";
 
   let { type } = $props();
 
@@ -38,7 +39,7 @@
   async function charger() {
     try {
       page = await api.tableau({ type, colonnes: def.colonnes, tri: def.tri, filtres: def.filtres.filter((f) => sansValeur(f.op) || (f.valeur ?? "").trim()),
-                                 recherche, decalage, limite: 100 });
+                                 recherche, decalage, limite: 100, univers: univers.choix });
       if (def.colonnes === null) def.colonnes = page.colonnes;  // colonnes de départ, calculées par le serveur
       erreur = "";
     } catch (e) { erreur = e.message; }
@@ -51,6 +52,12 @@
     choisir(vues.some((v) => v.id === memorisee) ? memorisee : "");
   }
   $effect(() => { type; untrack(ouvrirType); });
+  // changement d'univers dans la barre de gauche : on recharge la même vue
+  let universCharge = univers.choix;
+  $effect(() => {
+    const u = univers.choix;
+    if (u !== universCharge) { universCharge = u; untrack(() => { decalage = 0; charger(); }); }
+  });
 
   function choisir(id) {
     active = id; panneau = ""; decalage = 0; modifiee = false;
