@@ -145,3 +145,6 @@ table.tableau-liens th { text-align: left; font-weight: 600; color: var(--discre
 table.tableau-liens td { padding: 2px 10px 2px 0; border-bottom: 1px solid var(--panneau); vertical-align: baseline; }
 table.tableau-liens td.date-lien { text-align: left; flex: none; white-space: nowrap; }
 table.tableau-liens td.nombre { text-align: right; font-variant-numeric: tabular-nums; }
+.a-revoir { background: #fff4d6; border: 1px solid #e8c770; border-radius: 6px; padding: 6px 10px; margin: 8px 0; font-size: 14px; }
+.a-revoir > summary { cursor: pointer; }
+@media (prefers-color-scheme: dark) { .a-revoir { background: #3a3220; border-color: #806a30; } }

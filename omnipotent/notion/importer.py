@@ -127,6 +127,9 @@ CONFIG = {
         "Personnages:Parallèles": [None, "Parallèles"], "Cultures:Parallèles": [None, "Parallèles"],
         "Histoire:Parallèles": [None, "Parallèles"], "Biologie:Parallèles": [None, "Parallèles"],
     },
+    # catégories Notion qui disent que la fiche n'est pas terminée : son état de rédaction suit
+    # (sinon « validée », l'état par défaut, contredirait la marque)
+    "etat_selon_categorie": {"À revoir": "à relire", "À fusionner": "à relire", "À supprimer": "à relire"},
 }
 
 TYPES_SYSTEME = ["Type", "Source", "Ligne temporelle"]
@@ -310,9 +313,12 @@ class Importeur:
             cx.execute("INSERT INTO note (objet_id, markdown) VALUES (?,?)", (o, note))
         cx.execute("INSERT INTO citation (source_id, cible_table, cible_id, localisation, role) "
                    "VALUES (?,?,?,?, 'provenance')", (self.source_export, "objet", o, p.notion_id))
-        # catégories -> classements
+        # catégories -> classements ; une catégorie « À revoir »… donne aussi l'état de rédaction
+        etat = "validée"
         for cible in extraire_ids(p.proprietes.get(CONFIG["categories"], "")):
             titre = self.par_id[cible].titre if cible in self.par_id else None
+            if titre in CONFIG["etat_selon_categorie"]:
+                etat = CONFIG["etat_selon_categorie"][titre]
             if titre:
                 terme = self._terme("axe:categories-notion", titre, oid(cible))
                 cx.execute("INSERT INTO classement (objet_id, terme_id) VALUES (?,?)", (o, terme))
@@ -323,6 +329,7 @@ class Importeur:
                 terme = self._terme("axe:" + axe.lower(), p.proprietes[colonne].strip())
                 cx.execute("INSERT INTO classement (objet_id, terme_id, provenance) VALUES (?,?, 'calculé')",
                            (o, terme))
+        cx.execute("UPDATE objet SET etat_redaction=? WHERE id=?", (etat, o))
         if multiple:
             cx.execute("INSERT INTO valeur (objet_id, champ_id, texte) VALUES (?,?,?)",
                        (o, self._champ(tid(racine), multiple[0]), multiple[1]))

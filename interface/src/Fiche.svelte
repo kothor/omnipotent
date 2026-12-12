@@ -192,10 +192,17 @@
     </p>
   {/if}
 
+  <!-- pourquoi la fiche est à relire : la section « À revoir » de sa note -->
+  {#if f.a_revoir && !edition}
+    <details class="a-revoir"><summary><strong>À revoir</strong> : {f.a_revoir.replace(/\]\([^)]*\)|<[^>]*>|[#*_`>\[\]-]/g, "").split("\n").find((l) => l.trim())?.trim().slice(0, 160)}…</summary>
+      <div class="note">{@html noteHtml(f.a_revoir)}</div>
+    </details>
+  {/if}
+
   <!-- la note juste sous le titre, comme dans Notion ; une longue note garde ses sections de travail
        (À revoir, Ancienne note…) repliées -->
-  {#if f.note && !edition}
-    {@const parties = decouperNote(f.note_affichee ?? f.note)}
+  {#if (f.note_sans_a_revoir ?? f.note) && !edition}
+    {@const parties = decouperNote(f.note_sans_a_revoir ?? f.note_affichee ?? f.note)}
     <div class="note note-haut">{@html noteHtml(parties.debut)}</div>
     {#if parties.suite}
       <details class="suite-note"><summary>Suite de la note{#if parties.titres.length}{" : " + parties.titres.join(", ")}{/if}</summary>

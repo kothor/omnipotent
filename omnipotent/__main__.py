@@ -80,7 +80,7 @@ def main(argv: list[str] | None = None) -> int:
     pre = sous.add_parser("presence", help="qui travaille en ce moment (PC, cloud) ; poser ou retirer sa marque")
     pre.add_argument("action", nargs="?", choices=["voir", "poser", "retirer"], default="voir")
     pre.add_argument("--qui", default="Claude", help="nom affiché (par défaut : Claude)")
-    sous.add_parser("organiser", help="ranger les catégories Notion par axe (univers…), dater et nommer les liens")
+    sous.add_parser("organiser", help="ranger les catégories Notion par axe (univers…), dater et nommer les liens, accorder les états")
     rac = sous.add_parser("raccourci", help="Windows : raccourci « omnipotent » avec le logo")
     rac.add_argument("--sans-bureau", action="store_true", help="seulement dans le dossier d'omnipotent")
     _commandes_edition(sous)
@@ -98,11 +98,14 @@ def main(argv: list[str] | None = None) -> int:
             from omnipotent.base import ouvrir as ouvrir_base
             from omnipotent.notion.importer import CONFIG
             from omnipotent.organisation import organiser
-            r = organiser(ouvrir_base(a.base), CONFIG)
+            cx_org = ouvrir_base(a.base)
+            r = organiser(cx_org, CONFIG)
             print("Axes : " + ", ".join(f"{k} ({v} termes)" for k, v in sorted(r["axes"].items())) if r["axes"]
                   else "Catégories déjà rangées.")
             print(f"Types de lien datés : {r['roles']}")
             print(f"Libellés de lien changés : {r['libelles']}")
+            from omnipotent.organisation import accorder_etats
+            print(f"Fiches « À revoir » passées « à relire » : {accorder_etats(cx_org, CONFIG['etat_selon_categorie'])}")
             return 0
         if a.commande == "raccourci":
             from omnipotent.raccourci import ErreurRaccourci, creer_raccourcis
