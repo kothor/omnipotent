@@ -28,13 +28,14 @@ def test_encart_dit_ce_qu_il_montre_en_entier(cx):
     assert {"lien": "Personnages:Naissance"} in caches and {"lien": "Personnages:Culture"} in caches
 
 
-def test_liste_coupee_reste_dans_la_page(cx):
+def test_liste_trop_longue_reste_dans_la_page(cx, monkeypatch):
+    monkeypatch.setattr(ed, "ENCART_PLAFOND", 5)
     e = ed.Edition(cx, "Claude")
     ev = e.creer("Événement ponctuel", "Grande réunion", champs={"début": "1920"})
     for i in range(7):
         e.lier(ev, "Histoire:Personnages", e.creer("Personnage", f"Participant {i}"))
     ligne = next(x for x in ed.fiche(cx, ev)["encart"] if x["libelle"] == "Personnages")
-    assert ligne["reste"] == 2 and ligne["cache"] == {}  # 5 montrés sur 7 : la liste complète reste en bas
+    assert ligne["reste"] == 2 and ligne["cache"] == {}  # au-delà du plafond : la liste complète reste en bas
 
 
 def test_culture_dominante_entiere_dans_l_encart(cx):
