@@ -34,7 +34,9 @@ complémentaires », puis « Exécuter quand même » (ces fichiers viennent du 
 
 ## À chaque fois : travailler
 
-1. Double-cliquer sur `omnipotent\omnipotent.bat`. Une fenêtre noire met le programme à jour en quelques
+1. Double-cliquer sur le raccourci **omnipotent** (avec le logo) du bureau, ou sur `omnipotent\omnipotent.bat`.
+   Le raccourci est créé tout seul au premier lancement (dans le dossier d'omnipotent et sur le bureau) ;
+   s'il a disparu, le recréer avec `.venv\Scripts\python.exe -m omnipotent raccourci`. Une fenêtre noire met le programme à jour en quelques
    secondes, puis disparaît, et l'interface s'ouvre dans le navigateur (http://127.0.0.1:8765). Elle affiche
    la **récupération** des changements faits dans le cloud, avec sa progression : seules les fiches modifiées
    sont relues, c'est donc rapide sauf après un gros changement (un réimport par exemple).
@@ -44,7 +46,9 @@ complémentaires », puis « Exécuter quand même » (ces fichiers viennent du 
    « ● Changements pas encore synchronisés ».
 3. Bouton **Quitter** (en haut à droite) pour arrêter. S'il reste des changements pas synchronisés, il propose
    « Synchroniser puis quitter ».
-   Relancer `omnipotent.bat` alors que le programme tourne déjà ouvre simplement un nouvel onglet.
+   Relancer alors que le programme tourne déjà ouvre simplement un nouvel onglet. Si le code a été mis à
+   jour entre-temps, l'ancienne version est d'abord arrêtée (après sa synchronisation en cours, rien n'est
+   perdu) et la nouvelle prend sa place ; un onglet resté ouvert se recharge tout seul.
 
 Tout se fait seul. Seule précaution : ne pas modifier la même
 fiche sur le PC et dans le cloud en même temps ; si ça arrive, rien n'est perdu : un message « Conflit »

@@ -60,6 +60,8 @@ def main(argv: list[str] | None = None) -> int:
     ihm.add_argument("--recuperer", action="store_true", help="récupérer les données à l'ouverture")
     ihm.add_argument("--sauvegarde-auto", type=float, default=3, metavar="MINUTES",
                      help="synchroniser les changements toutes les N minutes (0 : jamais)")
+    rac = sous.add_parser("raccourci", help="Windows : raccourci « omnipotent » avec le logo")
+    rac.add_argument("--sans-bureau", action="store_true", help="seulement dans le dossier d'omnipotent")
     _commandes_edition(sous)
     a = p.parse_args(argv)
     try:
@@ -67,6 +69,15 @@ def main(argv: list[str] | None = None) -> int:
             return _edition(a)
         if a.commande == "interface":
             return _interface(a)
+        if a.commande == "raccourci":
+            from omnipotent.raccourci import ErreurRaccourci, creer_raccourcis
+            try:
+                for chemin in creer_raccourcis(bureau=not a.sans_bureau):
+                    print(f"Raccourci créé : {chemin}")
+            except ErreurRaccourci as e:
+                print(e, file=sys.stderr)
+                return 1
+            return 0
         if a.commande == "importer":
             from omnipotent.notion.export import Export
             from omnipotent.notion.importer import importer
@@ -90,13 +101,39 @@ def main(argv: list[str] | None = None) -> int:
     return 0
 
 
-def _deja_ouverte(url: str) -> bool:
+def _serveur_lance(url: str) -> dict | None:
+    """État du serveur omnipotent déjà lancé sur cette adresse, ou None s'il n'y en a pas."""
+    import json
     import urllib.request
     try:
-        with urllib.request.urlopen(url + "api/etat", timeout=1) as r:
-            return r.status == 200
+        with urllib.request.urlopen(url + "api/etat", timeout=2) as r:
+            return json.load(r) if r.status == 200 else None
+    except (OSError, ValueError):
+        return None
+
+
+def _arreter_ancien(url: str, attente_synchro: float = 600, attente_arret: float = 30) -> bool:
+    """Arrête un serveur lancé avec un code plus ancien, après sa synchronisation en cours.
+
+    Rien n'est perdu : les modifications sont dans la base locale et partent à la prochaine
+    synchronisation. Renvoie False si le serveur n'a pas pu être arrêté.
+    """
+    import time
+    import urllib.request
+    fin = time.monotonic() + attente_synchro
+    while (e := _serveur_lance(url)) and e.get("travail", {}).get("en_cours") and time.monotonic() < fin:
+        time.sleep(1)
+    try:
+        urllib.request.urlopen(urllib.request.Request(url + "api/arreter", method="POST"), timeout=5)
     except OSError:
         return False
+    fin = time.monotonic() + attente_arret
+    while time.monotonic() < fin:
+        if _serveur_lance(url) is None:
+            time.sleep(0.5)  # laisser le port se libérer
+            return True
+        time.sleep(0.5)
+    return False
 
 
 def _interface(a) -> int:
@@ -105,10 +142,18 @@ def _interface(a) -> int:
 
     import uvicorn
 
-    from omnipotent.api import creer_app
+    from omnipotent.api import creer_app, version_code
 
     url = f"http://127.0.0.1:{a.port}/"
-    if _deja_ouverte(url):  # déjà lancée : on ouvre juste un onglet
+    lance = _serveur_lance(url)
+    if lance is not None and lance.get("version") != version_code():
+        print("omnipotent a été mis à jour : arrêt de l'ancienne version encore lancée…")
+        if not _arreter_ancien(url):
+            print("L'ancienne version n'a pas pu être arrêtée : cliquer sur « Quitter » puis relancer.")
+            lance = _serveur_lance(url)
+        else:
+            lance = None
+    if lance is not None:  # déjà lancée, à jour : on ouvre juste un onglet
         if not a.sans_navigateur:
             webbrowser.open(url)
         print(f"omnipotent tourne déjà sur {url}")

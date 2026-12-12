@@ -16,6 +16,7 @@
   let version = $state(0);   // change quand la base a été mise à jour : la page se recharge
   let demarrage = $state(true);  // récupération de l'ouverture : la page attend qu'elle finisse
   let suivi = false;
+  let codeServeur = null;  // empreinte du code du serveur : si elle change (mise à jour), on recharge
 
   async function chargerTypes() {
     try { types = await api.types(); } catch { types = []; }
@@ -48,6 +49,8 @@
   setInterval(async () => {
     if (suivi || quitter === "arrete") return;
     try { etat = await api.etat(); } catch { return; }
+    if (etat.version && codeServeur && etat.version !== codeServeur) { location.reload(); return; }
+    codeServeur ??= etat.version;
     if (etat.travail?.en_cours) suivre();
   }, 15000);
 
@@ -100,12 +103,12 @@
 {#if quitter === "arrete"}
   <div class="arrete">
     <h1>omnipotent est arrêté</h1>
-    <p>Tu peux fermer cet onglet. Pour reprendre : double-cliquer sur omnipotent.bat.</p>
+    <p>Tu peux fermer cet onglet. Pour reprendre : double-cliquer sur le raccourci « omnipotent » (ou sur omnipotent.bat).</p>
   </div>
 {:else}
 <div class="cadre">
   <aside>
-    <a class="logo" href="#/">omnipotent</a>
+    <a class="logo" href="#/"><img src="/logo.svg" alt="" />omnipotent</a>
     <nav>
       {#each arbre as t (t.code)}
         <div class="type">

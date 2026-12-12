@@ -5,6 +5,7 @@ plus tard Claudine font les mêmes opérations, avec le même historique. L'API 
 la machine elle-même (127.0.0.1) : rien n'est exposé au réseau.
 """
 
+import hashlib
 import threading
 import time
 from datetime import datetime
@@ -21,6 +22,22 @@ from omnipotent.base import ouvrir
 from omnipotent.synchro import ErreurSynchro, a_envoyer, envoyer, recuperer, synchroniser
 
 STATIQUE = Path(__file__).parent / "statique"
+
+
+def version_code() -> str:
+    """Empreinte du code installé (Python + interface construite).
+
+    Un serveur lancé avant une mise à jour garde l'ancienne empreinte : le lanceur la compare à
+    celle des fichiers sur le disque et redémarre le serveur quand elles diffèrent.
+    """
+    h = hashlib.sha256()
+    dossier = Path(__file__).parent
+    fichiers = sorted(dossier.rglob("*.py")) + [STATIQUE / "index.html"]
+    for f in fichiers:
+        if f.is_file() and "__pycache__" not in f.parts:
+            h.update(f.relative_to(dossier).as_posix().encode())
+            h.update(f.read_bytes())
+    return h.hexdigest()[:12]
 
 
 class Creation(BaseModel):
@@ -165,12 +182,14 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
         return JSONResponse(status_code=400, content={"detail": str(e)})
 
     # lecture -------------------------------------------------------------------------------------
+    version = version_code()
+
     @app.get("/api/etat")
     def etat():
         t = dict(travail.etat)
         reponse = {"auteur": auteur, "base": str(base), "base_presente": base.exists(),
                    "synchro": donnees is not None, "travail": t, "quitter": arreter is not None,
-                   "sauvegarde_auto": sauvegarde_auto}
+                   "sauvegarde_auto": sauvegarde_auto, "version": version}
         if donnees is not None and not t["en_cours"]:
             reponse["a_envoyer"] = a_envoyer(donnees, base)
         return reponse
@@ -321,6 +340,9 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
         def interface(chemin: str):
             if chemin.startswith("api/"):
                 raise HTTPException(404)
+            fichier = (STATIQUE / chemin).resolve()
+            if chemin and fichier.is_file() and fichier.is_relative_to(STATIQUE.resolve()):
+                return FileResponse(fichier)  # logo, etc.
             return FileResponse(STATIQUE / "index.html")
 
     return app

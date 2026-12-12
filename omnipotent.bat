@@ -1,6 +1,6 @@
 @echo off
 rem Lance omnipotent sous Windows : met a jour le code, puis ouvre l'interface dans le navigateur.
-rem Double-cliquer sur ce fichier. Cette fenetre se ferme seule apres quelques secondes :
+rem Double-cliquer sur ce fichier (ou sur le raccourci « omnipotent » du bureau). Cette fenetre se ferme seule apres quelques secondes :
 rem la recuperation des donnees s'affiche dans le navigateur. Pour arreter : bouton « Quitter ».
 chcp 65001 > nul
 cd /d "%~dp0"
@@ -20,5 +20,7 @@ if defined AVANT (
     ".venv\Scripts\python.exe" -m pip install -q -e . > nul 2>&1
   )
 )
+rem Raccourci avec le logo (dossier d'omnipotent et bureau), cree une seule fois
+if not exist "omnipotent.lnk" ".venv\Scripts\python.exe" -m omnipotent raccourci > nul 2>&1
 echo Ouverture d'omnipotent dans le navigateur...
 start "" ".venv\Scripts\pythonw.exe" -m omnipotent interface --recuperer

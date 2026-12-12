@@ -111,6 +111,53 @@ def test_interface_servie(client):
     assert r.status_code == 200 and "omnipotent" in r.text
     assert client.get("/type/Faction").status_code == 200  # toute adresse renvoie l'interface
     assert client.get("/api/inexistant").status_code == 404
+    logo = client.get("/logo.svg")  # les fichiers de l'interface sont servis tels quels
+    assert logo.status_code == 200 and "<svg" in logo.text
+    assert client.get("/../pyproject.toml").text == r.text  # rien hors de l'interface
+
+
+def test_version_du_code(client):
+    from omnipotent.api import version_code
+    v = client.get("/api/etat").json()["version"]
+    assert v == version_code() and len(v) == 12
+
+
+def test_ancienne_version_arretee_au_lancement(tmp_path, monkeypatch):
+    """Un serveur lancé avant une mise à jour est arrêté par le lanceur, qui prend sa place."""
+    import socket
+    import threading
+
+    import uvicorn
+
+    from omnipotent import __main__ as principal
+    from omnipotent import api
+
+    base = tmp_path / "test.db"
+    importer(ouvrir(base), Export(ICI / "echantillon"))
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    url = f"http://127.0.0.1:{port}/"
+    serveur = None
+
+    def arreter():
+        serveur.should_exit = True
+
+    monkeypatch.setattr(api, "version_code", lambda: "ancienne")
+    app = creer_app(base, auteur="Kothor", arreter=arreter)
+    monkeypatch.undo()
+    serveur = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_config=None))
+    fil = threading.Thread(target=serveur.run, daemon=True)
+    fil.start()
+    for _ in range(100):
+        if principal._serveur_lance(url):
+            break
+        threading.Event().wait(0.1)
+    etat = principal._serveur_lance(url)
+    assert etat["version"] == "ancienne" != api.version_code()
+    assert principal._arreter_ancien(url)
+    fil.join(10)
+    assert not fil.is_alive() and principal._serveur_lance(url) is None
 
 
 def test_sauvegarde_automatique(tmp_path):

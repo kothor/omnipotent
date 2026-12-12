@@ -7,6 +7,11 @@ async function appel(methode, chemin, corps) {
   });
   const donnees = await r.json().catch(() => ({}));
   if (!r.ok) {
+    // 404/405 sans message : l'interface demande une fonction que le serveur lancé ne connaît pas,
+    // c'est-à-dire qu'une ancienne version d'omnipotent tourne encore.
+    const inconnue = typeof donnees.detail !== "string" || ["Not Found", "Method Not Allowed"].includes(donnees.detail);
+    if ((r.status === 404 || r.status === 405) && inconnue)
+      throw new Error("omnipotent a été mis à jour mais l'ancienne version tourne encore : cliquer sur « Quitter » en haut à droite, puis relancer omnipotent.");
     const d = donnees.detail;
     throw new Error(typeof d === "string" ? d : JSON.stringify(d ?? r.statusText));
   }
