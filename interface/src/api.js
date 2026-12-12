@@ -1,0 +1,36 @@
+// Appels à l'API locale. Une erreur de l'API (400) arrive avec un message lisible dans « detail ».
+async function appel(methode, chemin, corps) {
+  const r = await fetch(chemin, {
+    method: methode,
+    headers: corps ? { "Content-Type": "application/json" } : {},
+    body: corps ? JSON.stringify(corps) : undefined,
+  });
+  const donnees = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    const d = donnees.detail;
+    throw new Error(typeof d === "string" ? d : JSON.stringify(d ?? r.statusText));
+  }
+  return donnees;
+}
+
+const q = (o) => new URLSearchParams(Object.entries(o).filter(([, v]) => v !== undefined && v !== "")).toString();
+
+export const api = {
+  etat: () => appel("GET", "/api/etat"),
+  types: () => appel("GET", "/api/types"),
+  champs: (type) => appel("GET", `/api/types/${encodeURIComponent(type)}/champs`),
+  axes: () => appel("GET", "/api/axes"),
+  termes: (axe) => appel("GET", `/api/axes/${encodeURIComponent(axe)}/termes`),
+  chercher: (texte, type) => appel("GET", `/api/chercher?${q({ q: texte, type })}`),
+  lister: (type, decalage, filtre) => appel("GET", `/api/objets?${q({ type, decalage, limite: 100, filtre })}`),
+  fiche: (id, tout) => appel("GET", `/api/objets/${encodeURIComponent(id)}?${q({ tout: tout ? "true" : "" })}`),
+  historique: (id) => appel("GET", `/api/objets/${encodeURIComponent(id)}/historique`),
+  typesRelation: (id) => appel("GET", `/api/objets/${encodeURIComponent(id)}/types-relation`),
+  tousTypesRelation: () => appel("GET", "/api/types-relation"),
+  creer: (d) => appel("POST", "/api/objets", d),
+  modifier: (id, d) => appel("PATCH", `/api/objets/${encodeURIComponent(id)}`, d),
+  lier: (id, d) => appel("POST", `/api/objets/${encodeURIComponent(id)}/liens`, d),
+  delier: (id, d) => appel("POST", `/api/objets/${encodeURIComponent(id)}/liens/retirer`, d),
+  recuperer: () => appel("POST", "/api/synchro/recuperer"),
+  envoyer: (message) => appel("POST", "/api/synchro/envoyer", { message }),
+};

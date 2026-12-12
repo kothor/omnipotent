@@ -17,6 +17,15 @@ python -m omnipotent envoyer "message"    # après : enregistre et envoie les ch
 python -m omnipotent importer export.zip  # (ré)importe un export Notion
 ```
 
+Interface dans le navigateur (adresse http://127.0.0.1:8765, sur la machine seulement) :
+
+```
+python -m omnipotent interface            # Ctrl+C pour l'arrêter
+```
+
+Pour modifier l'interface elle-même : sources dans `interface/` (Svelte), puis `npm run build` dans ce dossier,
+qui met à jour `omnipotent/statique` (à committer avec les sources).
+
 Lire et modifier la base (l'auteur par défaut est « Claude », `--auteur Kothor` sinon) :
 
 ```

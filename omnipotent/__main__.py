@@ -4,6 +4,8 @@
     python -m omnipotent recuperer                      récupère les données et reconstruit la base
     python -m omnipotent envoyer "message"              enregistre et envoie les changements
 
+    python -m omnipotent interface                      ouvre l'interface dans le navigateur
+
 Lecture : chercher, lire, types, champs, types-relation, termes, historique.
 Édition (avec historique ; auteur par défaut « Claude ») : creer, modifier, lier, delier.
 Exemples :
@@ -42,11 +44,17 @@ def main(argv: list[str] | None = None) -> int:
     env = sous.add_parser("envoyer", help="enregistrer et envoyer les changements")
     env.add_argument("message")
     env.add_argument("--auteur", default="Kothor")
+    ihm = sous.add_parser("interface", help="ouvrir l'interface dans le navigateur")
+    ihm.add_argument("--port", type=int, default=8765)
+    ihm.add_argument("--auteur", default="Kothor")
+    ihm.add_argument("--sans-navigateur", action="store_true")
     _commandes_edition(sous)
     a = p.parse_args(argv)
     try:
         if a.commande in COMMANDES_EDITION:
             return _edition(a)
+        if a.commande == "interface":
+            return _interface(a)
         if a.commande == "importer":
             from omnipotent.notion.export import Export
             from omnipotent.notion.importer import importer
@@ -61,6 +69,23 @@ def main(argv: list[str] | None = None) -> int:
     except (ErreurSynchro, ed.ErreurEdition) as e:
         print(e, file=sys.stderr)
         return 1
+    return 0
+
+
+def _interface(a) -> int:
+    import threading
+    import webbrowser
+
+    import uvicorn
+
+    from omnipotent.api import creer_app
+
+    donnees = a.donnees if Path(a.donnees).exists() else None
+    url = f"http://127.0.0.1:{a.port}/"
+    print(f"Interface sur {url} (Ctrl+C pour arrêter)")
+    if not a.sans_navigateur:
+        threading.Timer(1.0, webbrowser.open, (url,)).start()
+    uvicorn.run(creer_app(a.base, donnees, a.auteur), host="127.0.0.1", port=a.port, log_level="warning")
     return 0
 
 
