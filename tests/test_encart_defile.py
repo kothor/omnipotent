@@ -46,3 +46,4 @@ def test_interface_fait_defiler():
     fiche = (src / "Fiche.svelte").read_text(encoding="utf-8")
     css = (src / "style.css").read_text(encoding="utf-8")
     assert "faire défiler" in fiche and "e.max" in fiche and ".defile" in css
+    assert "LIGNES_DEFILE = 10" in fiche  # au moins 10 lignes visibles à la fois (demandé par Kothor)
