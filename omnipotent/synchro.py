@@ -20,8 +20,13 @@ class ErreurSynchro(RuntimeError):
     pass
 
 
+# Les fichiers de données sont écrits en fins de ligne « \n » partout : git ne doit jamais les convertir
+# (sous Windows, core.autocrlf=true par défaut lui ferait voir des changements qui n'en sont pas).
+_GIT = ["git", "-c", "core.autocrlf=false", "-c", "core.safecrlf=false"]
+
+
 def _git(dossier: Path, *args: str) -> str:
-    r = subprocess.run(["git", "-C", str(dossier), *args], check=False, capture_output=True, text=True,
+    r = subprocess.run([*_GIT, "-C", str(dossier), *args], check=False, capture_output=True, text=True,
                        encoding="utf-8", errors="replace")
     if r.returncode != 0:
         raise ErreurSynchro(f"git {' '.join(args)} a échoué :\n{r.stderr.strip() or r.stdout.strip()}")
@@ -29,7 +34,7 @@ def _git(dossier: Path, *args: str) -> str:
 
 
 def _ok(dossier: Path, *args: str) -> bool:
-    return subprocess.run(["git", "-C", str(dossier), *args], check=False, capture_output=True).returncode == 0
+    return subprocess.run([*_GIT, "-C", str(dossier), *args], check=False, capture_output=True).returncode == 0
 
 
 def _branche(dossier: Path) -> str:
@@ -86,8 +91,8 @@ def _enregistrer_changements_locaux(donnees: Path, base: Path) -> None:
     cx = ouvrir(base)
     ecrire(cx, donnees)
     cx.close()
-    if _git(donnees, "status", "--porcelain"):
-        _git(donnees, "add", "-A")
+    _git(donnees, "add", "-A")
+    if not _ok(donnees, "diff", "--cached", "--quiet"):
         _git(donnees, "-c", "user.name=omnipotent", "-c", "user.email=omnipotent@localhost",
              "commit", "-q", "-m", "Changements locaux pas encore envoyés")
 
@@ -130,8 +135,8 @@ def envoyer(donnees: str | Path, base: str | Path, message: str, auteur: str = "
     cx = ouvrir(base)
     ecrire(cx, donnees)
     cx.close()
-    if _git(donnees, "status", "--porcelain"):
-        _git(donnees, "add", "-A")
+    _git(donnees, "add", "-A")
+    if not _ok(donnees, "diff", "--cached", "--quiet"):  # vrais changements seulement
         _git(donnees, "-c", f"user.name={auteur}", "-c", "user.email=omnipotent@localhost",
              "commit", "-q", "-m", message)
     elif not _en_avance(donnees):

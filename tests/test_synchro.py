@@ -150,3 +150,13 @@ def test_recuperer_ne_perd_pas_les_changements_pas_encore_envoyes(deux_postes):
     assert envoyer(t / "pc", t / "pc.db", "pc")
     recuperer(t / "cloud", t / "cloud.db")
     assert nom_de(t / "cloud.db", "Nestor Makhno") == "Nestor Makhno (pc)"
+
+
+def test_aller_retour_avec_la_conversion_des_fins_de_ligne_de_windows(deux_postes, monkeypatch):
+    """Git pour Windows convertit les fins de ligne par défaut (core.autocrlf=true) : la synchro doit
+    rester exacte (avant correction : faux changements, puis échec de l'envoi)."""
+    config = deux_postes / "gitconfig"
+    config.write_text("[core]\n\tautocrlf = true\n", encoding="utf-8")
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(config))
+    test_recuperer_ne_perd_pas_les_changements_pas_encore_envoyes(deux_postes)
+    assert not envoyer(deux_postes / "pc", deux_postes / "pc.db", "rien")
