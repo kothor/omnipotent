@@ -16,7 +16,7 @@ if not exist "..\omnipotent-donnees\.git" (
   git -c core.autocrlf=false clone https://github.com/kothor/omnipotent-donnees.git ..\omnipotent-donnees || (pause & exit /b 1)
 )
 git -C ..\omnipotent-donnees config core.autocrlf false
-echo 4/4 Construction de la base (environ 30 secondes)...
+echo 4/4 Construction de la base (quelques minutes sous Windows)...
 ".venv\Scripts\python.exe" -m omnipotent recuperer || (pause & exit /b 1)
 echo.
 echo Installation terminee. Pour travailler : double-cliquer sur omnipotent.bat

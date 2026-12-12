@@ -11,7 +11,9 @@ Durée : environ 15 minutes, dont la plupart en téléchargements. Rien n'est pa
 2. **Installer Python** avec le « Python install manager », depuis https://www.python.org/downloads/ (ou le
    Microsoft Store, application « Python Install Manager »). Garder les options par défaut. Python lui-même
    s'installe tout seul la première fois qu'on s'en sert.
-3. **Créer le dossier dédié**, par exemple `Documents\omnipotent-projet`.
+3. **Créer le dossier dédié** à la racine d'un disque interne, par exemple `D:\omnipotent-projet` (ou
+   `C:\omnipotent-projet`). Éviter « Documents » et le Bureau, souvent synchronisés par OneDrive, qui essaierait
+   de copier les 64 000 fichiers en ligne. Place nécessaire : environ 1 Go.
 4. **Récupérer le programme.** Ouvrir ce dossier dans l'Explorateur, cliquer dans la barre d'adresse en haut,
    taper `cmd` puis Entrée : une fenêtre noire s'ouvre dans le dossier. Y taper :
 
@@ -23,7 +25,9 @@ Durée : environ 15 minutes, dont la plupart en téléchargements. Rien n'est pa
    « Sign in with your browser » et accepter.
 5. **Lancer l'installation** : dans le dossier `omnipotent`, double-cliquer sur `installer-windows.bat`.
    Il prépare Python, télécharge les données (environ 250 Mo) et construit la base. À la fin :
-   « Installation terminée ».
+   « Installation terminée ». Compter 10 à 15 minutes en tout : sous Windows, l'antivirus examine chacun des
+   64 000 petits fichiers, ce qui rend l'étape 4 (construction de la base) bien plus longue que les
+   30 secondes affichées. Le long avertissement « BuildBackendWarning » de l'étape 2 est normal.
 
 Si Windows affiche « Windows a protégé votre ordinateur » sur un fichier `.bat` : « Informations
 complémentaires », puis « Exécuter quand même » (ces fichiers viennent du dépôt, on peut les lire dans le Bloc-notes).
