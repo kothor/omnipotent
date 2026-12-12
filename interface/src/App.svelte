@@ -191,8 +191,8 @@
       {#if etat?.quitter}<button class="quitter" onclick={() => demanderQuitter()} title="Arrêter omnipotent">Quitter</button>{/if}
     </header>
     {#if quitter === "confirmer"}
-      <p class="erreur">Des changements ne sont pas encore synchronisés. Ils restent enregistrés sur ce PC, mais ne seront
-        pas visibles dans le cloud tant qu'ils ne sont pas synchronisés.
+      <p class="erreur">Pas encore synchronisé{etat?.en_attente ? ` : ${etat.en_attente}` : ""}. C'est enregistré sur ce PC, mais ne sera
+        pas visible dans le cloud tant que ce n'est pas synchronisé.
         <button onclick={() => demanderQuitter(true)}>Synchroniser puis quitter</button>
         <button onclick={() => demanderQuitter()}>Quitter quand même</button> <button onclick={() => (quitter = "")}>Annuler</button></p>
     {/if}

@@ -22,6 +22,7 @@ from omnipotent.base import ouvrir
 from omnipotent.synchro import (
     ErreurSynchro,
     a_envoyer,
+    en_attente,
     envoyer,
     poser_presence,
     presences,
@@ -107,7 +108,7 @@ class Envoi(BaseModel):
     message: str
 
 
-def voyant(travail: "Travail", a_envoyer_: bool, sauvegarde_auto: float | None) -> dict:
+def voyant(travail: "Travail", a_envoyer_: bool, sauvegarde_auto: float | None, attente: str = "") -> dict:
     """Couleur du voyant à côté de « Synchroniser » : rouge = dernier échec (raison au survol),
     orange = changements en attente, vert = synchronisation automatique active et dernière réussie."""
     if travail.etat["en_cours"]:
@@ -118,7 +119,8 @@ def voyant(travail: "Travail", a_envoyer_: bool, sauvegarde_auto: float | None) 
         return {"couleur": "rouge", "texte": "Échec de la synchronisation", "le": travail.echec["le"],
                 "detail": travail.echec["raison"], "complet": travail.echec["detail"]}
     if a_envoyer_:
-        return {"couleur": "orange", "texte": "Changements en attente", "detail": auto}
+        return {"couleur": "orange", "texte": "Changements en attente",
+                "detail": f"{attente} — {auto}" if attente else auto}
     if travail.reussie_le and sauvegarde_auto:
         return {"couleur": "vert", "texte": "Synchronisé", "le": travail.reussie_le, "detail": auto}
     return {"couleur": "gris", "texte": "Synchronisé" if travail.reussie_le else "Pas encore synchronisé",
@@ -270,9 +272,12 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
                    "synchro": donnees is not None, "travail": t, "quitter": arreter is not None,
                    "sauvegarde_auto": sauvegarde_auto, "version": version}
         if donnees is not None and not t["en_cours"]:
-            reponse["a_envoyer"] = a_envoyer(donnees, base)
+            attente = en_attente(donnees, base)
+            reponse["a_envoyer"] = bool(attente["texte"])
+            reponse["en_attente"] = attente["texte"]  # dit en clair (Quitter, survol du voyant)
         if donnees is not None:
-            reponse["voyant"] = voyant(travail, reponse.get("a_envoyer", False), sauvegarde_auto)
+            reponse["voyant"] = voyant(travail, reponse.get("a_envoyer", False), sauvegarde_auto,
+                                        reponse.get("en_attente", ""))
             reponse["presences"] = [m for m in map(presence.completer, app.state.presences) if m["active"]]
         return reponse
 

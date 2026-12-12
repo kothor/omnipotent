@@ -93,12 +93,65 @@ def non_envoyes(base: str | Path) -> int:
     return n
 
 
-def a_envoyer(donnees: str | Path, base: str | Path) -> bool:
-    """Y a-t-il des changements pas encore envoyés (dans la base, ou déjà mis de côté dans les données) ?"""
+def _enregistrements_en_avance(dossier: Path) -> list[str]:
+    """Messages des enregistrements (commits) locaux pas encore envoyés, sauf ceux qui ne touchent que
+    les marques de présence : elles partent d'elles-mêmes (en quittant) et ne sont pas des changements."""
+    if not _en_avance(dossier):
+        return []
+    branche = _branche(dossier)
+    if not _ok(dossier, "rev-parse", "--verify", "-q", f"origin/{branche}"):
+        return ["(rien n'a encore été envoyé)"]
+    sortie = _git(dossier, "log", "--format=\x01%s", "--name-only", f"origin/{branche}..HEAD")
+    messages = []
+    for bloc in sortie.split("\x01")[1:]:
+        message, *fichiers = [ligne for ligne in bloc.splitlines() if ligne.strip()]
+        if any(not f.startswith(presence.DOSSIER + "/") for f in fichiers):
+            messages.append(message)
+    return messages
+
+
+def fiches_non_envoyees(base: str | Path, limite: int = 5) -> list[str]:
+    """Noms des fiches changées dans la base et pas encore envoyées (les plus récentes d'abord)."""
+    base = Path(base)
+    if not base.exists():
+        return []
+    _, dernier = _lire_repere(base)
+    cx = ouvrir(base)
+    ids = [r[0] for r in cx.execute("SELECT ligne_id FROM historique WHERE id > ? GROUP BY ligne_id "
+                                    "ORDER BY max(id) DESC LIMIT ?", (dernier or 0, limite))]
+    noms = []
+    for ident in ids:
+        r = cx.execute("SELECT texte FROM nom WHERE objet_id=? ORDER BY sorte != 'principal', id", (ident,)).fetchone()
+        t = cx.execute("SELECT ty.code FROM objet o JOIN type ty ON ty.objet_id = o.type_id WHERE o.id=?",
+                       (ident,)).fetchone()
+        noms.append(f"{r[0] if r else ident}" + (f" ({t[0]})" if t else ""))
+    cx.close()
+    return noms
+
+
+def en_attente(donnees: str | Path, base: str | Path) -> dict:
+    """Ce qui n'est pas encore envoyé, pour le dire en clair : fiches changées dans la base, et
+    enregistrements locaux (hors marques de présence). ``texte`` est vide s'il n'y a rien."""
     try:
-        return non_envoyes(base) > 0 or _en_avance(Path(donnees))
+        n = non_envoyes(base)
+        enregistrements = _enregistrements_en_avance(Path(donnees))
     except ErreurSynchro:
-        return False
+        return {"fiches": 0, "noms": [], "enregistrements": [], "texte": ""}
+    noms = fiches_non_envoyees(base) if n else []
+    morceaux = []
+    if n:
+        morceaux.append(f"{n} fiche{'s' if n > 1 else ''} modifiée{'s' if n > 1 else ''} : " + ", ".join(noms)
+                        + (", …" if n > len(noms) else ""))
+    if enregistrements:
+        morceaux.append("déjà enregistré mais pas envoyé : " + " ; ".join(f"« {m} »" for m in enregistrements[:3])
+                        + (" ; …" if len(enregistrements) > 3 else ""))
+    return {"fiches": n, "noms": noms, "enregistrements": enregistrements, "texte": " — ".join(morceaux)}
+
+
+def a_envoyer(donnees: str | Path, base: str | Path) -> bool:
+    """Y a-t-il des changements pas encore envoyés (dans la base, ou déjà mis de côté dans les données) ?
+    Les marques de présence seules ne comptent pas."""
+    return bool(en_attente(donnees, base)["texte"])
 
 
 def _ecrire_changes(donnees: Path, base: Path, progres: Progres = _rien) -> None:

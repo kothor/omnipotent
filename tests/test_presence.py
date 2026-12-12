@@ -184,3 +184,28 @@ def test_raison_lisible_des_echecs():
     assert raison_echec("git fetch a échoué :\nfatal: unable to access 'https://github.com/…': Could not "
                         "resolve host: github.com").startswith("Pas d'internet")
     assert raison_echec("Conflit : la même fiche a été modifiée des deux côtés…").startswith("Conflit")
+
+
+def test_une_marque_pas_encore_envoyee_ne_compte_pas_comme_changement(postes):
+    """Quitter ne doit pas parler de changements quand il n'y a qu'une marque de présence en attente
+    (signalé par Kothor : « il considère qu'il y a des changements non synchronisés, alors que j'ai rien touché »)."""
+    from omnipotent.synchro import a_envoyer, poser_presence
+    t = postes
+    git("-C", str(t / "pc"), "remote", "set-url", "origin", str(t / "introuvable.git"))
+    assert not poser_presence(t / "pc", t / "pc.db", "pc", "Kothor")["envoye"]  # restée sur le PC
+    assert not a_envoyer(t / "pc", t / "pc.db")
+    _editer(t / "pc.db", "Nestor Makhno", "Nestor Makhno (pc)", "Kothor")
+    assert a_envoyer(t / "pc", t / "pc.db")  # un vrai changement, lui, compte
+
+
+def test_quitter_dit_ce_qui_n_est_pas_synchronise(postes):
+    from omnipotent.api import creer_app
+    t = postes
+    client = TestClient(creer_app(t / "pc.db", t / "pc", "Kothor", recuperer_au_demarrage=True, poste="pc",
+                                  sauvegarde_auto=180, surveillance=0))
+    etat = _attendre(client)
+    assert etat["a_envoyer"] is False and etat["en_attente"] == ""
+    _editer(t / "pc.db", "Nestor Makhno", "Nestor Makhno (pc)", "Kothor")
+    etat = client.get("/api/etat").json()
+    assert etat["en_attente"] == "1 fiche modifiée : Nestor Makhno (pc) (Personnage)"
+    assert etat["voyant"]["detail"].startswith("1 fiche modifiée : Nestor Makhno (pc)")
