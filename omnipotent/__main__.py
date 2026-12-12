@@ -369,7 +369,7 @@ def _edition(a) -> int:
         texte = "\n".join(f"{r['supprime_le']}  {r['id']}  [{r['type']}] {r['nom']}" for r in sortie) or "Corbeille vide."
     elif a.commande == "historique":
         sortie = ed.historique(cx, ed.resoudre(cx, a.objet), a.limite)
-        texte = "\n".join(f"{h['le']} {h['auteur']} : {h['action']}" for h in sortie)
+        texte = "\n".join(f"{h['le']} {h['auteur']} : {h['resume']}" for h in sortie)
     else:
         e = ed.Edition(cx, a.auteur)
         if a.commande == "creer":
