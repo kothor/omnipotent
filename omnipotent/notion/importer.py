@@ -158,6 +158,15 @@ class Importeur:
             self.par_id = {p.notion_id: p for p in pages}
             self.preserves = self._objets_modifies_dans_l_appli()
             colonnes_relation = self._detecter_colonnes_relation(pages)
+            # 1er passage : créer tous les objets nouveaux, pour que chaque lien trouve sa cible
+            # même si elle est lue plus loin (catégories, relations)
+            self.nouveaux = set()
+            for p in pages:
+                o = oid(p.notion_id)
+                if not cx.execute("SELECT 1 FROM objet WHERE id=?", (o,)).fetchone():
+                    cx.execute("INSERT INTO objet (id, type_id, notion_id) VALUES (?,?,?)",
+                               (o, tid(CONFIG["types"][p.base]), p.notion_id))
+                    self.nouveaux.add(o)
             for p in pages:
                 if oid(p.notion_id) in self.preserves:
                     self.rapport.preserves.append(p.notion_id)
@@ -210,13 +219,13 @@ class Importeur:
             type_id = self._type(sous if sous != racine else racine, racine if sous != racine else None)
         multiple = getattr(self, "_valeur_texte_plus_tard", None)
         self._valeur_texte_plus_tard = None
-        existe = cx.execute("SELECT 1 FROM objet WHERE id=?", (o,)).fetchone()
+        existe = o not in self.nouveaux
         if existe:
             self._purger(o)
             cx.execute("UPDATE objet SET type_id=?, modifie_le=strftime('%Y-%m-%dT%H:%M:%SZ','now') WHERE id=?",
                        (type_id, o))
         else:
-            cx.execute("INSERT INTO objet (id, type_id, notion_id) VALUES (?,?,?)", (o, type_id, p.notion_id))
+            cx.execute("UPDATE objet SET type_id=? WHERE id=?", (type_id, o))
         cx.execute("INSERT INTO nom (objet_id, texte) VALUES (?,?)", (o, p.titre or "(sans titre)"))
         note = "\n\n".join(x for x in (p.proprietes.get(CONFIG["notes"], "").strip(), p.corps) if x)
         if note:
