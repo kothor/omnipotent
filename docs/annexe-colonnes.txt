@@ -1,0 +1,176 @@
+## Biologie 190
+- Nom | rempli 190 | distinct 187 | texte | ex: Midéen
+- Ancêtre probable | rempli 27 | distinct 17 | relation | ex: <Proto midéen> (../Worldbuilding/Biologie/Proto%20mid%C3%A9en%2015c20a
+- Apparition | rempli 32 | distinct 26 | relation | ex: Apparition conjointe des midéens et régontes (../Worldbuilding/Histoir
+- Biologie | rempli 183 | distinct 4 | choix | ex: Espèce
+- Brouillon/Récit | rempli 6 | distinct 3 | relation | ex: Dis (../Worldbuilding/Faire/Dis%202ec20a9fc3ca800786ccde670bf2ee06.md)
+- Catégories | rempli 189 | distinct 7 | relation | ex: Les Terres de l’Aube (Les%20Terres%20de%20l%E2%80%99Aube%202db20a9fc3c
+- Descendants probables | rempli 17 | distinct 17 | relation | ex: Mnémosyne (../Worldbuilding/Biologie/Mn%C3%A9mosyne%201fe20a9fc3ca8067
+- Extinction | rempli 6 | distinct 6 | relation | ex: Disparition <cousins proto-midéens avec R> (../Worldbuilding/Histoire/
+- Géographie | rempli 159 | distinct 10 | choix | ex: Les terres de l’aube (planète) (../Worldbuilding/G%C3%A9ographie/Les%2
+- Notes | rempli 47 | distinct 46 | texte | ex: Espèce ressemblant à des fourmis dont l’organisation de leur société f
+- Parallèles | rempli 8 | distinct 6 | relation | ex: Androïde (../Worldbuilding/Biologie/Andro%C3%AFde%2021120a9fc3ca80c9ba
+- Population | rempli 26 | distinct 2 | texte | ex: Éteint
+- Sous-élément | rempli 50 | distinct 50 | relation | ex: Infernal midéen (../Worldbuilding/Biologie/Infernal%20mid%C3%A9en%20d2
+- élément parent | rempli 163 | distinct 52 | relation | ex: <Midéens> (../Worldbuilding/Biologie/Mid%C3%A9ens%201f220a9fc3ca80148f
+## Cultures 659
+- Nom | rempli 659 | distinct 637 | texte | ex: <Culture frontière Holcoche 1>
+- Affaiblie par | rempli 0 | distinct 0 | texte | ex: 
+- Brouillon | rempli 1 | distinct 1 | relation | ex: Thanatos (../Worldbuilding/Faire/Thanatos%202ec20a9fc3ca80049e36f71b22
+- Catégories | rempli 659 | distinct 72 | relation | ex: Les Terres de l’Aube (Les%20Terres%20de%20l%E2%80%99Aube%202db20a9fc3c
+- Dérivations | rempli 13 | distinct 13 | relation | ex: Khomeynisme (../Worldbuilding/Cultures/Khomeynisme%2036d20a9fc3ca813b8
+- Dérive de | rempli 29 | distinct 14 | relation | ex: Créole hispanophone (../Worldbuilding/Cultures/Cr%C3%A9ole%20hispanoph
+- Factions | rempli 520 | distinct 493 | relation | ex: République <de Morkha> (../Worldbuilding/Factions/R%C3%A9publique%20de
+- Notes | rempli 544 | distinct 544 | texte | ex: <FTL> (FTL%202bb20a9fc3ca8002a8a4fb9d2b03a344.md) 
+- Parallèles | rempli 52 | distinct 50 | relation | ex: Français (../Worldbuilding/Cultures/Fran%C3%A7ais%2021220a9fc3ca80bebe
+- Renforcée par | rempli 10 | distinct 9 | relation | ex: Manifeste du Parti communiste (../Worldbuilding/Histoire/Manifeste%20d
+- Sous-élément | rempli 52 | distinct 52 | relation | ex: Pensée des esprits primordiaux (../Worldbuilding/Cultures/Pens%C3%A9e%
+- Vérif univers | rempli 537 | distinct 1 | choix | ex: ✅
+- Vérification | rempli 537 | distinct 2 | choix | ex: ✅
+- élément parent | rempli 123 | distinct 52 | relation | ex: <Culture carcéron attaqués> (../Worldbuilding/Cultures/Culture%20carc%
+## Factions 7962
+- Nom | rempli 7962 | distinct 7933 | texte | ex: République <de Morkha>
+- Apparition | rempli 7689 | distinct 7480 | texte | ex: Apparition des conjointe des léthrians et cétogores (../Worldbuilding/
+- Apparition (date) | rempli 7683 | distinct 411 | texte | ex: -2857100000
+- Biologie | rempli 7904 | distinct 37 | relation | ex: Midéen (../Worldbuilding/Biologie/Mid%C3%A9en%2013cb81ea07e448a7ab9545
+- Brouillon/Récit | rempli 3 | distinct 3 | relation | ex: Errance (../Worldbuilding/Faire/Errance%20acc8b68cf6e643268b05d76f3363
+- Catégories | rempli 7962 | distinct 294 | relation | ex: État souverain (faction) (%C3%89tat%20souverain%20(faction)%2025e20a9f
+- Culture dominante | rempli 7158 | distinct 1590 | relation | ex: Culture zeoss (../Worldbuilding/Cultures/Culture%20zeoss%206fa924b4b7d
+- Disparition | rempli 4224 | distinct 3980 | texte | ex: Spéciation entre mnémophages et mnémosyne (../Worldbuilding/Histoire/S
+- Disparition (date) | rempli 4219 | distinct 302 | texte | ex: -2857094000
+- Géographie | rempli 7932 | distinct 837 | relation | ex: Akorh (../Worldbuilding/G%C3%A9ographie/Akorh%20be38b73798b147fda1a6d0
+- Héritage | rempli 1664 | distinct 1592 | texte | ex: <Territoires héritiers> (../Worldbuilding/Factions/Territoires%20h%C3%
+- Hérite de | rempli 1659 | distinct 1592 | texte | ex: Territoires Hazvoques (../Worldbuilding/Factions/Territoires%20Hazvoqu
+- ID | rempli 7962 | distinct 7962 | texte | ex: 9cff442e5526493cb78b402321a93adc
+- Interlude | rempli 180 | distinct 173 | texte | ex: Empire d'Autriche (suspension de la constitution, 1865-1867) (../World
+- Interlude de | rempli 232 | distinct 173 | texte | ex: Perse qadjare (Majlis élu au suffrage universel masculin) (../Worldbui
+- Intégration dans | rempli 388 | distinct 246 | texte | ex: Émirat islamique d'Afghanistan (../Worldbuilding/Factions/%C3%89mirat%
+- Membres | rempli 181 | distinct 86 | relation | ex: France d'outre-mer (../Worldbuilding/Factions/France%20d'outre-mer%203
+- Notes | rempli 7808 | distinct 7099 | texte | ex: Démocratie semi-présidentielle à exécutif fort, dont la concentration 
+- Parallèles | rempli 72 | distinct 70 | relation | ex: France (../Worldbuilding/Factions/France%2021220a9fc3ca8074adfbf9621dc
+- Personnages | rempli 9 | distinct 9 | relation | ex: Totenkopf (../Worldbuilding/Personnages/Totenkopf%2019620a9fc3ca819ea0
+- Périodes | rempli 1986 | distinct 726 | relation | ex: Nomozoïque (../Worldbuilding/Histoire/Nomozo%C3%AFque%2016e20a9fc3ca80
+- Related to Population (Factions) | rempli 206 | distinct 205 | texte | ex: Précariat français (~2020) (../Worldbuilding/Population/Pr%C3%A9cariat
+- Récupération de | rempli 248 | distinct 246 | texte | ex: État français (Vichy, après la dissolution de l'armée d'armistice) (..
+- Scission de | rempli 244 | distinct 187 | texte | ex: Mexique (porfiriat) (../Worldbuilding/Factions/Mexique%20(porfiriat)%2
+- Scissions | rempli 195 | distinct 187 | texte | ex: Commune de Paris (../Worldbuilding/Factions/Commune%20de%20Paris%202ab
+- Sous-élément | rempli 850 | distinct 679 | texte | ex: Royaume <traître commercial à l’alliance> (../Worldbuilding/Factions/R
+- Vérif univers | rempli 7805 | distinct 3 | choix | ex: ✅
+- Vérification | rempli 7803 | distinct 76 | texte | ex: ✅
+- Événements | rempli 7818 | distinct 7766 | relation | ex: Apparition des conjointe des léthrians et cétogores (../Worldbuilding/
+- élément parent | rempli 1640 | distinct 778 | relation | ex: Coalition <anti république> (../Worldbuilding/Factions/Coalition%20ant
+## Faire 1079
+- Nom | rempli 1079 | distinct 1015 | texte | ex: Idées de projets
+- Biologie liée | rempli 3 | distinct 3 | relation | ex: Gobelin (../Worldbuilding/Biologie/Gobelin%2035620a9fc3ca80e9a4e9f6c20
+- Catégories | rempli 1059 | distinct 388 | relation | ex: Univers (Univers%202e220a9fc3ca8076bdd5c8c5342aa643.md), À revoir (%C3
+- Cultures liées | rempli 1 | distinct 1 | relation | ex: Thanatos (../Worldbuilding/Cultures/Thanatos%2025e20a9fc3ca80f589dbd88
+- Factions liées | rempli 3 | distinct 3 | relation | ex: Empire de l’aube (../Worldbuilding/Factions/Empire%20de%20l%E2%80%99au
+- Géographie liés | rempli 1 | distinct 1 | relation | ex: Dis (../Worldbuilding/G%C3%A9ographie/Dis%2021620a9fc3ca80639761d9d8b0
+- Histoire liée | rempli 4 | distinct 4 | relation | ex: Publication de <livre> (../Worldbuilding/Histoire/Publication%20de%20l
+- Notes | rempli 304 | distinct 303 | texte | ex: TCG physique et virtuel
+- Personnages liés | rempli 8 | distinct 7 | texte | ex: <Odba> (Jason Cao) (../Worldbuilding/Personnages/Odba%20(Jason%20Cao)%
+- Sous-élément | rempli 51 | distinct 48 | relation | ex: Développement (Kishotenketsu) (../Worldbuilding/Faire/D%C3%A9veloppeme
+- Élément parent | rempli 274 | distinct 49 | texte | ex: Univers à trier (../Worldbuilding/Faire/Univers%20%C3%A0%20trier%20ade
+- Éléments liés | rempli 368 | distinct 257 | relation | ex: Empire in Crisis (TCG) (../Worldbuilding/Faire/Empire%20in%20Crisis%20
+- État | rempli 1012 | distinct 7 | choix | ex: À revoir
+## Géographie 739
+- Nom | rempli 739 | distinct 708 | texte | ex: Bras d’Orion
+- Brouillon/Récit | rempli 1 | distinct 1 | relation | ex: Dis (../Worldbuilding/Faire/Dis%202ec20a9fc3ca800786ccde670bf2ee06.md)
+- Catégories | rempli 739 | distinct 10 | relation | ex: Univers réels (Univers%20r%C3%A9els%202ec20a9fc3ca80f3a153f835f5a073cb
+- Climat | rempli 18 | distinct 5 | texte | ex: Climat océanique (https://app.notion.com/p/Climat-oc-anique-3b520a9fc3
+- Début | rempli 0 | distinct 0 | texte | ex: 
+- Début (date) | rempli 0 | distinct 0 | texte | ex: 
+- Fin | rempli 2 | distinct 1 | relation | ex: <Fusion continentale Ostorh> (../Worldbuilding/Histoire/Fusion%20conti
+- Fin (date) | rempli 0 | distinct 0 | texte | ex: 
+- Notes | rempli 557 | distinct 553 | texte | ex: Bras du disque galactique de la Voie lactée, dans lequel se situe le S
+- Parallèles | rempli 110 | distinct 76 | relation | ex: Terre (../Worldbuilding/G%C3%A9ographie/Terre%2021220a9fc3ca80a39f79e7
+- Sous-élément | rempli 163 | distinct 158 | relation | ex: <Planète guerre d’Espagne> (../Worldbuilding/G%C3%A9ographie/Plan%C3%A
+- Type | rempli 732 | distinct 23 | choix | ex: Cluster stellaire
+- Vérif univers | rempli 552 | distinct 2 | choix | ex: ✅
+- Vérification | rempli 550 | distinct 3 | choix | ex: ✅
+- Élément parent | rempli 727 | distinct 160 | relation | ex: Les terres de l’aube (planète) (../Worldbuilding/G%C3%A9ographie/Les%2
+## Histoire 25746
+- Nom | rempli 25744 | distinct 25733 | texte | ex: Monde des nuées et XXXX (0 → X)
+- Année | rempli 25556 | distinct 1575 | texte | ex: -2400000000
+- Année 1 (365) | rempli 24879 | distinct 495 | texte | ex: -7180000000
+- Année 2 (365) | rempli 1743 | distinct 243 | texte | ex: 1938
+- Biologie | rempli 145 | distinct 48 | relation | ex: Bactéries (../Worldbuilding/Biologie/Bact%C3%A9ries%201f220a9fc3ca805d
+- Brouillon/Récit | rempli 5 | distinct 4 | relation | ex: Evan Kelly (../Worldbuilding/Faire/Evan%20Kelly%202ec20a9fc3ca8084b5d8
+- Calcul d'âge | rempli 25349 | distinct 496 | texte | ex: -1980
+- Catégories | rempli 25746 | distinct 212 | relation | ex: Les Terres de l’Aube (Les%20Terres%20de%20l%E2%80%99Aube%202db20a9fc3c
+- Durée de période | rempli 25746 | distinct 321 | texte | ex: 2 400 000 000
+- Début de période | rempli 1227 | distinct 1027 | relation | ex: <An 0 du calendrier impérial> (../Worldbuilding/Histoire/An%200%20du%2
+- Début de période (date) | rempli 762 | distinct 250 | texte | ex: -2400000000
+- En cours | rempli 25746 | distinct 2 | choix | ex: No
+- Factions (périodes) | rempli 659 | distinct 626 | relation | ex: Empire <ancien Ostorh> (../Worldbuilding/Factions/Empire%20ancien%20Os
+- Factions (événements) | rempli 19523 | distinct 11688 | texte | ex: Société <protalèthe symbiose> (../Worldbuilding/Factions/Soci%C3%A9t%C
+- Fin de période | rempli 936 | distinct 847 | relation | ex: <An 0 du calendrier impérial> (../Worldbuilding/Histoire/An%200%20du%2
+- Fin de période (date) | rempli 565 | distinct 228 | texte | ex: -2400000000
+- Fractions affaiblies | rempli 0 | distinct 0 | texte | ex: 
+- Fractions renforcées | rempli 10 | distinct 9 | relation | ex: Libéralisme (../Worldbuilding/Cultures/Lib%C3%A9ralisme%203b420a9fc3ca
+- Géographie | rempli 25437 | distinct 1543 | relation | ex: Akorh (../Worldbuilding/G%C3%A9ographie/Akorh%20be38b73798b147fda1a6d0
+- ID | rempli 25746 | distinct 25746 | texte | ex: 37af2ec7fe1b42b29e16580056c3667a
+- Jour 1 | rempli 17888 | distinct 31 | choix | ex: 7
+- Jour 2 | rempli 1038 | distinct 31 | choix | ex: 13
+- Mois 1 | rempli 19143 | distinct 12 | choix | ex: 11
+- Mois 2 | rempli 1160 | distinct 12 | choix | ex: 3
+- Notes | rempli 25400 | distinct 25332 | texte | ex: Cause l’extinction des Palucarce (../Worldbuilding/Biologie/Palucarce%
+- Parallèles | rempli 23 | distinct 22 | relation | ex: Révolution russe (../Worldbuilding/Histoire/R%C3%A9volution%20russe%20
+- Personnages | rempli 9316 | distinct 3896 | relation | ex: <Origine Infernaux> (../Worldbuilding/Personnages/Origine%20Infernaux%
+- Période précédente | rempli 532 | distinct 465 | relation | ex: Monde <pré-impérial> (../Worldbuilding/Histoire/Monde%20pr%C3%A9-imp%C
+- Période suivante | rempli 474 | distinct 465 | relation | ex: Monde <transition néolithique 1> (../Worldbuilding/Histoire/Monde%20tr
+- Relations (factions) | rempli 2 | distinct 1 | texte | ex: Rivalité des 2 Chines (../Worldbuilding/Relations%20(factions)/Rivalit
+- Relations (personnage) | rempli 17 | distinct 15 | texte | ex: Transfert informationnel d’Evan Kelly (../Worldbuilding/Relations%20(p
+- Sorte | rempli 25746 | distinct 35 | choix | ex: Hors événements réels
+- Sorte (manuelle) | rempli 0 | distinct 0 | texte | ex: 
+- Sous-élément | rempli 442 | distinct 440 | relation | ex: Ère de l’aube (../Worldbuilding/Histoire/%C3%88re%20de%20l%E2%80%99aub
+- Traverse | rempli 0 | distinct 0 | texte | ex: 
+- Traversée par | rempli 0 | distinct 0 | texte | ex: 
+- Type | rempli 25744 | distinct 10 | choix | ex: Monde
+- Vérif univers | rempli 25435 | distinct 5 | choix | ex: ✅
+- Vérification | rempli 25402 | distinct 11 | choix | ex: ✅
+- élément parent | rempli 1209 | distinct 453 | relation | ex: Néoneiréen (../Worldbuilding/Histoire/N%C3%A9oneir%C3%A9en%2017020a9fc
+## Personnages 3280
+- Nom | rempli 3280 | distinct 3254 | texte | ex: <Odba> (Jason Cao)
+- Brouillon/Récit | rempli 17 | distinct 7 | relation | ex: Jason Cao (../Worldbuilding/Faire/Jason%20Cao%202ec20a9fc3ca8028afccc9
+- Catégories | rempli 3278 | distinct 41 | relation | ex: Personnage fictif (Personnage%20fictif%2025c20a9fc3ca80108840ee517f48b
+- Culture | rempli 314 | distinct 127 | relation | ex: Américain (../Worldbuilding/Cultures/Am%C3%A9ricain%2021220a9fc3ca8008
+- Date de mort | rempli 2153 | distinct 214 | texte | ex: 1934
+- Date de naissance | rempli 3019 | distinct 247 | texte | ex: 1980
+- Espèce | rempli 3274 | distinct 27 | relation | ex: Midéen (../Worldbuilding/Biologie/Mid%C3%A9en%2013cb81ea07e448a7ab9545
+- Lieu de mort | rempli 2059 | distinct 266 | texte | ex: https://app.notion.com/21120a9fc3ca81c2b202cc58ead3a669
+- Lieu de naissance | rempli 2882 | distinct 304 | texte | ex: https://app.notion.com/1f220a9fc3ca80b28c16e45ad99e1979
+- Mort | rempli 2153 | distinct 2150 | relation | ex: Mort de Nestor Makhno (../Worldbuilding/Histoire/Mort%20de%20Nestor%20
+- Naissance | rempli 3027 | distinct 3024 | relation | ex: Date d’invocation informationnelle de Jason Cao (../Worldbuilding/Hist
+- Notes | rempli 3115 | distinct 3057 | texte | ex: Fan de comics
+- Parallèles | rempli 58 | distinct 58 | relation | ex: Jason Cao (../Worldbuilding/Personnages/Jason%20Cao%2021220a9fc3ca802c
+- Vérif univers | rempli 3134 | distinct 1 | choix | ex: ✅
+- Vérification | rempli 2223 | distinct 4 | choix | ex: ✅
+## Population 1988
+- Nom | rempli 1988 | distinct 1988 | texte | ex: Population <société protalèthe>
+- Biologie | rempli 11 | distinct 4 | relation | ex: Protalèthe (../Worldbuilding/Biologie/Protal%C3%A8the%2016920a9fc3ca80
+- Catégories | rempli 1988 | distinct 2 | relation | ex: Les Terres de l’Aube (Les%20Terres%20de%20l%E2%80%99Aube%202db20a9fc3c
+- Cultures | rempli 1974 | distinct 95 | relation | ex: Capitalisme industriel (../Worldbuilding/Cultures/Capitalisme%20indust
+- Date (576) | rempli 0 | distinct 0 | texte | ex: 
+- Factions | rempli 1985 | distinct 205 | relation | ex: Allemagne (../Worldbuilding/Factions/Allemagne%2021220a9fc3ca802292e5f
+- Période | rempli 33 | distinct 14 | relation | ex: Egérozoïque (../Worldbuilding/Histoire/Eg%C3%A9rozo%C3%AFque%2016d20a9
+- Total (début) | rempli 38 | distinct 33 | texte | ex: 29000000
+- Total (fin) | rempli 1986 | distinct 273 | texte | ex: 50000
+- Variation | rempli 38 | distinct 35 | texte | ex: -14%
+## Relations (factions) 20
+- Nom | rempli 1 | distinct 1 | texte | ex: Rivalité des 2 Chines
+- Catégories | rempli 19 | distinct 3 | relation | ex: Univers réels (Univers%20r%C3%A9els%202ec20a9fc3ca80f3a153f835f5a073cb
+- Cultures | rempli 15 | distinct 12 | relation | ex: Américain (../Worldbuilding/Cultures/Am%C3%A9ricain%2021220a9fc3ca8008
+- Factions | rempli 20 | distinct 20 | relation | ex: USA (../Worldbuilding/Factions/USA%2021220a9fc3ca80fd8f08c916b43a371c.
+- Évolution des relations | rempli 1 | distinct 1 | relation | ex: Guerre civile chinoise (../Worldbuilding/Histoire/Guerre%20civile%20ch
+## Relations (personnages) 87
+- Nom | rempli 63 | distinct 62 | texte | ex: Relation entre Evan Kelly (../Worldbuilding/Personnages/Evan%20Kelly%2
+- Catégories | rempli 83 | distinct 4 | relation | ex: Univers réels (Univers%20r%C3%A9els%202ec20a9fc3ca80f3a153f835f5a073cb
+- Dates | rempli 23 | distinct 12 | texte | ex: 1980,1998,2001
+- Personnages | rempli 87 | distinct 87 | relation | ex: Evan Kelly (../Worldbuilding/Personnages/Evan%20Kelly%20011c2c36b6bd41
+- Évolution des relations | rempli 27 | distinct 15 | relation | ex: Naissance d’Evan Kelly (../Worldbuilding/Histoire/Naissance%20d%E2%80%
+## Évolution politique 1
+- Résumé | rempli 0 | distinct 0 | texte | ex: 
+- Cadre | rempli 0 | distinct 0 | texte | ex: 
+- Factions | rempli 1 | distinct 1 | texte | ex: Société <Carcérons attaqués : nom du lieu> (https://app.notion.com/p/S
+- Univers | rempli 0 | distinct 0 | texte | ex: 
