@@ -194,4 +194,6 @@ def test_api_des_essais_et_quitter_ferme_l_essai(tmp_path):
     copier(base, tmp_path / "copie.db")  # copie faite hors synchronisation
     assert ouvrir(tmp_path / "copie.db").execute("PRAGMA user_version").fetchone()[0] > 0
     c.post("/api/arreter")
-    assert faux.fermes == 1 and arrets == [1]
+    from tests.test_api import _attendre_que
+    _attendre_que(lambda: arrets == [1])  # le ménage de fin se fait juste après la réponse
+    assert faux.fermes == 1

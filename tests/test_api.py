@@ -89,7 +89,17 @@ def test_synchro_par_l_api(tmp_path):
     etat = _attendre(client)
     assert etat["travail"]["resultat"] == {"recupere": False, "envoye": True, "message": "1 fiche : Nestor Makhno (pc, 2)"}
     assert etat["a_envoyer"] is False and etat["travail"]["fini_le"]
-    assert client.post("/api/arreter").json() == {"arrete": True} and arrets == [1]
+    assert client.post("/api/arreter").json() == {"arrete": True}
+    _attendre_que(lambda: arrets == [1])  # le ménage de fin se fait juste après la réponse
+
+
+def _attendre_que(condition):
+    import time
+    for _ in range(300):
+        if condition():
+            return
+        time.sleep(0.1)
+    raise AssertionError("condition jamais remplie")
 
 
 def _attendre(client):
