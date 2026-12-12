@@ -190,7 +190,19 @@ def _serveur_lance(url: str) -> dict | None:
         return None
 
 
-def _arreter_ancien(url: str, attente_synchro: float = 600, attente_arret: float = 30) -> bool:
+def _attendre_arret(url: str, attente: float = 180) -> bool:
+    """Attend qu'un serveur en train de se fermer (après « Quitter ») ait fini. True s'il est arrêté."""
+    import time
+    fin = time.monotonic() + attente
+    while time.monotonic() < fin:
+        if _serveur_lance(url) is None:
+            time.sleep(0.5)  # laisser le port se libérer
+            return True
+        time.sleep(0.5)
+    return False
+
+
+def _arreter_ancien(url: str, attente_synchro: float = 600, attente_arret: float = 180) -> bool:
     """Arrête un serveur lancé avec un code plus ancien, après sa synchronisation en cours.
 
     Rien n'est perdu : les modifications sont dans la base locale et partent à la prochaine
@@ -205,13 +217,7 @@ def _arreter_ancien(url: str, attente_synchro: float = 600, attente_arret: float
         urllib.request.urlopen(urllib.request.Request(url + "api/arreter", method="POST"), timeout=5)
     except OSError:
         return False
-    fin = time.monotonic() + attente_arret
-    while time.monotonic() < fin:
-        if _serveur_lance(url) is None:
-            time.sleep(0.5)  # laisser le port se libérer
-            return True
-        time.sleep(0.5)
-    return False
+    return _attendre_arret(url, attente_arret)
 
 
 def _interface(a) -> int:
@@ -224,6 +230,9 @@ def _interface(a) -> int:
 
     url = f"http://127.0.0.1:{a.port}/"
     lance = _serveur_lance(url)
+    if lance is not None and lance.get("arret"):
+        print("omnipotent est en train de se fermer : on attend la fin…")
+        lance = None if _attendre_arret(url) else _serveur_lance(url)
     if lance is not None and lance.get("version") != version_code():
         print("omnipotent a été mis à jour : arrêt de l'ancienne version encore lancée…")
         if not _arreter_ancien(url):

@@ -155,7 +155,12 @@ def test_interface_pose_la_marque_a_l_ouverture_et_la_retire_en_quittant(postes)
     client.post("/api/synchro")
     etat = _attendre(client)
     assert [p["libelle"] for p in etat["presences"]] == ["Claude travaille dans le cloud"]
-    assert client.post("/api/arreter").json() == {"arrete": True} and arrets == [1]
+    assert client.post("/api/arreter").json() == {"arrete": True}
+    for _ in range(300):  # le retrait se fait juste après la réponse, puis le serveur s'arrête
+        if arrets:
+            break
+        time.sleep(0.1)
+    assert arrets == [1]
     assert [v["poste"] for v in presences(t / "cloud", distant=True)] == ["cloud"]  # celle du PC est partie
 
 
@@ -209,3 +214,38 @@ def test_quitter_dit_ce_qui_n_est_pas_synchronise(postes):
     etat = client.get("/api/etat").json()
     assert etat["en_attente"] == "1 fiche modifiée : Nestor Makhno (pc) (Personnage)"
     assert etat["voyant"]["detail"].startswith("1 fiche modifiée : Nestor Makhno (pc)")
+
+
+def test_quitter_repond_tout_de_suite(postes, monkeypatch):
+    """« Quitter » ne doit pas attendre l'envoi de fin (signalé par Kothor : « parfois c'est assez long pour
+    fermer l'appli ») : le retrait de la marque se fait après la réponse, puis le serveur s'arrête."""
+    import threading
+
+    from omnipotent import api
+    t = postes
+    arrete = threading.Event()
+    client = TestClient(api.creer_app(t / "pc.db", t / "pc", "Kothor", recuperer_au_demarrage=True, poste="pc",
+                                      arreter=arrete.set, sauvegarde_auto=180, surveillance=0))
+    _attendre(client)
+    vrai_retrait = api.retirer_presence
+
+    def retrait_lent(*a, **k):  # comme un envoi lent, ou une récupération avant l'envoi
+        time.sleep(3)
+        return vrai_retrait(*a, **k)
+    monkeypatch.setattr(api, "retirer_presence", retrait_lent)
+    debut = time.monotonic()
+    assert client.post("/api/arreter").json() == {"arrete": True}
+    assert time.monotonic() - debut < 1.5
+    assert client.get("/api/etat").json()["arret"] is True  # le lanceur attendra la fin avant de relancer
+    assert not arrete.is_set()
+    assert arrete.wait(30)  # arrêté une fois la marque retirée
+    from omnipotent.synchro import presences
+    assert presences(t / "cloud", distant=True) == []
+
+
+def test_relancer_pendant_la_fermeture_attend_la_fin(monkeypatch):
+    from omnipotent import __main__ as principal
+    reponses = iter([{"arret": True}, {"arret": True}, None, None])
+    monkeypatch.setattr(principal, "_serveur_lance", lambda url: next(reponses))
+    monkeypatch.setattr(time, "sleep", lambda s: None)
+    assert principal._attendre_arret("http://127.0.0.1:1/", attente=5)
