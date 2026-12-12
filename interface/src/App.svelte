@@ -11,6 +11,7 @@
   let ouverts = $state({});
   let synchro = $state({ message: "", erreur: "" });
   let resultats = $state([]);
+  let corbeille = $state([]);
   let quitter = $state("");  // "" | "confirmer" | "arrete"
   let version = $state(0);   // change quand la base a été mise à jour : la page se recharge
   let demarrage = $state(true);  // récupération de l'ouverture : la page attend qu'elle finisse
@@ -63,6 +64,16 @@
   $effect(() => {
     if (route.page === "chercher" && route.param) api.chercher(route.param).then((r) => (resultats = r));
   });
+  function rafraichir() {
+    chargerTypes();
+    api.corbeille().then((r) => (corbeille = r)).catch(() => {});
+    api.etat().then((e) => { if (!suivi) etat = e; }).catch(() => {});
+  }
+  window.addEventListener("omnipotent:change", rafraichir);
+  $effect(() => {
+    route.page; route.param;
+    if (!demarrage) api.corbeille().then((r) => (corbeille = r)).catch(() => {});
+  });
   // les comptes de la barre de gauche suivent les créations ; l'état suit les modifications
   $effect(() => {
     route.page; route.param;
@@ -114,6 +125,13 @@
           {/each}
         {/if}
       {/each}
+      {#if corbeille.length}
+        <div class="type corbeille-lien">
+          <span class="pli"></span>
+          <a href="#/corbeille" class:actif={route.page === "corbeille"}>🗑 Corbeille</a>
+          <span class="discret">{corbeille.length}</span>
+        </div>
+      {/if}
     </nav>
   </aside>
 
@@ -159,6 +177,14 @@
         {#key version}<Fiche id={route.param} />{/key}
       {:else if route.page === "nouveau"}
         <Nouveau type={route.param} {types} />
+      {:else if route.page === "corbeille"}
+        <h1>Corbeille</h1>
+        <p class="discret">Fiches supprimées : masquées partout, gardées avec leur historique et leurs liens.
+          Ouvrir une fiche pour la restaurer.</p>
+        <ul class="resultats">
+          {#each corbeille as r (r.id)}<li><a href={"#/objet/" + r.id}>{r.nom}</a> <span class="discret">{r.type} · supprimée le {r.supprime_le.slice(0, 10)}</span></li>{/each}
+        </ul>
+        {#if !corbeille.length}<p class="discret">La corbeille est vide.</p>{/if}
       {:else if route.page === "chercher"}
         <h1>Résultats pour « {route.param} »</h1>
         <ul class="resultats">

@@ -144,3 +144,45 @@ def test_listes(base, capsys):
 def test_erreur_lisible(base, capsys):
     assert main(["--base", str(base), "lire", "Personne"]) == 1
     assert "aucun objet" in capsys.readouterr().err
+
+
+def test_corbeille_masque_puis_restaure_avec_les_liens(base, tmp_path):
+    cx = ouvrir(base)
+    e = ed.Edition(cx, "Kothor")
+    makhno = ed.resoudre(cx, "Nestor Makhno")
+    ukrainien = ed.fiche(cx, makhno)["relations"]["Culture"]["objets"][0]["id"]
+    comptes = {t["code"]: t["objets"] for t in ed.lister_types(cx)}
+    e.supprimer(makhno)
+    # masquée partout : recherche, liste, comptes, liens depuis les autres fiches
+    assert all(r["id"] != makhno for r in ed.chercher(cx, "Makhno"))
+    assert all(o["id"] != makhno for o in ed.lister(cx, "Personnage", limite=500)["objets"])
+    assert {t["code"]: t["objets"] for t in ed.lister_types(cx)}["Personnage"] == comptes["Personnage"] - 1
+    entrants = ed.fiche(cx, ukrainien)["relations_entrantes"]
+    assert all(x["id"] != makhno for g in entrants.values() for x in g["objets"])
+    assert [r["id"] for r in ed.corbeille(cx)] == [makhno]
+    # gardée : lisible, historisée, mais plus modifiable ni liable avant restauration
+    f = ed.fiche(cx, makhno)
+    assert f["supprime_le"] and f["historique"][0]["action"] == "suppression"
+    with pytest.raises(ed.ErreurEdition, match="corbeille"):
+        e.modifier(makhno, ajout_note="x")
+    with pytest.raises(ed.ErreurEdition, match="corbeille"):
+        e.supprimer(makhno)
+    # et elle survit à la synchronisation (fichiers texte)
+    ecrire(cx, tmp_path / "fichiers")
+    cx2 = lire(tmp_path / "fichiers")
+    assert [r["id"] for r in ed.corbeille(cx2)] == [makhno]
+    e.restaurer(makhno)
+    assert ed.chercher(cx, "Nestor Makhno")[0]["id"] == makhno
+    assert any(x["id"] == makhno for g in ed.fiche(cx, ukrainien)["relations_entrantes"].values()
+               for x in g["objets"])
+    assert ed.corbeille(cx) == [] and ed.fiche(cx, makhno)["historique"][0]["action"] == "restauration"
+    with pytest.raises(ed.ErreurEdition, match="pas dans la corbeille"):
+        e.restaurer(makhno)
+
+
+def test_corbeille_en_ligne_de_commande(base, capsys):
+    cli(base, "supprimer", "Nestor Makhno")
+    assert "Nestor Makhno" in cli(base, "corbeille", capsys=capsys)
+    assert "CORBEILLE" in cli(base, "lire", "Nestor Makhno", capsys=capsys)
+    cli(base, "restaurer", "Nestor Makhno")
+    assert "Corbeille vide." in cli(base, "corbeille", capsys=capsys)

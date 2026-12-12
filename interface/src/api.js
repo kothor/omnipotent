@@ -31,6 +31,9 @@ export const api = {
   modifier: (id, d) => appel("PATCH", `/api/objets/${encodeURIComponent(id)}`, d),
   lier: (id, d) => appel("POST", `/api/objets/${encodeURIComponent(id)}/liens`, d),
   delier: (id, d) => appel("POST", `/api/objets/${encodeURIComponent(id)}/liens/retirer`, d),
+  supprimer: (id) => appel("POST", `/api/objets/${encodeURIComponent(id)}/supprimer`),
+  restaurer: (id) => appel("POST", `/api/objets/${encodeURIComponent(id)}/restaurer`),
+  corbeille: () => appel("GET", "/api/corbeille"),
   synchroniser: () => appel("POST", "/api/synchro"),
   arreter: () => appel("POST", "/api/arreter"),
 };

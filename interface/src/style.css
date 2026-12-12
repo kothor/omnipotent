@@ -88,3 +88,7 @@ h3.discret { font-size: 14px; margin: 14px 0 4px; }
 button.quitter { margin-left: auto; }
 .a-envoyer { color: #c8811a; font-size: 0.9em; }
 .synchro { display: flex; gap: 8px; align-items: center; }
+.actions-fiche { display: flex; gap: 6px; }
+.discret-bouton { color: var(--discret); }
+.bandeau-corbeille { background: var(--accent-clair); padding: 10px 14px; border-radius: 6px; }
+.corbeille-lien { margin-top: 12px; }

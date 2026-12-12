@@ -8,7 +8,8 @@
     python -m omnipotent interface [--recuperer]        ouvre l'interface dans le navigateur
 
 Lecture : chercher, lire, types, champs, types-relation, termes, historique.
-Édition (avec historique ; auteur par défaut « Claude ») : creer, modifier, lier, delier.
+Édition (avec historique ; auteur par défaut « Claude ») : creer, modifier, lier, delier,
+supprimer (corbeille, restaurable), restaurer ; corbeille : liste des fiches supprimées.
 Exemples :
     python -m omnipotent chercher "makhno" --type Personnage
     python -m omnipotent lire "Nestor Makhno"
@@ -130,7 +131,7 @@ def _interface(a) -> int:
 
 
 COMMANDES_EDITION = {"chercher", "lire", "types", "champs", "types-relation", "termes", "historique",
-                     "creer", "modifier", "lier", "delier"}
+                     "creer", "modifier", "lier", "delier", "supprimer", "restaurer", "corbeille"}
 
 
 def _commandes_edition(sous) -> None:
@@ -187,6 +188,12 @@ def _commandes_edition(sous) -> None:
         c.add_argument("cible")
         if nom == "delier":
             c.add_argument("--auteur", default="Claude")
+    for nom, aide in (("supprimer", "mettre une fiche à la corbeille (restaurable)"),
+                      ("restaurer", "sortir une fiche de la corbeille")):
+        c = ajouter(nom, aide)
+        c.add_argument("objet")
+        c.add_argument("--auteur", default="Claude")
+    ajouter("corbeille", "fiches supprimées")
 
 
 def _note(a) -> str | None:
@@ -235,6 +242,9 @@ def _edition(a) -> int:
     elif a.commande == "termes":
         sortie = ed.lister_termes(cx, a.axe)
         texte = "\n".join(sortie) or "Aucun terme (axes : categories-notion, sorte…)."
+    elif a.commande == "corbeille":
+        sortie = ed.corbeille(cx)
+        texte = "\n".join(f"{r['supprime_le']}  {r['id']}  [{r['type']}] {r['nom']}" for r in sortie) or "Corbeille vide."
     elif a.commande == "historique":
         sortie = ed.historique(cx, ed.resoudre(cx, a.objet), a.limite)
         texte = "\n".join(f"{h['le']} {h['auteur']} : {h['action']}" for h in sortie)
@@ -250,6 +260,12 @@ def _edition(a) -> int:
                            classer=a.classer, declasser=a.declasser, etat=a.etat, type_code=a.nouveau_type,
                            sources=a.sources, extrait=a.extrait, creer_champ=a.creer_champ)
             texte = f"Modifié : {o}"
+        elif a.commande == "supprimer":
+            o = e.supprimer(a.objet)
+            texte = f"Mis à la corbeille : {o} (« restaurer » pour annuler)"
+        elif a.commande == "restaurer":
+            o = e.restaurer(a.objet)
+            texte = f"Restauré : {o}"
         elif a.commande == "lier":
             o = e.lier(a.source, a.relation, a.cible, a.sources, a.extrait)
             texte = f"Lien ajouté (sur {o})"

@@ -131,3 +131,13 @@ def test_sauvegarde_automatique(tmp_path):
     log = subprocess.run(["git", "-C", str(tmp_path / "depot.git"), "log", "-1", "--format=%s"], check=True,
                          capture_output=True, text=True).stdout.strip()
     assert log == "1 fiche : Sauvegardé tout seul"
+
+
+def test_corbeille_par_l_api(client):
+    o = client.get("/api/objets/Nestor Makhno").json()["id"]
+    assert client.post(f"/api/objets/{o}/supprimer").status_code == 200
+    assert [r["id"] for r in client.get("/api/corbeille").json()] == [o]
+    assert client.get(f"/api/objets/{o}").json()["supprime_le"]
+    assert all(r["id"] != o for r in client.get("/api/chercher", params={"q": "makhno"}).json())
+    assert client.post(f"/api/objets/{o}/restaurer").status_code == 200
+    assert client.get("/api/corbeille").json() == []

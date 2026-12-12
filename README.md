@@ -43,6 +43,8 @@ python -m omnipotent modifier <id> --champ "début=1917-11-07" --ajout-note "…
 python -m omnipotent lier <id> "Culture" <id> --source https://…
 python -m omnipotent delier <id> "Culture" <id>
 python -m omnipotent historique <id>
+python -m omnipotent supprimer <id>                    # corbeille (masquée partout, restaurable)
+python -m omnipotent restaurer <id> | corbeille
 ```
 
 `--json` donne une sortie lisible par un programme. Une note longue peut venir d'un fichier (`--note-fichier`).
