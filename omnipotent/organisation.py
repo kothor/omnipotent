@@ -122,6 +122,25 @@ def organiser(cx: sqlite3.Connection, config: dict, transaction: bool = True) ->
     return resultat
 
 
+def accorder_etats(cx: sqlite3.Connection, regles: dict[str, str], auteur: str = "import") -> int:
+    """Fiches « validée » qui portent une catégorie « À revoir »… : elles passent à l'état de la règle
+    ({libellé de la catégorie: état}), comme l'import le fait maintenant. Chaque fiche changée garde la
+    trace dans son historique (auteur « import » : ce n'est pas une modification faite dans l'appli, un
+    nouvel import Notion peut encore la remettre à jour). Renvoie le nombre de fiches changées."""
+    from omnipotent.edition import Edition  # edition dépend de ce module
+
+    e = Edition(cx, auteur)
+    n = 0
+    for libelle, etat in regles.items():
+        fiches = [r[0] for r in cx.execute(
+            "SELECT DISTINCT o.id FROM objet o JOIN classement c ON c.objet_id = o.id JOIN terme t ON t.id = c.terme_id "
+            "WHERE t.libelle = ? AND o.etat_redaction = 'validée' AND o.supprime_le IS NULL ORDER BY o.id", (libelle,))]
+        for o in fiches:
+            e.modifier(o, etat=etat)
+            n += 1
+    return n
+
+
 def descendants(cx: sqlite3.Connection, terme_id: str) -> list[str]:
     """Le terme et tous ses sous-termes (Univers réels → Thanarchy → Divergence : Thanarchy…)."""
     return [r[0] for r in cx.execute(

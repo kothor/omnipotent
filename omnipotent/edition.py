@@ -256,6 +256,17 @@ def note_affichee(cx: sqlite3.Connection, markdown: str) -> str:
     return "".join(sortie) + markdown[pos:]
 
 
+def section_a_revoir(markdown: str) -> tuple[str, str]:
+    """(contenu de la section « À revoir » d'une note, la note sans cette section) ; ("", note) sans section."""
+    m = re.search(r"^(#{1,3}) *À revoir *$", markdown or "", re.MULTILINE | re.IGNORECASE)
+    if not m:
+        return "", markdown or ""
+    reste = markdown[m.end():]
+    fin = re.search(rf"^#{{1,{len(m.group(1))}}} ", reste, re.MULTILINE)
+    section = reste[:fin.start()] if fin else reste
+    return section.strip(), (markdown[:m.start()] + (reste[fin.start():] if fin else "")).strip()
+
+
 LISTE_LONGUE = 6  # à partir de combien de fiches liées une liste s'affiche en tableau
 DATE_DANS_LE_NOM = re.compile(r"\s*\((~|vers |env\. ?)?(-?\d{1,9})\)$")  # « Précariat pakistanais (~2020) »
 
@@ -402,6 +413,8 @@ def fiche(cx: sqlite3.Connection, o: str, limite_relations: int | None = 50, ent
                   "commentaire": r["commentaire"], "role": r["role"], "rang": r["rang"]}
                  for r in cx.execute("SELECT * FROM citation WHERE cible_table='objet' AND cible_id=? "
                                      "ORDER BY rang IS NULL, rang, id", (o,))]
+    affichee = note_affichee(cx, note[0] if note else "")
+    a_revoir, sans_a_revoir = section_a_revoir(affichee)
     historique = [{"le": r["le"], "auteur": r["auteur"], "action": r["action"],
                    "resume": resumer_changement(cx, r["action"], r["avant"], r["apres"], r["auteur"])}
                   for r in cx.execute("SELECT le, auteur, action, avant, apres FROM historique WHERE table_nom='objet' "
@@ -415,7 +428,9 @@ def fiche(cx: sqlite3.Connection, o: str, limite_relations: int | None = 50, ent
         "univers": univers, "periode": periode,
         "cite_par": cite_par, "cite_par_total": cite_total,
         "relations": sortantes, "relations_entrantes": entrantes,
-        "note": note[0] if note else "", "note_affichee": note_affichee(cx, note[0] if note else ""),
+        "note": note[0] if note else "", "note_affichee": affichee,
+        # pourquoi la fiche est à relire : affiché en tête, et plus répété dans la note
+        "a_revoir": a_revoir, "note_sans_a_revoir": sans_a_revoir,
         "citations": citations,
         "historique": historique, "modifie_le": obj["modifie_le"], "supprime_le": obj["supprime_le"],
     }
