@@ -5,9 +5,11 @@ La base SQLite n'est qu'un cache : elle se reconstruit à partir des fichiers. D
 - ``objets/<2 caractères>/<id>.json`` : un fichier par objet, avec tout ce qui lui appartient
   (noms, note, valeurs, classements, relations sortantes, perceptions portées, citations…) ;
 - ``catalogues/<table>.jsonl`` : types, champs, axes, termes, types de relations… une ligne par entrée ;
-- ``historique/historique.jsonl`` et ``propositions/propositions.jsonl``.
+  et son historique (un élément par changement, sans numéro de ligne) ;
+- ``historique/autres.jsonl`` : l'historique qui ne se rattache à aucun objet existant ;
+- ``propositions/propositions.jsonl``.
 
-Un fichier par objet limite les conflits git : seuls deux changements sur la même fiche,
+Un fichier par objet, historique compris, limite les conflits git : seuls deux changements sur la même fiche,
 aux deux endroits à la fois, se gênent. Les fichiers sont écrits de façon déterministe
 (clés triées, ordre stable) pour que git ne voie que les vrais changements.
 """
@@ -78,20 +80,30 @@ def ecrire(cx: sqlite3.Connection, dossier: str | Path) -> int:
         ligne.pop("cible_table")
         citations.setdefault(ligne.pop("cible_id"), []).append(ligne)
 
+    # historique : rangé avec son objet, sans le numéro de ligne (propre à chaque base), pour que deux
+    # postes qui changent des fiches différentes ne touchent pas le même fichier
+    historiques: dict[str, list] = {}
+    for ligne in _lignes(cx, "SELECT * FROM historique ORDER BY id"):
+        ligne.pop("id")
+        historiques.setdefault(ligne["ligne_id"], []).append(ligne)
     n = 0
     for objet in _lignes(cx, "SELECT * FROM objet ORDER BY id"):
         contenu = {"objet": objet, **enfants.get(objet["id"], {})}
         if objet["id"] in citations:
             contenu["citation"] = citations[objet["id"]]
+        if objet["id"] in historiques:
+            contenu["historique"] = historiques.pop(objet["id"])
         chemin = dossier / "objets" / _prefixe(objet["id"]) / f"{_nom_fichier(objet['id'])}.json"
         chemin.parent.mkdir(exist_ok=True)
         chemin.write_text(json.dumps(contenu, ensure_ascii=False, sort_keys=True, indent=1) + "\n",
                           encoding="utf-8")
         n += 1
 
-    for table, sous in (("historique", "historique"), ("proposition", "propositions")):
-        lignes = _lignes(cx, f"SELECT * FROM {table} ORDER BY id")
-        (dossier / sous / f"{sous}.jsonl").write_text("".join(_json(x) + "\n" for x in lignes), encoding="utf-8")
+    autres = [ligne for lignes in historiques.values() for ligne in lignes]
+    (dossier / "historique" / "autres.jsonl").write_text("".join(_json(x) + "\n" for x in autres), encoding="utf-8")
+    lignes = _lignes(cx, "SELECT * FROM proposition ORDER BY id")
+    (dossier / "propositions" / "propositions.jsonl").write_text(
+        "".join(_json(x) + "\n" for x in lignes), encoding="utf-8")
     changements = _lignes(cx, "SELECT * FROM proposition_changement ORDER BY id")
     (dossier / "propositions" / "changements.jsonl").write_text(
         "".join(_json(x) + "\n" for x in changements), encoding="utf-8")
@@ -142,8 +154,11 @@ def lire(dossier: str | Path, base: str | Path = ":memory:") -> sqlite3.Connecti
     for contenu in contenus:
         _inserer(cx, "objet", contenu["objet"])
     # 2e passage : tout ce qui appartient à chaque objet
+    entrees = []  # historique, inséré à la fin dans l'ordre chronologique
     for contenu in contenus:
         objet = contenu.pop("objet")
+        for rang, ligne in enumerate(contenu.pop("historique", [])):
+            entrees.append((ligne["le"], 0, ligne["ligne_id"], rang, ligne))
         for ligne in contenu.pop("citation", []):
             _inserer(cx, "citation", {**ligne, "cible_table": "objet", "cible_id": objet["id"]})
         for table, lignes in contenu.items():
@@ -158,10 +173,18 @@ def lire(dossier: str | Path, base: str | Path = ":memory:") -> sqlite3.Connecti
                             _inserer(cx, s, {jointure: ident, "terme_id": terme})
                 for c in cites:
                     _inserer(cx, "citation", {**c, "cible_table": "relation", "cible_id": str(ident)})
-    for table, sous in (("proposition", "propositions"), ("historique", "historique")):
-        chemin = dossier / sous / f"{sous}.jsonl"
-        for ligne in chemin.read_text(encoding="utf-8").splitlines() if chemin.exists() else []:
-            _inserer(cx, table, json.loads(ligne))
+    chemin = dossier / "propositions" / "propositions.jsonl"
+    for ligne in chemin.read_text(encoding="utf-8").splitlines() if chemin.exists() else []:
+        _inserer(cx, "proposition", json.loads(ligne))
+    # ordre stable : date, puis ancien numéro (ancien fichier unique historique.jsonl, encore lu), objet, rang
+    for fichier in ("autres.jsonl", "historique.jsonl"):
+        chemin = dossier / "historique" / fichier
+        for rang, texte in enumerate(chemin.read_text(encoding="utf-8").splitlines() if chemin.exists() else []):
+            ligne = json.loads(texte)
+            ancien_id = ligne.pop("id", None)
+            entrees.append((ligne["le"], ancien_id or 0, ligne["ligne_id"], rang, ligne))
+    for *_, ligne in sorted(entrees, key=lambda e: e[:4]):
+        _inserer(cx, "historique", ligne)
     chemin = dossier / "propositions" / "changements.jsonl"
     for ligne in chemin.read_text(encoding="utf-8").splitlines() if chemin.exists() else []:
         _inserer(cx, "proposition_changement", json.loads(ligne))
