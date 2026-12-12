@@ -61,3 +61,27 @@ export function nombreFr(v) {
   if (v === undefined || v === null) return "";
   return /^-?\d+(\.\d+)?$/.test(v) ? Number(v).toLocaleString("fr") : v;
 }
+
+// Petit Markdown (rubrique « À tester » venue de GitHub) → HTML sûr : le texte est échappé d'abord,
+// puis listes (« - », « 1. »), **gras**, `code` et liens http(s).
+export function petitMarkdown(texte) {
+  const echapper = (t) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  const enLigne = (t) => echapper(t)
+    .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+    .replace(/`([^`]+)`/g, "<code>$1</code>")
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+  let html = "", liste = null;
+  const fermer = () => { if (liste) { html += `</${liste}>`; liste = null; } };
+  for (const brute of (texte ?? "").split("\n")) {
+    const ligne = brute.trim();
+    const m = ligne.match(/^(?:([-*])|(\d+)[.)])\s+(.*)$/);
+    if (m) {
+      const genre = m[1] ? "ul" : "ol";
+      if (liste !== genre) { fermer(); html += `<${genre}>`; liste = genre; }
+      html += `<li>${enLigne(m[3])}</li>`;
+    } else if (ligne) { fermer(); html += `<p>${enLigne(ligne)}</p>`; }
+    else fermer();
+  }
+  fermer();
+  return html;
+}

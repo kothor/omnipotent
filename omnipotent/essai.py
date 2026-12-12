@@ -11,6 +11,7 @@ synchronisation (``git credential fill``) : pas de jeton à créer. Si GitHub ne
 repli sur ``git ls-remote`` (numéros seulement, PR déjà fusionnées retirées).
 """
 
+import io
 import json
 import os
 import re
@@ -84,6 +85,49 @@ def _api_github(chemin: str, jeton_: str | None, timeout: float = 15):
         return json.load(r)
 
 
+class _SansRedirection(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None  # la redirection arrive comme une erreur 302, avec l'adresse dans « Location »
+
+
+def _telecharger_github(chemin: str, jeton_: str | None, timeout: float = 60) -> bytes:
+    """Télécharge un fichier de l'API (artefact) : GitHub redirige vers une adresse signée, à appeler
+    sans le jeton."""
+    req = urllib.request.Request("https://api.github.com" + chemin, headers={
+        "Accept": "application/vnd.github+json", "User-Agent": "omnipotent",
+        **({"Authorization": f"Bearer {jeton_}"} if jeton_ else {})})
+    try:
+        with urllib.request.build_opener(_SansRedirection).open(req, timeout=timeout) as r:
+            return r.read()
+    except urllib.error.HTTPError as e:
+        if e.code not in (301, 302, 303, 307, 308) or not e.headers.get("Location"):
+            raise
+        adresse = e.headers["Location"]
+    with urllib.request.urlopen(urllib.request.Request(adresse, headers={"User-Agent": "omnipotent"}),
+                                timeout=timeout) as r:
+        return r.read()
+
+
+def interface_construite(code: Path, sha: str, api=None, telecharger=None) -> bytes | None:
+    """L'interface construite par GitHub pour ce commit (artefact « interface » des vérifications de la
+    PR), en zip ; None si elle n'existe pas (encore) ou si GitHub ne répond pas."""
+    api, telecharger = api or _api_github, telecharger or _telecharger_github
+    try:
+        depot = depot_github(_git(Path(code), "config", "--get", "remote.origin.url"))
+        if not depot:
+            return None
+        j = jeton(Path(code))
+        runs = api(f"/repos/{depot[0]}/{depot[1]}/actions/runs?head_sha={sha}&per_page=20", j)
+        for run in sorted(runs.get("workflow_runs", []), key=lambda r: r.get("created_at", ""), reverse=True):
+            artefacts = api(f"/repos/{depot[0]}/{depot[1]}/actions/runs/{run['id']}/artifacts", j)
+            for a in artefacts.get("artifacts", []):
+                if a.get("name") == "interface" and not a.get("expired"):
+                    return telecharger(f"/repos/{depot[0]}/{depot[1]}/actions/artifacts/{a['id']}/zip", j)
+    except (ErreurEssai, urllib.error.URLError, OSError, ValueError, KeyError, TypeError, AttributeError):
+        return None
+    return None
+
+
 def prs_ouvertes(code: Path, api=_api_github) -> dict:
     """{"prs": [{numero, titre, auteur, maj, brouillon}], "complet": bool, "remarque": str}."""
     code = Path(code)
@@ -115,6 +159,49 @@ def prs_ouvertes(code: Path, api=_api_github) -> dict:
     return {"prs": prs[:15], "complet": False,
             "remarque": (remarque + " : " if remarque else "")
             + "titres indisponibles, et la liste peut contenir des PR fermées sans être fusionnées."}
+
+
+_TITRE = re.compile(r"^\s{0,3}(#{1,6})\s*(.*?)\s*#*\s*$")
+_A_TESTER = re.compile(r"^(?:\*\*)?\s*[àa]\s+tester\s*(?:\*\*)?\s*:?\s*$", re.IGNORECASE)
+
+
+def section_a_tester(texte: str | None) -> str:
+    """La rubrique « À tester » d'un texte Markdown (titre « ## À tester » ou ligne « **À tester** »),
+    jusqu'au titre suivant ; chaîne vide s'il n'y en a pas."""
+    lignes = (texte or "").replace("\r\n", "\n").split("\n")
+    debut = niveau = None
+    for i, ligne in enumerate(lignes):
+        m = _TITRE.match(ligne)
+        if debut is None:
+            if m and _A_TESTER.match(m.group(2)):
+                debut, niveau = i + 1, len(m.group(1))
+            elif not m and _A_TESTER.match(ligne.strip()):
+                debut, niveau = i + 1, 7  # ligne en gras : s'arrête au premier titre
+        elif m and len(m.group(1)) <= niveau:
+            return "\n".join(lignes[debut:i]).strip()
+    return "\n".join(lignes[debut:]).strip() if debut is not None else ""
+
+
+def a_tester(code: Path, numero: int, api=None) -> list[dict]:
+    """Rubriques « À tester » de la PR : sa description, puis ses commentaires qui en ont une
+    (du plus ancien au plus récent). Liste vide si GitHub ne répond pas."""
+    api = api or _api_github
+    try:
+        depot = depot_github(_git(Path(code), "config", "--get", "remote.origin.url"))
+        if not depot:
+            return []
+        j = jeton(Path(code))
+        pr = api(f"/repos/{depot[0]}/{depot[1]}/pulls/{numero}", j)
+        res = []
+        if t := section_a_tester(pr.get("body")):
+            res.append({"source": "Description de la PR", "texte": t})
+        for c in api(f"/repos/{depot[0]}/{depot[1]}/issues/{numero}/comments?per_page=100", j):
+            if t := section_a_tester(c.get("body")):
+                qui = (c.get("user") or {}).get("login", "?")
+                res.append({"source": f"Commentaire de {qui} ({(c.get('created_at') or '')[:10]})", "texte": t})
+        return res
+    except (ErreurEssai, urllib.error.URLError, OSError, ValueError, KeyError, TypeError, AttributeError):
+        return []
 
 
 def dependances(pyproject: Path) -> list[str]:
@@ -154,7 +241,7 @@ class Essais:
     """Prépare, lance et ferme la version d'essai d'une PR (une seule à la fois)."""
 
     def __init__(self, code: Path, base: Path, url_principale: str, port: int = PORT_ESSAI,
-                 python: str | None = None, api=_api_github):
+                 python: str | None = None, api=_api_github, telecharger=_telecharger_github):
         self.code = Path(code)
         self.base = Path(base)
         self.dossier = self.code / "essais"
@@ -162,6 +249,7 @@ class Essais:
         self.port = port
         self.python = python or sys.executable
         self.api = api
+        self.telecharger = telecharger
         self.verrou = threading.Lock()
         self.processus: subprocess.Popen | None = None
         self.etat: dict = {"statut": "aucun"}  # aucun | preparation | lance | erreur
@@ -200,6 +288,22 @@ class Essais:
             with zipfile.ZipFile(archive) as z:
                 z.extractall(dossier)
             archive.unlink(missing_ok=True)
+            # l'interface construite n'est pas dans les PR (construite après la fusion) : on prend celle que
+            # GitHub a construite pendant les vérifications de la PR
+            self._etape("Téléchargement de l'interface de la PR (construite par GitHub)")
+            sha = _git(self.code, "rev-parse", f"refs/omnipotent-essai/pr-{numero}").strip()
+            zip_interface = interface_construite(self.code, sha, self.api, self.telecharger)
+            avertissements = []
+            if zip_interface:
+                statique = dossier / "omnipotent" / "statique"
+                _effacer(statique)
+                with zipfile.ZipFile(io.BytesIO(zip_interface)) as z:
+                    z.extractall(statique)
+            else:
+                avertissements.append({"source": "Attention", "texte": (
+                    "L'interface de cette PR n'est pas encore construite par GitHub (vérifications en cours, ou "
+                    "pas de connexion) : c'est l'interface d'avant qui s'affiche, avec le code de la PR. "
+                    "Ferme l'essai et réessaie dans quelques minutes si la PR change l'interface.")})
             python = self.python
             if dependances(dossier / "pyproject.toml") != dependances(self.code / "pyproject.toml"):
                 self._etape("Installation des composants demandés par la PR (une à deux minutes)")
@@ -211,8 +315,10 @@ class Essais:
                 python = str(_python_de(venv))
             self._etape("Copie de ta base (tes vraies données ne sont pas touchées)")
             copier(self.base, dossier / "omnipotent.db")
+            self._etape("Lecture de ce qui est à tester (GitHub)")
+            info = {"numero": numero, "titre": titre, "retour": self.url_principale,
+                    "a_tester": avertissements + a_tester(self.code, numero, self.api)}
             self._etape("Lancement de la version d'essai")
-            info = {"numero": numero, "titre": titre, "retour": self.url_principale}
             env = {**os.environ, VARIABLE: json.dumps(info, ensure_ascii=False), "PYTHONPATH": str(dossier)}
             options = {"creationflags": CREATE_NO_WINDOW} if sys.platform == "win32" else {}
             self.processus = subprocess.Popen(

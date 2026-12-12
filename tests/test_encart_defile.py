@@ -42,6 +42,7 @@ def test_liste_entiere_plus_repetee_dans_la_page(cx):
 
 
 def test_interface_fait_defiler():
-    js = "".join(p.read_text(encoding="utf-8") for p in (ICI.parent / "omnipotent" / "statique" / "assets").glob("*.js"))
-    css = "".join(p.read_text(encoding="utf-8") for p in (ICI.parent / "omnipotent" / "statique" / "assets").glob("*.css"))
-    assert "faire défiler" in js and "defile" in css
+    src = ICI.parent / "interface" / "src"
+    fiche = (src / "Fiche.svelte").read_text(encoding="utf-8")
+    css = (src / "style.css").read_text(encoding="utf-8")
+    assert "faire défiler" in fiche and "e.max" in fiche and ".defile" in css

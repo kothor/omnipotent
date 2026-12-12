@@ -162,3 +162,8 @@ aside.encart dd { margin: 0; min-width: 0; }
 aside.encart .defile { overflow-y: auto; line-height: 1.5em; padding-right: 4px; border-bottom: 1px dashed var(--bord); }
 aside.encart .defile-compte { display: block; font-size: 12px; }
 @media (max-width: 900px) { aside.encart { float: none; width: auto; margin: 8px 0; } }
+.bandeau-essai .a-tester { flex-basis: 100%; background: #fff8e8; border: 1px solid #e3c98a; border-radius: 8px; padding: 6px 12px; max-height: 40vh; overflow-y: auto; }
+.bandeau-essai .a-tester summary { font-weight: 600; cursor: pointer; }
+.bandeau-essai .a-tester .source { font-size: .85em; opacity: .75; margin-top: 6px; }
+.bandeau-essai .a-tester p, .bandeau-essai .a-tester ol, .bandeau-essai .a-tester ul { margin: 4px 0; }
+.bandeau-essai .a-tester code { background: #f3e5c4; padding: 0 3px; border-radius: 3px; }
