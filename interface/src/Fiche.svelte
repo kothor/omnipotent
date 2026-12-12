@@ -3,7 +3,7 @@
   import { api } from "./api.js";
   import { aller } from "./route.svelte.js";
   import Recherche from "./Recherche.svelte";
-  import { dateFr, horodatage, differences } from "./format.js";
+  import { dateFr, horodatage, differences, nombreFr } from "./format.js";
   import { choisirUnivers } from "./univers.svelte.js";
 
   let { id } = $props();
@@ -125,7 +125,21 @@
 
 <!-- fiches liées : en chronologie (date devant le nom) dès qu'une d'elles est datée, sinon à la suite -->
 {#snippet liens(g, retirable)}
-  {#if g.objets.some((o) => o.date)}
+  {#if g.tableau}
+    <!-- longue liste : petit tableau, avec la date et les champs que la plupart des fiches ont -->
+    <table class="tableau-liens">
+      <thead><tr><th>Date</th><th>Nom</th>{#each g.colonnes as c}<th>{c}</th>{/each}</tr></thead>
+      <tbody>
+        {#each g.objets as o}
+          <tr>
+            <td class="date-lien">{#if o.date}{dateFr(o.date)}{:else if o.debut || o.fin}{o.debut ? dateFr(o.debut) : "?"} – {o.fin ? dateFr(o.fin) : ""}{:else}{o.date_nom ?? ""}{/if}</td>
+            <td><a href={"#/objet/" + o.id} title={o.nom}>{o.nom_court ?? o.nom}</a>{#if retirable}<button class="x" title="Retirer ce lien" onclick={() => delier(g, o)}>×</button>{/if}</td>
+            {#each g.colonnes as c}<td class="nombre">{nombreFr(o.champs?.[c])}</td>{/each}
+          </tr>
+        {/each}
+      </tbody>
+    </table>
+  {:else if g.objets.some((o) => o.date)}
     <ul class="chrono">
       {#each g.objets as o}
         <li><span class="date-lien">{o.date ? dateFr(o.date) : "sans date"}</span><a href={"#/objet/" + o.id}>{o.nom}</a>{#if retirable}<button class="x" title="Retirer ce lien" onclick={() => delier(g, o)}>×</button>{/if}</li>

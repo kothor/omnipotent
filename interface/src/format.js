@@ -55,3 +55,9 @@ export function sorte(sousType, type) {
   }
   return sousType;
 }
+
+// « 14000000 » → « 14 000 000 » ; un texte reste tel quel
+export function nombreFr(v) {
+  if (v === undefined || v === null) return "";
+  return /^-?\d+(\.\d+)?$/.test(v) ? Number(v).toLocaleString("fr") : v;
+}

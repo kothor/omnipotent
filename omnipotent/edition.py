@@ -256,6 +256,52 @@ def note_affichee(cx: sqlite3.Connection, markdown: str) -> str:
     return "".join(sortie) + markdown[pos:]
 
 
+LISTE_LONGUE = 6  # à partir de combien de fiches liées une liste s'affiche en tableau
+DATE_DANS_LE_NOM = re.compile(r"\s*\((~|vers |env\. ?)?(-?\d{1,9})\)$")  # « Précariat pakistanais (~2020) »
+
+
+def _detailler(cx: sqlite3.Connection, g: dict) -> None:
+    """Une longue liste de fiches liées devient un tableau : date et champs de chaque fiche.
+
+    La date est celle de la fiche (champ « début »), sinon celle écrite à la fin de son nom
+    (« (~2020) » : « vers 2020 », et le nom s'affiche sans elle). Les champs repris sont ceux que
+    la moitié au moins des fiches ont (« Total (fin) » pour des populations).
+    """
+    comptes: dict[str, int] = {}
+    for lie in g["objets"]:
+        lie["champs"] = {}
+        for v in cx.execute("SELECT c.code, v.* FROM valeur v JOIN champ c ON c.id = v.champ_id "
+                            "WHERE v.objet_id=? AND v.date_giga IS NULL ORDER BY c.code, v.id", (lie["id"],)):
+            if v["code"] not in lie["champs"]:
+                lie["champs"][v["code"]] = _valeur_affichee(v)
+                comptes[v["code"]] = comptes.get(v["code"], 0) + 1
+        if not lie.get("date"):
+            # une faction, un personnage… : dates de ses événements de début et de fin (apparition, mort…)
+            for r in cx.execute(
+                    "SELECT t.role_temps, v.date_giga, v.date_reste, v.date_precision FROM relation r "
+                    "JOIN type_relation t ON t.id = r.type_relation_id JOIN valeur v ON v.objet_id = r.cible_id "
+                    "JOIN champ c ON c.id = v.champ_id AND c.code = 'début' WHERE r.source_id=? "
+                    "AND t.role_temps IN ('debut', 'fin') AND v.date_giga IS NOT NULL ORDER BY r.id, v.id",
+                    (lie["id"],)):
+                lie.setdefault(r[0], formater_date(r[1], r[2], r[3]))
+            m = DATE_DANS_LE_NOM.search(lie["nom"])
+            if m and not (lie.get("debut") or lie.get("fin")):
+                lie["date_nom"] = ("vers " if m.group(1) else "") + m.group(2)
+                lie["nom_court"] = lie["nom"][:m.start()]
+    g["colonnes"] = sorted(c for c, n in comptes.items() if 2 * n >= len(g["objets"]))[:3]
+    dates = sum(1 for x in g["objets"] if x.get("date") or x.get("debut") or x.get("fin") or x.get("date_nom"))
+    g["tableau"] = bool(g["colonnes"]) or 2 * dates >= len(g["objets"])
+    if g["tableau"]:  # dans l'ordre chronologique (début, sinon fin), les fiches sans date à la fin
+        g["objets"].sort(key=lambda x: _cle_date(x.get("date") or x.get("debut") or x.get("fin")))
+
+
+def _cle_date(texte: str | None) -> tuple:
+    if not texte:
+        return (1, 0, 0, 0)
+    m = re.match(r"^(-?\d+)(?:-(\d\d))?(?:-(\d\d))?", texte)
+    return (0, int(m.group(1)), int(m.group(2) or 0), int(m.group(3) or 0)) if m else (1, 0, 0, 0)
+
+
 def fiche(cx: sqlite3.Connection, o: str, limite_relations: int | None = 50, entrantes: bool = True) -> dict:
     """Tout ce qu'on sait d'un objet, sous une forme lisible."""
     obj = cx.execute("SELECT * FROM objet WHERE id=?", (o,)).fetchone()
@@ -320,6 +366,9 @@ def fiche(cx: sqlite3.Connection, o: str, limite_relations: int | None = 50, ent
     sortantes = groupes(base.format(autre="cible_id", ici="source_id"), "sortant")
     deja.update(r[0] for r in cx.execute("SELECT cible_id FROM relation WHERE source_id=?", (o,)))
     entrantes = groupes(base.format(autre="source_id", ici="cible_id"), "entrant") if entrantes else {}
+    for g in [*sortantes.values(), *entrantes.values()]:
+        if len(g["objets"]) >= LISTE_LONGUE and not g.get("role"):
+            _detailler(cx, g)
     # « Lieu de naissance » rejoint « Naissance » (affiché « 1888 · Houlaïpole ») au lieu d'être répété
     for role in ("debut", "fin"):
         evenement = next((g for g in sortantes.values() if g.get("role") == role), None)
