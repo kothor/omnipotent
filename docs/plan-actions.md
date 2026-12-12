@@ -40,17 +40,25 @@ Proposition du 10/12/2026, écrite sans relire la base. Les versions des outils 
 12. **Sauvegarde** : copie datée automatique de la base.
 13. **Recette** : comparer les comptes (fiches, liens, sortes) avec Notion, corriger, puis basculer.
 
-## Calendrier : le MVP en une semaine (objectif de Kothor, à partir du samedi 12/12)
+## Calendrier révisé : échéance du 23/12 (décidé le 12/12)
 
-- **Jour 1 (sam.)** : poste de travail (étape 1), processus de développement (CI, tests, branches), analyse de l'export (2), échantillon (3).
-- **Jour 2** : schéma SQLite (4) et début de l'importeur (5).
-- **Jour 3** : importeur complet sur toute la base, rapport des liens non retrouvés, dépôt des données.
-- **Jour 4** : API de lecture (6) et interface de consultation (7).
-- **Jour 5** : édition (8) et écriture des fichiers de données.
-- **Jour 6** : vues, univers et lignes temporelles (9), Sorte et formules essentielles (10).
-- **Jour 7** : exports (11), sauvegarde (12), recette contre Notion (13).
+**Priorité absolue** : la base Notion importée dans omnipotent, et la possibilité d'y travailler depuis le PC et depuis le cloud. Le reste du MVP vient ensuite, si le temps le permet.
 
-Le point le plus risqué est l'importeur (jour 3) : la reconstruction des relations dépend de la forme réelle de l'export. Si ça déborde, on retarde les formules plutôt que la consultation et l'édition.
+Le développement se fait dans le cloud (par Claude, sur GitHub) ; sur le PC, Kothor n'a qu'à installer les outils, récupérer le code et lancer l'appli.
+
+- **12-13/12** : poste de travail, CI et tests, analyse de l'export, échantillon de test. Il faut que l'export soit accessible depuis le cloud (déposé dans le projet).
+- **14-16/12** : schéma (objets, types, champs, relations, dates, historique) et importeur complet sur toute la base, avec rapport des liens non retrouvés.
+- **17/12** : dépôt de données privé en fichiers texte, reconstruction de la base SQLite au démarrage, synchronisation (récupérer / envoyer). Essai complet PC ↔ cloud.
+- **18/12** : outil en ligne de commande pour chercher, lire, créer et modifier des objets, avec historique. C'est ce qui permet à Claude de travailler sur la base depuis le cloud.
+- **19-20/12** : interface locale minimale : liste, fiche, recherche, édition simple.
+- **21/12** : répétition générale : une journée de travail réel depuis le cloud, sans le PC, puis corrections.
+- **22/12** : marge et gel. Notion reste intact en lecture, comme filet de sécurité.
+
+**Ce qui tient d'ici le 23** : l'import complet, la synchronisation PC/cloud, le travail sur la base par Claude depuis le cloud, la consultation et l'édition simple sur le PC.
+
+**Ce qui risque de ne pas tenir** (repoussé après le retour) : vues enregistrées, Sorte et formules recodées, exports, écran des propositions, saisie des perceptions et des sources, lignes temporelles dans l'interface. Le schéma les prévoit tous, donc rien ne sera à refaire.
+
+**À savoir** : depuis le cloud, Kothor travaille par l'intermédiaire de Claude (demandes dans le projet), pas avec l'interface, qui tourne sur le PC. Héberger l'interface en ligne gratuitement et en privé n'est pas prévu pour le 23.
 
 ## Travailler à la fois en local et dans le cloud (décidé le 10/12)
 
