@@ -163,8 +163,10 @@ def fiche(cx: sqlite3.Connection, o: str, limite_relations: int | None = 50, ent
     sortantes = groupes(base + "WHERE r.source_id=? ORDER BY t.libelle, r.ordre, r.id", "sortant")
     entrantes = groupes(base + "WHERE r.cible_id=? ORDER BY t.libelle, r.ordre, r.id", "entrant") if entrantes else {}
     citations = [{"source": nom_principal(cx, r["source_id"]), "source_id": r["source_id"],
-                  "localisation": r["localisation"], "extrait": r["extrait"]}
-                 for r in cx.execute("SELECT * FROM citation WHERE cible_table='objet' AND cible_id=? ORDER BY id", (o,))]
+                  "localisation": r["localisation"], "extrait": r["extrait"], "traduction": r["traduction"],
+                  "commentaire": r["commentaire"], "role": r["role"], "rang": r["rang"]}
+                 for r in cx.execute("SELECT * FROM citation WHERE cible_table='objet' AND cible_id=? "
+                                     "ORDER BY rang IS NULL, rang, id", (o,))]
     historique = [dict(r) for r in cx.execute(
         "SELECT le, auteur, action FROM historique WHERE table_nom='objet' AND ligne_id=? ORDER BY id DESC LIMIT 5",
         (o,))]
@@ -203,8 +205,11 @@ def fiche_en_texte(f: dict) -> str:
         lignes += ["\n## Note", f["note"]]
     if f["citations"]:
         lignes.append("\n## Sources")
-        lignes += [f"- {c['source']}" + (f" — {c['localisation']}" if c["localisation"] else "")
-                   + (f" — « {c['extrait']} »" if c["extrait"] else "") for c in f["citations"]]
+        for c in f["citations"]:
+            tete = f"{c['rang']}." if c["rang"] else "-"
+            lignes.append(f"{tete} {c['source']}" + (f" — {c['localisation']}" if c["localisation"] else "")
+                          + (f" [{c['role']}]" if c["role"] not in ("confirme", None) else ""))
+            lignes += [f"   {x}" for x in (c["extrait"], c["traduction"], c["commentaire"]) if x]
     if f["historique"]:
         lignes.append("\n## Derniers changements")
         lignes += [f"- {h['le']} {h['auteur']} : {h['action']}" for h in f["historique"]]
@@ -361,8 +366,11 @@ class Edition:
     def _citer(self, cible_table: str, cible_id: str, sources: list[str], extrait: str | None) -> None:
         for ref in sources:
             sid, url = self._source(ref)
+            rang = self.cx.execute("SELECT coalesce(max(rang), 0) + 1 FROM citation WHERE cible_table=? "
+                                   "AND cible_id=?", (cible_table, cible_id)).fetchone()[0]
             self.cx.execute("INSERT INTO citation (source_id, cible_table, cible_id, localisation, extrait, "
-                            "consulte_le) VALUES (?,?,?,?,?, date('now'))", (sid, cible_table, cible_id, url, extrait))
+                            "consulte_le, rang) VALUES (?,?,?,?,?, date('now'), ?)",
+                            (sid, cible_table, cible_id, url, extrait, rang))
 
     def _type_relation(self, ref: str, source: str) -> tuple[str, bool]:
         """(identifiant, inversé ?) d'après le code, le libellé ou le libellé inverse."""

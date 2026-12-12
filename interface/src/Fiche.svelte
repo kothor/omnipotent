@@ -80,8 +80,21 @@
     action(() => api.lier(id, { relation: nouveauLien.relation, cible: nouveauLien.cible.id, sources }), "Lien ajouté.")
       .then(() => (nouveauLien = { relation: nouveauLien.relation, cible: null }));
   }
+  let sources = $derived(f ? f.citations.filter((c) => !["non retenue", "provenance"].includes(c.role)) : []);
+  let nonRetenues = $derived(f ? f.citations.filter((c) => c.role === "non retenue") : []);
+  let provenance = $derived(f ? f.citations.filter((c) => c.role === "provenance") : []);
+
   async function voirHistorique() { historique = await api.historique(id); }
 </script>
+
+{#snippet source(c)}
+  {#if c.localisation?.startsWith("http")}<a href={c.localisation} target="_blank" rel="noreferrer">{c.source}</a>
+  {:else}<a href={"#/objet/" + c.source_id}>{c.source}</a>{/if}
+  {#if c.role && !["confirme", "non retenue"].includes(c.role)}<span class="badge">{c.role}</span>{/if}
+  {#if c.extrait}<blockquote class="citation">{c.extrait}</blockquote>{/if}
+  {#if c.traduction}<blockquote class="traduction">{c.traduction}</blockquote>{/if}
+  {#if c.commentaire}<div class="commentaire">{c.commentaire}</div>{/if}
+{/snippet}
 
 {#if erreur}<p class="erreur">{erreur}</p>{/if}
 {#if message}<p class="ok">{message}</p>{/if}
@@ -200,17 +213,22 @@
     <div class="note">{@html noteHtml(f.note)}</div>
   {/if}
 
-  {#if f.citations.length}
+  {#if sources.length}
     <h2>Sources</h2>
+    <ol class="sources">
+      {#each sources as c}<li value={c.rang ?? undefined}>{@render source(c)}</li>{/each}
+    </ol>
+  {/if}
+  {#if nonRetenues.length}
+    <h3 class="discret">Sources non retenues</h3>
     <ul class="sources">
-      {#each f.citations as c}
-        <li>
-          {#if c.localisation?.startsWith("http")}<a href={c.localisation} target="_blank" rel="noreferrer">{c.source}</a>
-          {:else}<a href={"#/objet/" + c.source_id}>{c.source}</a>{#if c.localisation}{" "}<span class="discret">{c.localisation}</span>{/if}{/if}
-          {#if c.extrait}{" — « " + c.extrait + " »"}{/if}
-        </li>
-      {/each}
+      {#each nonRetenues as c}<li>{@render source(c)}</li>{/each}
     </ul>
+  {/if}
+  {#if provenance.length}
+    <p class="discret provenance">Provenance :
+      {#each provenance as c, i}{#if i}{", "}{/if}<a href={"#/objet/" + c.source_id}>{c.source}</a>{/each}
+    </p>
   {/if}
 
   <h2>Historique</h2>

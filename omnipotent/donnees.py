@@ -76,7 +76,7 @@ def ecrire(cx: sqlite3.Connection, dossier: str | Path) -> int:
             enfants.setdefault(proprietaire, {}).setdefault(table, []).append(ligne)
     citations: dict[str, list] = {}
     for ligne in _lignes(cx, "SELECT * FROM citation WHERE cible_table='objet' "
-                             "ORDER BY cible_id, source_id, localisation"):
+                             "ORDER BY cible_id, rang IS NULL, rang, source_id, localisation, extrait"):
         ligne.pop("id")
         ligne.pop("cible_table")
         citations.setdefault(ligne.pop("cible_id"), []).append(ligne)
@@ -114,7 +114,7 @@ def ecrire(cx: sqlite3.Connection, dossier: str | Path) -> int:
 
 def _citations(cx, table: str, ident) -> list:
     lignes = _lignes(cx, "SELECT * FROM citation WHERE cible_table=? AND cible_id=? "
-                         "ORDER BY source_id, localisation", (table, str(ident)))
+                         "ORDER BY rang IS NULL, rang, source_id, localisation, extrait", (table, str(ident)))
     for ligne in lignes:
         for cle in ("id", "cible_table", "cible_id"):
             ligne.pop(cle)
