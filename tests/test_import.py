@@ -71,3 +71,14 @@ def test_reimport_preserve_les_modifications_de_l_appli():
     rapport = importer(cx, Export(ICI / "echantillon"))
     assert cx.execute("SELECT texte FROM nom WHERE objet_id=?", (o,)).fetchone()[0].endswith("(modifiée)")
     assert len(rapport.preserves) == 1
+
+
+def test_resultat_independant_de_l_ordre_des_fichiers(monkeypatch):
+    """L'ordre de lecture des fichiers varie selon la machine : le résultat ne doit pas en dépendre."""
+    cx1 = ouvrir()
+    photo1 = photographier(cx1, importer(cx1, Export(ICI / "echantillon")))
+    pages = Export.pages
+    monkeypatch.setattr(Export, "pages", lambda self: reversed(list(pages(self))))
+    cx2 = ouvrir()
+    photo2 = photographier(cx2, importer(cx2, Export(ICI / "echantillon")))
+    assert photo1 == photo2

@@ -151,8 +151,9 @@ class Importeur:
         cx.execute("BEGIN")
         try:
             self._amorcer()
-            pages = [p for p in self.export.pages() if p.base not in CONFIG["ignorees"]
-                     and p.base in CONFIG["types"]]
+            # ordre fixe (par identifiant) : l'import donne le même résultat sur toute machine
+            pages = sorted((p for p in self.export.pages() if p.base not in CONFIG["ignorees"]
+                            and p.base in CONFIG["types"]), key=lambda p: p.notion_id)
             self.connus = {p.notion_id for p in pages}
             self.par_id = {p.notion_id: p for p in pages}
             self.preserves = self._objets_modifies_dans_l_appli()
@@ -324,6 +325,8 @@ class Importeur:
                 "INSERT OR IGNORE INTO type_relation (id, code, libelle, libelle_inverse, symetrique) "
                 "VALUES (?,?,?,?,?)", (trid, f"{base}:{cle}", cle, None if symetrique else libelle_inverse,
                                        symetrique))
+            if symetrique:  # un seul sens, toujours le même : du plus petit identifiant au plus grand
+                couples = [(min(s, c), max(s, c)) for s, c in couples]
             vus = set()
             for ordre, (s, c) in enumerate(couples):
                 if oid(s) in self.preserves or (s, c) in vus or (symetrique and (c, s) in vus):
