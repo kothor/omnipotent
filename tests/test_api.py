@@ -1,0 +1,84 @@
+"""API locale : chaque point d'accès répond comme prévu (sur l'échantillon)."""
+
+import subprocess
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from omnipotent.api import creer_app
+from omnipotent.base import ouvrir
+from omnipotent.notion.export import Export
+from omnipotent.notion.importer import importer
+from omnipotent.synchro import envoyer
+
+ICI = Path(__file__).parent
+
+
+@pytest.fixture
+def client(tmp_path):
+    base = tmp_path / "test.db"
+    importer(ouvrir(base), Export(ICI / "echantillon"))
+    return TestClient(creer_app(base, auteur="Kothor"))
+
+
+def test_lecture(client):
+    assert client.get("/api/etat").json()["auteur"] == "Kothor"
+    assert any(t["code"] == "Personnage" for t in client.get("/api/types").json())
+    r = client.get("/api/chercher", params={"q": "makhno"}).json()
+    assert r[0]["nom"] == "Nestor Makhno"
+    page = client.get("/api/objets", params={"type": "Événement", "limite": 5}).json()
+    assert page["total"] > 5 and len(page["objets"]) == 5
+    f = client.get(f"/api/objets/{r[0]['id']}").json()
+    assert f["type"] == "Personnage" and "Naissance" in f["relations"]
+    assert client.get("/api/objets/Nestor Makhno").json()["id"] == r[0]["id"]  # par le nom
+    assert any(t["code"] == "Personnages:Culture" for t in client.get(f"/api/objets/{r[0]['id']}/types-relation").json())
+    assert "Guerre" in client.get("/api/axes/sorte/termes").json()
+    assert [c["code"] for c in client.get("/api/types/Événement ponctuel/champs").json()] == ["début", "fin"]
+
+
+def test_edition_et_historique(client):
+    o = client.post("/api/objets", json={"type": "Personnage", "nom": "Jean Test", "note": "Note.",
+                                         "sources": ["https://exemple.org/jean"]}).json()["id"]
+    assert client.patch(f"/api/objets/{o}", json={"alias": ["J. T."], "classer": ["sorte:Guerre"]}).status_code == 200
+    ukr = client.get("/api/chercher", params={"q": "Ukrainien"}).json()[0]["id"]
+    assert client.post(f"/api/objets/{o}/liens", json={"relation": "Culture", "cible": ukr}).status_code == 200
+    f = client.get(f"/api/objets/{o}").json()
+    assert [n["texte"] for n in f["noms"]] == ["Jean Test", "J. T."]
+    assert f["relations"]["Culture"]["objets"][0]["id"] == ukr
+    assert client.post(f"/api/objets/{o}/liens/retirer", json={"relation": "Culture", "cible": ukr}).status_code == 200
+    h = client.get(f"/api/objets/{o}/historique").json()
+    assert [x["auteur"] for x in h] == ["Kothor"] * 4 and h[-1]["action"] == "création"
+
+
+def test_erreurs_lisibles(client):
+    r = client.get("/api/objets/Personne qui n'existe pas")
+    assert r.status_code == 400 and "aucun objet" in r.json()["detail"]
+    r = client.post("/api/objets", json={"type": "Type inventé", "nom": "x"})
+    assert r.status_code == 400 and "type inconnu" in r.json()["detail"]
+    o = client.get("/api/chercher", params={"q": "Guerre civile russe"}).json()[0]["id"]
+    r = client.patch(f"/api/objets/{o}", json={"champs": {"début": "novembre 1917"}})
+    assert r.status_code == 400 and "date illisible" in r.json()["detail"]
+
+
+def test_synchro_par_l_api(tmp_path):
+    subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(tmp_path / "depot.git")], check=True)
+    for poste in ("pc", "cloud"):
+        subprocess.run(["git", "clone", "-q", str(tmp_path / "depot.git"), str(tmp_path / poste)], check=True,
+                       capture_output=True)
+    importer(ouvrir(tmp_path / "cloud.db"), Export(ICI / "echantillon"))
+    envoyer(tmp_path / "cloud", tmp_path / "cloud.db", "Import initial")
+    client = TestClient(creer_app(tmp_path / "pc.db", tmp_path / "pc"))
+    assert client.get("/api/etat").json()["base_presente"] is False
+    assert client.post("/api/synchro/recuperer").json() == {"reconstruite": True}
+    o = client.get("/api/objets/Nestor Makhno").json()["id"]
+    client.patch(f"/api/objets/{o}", json={"nom": "Nestor Makhno (pc)"})
+    assert client.post("/api/synchro/envoyer", json={"message": "  "}).status_code == 400
+    assert client.post("/api/synchro/envoyer", json={"message": "Titre précisé"}).json() == {"envoye": True}
+
+
+def test_interface_servie(client):
+    r = client.get("/")
+    assert r.status_code == 200 and "omnipotent" in r.text
+    assert client.get("/type/Faction").status_code == 200  # toute adresse renvoie l'interface
+    assert client.get("/api/inexistant").status_code == 404

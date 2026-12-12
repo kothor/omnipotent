@@ -1,0 +1,228 @@
+<script>
+  import { marked } from "marked";
+  import { api } from "./api.js";
+  import { aller } from "./route.svelte.js";
+  import Recherche from "./Recherche.svelte";
+
+  let { id } = $props();
+  let f = $state(null);
+  let erreur = $state("");
+  let message = $state("");
+  let edition = $state(false);
+  let tout = $state(false);
+  let historique = $state(null);
+
+  // formulaire d'édition
+  let form = $state({});
+  let champsType = $state([]);
+  let axes = $state([]);
+  let termes = $state([]);
+  let typesRelation = $state([]);
+  let nouveauLien = $state({ relation: "", cible: null });
+
+  async function charger() {
+    try { f = await api.fiche(id, tout); erreur = ""; historique = null; }
+    catch (e) { erreur = e.message; f = null; }
+  }
+  $effect(() => { id; edition = false; tout = false; message = ""; charger(); });
+
+  // Les liens des notes importées pointent vers les pages Notion : on les ouvre dans omnipotent
+  // (l'identifiant Notion suffit pour retrouver la fiche).
+  function noteHtml(md) {
+    const html = marked.parse(md || "", { breaks: true });
+    return html.replace(/href="([^"]*?)([0-9a-f]{32})(\.md|\?[^"]*)?"/g, (m, debut, notion) =>
+      /^https?:\/\/(?!app\.notion\.com|www\.notion\.so)/.test(debut) ? m : `href="#/objet/${notion}"`);
+  }
+
+  async function commencerEdition() {
+    form = {
+      nom: f.noms[0]?.texte ?? "", alias: "", etat: f.etat_redaction, note: f.note,
+      champs: Object.fromEntries(f.champs.map((c) => [c.champ, c.valeur])),
+      axe: "", terme: "", source: "", extrait: "",
+    };
+    edition = true;
+    const [c, a, t] = await Promise.all([api.champs(f.type), api.axes(), api.typesRelation(id)]);
+    champsType = c;
+    axes = a;
+    typesRelation = t.length ? t : await api.tousTypesRelation();
+    form.axe = axes[0]?.code ?? "";
+    chargerTermes();
+  }
+  async function chargerTermes() { termes = form.axe ? await api.termes(form.axe) : []; }
+
+  async function action(fn, ok) {
+    try { await fn(); message = ok; erreur = ""; await charger(); }
+    catch (e) { erreur = e.message; message = ""; }
+  }
+
+  function enregistrer() {
+    const d = { sources: form.source.trim() ? [form.source.trim()] : [], extrait: form.extrait.trim() || null };
+    if (form.nom !== (f.noms[0]?.texte ?? "")) d.nom = form.nom;
+    if (form.alias.trim()) d.alias = [form.alias.trim()];
+    if (form.etat !== f.etat_redaction) d.etat = form.etat;
+    if (form.note !== f.note) d.note = form.note;
+    const avant = Object.fromEntries(f.champs.map((c) => [c.champ, c.valeur]));
+    d.champs = {}; d.retirer_champs = [];
+    for (const [k, v] of Object.entries(form.champs)) {
+      if ((v ?? "") === (avant[k] ?? "")) continue;
+      if ((v ?? "").trim()) d.champs[k] = v.trim(); else if (avant[k] !== undefined) d.retirer_champs.push(k);
+    }
+    action(async () => { await api.modifier(id, d); edition = false; }, "Modifications enregistrées.");
+  }
+
+  const classer = () => form.terme && action(() => api.modifier(id, { classer: [`${form.axe}:${form.terme}`] }), "Classement ajouté.");
+  const declasser = (c) => action(() => api.modifier(id, { declasser: [c.replace(" (calculé)", "")] }), "Classement retiré.");
+  const retirerAlias = (t) => action(() => api.modifier(id, { retirer_alias: [t] }), "Nom retiré.");
+  const delier = (g, o) => action(() => api.delier(id, { relation: g.type_relation, cible: o.id }), "Lien retiré.");
+  function lier() {
+    if (!nouveauLien.relation || !nouveauLien.cible) return;
+    const sources = form.source?.trim() ? [form.source.trim()] : [];
+    action(() => api.lier(id, { relation: nouveauLien.relation, cible: nouveauLien.cible.id, sources }), "Lien ajouté.")
+      .then(() => (nouveauLien = { relation: nouveauLien.relation, cible: null }));
+  }
+  async function voirHistorique() { historique = await api.historique(id); }
+</script>
+
+{#if erreur}<p class="erreur">{erreur}</p>{/if}
+{#if message}<p class="ok">{message}</p>{/if}
+
+{#if f}
+  <header class="entete-fiche">
+    <h1>{f.noms[0]?.texte ?? f.id}</h1>
+    <div class="meta">
+      <span class="badge">{f.type}</span>
+      <span class="badge etat-{f.etat_redaction.replace(' ', '-')}">{f.etat_redaction}</span>
+      <span class="discret">{f.statut_canonique} · modifiée le {f.modifie_le.slice(0, 10)}</span>
+    </div>
+    {#if !edition}
+      <button onclick={commencerEdition}>Modifier</button>
+    {/if}
+  </header>
+
+  {#if f.noms.length > 1}
+    <p class="discret">Autres noms :
+      {#each f.noms.slice(1) as n}<span class="puce">{n.texte}{#if edition}<button class="x" title="Retirer" onclick={() => retirerAlias(n.texte)}>×</button>{/if}</span>{/each}
+    </p>
+  {/if}
+
+  {#if edition}
+    <form class="edition" onsubmit={(e) => { e.preventDefault(); enregistrer(); }}>
+      <label>Nom <input bind:value={form.nom} /></label>
+      <label>Ajouter un autre nom <input bind:value={form.alias} placeholder="(facultatif)" /></label>
+      <label>État
+        <select bind:value={form.etat}>
+          <option>brouillon</option><option>à relire</option><option>validée</option>
+        </select>
+      </label>
+      {#if champsType.length}
+        <fieldset><legend>Champs</legend>
+          {#each champsType as c}
+            <label>{c.code}{#if c.nature === "date"} <span class="discret">(AAAA, AAAA-MM ou AAAA-MM-JJ)</span>{/if}
+              <input bind:value={form.champs[c.code]} />
+            </label>
+          {/each}
+        </fieldset>
+      {/if}
+      <label>Note (Markdown) <textarea rows="12" bind:value={form.note}></textarea></label>
+      <fieldset><legend>Source de ces changements (facultatif)</legend>
+        <label>URL ou fiche source <input bind:value={form.source} placeholder="https://…" /></label>
+        <label>Extrait <input bind:value={form.extrait} /></label>
+      </fieldset>
+      <div class="boutons">
+        <button type="submit" class="principal">Enregistrer</button>
+        <button type="button" onclick={() => (edition = false)}>Annuler</button>
+      </div>
+    </form>
+  {:else if f.champs.length}
+    <h2>Champs</h2>
+    <dl class="champs">
+      {#each f.champs as c}<dt>{c.champ}</dt><dd>{c.valeur}</dd>{/each}
+    </dl>
+  {/if}
+
+  {#if f.classements.length || edition}
+    <h2>Classements</h2>
+    <p>
+      {#each f.classements as c}<span class="puce">{c}{#if edition}<button class="x" title="Retirer" onclick={() => declasser(c)}>×</button>{/if}</span>{/each}
+    </p>
+    {#if edition}
+      <div class="outils">
+        <select bind:value={form.axe} onchange={chargerTermes}>
+          {#each axes as a}<option value={a.code}>{a.libelle}</option>{/each}
+        </select>
+        <input list="termes" bind:value={form.terme} placeholder="Terme…" />
+        <datalist id="termes">{#each termes as t}<option value={t}></option>{/each}</datalist>
+        <button onclick={classer}>Classer</button>
+      </div>
+    {/if}
+  {/if}
+
+  {#if Object.keys(f.relations).length || edition}
+    <h2>Relations</h2>
+    <ul class="relations">
+      {#each Object.entries(f.relations) as [libelle, g]}
+        <li><strong>{libelle}</strong> :
+          {#each g.objets as o, i}{#if i}{", "}{/if}<a href={"#/objet/" + o.id}>{o.nom}</a>{#if edition}<button class="x" title="Retirer ce lien" onclick={() => delier(g, o)}>×</button>{/if}{/each}
+          {#if g.total > g.objets.length}<button class="lien" onclick={() => { tout = true; charger(); }}>… et {g.total - g.objets.length} autres</button>{/if}
+        </li>
+      {/each}
+    </ul>
+    {#if edition}
+      <div class="outils">
+        <select bind:value={nouveauLien.relation}>
+          <option value="">Type de lien…</option>
+          {#each typesRelation as t}<option value={t.code}>{t.libelle} ({t.code})</option>{/each}
+        </select>
+        {#if nouveauLien.cible}
+          <span class="puce">{nouveauLien.cible.nom}<button class="x" onclick={() => (nouveauLien.cible = null)}>×</button></span>
+        {:else}
+          <Recherche placeholder="Fiche liée…" onchoisir={(r) => (nouveauLien.cible = r)} />
+        {/if}
+        <button onclick={lier} disabled={!nouveauLien.relation || !nouveauLien.cible}>Ajouter le lien</button>
+      </div>
+    {/if}
+  {/if}
+
+  {#if Object.keys(f.relations_entrantes).length}
+    <h2>Relations entrantes</h2>
+    <ul class="relations">
+      {#each Object.entries(f.relations_entrantes) as [libelle, g]}
+        <li><strong>{libelle}</strong> :
+          {#each g.objets as o, i}{#if i}{", "}{/if}<a href={"#/objet/" + o.id}>{o.nom}</a>{/each}
+          {#if g.total > g.objets.length}<button class="lien" onclick={() => { tout = true; charger(); }}>… et {g.total - g.objets.length} autres</button>{/if}
+        </li>
+      {/each}
+    </ul>
+  {/if}
+
+  {#if f.note && !edition}
+    <h2>Note</h2>
+    <div class="note">{@html noteHtml(f.note)}</div>
+  {/if}
+
+  {#if f.citations.length}
+    <h2>Sources</h2>
+    <ul class="sources">
+      {#each f.citations as c}
+        <li>
+          {#if c.localisation?.startsWith("http")}<a href={c.localisation} target="_blank" rel="noreferrer">{c.source}</a>
+          {:else}<a href={"#/objet/" + c.source_id}>{c.source}</a>{#if c.localisation}{" "}<span class="discret">{c.localisation}</span>{/if}{/if}
+          {#if c.extrait}{" — « " + c.extrait + " »"}{/if}
+        </li>
+      {/each}
+    </ul>
+  {/if}
+
+  <h2>Historique</h2>
+  {#if historique}
+    <ul class="historique">
+      {#each historique as h}<li>{h.le.replace("T", " ").slice(0, 16)} — {h.auteur} : {h.action}</li>{/each}
+    </ul>
+  {:else}
+    <ul class="historique">
+      {#each f.historique as h}<li>{h.le.replace("T", " ").slice(0, 16)} — {h.auteur} : {h.action}</li>{/each}
+    </ul>
+    <button class="lien" onclick={voirHistorique}>Tout l'historique</button>
+  {/if}
+  <p class="discret identifiant">id : {f.id}{#if f.notion_id}{" · Notion"} : {f.notion_id}{/if}</p>
+{/if}

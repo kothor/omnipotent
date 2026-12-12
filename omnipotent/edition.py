@@ -105,6 +105,23 @@ def chercher(cx: sqlite3.Connection, texte: str, type_code: str | None = None, l
     return resultats
 
 
+def lister(cx: sqlite3.Connection, type_code: str, decalage: int = 0, limite: int = 100,
+           filtre: str | None = None) -> dict:
+    """Objets d'un type (sous-types compris), par ordre alphabétique, page par page."""
+    types = _sous_types(cx, resoudre_type(cx, type_code))
+    marques = ",".join("?" * len(types))
+    sql = (f"FROM objet o JOIN nom n ON n.objet_id = o.id AND n.sorte = 'principal' "
+           f"JOIN type t ON t.objet_id = o.type_id WHERE o.type_id IN ({marques})")
+    params: list = list(types)
+    if filtre and filtre.strip():
+        sql += " AND n.texte LIKE ? ESCAPE '\\'"
+        params.append("%" + filtre.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%")
+    total = cx.execute(f"SELECT count(DISTINCT o.id) {sql}", params).fetchone()[0]
+    lignes = cx.execute(f"SELECT o.id, t.code, min(n.texte) AS nom {sql} GROUP BY o.id "
+                        f"ORDER BY nom COLLATE NOCASE LIMIT ? OFFSET ?", [*params, limite, decalage]).fetchall()
+    return {"total": total, "objets": [{"id": r[0], "type": r[1], "nom": r[2]} for r in lignes]}
+
+
 def _valeur_affichee(v: sqlite3.Row) -> str:
     if v["date_giga"] is not None:
         return formater_date(v["date_giga"], v["date_reste"], v["date_precision"])
@@ -209,13 +226,18 @@ def lister_champs(cx: sqlite3.Connection, type_code: str) -> list[dict]:
 
 def lister_types_relation(cx: sqlite3.Connection, pour: str | None = None) -> list[dict]:
     """Types de relation, avec le nombre d'usages ; ``pour`` = un objet : ceux que son type utilise déjà."""
-    sql = ("SELECT t.code, t.libelle, t.libelle_inverse, t.symetrique, count(r.id) FROM type_relation t "
-           "LEFT JOIN relation r ON r.type_relation_id = t.id ")
-    params: list = []
-    if pour:
-        sql += "LEFT JOIN objet s ON s.id = r.source_id WHERE s.type_id = ? "
-        params.append(cx.execute("SELECT type_id FROM objet WHERE id=?", (resoudre(cx, pour),)).fetchone()[0])
-    sql += "GROUP BY t.id ORDER BY t.code"
+    if pour:  # compter d'abord les liens des objets de ce type (index), puis nommer les types de relation
+        type_id = cx.execute("SELECT type_id FROM objet WHERE id=?", (resoudre(cx, pour),)).fetchone()[0]
+        types = _sous_types(cx, ascendance(cx, type_id)[-1])  # toute la famille du type (racine comprise)
+        sql = ("SELECT t.code, t.libelle, t.libelle_inverse, t.symetrique, u.n FROM "
+               "(SELECT r.type_relation_id, count(*) AS n FROM objet s JOIN relation r ON r.source_id = s.id "
+               f" WHERE s.type_id IN ({','.join('?' * len(types))}) GROUP BY r.type_relation_id) u "
+               "JOIN type_relation t ON t.id = u.type_relation_id ORDER BY t.code")
+        params: list = types
+    else:
+        sql = ("SELECT t.code, t.libelle, t.libelle_inverse, t.symetrique, count(r.id) FROM type_relation t "
+               "LEFT JOIN relation r ON r.type_relation_id = t.id GROUP BY t.id ORDER BY t.code")
+        params = []
     return [{"code": r[0], "libelle": r[1], "libelle_inverse": r[2], "symetrique": bool(r[3]), "usages": r[4]}
             for r in cx.execute(sql, params)]
 
