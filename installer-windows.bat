@@ -19,5 +19,7 @@ git -C ..\omnipotent-donnees config core.autocrlf false
 echo 4/4 Construction de la base (quelques minutes sous Windows)...
 ".venv\Scripts\python.exe" -m omnipotent recuperer || (pause & exit /b 1)
 echo.
-echo Installation terminee. Pour travailler : double-cliquer sur omnipotent.bat
+".venv\Scripts\python.exe" -m omnipotent raccourci > nul 2>&1
+echo Installation terminee. Pour travailler : double-cliquer sur le raccourci omnipotent du bureau
+echo (ou sur omnipotent.bat).
 pause

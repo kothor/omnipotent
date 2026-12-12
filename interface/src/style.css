@@ -25,7 +25,8 @@ textarea { width: 100%; font-family: ui-monospace, monospace; font-size: 13px; }
 .discret { color: var(--discret); font-size: .9em; }
 .cadre { display: grid; grid-template-columns: 250px 1fr; min-height: 100vh; }
 aside { background: var(--panneau); border-right: 1px solid var(--bord); padding: 12px; position: sticky; top: 0; height: 100vh; overflow-y: auto; }
-.logo { font-weight: 700; font-size: 18px; display: block; margin-bottom: 12px; color: var(--texte); }
+.logo { font-weight: 700; font-size: 18px; display: flex; align-items: center; gap: 8px; margin-bottom: 12px; color: var(--texte); }
+.logo img { width: 26px; height: 26px; }
 .type { display: flex; align-items: center; gap: 4px; padding: 2px 0; }
 .type a { flex: 1; color: var(--texte); }
 .type a.actif { color: var(--accent); font-weight: 600; }
