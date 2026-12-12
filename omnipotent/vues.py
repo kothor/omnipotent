@@ -21,6 +21,7 @@ import json
 import sqlite3
 
 from omnipotent import edition as ed
+from omnipotent.organisation import descendants
 from omnipotent.temps import analyser_date
 
 NB_LIES = 5  # fiches liées montrées par cellule (le total est donné)
@@ -109,8 +110,12 @@ def _condition(cx, types: list[str], f: dict) -> tuple[str, list]:
             return ("NOT " + existe + ")", [f["code"]])
         if op == "non_vide":
             return (existe + ")", [f["code"]])
-        cond = existe + " AND t.libelle = ? COLLATE NOCASE)"
-        return (("NOT " + cond) if op == "na_pas" else cond, [f["code"], valeur])
+        # un terme compte avec ses sous-termes (« Univers réels » comprend Thanarchy…)
+        terme = cx.execute("SELECT t.id FROM terme t JOIN axe a ON a.id = t.axe_id WHERE a.code = ? "
+                           "AND t.libelle = ? COLLATE NOCASE", (f["code"], valeur)).fetchone()
+        ids = descendants(cx, terme[0]) if terme else [""]
+        cond = f"EXISTS (SELECT 1 FROM classement c WHERE c.objet_id = o.id AND c.terme_id IN ({','.join('?' * len(ids))}))"
+        return (("NOT " + cond) if op == "na_pas" else cond, ids)
     if sorte == "lien":
         ici, autre = ("source_id", "cible_id") if f.get("sens", "sortant") == "sortant" else ("cible_id", "source_id")
         existe = (f"EXISTS (SELECT 1 FROM relation r JOIN type_relation tr ON tr.id = r.type_relation_id "
@@ -125,7 +130,8 @@ def _condition(cx, types: list[str], f: dict) -> tuple[str, list]:
 
 
 def tableau(cx: sqlite3.Connection, type_code: str, colonnes: list[dict] | None = None, tri: dict | None = None,
-            filtres: list[dict] = (), recherche: str | None = None, decalage: int = 0, limite: int = 100) -> dict:
+            filtres: list[dict] = (), recherche: str | None = None, decalage: int = 0, limite: int = 100,
+            univers: str | None = None) -> dict:
     """Une page du tableau : total, puis pour chaque fiche son nom et la valeur de chaque colonne."""
     types = _types(cx, type_code)
     colonnes = colonnes_par_defaut(cx, type_code) if colonnes is None else colonnes
@@ -138,6 +144,9 @@ def tableau(cx: sqlite3.Connection, type_code: str, colonnes: list[dict] | None 
         cond, p = _condition(cx, types, f)
         where.append(cond)
         params += p
+    cond, p = ed.condition_univers(cx, univers)  # univers choisi dans la barre de gauche
+    where.append(cond)
+    params += p
     clause = " AND ".join(where)
     total = cx.execute(f"SELECT count(*) FROM objet o WHERE {clause}", params).fetchone()[0]
 

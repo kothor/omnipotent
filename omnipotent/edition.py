@@ -14,6 +14,7 @@ import re
 import sqlite3
 import uuid
 
+from omnipotent.organisation import AXE_UNIVERS, descendants
 from omnipotent.temps import analyser_date, formater_date
 
 ESPACE = uuid.UUID("6f6d6e69-706f-7465-6e74-2d6e6f74696f")  # le même que l'import (sources par URL)
@@ -82,7 +83,50 @@ def _sous_types(cx: sqlite3.Connection, type_id: str) -> list[str]:
         "SELECT id FROM t", (type_id,))]
 
 
-def chercher(cx: sqlite3.Connection, texte: str, type_code: str | None = None, limite: int = 20) -> list[dict]:
+SANS_UNIVERS = "(sans univers)"
+
+
+def condition_univers(cx: sqlite3.Connection, univers: str | None, alias: str = "o") -> tuple[str, list]:
+    """Condition SQL : l'objet est classé dans cet univers ou un de ses sous-univers.
+
+    ``univers`` : libellé d'un terme de l'axe « univers », ou « (sans univers) ». Vide : pas de filtre.
+    """
+    if not univers:
+        return "1", []
+    classe = (f"EXISTS (SELECT 1 FROM classement c JOIN terme t ON t.id = c.terme_id JOIN axe a ON a.id = t.axe_id "
+              f"WHERE c.objet_id = {alias}.id AND a.code = ?")
+    if univers == SANS_UNIVERS:
+        return "NOT " + classe + ")", [AXE_UNIVERS]
+    terme = cx.execute("SELECT t.id FROM terme t JOIN axe a ON a.id = t.axe_id WHERE a.code = ? AND t.libelle = ?",
+                       (AXE_UNIVERS, univers)).fetchone()
+    if not terme:
+        raise ErreurEdition(f"univers inconnu : {univers}")
+    ids = descendants(cx, terme[0])
+    sql = (f"EXISTS (SELECT 1 FROM classement c WHERE c.objet_id = {alias}.id AND c.terme_id IN "
+           f"({','.join('?' * len(ids))}))")
+    return sql, ids
+
+
+def lister_univers(cx: sqlite3.Connection) -> list[dict]:
+    """Les univers en arbre (ordre d'affichage, avec leur profondeur) et le nombre de fiches classées."""
+    termes = cx.execute("SELECT t.id, t.libelle, t.parent_id, (SELECT count(*) FROM classement c JOIN objet o "
+                        "ON o.id = c.objet_id WHERE c.terme_id = t.id AND o.supprime_le IS NULL) FROM terme t "
+                        "JOIN axe a ON a.id = t.axe_id WHERE a.code = ? ORDER BY t.libelle", (AXE_UNIVERS,)).fetchall()
+    enfants: dict = {}
+    for t in termes:
+        enfants.setdefault(t[2], []).append(t)
+    res: list[dict] = []
+
+    def parcourir(parent, profondeur):
+        for t in enfants.get(parent, []):
+            res.append({"libelle": t[1], "profondeur": profondeur, "fiches": t[3]})
+            parcourir(t[0], profondeur + 1)
+    parcourir(None, 0)
+    return res
+
+
+def chercher(cx: sqlite3.Connection, texte: str, type_code: str | None = None, limite: int = 20,
+             univers: str | None = None) -> list[dict]:
     """Recherche plein texte (noms d'abord, puis notes), accents et casse ignorés."""
     mots = [m for m in re.split(r"\s+", texte.strip()) if m]
     if not mots:
@@ -95,6 +139,9 @@ def chercher(cx: sqlite3.Connection, texte: str, type_code: str | None = None, l
         types = _sous_types(cx, resoudre_type(cx, type_code))
         sql += f" AND o.type_id IN ({','.join('?' * len(types))})"
         params += types
+    cond, p = condition_univers(cx, univers)
+    sql += " AND " + cond
+    params += p
     sql += " ORDER BY score LIMIT ?"
     params.append(limite)
     resultats = []
@@ -144,6 +191,20 @@ def _valeur_affichee(v: sqlite3.Row) -> str:
     return ""
 
 
+def _date_champ(cx: sqlite3.Connection, o: str, code: str) -> str | None:
+    v = cx.execute("SELECT v.* FROM valeur v JOIN champ c ON c.id = v.champ_id WHERE v.objet_id = ? AND c.code = ? "
+                   "AND v.date_giga IS NOT NULL ORDER BY v.id LIMIT 1", (o, code)).fetchone()
+    return _valeur_affichee(v) if v else None
+
+
+def _lieux(cx: sqlite3.Connection, o: str, role: str = "lieu") -> list[dict]:
+    """Lieux d'un objet par ses liens de rôle « lieu » (ou « lieu-debut », « lieu-fin »)."""
+    return [{"id": r[0], "nom": nom_principal(cx, r[0])} for r in cx.execute(
+        "SELECT r.cible_id FROM relation r JOIN type_relation t ON t.id = r.type_relation_id JOIN objet x "
+        "ON x.id = r.cible_id WHERE r.source_id = ? AND t.role_temps = ? AND x.supprime_le IS NULL "
+        "ORDER BY r.ordre, r.id", (o, role))]
+
+
 def fiche(cx: sqlite3.Connection, o: str, limite_relations: int | None = 50, entrantes: bool = True) -> dict:
     """Tout ce qu'on sait d'un objet, sous une forme lisible."""
     obj = cx.execute("SELECT * FROM objet WHERE id=?", (o,)).fetchone()
@@ -157,7 +218,8 @@ def fiche(cx: sqlite3.Connection, o: str, limite_relations: int | None = 50, ent
         "SELECT a.code, t.libelle, c.provenance, a.libelle FROM classement c JOIN terme t ON t.id = c.terme_id "
         "JOIN axe a ON a.id = t.axe_id WHERE c.objet_id=? ORDER BY a.code, t.libelle", (o,)).fetchall()
     classements = [f"{r[0]}:{r[1]}" + (" (calculé)" if r[2] == "calculé" else "") for r in lignes_classement]
-    classements_detail = [{"ref": f"{r[0]}:{r[1]}", "axe": r[3] or r[0], "terme": r[1], "calcule": r[2] == "calculé"}
+    classements_detail = [{"ref": f"{r[0]}:{r[1]}", "axe": r[3] or r[0], "axe_code": r[0], "terme": r[1],
+                           "calcule": r[2] == "calculé"}
                           for r in lignes_classement]
     # pour une source : les fiches qui la citent (directement, ou par un de leurs liens)
     citant = ("SELECT DISTINCT o.id FROM citation c LEFT JOIN relation r ON c.cible_table = 'relation' "
@@ -180,15 +242,49 @@ def fiche(cx: sqlite3.Connection, o: str, limite_relations: int | None = 50, ent
             g["total"] += 1
             if limite_relations is None or len(g["objets"]) < limite_relations:
                 autre = r["cible_id"] if sens == "sortant" else r["source_id"]
-                g["objets"].append({"id": autre, "nom": nom_principal(cx, autre)})
+                lie = {"id": autre, "nom": nom_principal(cx, autre)}
+                if sens == "sortant" and r["role_temps"] in ("debut", "fin"):
+                    # naissance, mort, apparition… : on affiche la date et le lieu de l'événement
+                    g["role"] = r["role_temps"]
+                    lie["date"] = _date_champ(cx, autre, "début")
+                    lie["lieux"] = _lieux(cx, autre)
+                g["objets"].append(lie)
         return res
 
     # les liens vers des fiches de la corbeille sont masqués (ils reviennent si on les restaure)
-    base = ("SELECT r.*, t.code, t.libelle, t.libelle_inverse, t.symetrique FROM relation r "
+    base = ("SELECT r.*, t.code, t.libelle, t.libelle_inverse, t.symetrique, t.role_temps FROM relation r "
             "JOIN type_relation t ON t.id = r.type_relation_id JOIN objet a ON a.id = r.{autre} "
             "WHERE a.supprime_le IS NULL AND r.{ici}=? ORDER BY t.libelle, r.ordre, r.id")
     sortantes = groupes(base.format(autre="cible_id", ici="source_id"), "sortant")
     entrantes = groupes(base.format(autre="source_id", ici="cible_id"), "entrant") if entrantes else {}
+    # « Lieu de naissance » rejoint « Naissance » (affiché « 1888 · Houlaïpole ») au lieu d'être répété
+    for role in ("debut", "fin"):
+        evenement = next((g for g in sortantes.values() if g.get("role") == role), None)
+        lieux = _lieux(cx, o, f"lieu-{role}")
+        if evenement and lieux:
+            for lie in evenement["objets"]:
+                lie["lieux"] += [x for x in lieux if x not in lie["lieux"]]
+            for libelle in [k for k, g in sortantes.items() if g["type_relation"] in {
+                    r[0] for r in cx.execute("SELECT code FROM type_relation WHERE role_temps=?", (f"lieu-{role}",))}]:
+                del sortantes[libelle]
+    # dates de la fiche : les siennes (événement), sinon celles de ses événements de début et de fin
+    periode = {"debut": _date_champ(cx, o, "début"), "fin": _date_champ(cx, o, "fin")}
+    periode["propre"] = bool(periode["debut"] or periode["fin"])  # dates de l'événement lui-même
+    for role in ("debut", "fin"):
+        if not periode[role]:
+            evenement = next((g for g in sortantes.values() if g.get("role") == role), None)
+            periode[role] = next((x["date"] for x in evenement["objets"] if x.get("date")), None) if evenement else None
+    # univers de la fiche : les plus précis (« Divergence : Thanarchy » plutôt que « Univers réels »)
+    univers = [r["terme"] for r in classements_detail if r["axe_code"] == AXE_UNIVERS]
+    parents_univers = dict(cx.execute("SELECT t.libelle, p.libelle FROM terme t JOIN terme p ON p.id = t.parent_id "
+                                      "JOIN axe a ON a.id = t.axe_id WHERE a.code = ?", (AXE_UNIVERS,)).fetchall())
+    englobants = set()
+    for u in univers:
+        p = parents_univers.get(u)
+        while p and p not in englobants:
+            englobants.add(p)
+            p = parents_univers.get(p)
+    univers = [u for u in univers if u not in englobants]
     citations = [{"source": nom_principal(cx, r["source_id"]), "source_id": r["source_id"],
                   "localisation": r["localisation"], "extrait": r["extrait"], "traduction": r["traduction"],
                   "commentaire": r["commentaire"], "role": r["role"], "rang": r["rang"]}
@@ -203,6 +299,7 @@ def fiche(cx: sqlite3.Connection, o: str, limite_relations: int | None = 50, ent
             "SELECT texte, sorte FROM nom WHERE objet_id=? ORDER BY sorte != 'principal', id", (o,))],
         "etat_redaction": obj["etat_redaction"], "statut_canonique": obj["statut_canonique"],
         "champs": champs, "classements": classements, "classements_detail": classements_detail,
+        "univers": univers, "periode": periode,
         "cite_par": cite_par, "cite_par_total": cite_total,
         "relations": sortantes, "relations_entrantes": entrantes,
         "note": note[0] if note else "", "citations": citations,
@@ -245,9 +342,10 @@ def fiche_en_texte(f: dict) -> str:
     return "\n".join(lignes)
 
 
-def lister_types(cx: sqlite3.Connection) -> list[dict]:
-    comptes = dict(cx.execute("SELECT type_id, count(*) FROM objet WHERE supprime_le IS NULL "
-                              "GROUP BY type_id").fetchall())
+def lister_types(cx: sqlite3.Connection, univers: str | None = None) -> list[dict]:
+    cond, p = condition_univers(cx, univers)
+    comptes = dict(cx.execute(f"SELECT type_id, count(*) FROM objet o WHERE supprime_le IS NULL AND {cond} "
+                              "GROUP BY type_id", p).fetchall())
     return [{"code": r[0], "parent": r[1], "objets": comptes.get(r[2], 0)} for r in cx.execute(
         "SELECT t.code, p.code, t.objet_id FROM type t LEFT JOIN type p ON p.objet_id = t.parent_id ORDER BY t.code")]
 

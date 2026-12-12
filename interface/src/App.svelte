@@ -5,6 +5,7 @@
   import Liste from "./Liste.svelte";
   import Fiche from "./Fiche.svelte";
   import Nouveau from "./Nouveau.svelte";
+  import { univers, choisirUnivers } from "./univers.svelte.js";
 
   let etat = $state(null);
   let types = $state([]);
@@ -16,10 +17,24 @@
   let version = $state(0);   // change quand la base a été mise à jour : la page se recharge
   let demarrage = $state(true);  // récupération de l'ouverture : la page attend qu'elle finisse
   let suivi = false;
+  let listeUnivers = $state([]);
+  api.univers().then((u) => (listeUnivers = u)).catch(() => {});
+  let universCharge = univers.choix;
+  $effect(() => {
+    const u = univers.choix;
+    if (u !== universCharge) {
+      universCharge = u; chargerTypes();
+      if (route.page === "chercher" && route.param) api.chercher(route.param, undefined, u).then((r) => (resultats = r));
+    }
+  });
   let codeServeur = null;  // empreinte du code du serveur : si elle change (mise à jour), on recharge
 
   async function chargerTypes() {
-    try { types = await api.types(); } catch { types = []; }
+    try { types = await api.types(univers.choix); } catch (e) {
+      // univers disparu (renommé ailleurs…) : on revient à tous les univers
+      if (univers.choix && /univers inconnu/.test(e.message)) { choisirUnivers(""); return chargerTypes(); }
+      types = [];
+    }
   }
 
   const heure = (iso) => iso ? new Date(iso).toLocaleTimeString("fr", { hour: "2-digit", minute: "2-digit" }) : "";
@@ -65,7 +80,7 @@
   });
 
   $effect(() => {
-    if (route.page === "chercher" && route.param) api.chercher(route.param).then((r) => (resultats = r));
+    if (route.page === "chercher" && route.param) api.chercher(route.param, undefined, univers.choix).then((r) => (resultats = r));
   });
   function rafraichir() {
     chargerTypes();
@@ -109,6 +124,16 @@
 <div class="cadre">
   <aside>
     <a class="logo" href="#/"><img src="/logo.svg" alt="" />omnipotent</a>
+    {#if listeUnivers.length}
+      <label class="choix-univers" title="N'afficher que les fiches de cet univers (et de ses sous-univers) : comptes, listes, recherche">
+        <span>Univers</span>
+        <select value={univers.choix} onchange={(e) => choisirUnivers(e.currentTarget.value)}>
+          <option value="">Tous les univers</option>
+          {#each listeUnivers as u}<option value={u.libelle}>{"\u00a0\u00a0".repeat(u.profondeur)}{u.libelle}</option>{/each}
+          <option value="(sans univers)">(sans univers)</option>
+        </select>
+      </label>
+    {/if}
     <nav>
       {#each arbre as t (t.code)}
         <div class="type">
@@ -140,7 +165,7 @@
 
   <div class="principal-zone">
     <header class="barre">
-      <Recherche placeholder="Chercher une fiche… (Entrée : tous les résultats)" autofocus
+      <Recherche placeholder="Chercher une fiche… (Entrée : tous les résultats)" autofocus parUnivers
                  onchoisir={(r) => aller("objet", r.id)} onvalider={(t) => aller("chercher", t)} />
       <button onclick={() => aller("nouveau")}>+ Nouvelle fiche</button>
       {#if etat?.synchro}

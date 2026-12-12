@@ -1,8 +1,9 @@
 <script>
   // Champ de recherche avec suggestions. « onchoisir » reçoit l'objet choisi ({id, nom, type}).
   import { api } from "./api.js";
+  import { univers } from "./univers.svelte.js";
 
-  let { onchoisir, onvalider = null, placeholder = "Chercher…", type = "", autofocus = false } = $props();
+  let { onchoisir, onvalider = null, placeholder = "Chercher…", type = "", autofocus = false, parUnivers = false } = $props();
   let texte = $state("");
   let resultats = $state([]);
   let actif = $state(-1);
@@ -12,7 +13,7 @@
     clearTimeout(minuteur);
     if (texte.trim().length < 2) { resultats = []; return; }
     minuteur = setTimeout(async () => {
-      try { resultats = await api.chercher(texte, type); actif = -1; } catch { resultats = []; }
+      try { resultats = await api.chercher(texte, type, parUnivers ? univers.choix : ""); actif = -1; } catch { resultats = []; }
     }, 200);
   }
 

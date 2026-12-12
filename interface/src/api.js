@@ -22,11 +22,12 @@ const q = (o) => new URLSearchParams(Object.entries(o).filter(([, v]) => v !== u
 
 export const api = {
   etat: () => appel("GET", "/api/etat"),
-  types: () => appel("GET", "/api/types"),
+  types: (univers) => appel("GET", `/api/types?${q({ univers })}`),
+  univers: () => appel("GET", "/api/univers"),
   champs: (type) => appel("GET", `/api/types/${encodeURIComponent(type)}/champs`),
   axes: () => appel("GET", "/api/axes"),
   termes: (axe) => appel("GET", `/api/axes/${encodeURIComponent(axe)}/termes`),
-  chercher: (texte, type) => appel("GET", `/api/chercher?${q({ q: texte, type })}`),
+  chercher: (texte, type, univers) => appel("GET", `/api/chercher?${q({ q: texte, type, univers })}`),
   lister: (type, decalage, filtre) => appel("GET", `/api/objets?${q({ type, decalage, limite: 100, filtre })}`),
   fiche: (id, tout) => appel("GET", `/api/objets/${encodeURIComponent(id)}?${q({ tout: tout ? "true" : "" })}`),
   historique: (id) => appel("GET", `/api/objets/${encodeURIComponent(id)}/historique`),

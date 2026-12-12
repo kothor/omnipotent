@@ -84,6 +84,7 @@ class Tableau(BaseModel):
     recherche: str | None = None
     decalage: int = 0
     limite: int = 100
+    univers: str | None = None
 
 
 class Vue(BaseModel):
@@ -195,8 +196,12 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
         return reponse
 
     @app.get("/api/types")
-    def types():
-        return ed.lister_types(cx())
+    def types(univers: str | None = None):
+        return ed.lister_types(cx(), univers or None)
+
+    @app.get("/api/univers")
+    def univers():
+        return ed.lister_univers(cx())
 
     @app.get("/api/types/{code}/champs")
     def champs(code: str):
@@ -211,8 +216,8 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
         return ed.lister_termes(cx(), code)
 
     @app.get("/api/chercher")
-    def chercher(q: str, type: str | None = None, limite: int = 30):
-        return ed.chercher(cx(), q, type or None, limite)
+    def chercher(q: str, type: str | None = None, limite: int = 30, univers: str | None = None):
+        return ed.chercher(cx(), q, type or None, limite, univers or None)
 
     @app.get("/api/objets")
     def objets(type: str, decalage: int = 0, limite: int = 100, filtre: str | None = None):
@@ -279,7 +284,7 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
     @app.post("/api/tableau")
     def tableau(d: Tableau):
         return vues.tableau(cx(), d.type, d.colonnes, d.tri, d.filtres, d.recherche, max(0, d.decalage),
-                            min(max(1, d.limite), 500))
+                            min(max(1, d.limite), 500), univers=d.univers or None)
 
     @app.get("/api/vues")
     def lister_vues(type: str):
