@@ -1,0 +1,50 @@
+name: Après fusion
+# Après chaque fusion dans main : construit l'interface (omnipotent/statique) et range les lignes de journal
+# en attente (changelog.d/) dans CHANGELOG.md, puis enregistre le résultat dans main.
+# Les PR ne committent ni l'une ni l'autre : deux PR menées en même temps ne se gênent plus.
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "omnipotent/statique/**"
+      - "CHANGELOG.md"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: apres-fusion
+  cancel-in-progress: false
+jobs:
+  ranger:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: interface/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: npm ci
+        working-directory: interface
+      - run: npm run build
+        working-directory: interface
+      - name: Journal (changelog.d → CHANGELOG.md)
+        run: python outils/journal.py
+      - name: Enregistrer dans main
+        run: |
+          git add -A omnipotent/statique CHANGELOG.md changelog.d
+          if git diff --cached --quiet; then echo "Rien à enregistrer."; exit 0; fi
+          git -c user.name="omnipotent (automatique)" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -q -m "Interface construite et journal rangé (automatique, après fusion)"
+          for essai in 1 2 3 4; do
+            git push origin HEAD:main && exit 0
+            sleep $((essai * 5)); git pull -q --rebase origin main
+          done
+          exit 1

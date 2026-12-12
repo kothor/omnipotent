@@ -29,8 +29,9 @@ python -m omnipotent interface            # bouton « Quitter » ou Ctrl+C pour 
 python -m omnipotent interface --recuperer  # récupère d'abord les données (progression affichée)
 ```
 
-Pour modifier l'interface elle-même : sources dans `interface/` (Svelte), puis `npm run build` dans ce dossier,
-qui met à jour `omnipotent/statique` (à committer avec les sources).
+Pour modifier l'interface elle-même : sources dans `interface/` (Svelte) ; `npm run build` dans ce dossier
+met à jour `omnipotent/statique` pour essayer en local. Ne pas committer `omnipotent/statique` : l'action
+« Après fusion » le construit dans main (voir [CLAUDE.md](CLAUDE.md)).
 
 Lire et modifier la base (l'auteur par défaut est « Claude », `--auteur Kothor` sinon) :
 

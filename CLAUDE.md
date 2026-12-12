@@ -1,0 +1,39 @@
+# Consignes de travail (pour Claude, dans tous les fils)
+
+Kothor fusionne lui-même les PR et connaît mal git. Plusieurs fils travaillent en même temps sur ce dépôt :
+tout est fait pour que deux PR menées en parallèle ne se gênent pas.
+
+## Une PR = une étape
+
+- Partir de `origin/main` à jour, sur une branche `claude/<sujet>-<horodatage>` (une branche fusionnée ne se
+  réutilise pas : le force-push est refusé).
+- Tests : chaque PR ajoute des tests, et prouve qu'ils **échouent sur le code d'avant** (nouveaux tests lancés
+  sur `origin/main`) puis **passent après** ; écrire « échoue avant : n/n, passe après : n/n » dans la PR.
+  `ruff check .` et `pytest` doivent passer.
+- Description de la PR : ce que ça fait, **« ## À tester »** (liste numérotée de gestes concrets sur le PC, avec
+  le résultat attendu : elle s'affiche dans le bandeau de « Essayer une PR », donc garder ce titre exact),
+  résultat des tests, **« ## Texte proposé pour la fusion »**.
+- Avant d'annoncer la PR à Kothor : la remettre à jour sur main (`git merge origin/main`), attendre la CI verte
+  (Linux, Windows, interface), puis lui expliquer simplement : ouvrir le lien, bouton vert « Merge pull
+  request », puis « Confirm merge » ; et la rubrique « À tester ».
+
+## Fichiers à ne pas modifier dans une PR (conflits)
+
+- **`CHANGELOG.md`** : ne pas y toucher. Écrire sa ligne de journal dans un fichier à soi,
+  `changelog.d/<sujet>.md` (« - Titre (demandé par Kothor) : ce qui change, en mots simples. »). Après la
+  fusion, l'action « Après fusion » la range dans `CHANGELOG.md`.
+- **`omnipotent/statique/`** (interface construite) : ne pas le committer. Lancer `npm run build` dans
+  `interface/` pour essayer en local, puis `git checkout -- omnipotent/statique` (ou `git restore`) avant de
+  committer. L'action « Après fusion » construit l'interface dans main ; pour « Essayer une PR », omnipotent
+  télécharge celle que la CI de la PR a construite (artefact « interface »).
+- **Migrations** (`omnipotent/migrations/NNNN_*.sql`) : prendre le numéro suivant celui de main **au moment de
+  la remise à jour** ; si une autre PR a pris le même numéro entre-temps, renuméroter la sienne. Le test
+  `test_numeros_de_migration_uniques_et_sans_trou` le signale. Une migration publiée ne change plus.
+
+La CI avertit (sans échouer) si une PR modifie `CHANGELOG.md` ou `omnipotent/statique`.
+
+## Données
+
+- Modifier les données par la CLI ou l'API d'omnipotent (`python -m omnipotent …`), jamais en SQL brut.
+- Juste avant tout envoi vers `omnipotent-donnees` : `python -m omnipotent presence` ; si « Kothor travaille
+  sur le PC », le prévenir et attendre son feu vert.

@@ -1,5 +1,6 @@
 """Essayer une PR avant de la fusionner : liste des PR ouvertes, version d'essai sur une copie de la base."""
 
+import io
 import json
 import shutil
 import socket
@@ -8,6 +9,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -131,7 +133,24 @@ def faux_github(chemin, jeton):
         return [{"user": {"login": "kothor"}, "created_at": "2026-12-12T23:00:00Z", "body": "Merci"},
                 {"user": {"login": "kothor"}, "created_at": "2026-12-12T23:10:00Z",
                  "body": "**À tester**\n- Aussi la corbeille"}]
+    if "/actions/runs?head_sha=" in chemin:
+        return {"workflow_runs": [{"id": 1, "created_at": "2026-12-12T23:00:00Z"},
+                                  {"id": 2, "created_at": "2026-12-12T23:05:00Z"}]}
+    if chemin.endswith("/actions/runs/2/artifacts"):
+        return {"artifacts": [{"id": 9, "name": "interface", "expired": False}]}
+    if chemin.endswith("/actions/runs/1/artifacts"):
+        return {"artifacts": []}
     raise urllib.error.URLError("inattendu : " + chemin)
+
+
+def faux_telechargement(chemin, jeton):
+    """L'artefact « interface » construit par GitHub pour la PR (zip)."""
+    assert chemin.endswith("/actions/artifacts/9/zip")
+    tampon = io.BytesIO()
+    with zipfile.ZipFile(tampon, "w") as z:
+        z.writestr("index.html", "<html>interface construite par GitHub pour la PR 7</html>")
+        z.writestr("assets/index.js", "// construit")
+    return tampon.getvalue()
 
 
 def test_section_a_tester():
@@ -162,7 +181,8 @@ def test_essai_sur_une_copie_puis_fermeture(depots, tmp_path, monkeypatch):
     base = tmp_path / "vraie.db"
     importer(ouvrir(base), Export(ICI / "echantillon"))
     avant = base.read_bytes()
-    essais = es.Essais(depots, base, "http://127.0.0.1:8765/", port=port_libre(), api=faux_github)
+    essais = es.Essais(depots, base, "http://127.0.0.1:8765/", port=port_libre(), api=faux_github,
+                       telecharger=faux_telechargement)
     try:
         assert essais.lancer(7, "Titre de la PR")
         attendre(essais, "lance")
@@ -173,6 +193,9 @@ def test_essai_sur_une_copie_puis_fermeture(depots, tmp_path, monkeypatch):
         assert e["essai"] == {"numero": 7, "titre": "Titre de la PR", "retour": "http://127.0.0.1:8765/",
                               "a_tester": es.a_tester(depots, 7, faux_github)}  # affiché dans le bandeau
         assert len(e["essai"]["a_tester"]) == 2
+        # l'interface affichée est celle que GitHub a construite pour la PR (pas committée dans la PR)
+        with urllib.request.urlopen(essais.url, timeout=10) as r:
+            assert "construite par GitHub pour la PR 7" in r.read().decode()
         assert e["version"] != version_code()  # c'est bien le code de la PR qui tourne
         assert e["synchro"] is False and Path(e["base"]) == dossier / "omnipotent.db"  # rien ne se synchronise
         o = http(essais.url + "api/chercher?q=makhno")[0]["id"]
@@ -238,3 +261,51 @@ def test_api_des_essais_et_quitter_ferme_l_essai(tmp_path):
     assert ouvrir(tmp_path / "copie.db").execute("PRAGMA user_version").fetchone()[0] > 0
     c.post("/api/arreter")
     assert faux.fermes == 1 and arrets == [1]
+
+
+def test_sans_interface_construite_l_essai_s_ouvre_avec_un_avertissement(depots, tmp_path, monkeypatch):
+    adresse_github(depots)
+    monkeypatch.setattr(es, "jeton", lambda code: None)
+    base = tmp_path / "vraie.db"
+    ouvrir(base)
+
+    def github_sans_artefact(chemin, jeton):
+        if "/actions/" in chemin:
+            return {"workflow_runs": []}
+        return faux_github(chemin, jeton)
+
+    essais = es.Essais(depots, base, "http://127.0.0.1:8765/", port=port_libre(), api=github_sans_artefact)
+    try:
+        essais.lancer(7, "T")
+        attendre(essais, "lance")
+        a_tester = http(essais.url + "api/etat")["essai"]["a_tester"]
+        assert a_tester[0]["source"] == "Attention" and "pas encore construite" in a_tester[0]["texte"]
+        assert a_tester[1]["source"] == "Description de la PR"
+    finally:
+        essais.fermer()
+
+
+def test_telechargement_suit_la_redirection_sans_le_jeton(monkeypatch):
+    vus = []
+
+    class Reponse(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    class Ouvreur:
+        def open(self, req, timeout=None):
+            vus.append(("api", req.full_url, req.get_header("Authorization")))
+            raise urllib.error.HTTPError(req.full_url, 302, "Found", {"Location": "https://stockage/zip?sig=1"}, None)
+
+    def urlopen(req, timeout=None):
+        vus.append(("stockage", req.full_url, req.get_header("Authorization")))
+        return Reponse(b"ZIP")
+
+    monkeypatch.setattr(urllib.request, "build_opener", lambda *a: Ouvreur())
+    monkeypatch.setattr(urllib.request, "urlopen", urlopen)
+    assert es._telecharger_github("/repos/k/o/actions/artifacts/9/zip", "jeton") == b"ZIP"
+    assert vus == [("api", "https://api.github.com/repos/k/o/actions/artifacts/9/zip", "Bearer jeton"),
+                   ("stockage", "https://stockage/zip?sig=1", None)]
