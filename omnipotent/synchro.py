@@ -57,12 +57,49 @@ def _repere(base: Path) -> Path:
     return base.with_name(base.name + ".version")
 
 
+def _changements(base: Path) -> int:
+    """Nombre de lignes d'historique de la base : il ne fait que croître à chaque changement."""
+    cx = ouvrir(base)
+    n = cx.execute("SELECT count(*) FROM historique").fetchone()[0]
+    cx.close()
+    return n
+
+
+def _lire_repere(base: Path) -> tuple[str, int | None]:
+    lignes = _repere(base).read_text().split() if _repere(base).exists() else []
+    return (lignes[0] if lignes else ""), (int(lignes[1]) if len(lignes) > 1 else None)
+
+
+def _ecrire_repere(donnees: Path, base: Path) -> None:
+    _repere(base).write_text(f"{_version(donnees)}\n{_changements(base)}\n")
+
+
+def _enregistrer_changements_locaux(donnees: Path, base: Path) -> None:
+    """Avant de récupérer : met de côté (commit local, sans envoi) ce que la base a de neuf, pour que
+    la reconstruction ne l'efface pas. Le pull --rebase le rejoue ensuite par-dessus l'autre côté."""
+    if not base.exists():
+        return
+    _, connus = _lire_repere(base)
+    if connus is not None and connus == _changements(base):
+        return
+    cx = ouvrir(base)
+    ecrire(cx, donnees)
+    cx.close()
+    if _git(donnees, "status", "--porcelain"):
+        _git(donnees, "add", "-A")
+        _git(donnees, "-c", "user.name=omnipotent", "-c", "user.email=omnipotent@localhost",
+             "commit", "-q", "-m", "Changements locaux pas encore envoyés")
+
+
 def recuperer(donnees: str | Path, base: str | Path) -> bool:
-    """Récupère et reconstruit si besoin. Renvoie True si la base a été reconstruite."""
+    """Récupère et reconstruit si besoin. Renvoie True si la base a été reconstruite.
+
+    Les changements faits dans la base mais pas encore envoyés sont gardés."""
     donnees, base = Path(donnees), Path(base)
     if _git(donnees, "status", "--porcelain"):
         raise ErreurSynchro("Le dossier des données contient des changements non envoyés : lancer d'abord "
                             "« envoyer », ou les annuler.")
+    _enregistrer_changements_locaux(donnees, base)
     if _a_une_origine(donnees):
         branche = _branche(donnees)
         if _git(donnees, "ls-remote", "--heads", "origin", branche):
@@ -75,15 +112,14 @@ def recuperer(donnees: str | Path, base: str | Path) -> bool:
                 raise ErreurSynchro(
                     "Conflit : la même fiche a été modifiée des deux côtés. Rien n'a été perdu ni écrasé ; "
                     "il faut choisir quelle version garder (demander à Claude).\n" + str(e)) from e
-    version = _version(donnees)
-    repere = _repere(base)
-    if base.exists() and repere.exists() and repere.read_text().strip() == version:
+    if base.exists() and _lire_repere(base)[0] == _version(donnees):
+        _ecrire_repere(donnees, base)
         return False
     if not (donnees / "objets").exists():
         ouvrir(base).close()  # dépôt encore vide : base vide
     else:
         lire(donnees, base).close()
-    repere.write_text(version + "\n")
+    _ecrire_repere(donnees, base)
     return True
 
 
@@ -105,5 +141,5 @@ def envoyer(donnees: str | Path, base: str | Path, message: str, auteur: str = "
         except ErreurSynchro as e:
             raise ErreurSynchro("L'envoi a été refusé : l'autre côté a envoyé des changements entre-temps. "
                                 "Lancer « recuperer », puis « envoyer » à nouveau.\n" + str(e)) from e
-    _repere(base).write_text(_version(donnees) + "\n")
+    _ecrire_repere(donnees, base)
     return True
