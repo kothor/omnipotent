@@ -22,6 +22,7 @@ from dataclasses import dataclass, field
 
 from omnipotent.notion.export import Export, Page
 from omnipotent.notion.liens import extraire_ids
+from omnipotent.notion.sources import extraire_sources, liens_au_fil
 from omnipotent.temps import date_notion
 
 ESPACE = uuid.UUID("6f6d6e69-706f-7465-6e74-2d6e6f74696f")
@@ -228,11 +229,11 @@ class Importeur:
             cx.execute("UPDATE objet SET type_id=? WHERE id=?", (type_id, o))
         cx.execute("INSERT INTO nom (objet_id, texte) VALUES (?,?)", (o, p.titre or "(sans titre)"))
         note = "\n\n".join(x for x in (p.proprietes.get(CONFIG["notes"], "").strip(), p.corps) if x)
+        note = self._sources(o, note)
         if note:
             cx.execute("INSERT INTO note (objet_id, markdown) VALUES (?,?)", (o, note))
-        cx.execute("INSERT INTO citation (source_id, cible_table, cible_id, localisation) VALUES (?,?,?,?)",
-                   (self.source_export, "objet", o, p.notion_id))
-        self._sources_du_corps(o, p.corps)
+        cx.execute("INSERT INTO citation (source_id, cible_table, cible_id, localisation, role) "
+                   "VALUES (?,?,?,?, 'provenance')", (self.source_export, "objet", o, p.notion_id))
         # catégories -> classements
         for cible in extraire_ids(p.proprietes.get(CONFIG["categories"], "")):
             titre = self.par_id[cible].titre if cible in self.par_id else None
@@ -284,20 +285,35 @@ class Importeur:
             self.cx.execute("INSERT INTO valeur (objet_id, champ_id, date_giga, date_reste, date_precision) "
                             "VALUES (?,?,?,?,?)", (o, champ, giga, reste, d.precision.value))
 
-    def _sources_du_corps(self, o: str, corps: str) -> None:
-        if "## Sources" not in corps:
-            return
-        section = corps.split("## Sources", 1)[1].split("\n## ", 1)[0]
-        for titre, url in re.findall(r"\[([^\]]*)\]\((https?://[^)\s]+)\)", section):
-            sid = "source:" + str(uuid.uuid5(ESPACE, url))
-            if not self.cx.execute("SELECT 1 FROM objet WHERE id=?", (sid,)).fetchone():
-                self.cx.execute("INSERT INTO objet (id, type_id) VALUES (?,?)", (sid, tid("Page web")))
-                self.cx.execute("INSERT INTO nom (objet_id, texte) VALUES (?,?)", (sid, titre or url))
-                self.cx.execute("INSERT INTO valeur (objet_id, champ_id, texte) VALUES (?,?,?)",
-                                (sid, self._champ(tid("Source"), "url"), url))
-                self.rapport.sources += 1
-            self.cx.execute("INSERT INTO citation (source_id, cible_table, cible_id, localisation) "
-                            "VALUES (?,?,?,?)", (sid, "objet", o, url))
+    def _source_web(self, url: str, titre: str) -> str:
+        sid = "source:" + str(uuid.uuid5(ESPACE, url))
+        if not self.cx.execute("SELECT 1 FROM objet WHERE id=?", (sid,)).fetchone():
+            self.cx.execute("INSERT INTO objet (id, type_id) VALUES (?,?)", (sid, tid("Page web")))
+            self.cx.execute("INSERT INTO nom (objet_id, texte) VALUES (?,?)", (sid, titre or url))
+            self.cx.execute("INSERT INTO valeur (objet_id, champ_id, texte) VALUES (?,?,?)",
+                            (sid, self._champ(tid("Source"), "url"), url))
+            self.rapport.sources += 1
+        return sid
+
+    def _sources(self, o: str, note: str) -> str:
+        """Sources écrites dans la note -> citations ; renvoie la note sans les entrées reconnues."""
+        note, entrees = extraire_sources(note)
+        rang = 0
+        for e in entrees:
+            rang += 1
+            self.cx.execute(
+                "INSERT INTO citation (source_id, cible_table, cible_id, localisation, extrait, traduction, "
+                "commentaire, role, rang) VALUES (?, 'objet', ?, ?, ?, ?, ?, ?, ?)",
+                (self._source_web(e.url, e.titre), o, e.url, e.extrait, e.traduction, e.commentaire, e.role, rang))
+        deja = {e.url for e in entrees}
+        for titre, url in liens_au_fil(note):  # liens cités au fil du texte (À revoir, Références…)
+            if url in deja:
+                continue
+            rang += 1
+            self.cx.execute(
+                "INSERT INTO citation (source_id, cible_table, cible_id, localisation, commentaire, rang) "
+                "VALUES (?, 'objet', ?, ?, 'cité dans la note', ?)", (self._source_web(url, titre), o, url, rang))
+        return note
 
     def _hierarchie_concepts(self, pages: list[Page]) -> None:
         for p in pages:

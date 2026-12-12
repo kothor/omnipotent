@@ -38,6 +38,10 @@ def photographier(cx, rapport) -> dict:
             "SELECT libelle, libelle_inverse, symetrique FROM type_relation")),
         "relations": relations,
         "dates": dates,
+        "citations": sorted(
+            f"{titre(r['cible_id'])} | {r['rang']} | {r['role']} | {titre(r['source_id'])} | {r['extrait']} | "
+            f"{r['traduction']} | {r['commentaire']}"
+            for r in cx.execute("SELECT * FROM citation WHERE cible_table='objet' AND role != 'provenance'")),
     }
 
 

@@ -75,3 +75,10 @@ main .erreur, main .ok, main .info { margin: 8px 0; }
 .identifiant { margin-top: 30px; font-size: 12px; }
 .cadre { background: linear-gradient(to right, var(--panneau) 250px, transparent 250px); }
 .note h1, .note h2, .note h3, .note h4 { font-size: 15px; border: none; margin: 14px 0 4px; color: var(--discret); }
+ol.sources li { margin: 8px 0; line-height: 1.45; }
+blockquote { margin: 3px 0 0; padding: 0 0 0 10px; border-left: 3px solid var(--bord); }
+blockquote.citation { font-style: italic; }
+blockquote.traduction { color: var(--discret); }
+.commentaire { color: var(--discret); font-size: .92em; margin-top: 2px; }
+.provenance { margin-top: 14px; font-size: 12px; }
+h3.discret { font-size: 14px; margin: 14px 0 4px; }

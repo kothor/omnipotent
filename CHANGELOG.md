@@ -1,6 +1,7 @@
 # Journal des changements
 
 ## v0.0.2 (en cours)
+- Vraies sources : chaque entrée des sections « Sources » des pages Notion devient une citation complète (source, citation originale, traduction, commentaire, rang dans la liste) ; « Sources non utilisées » → citations « non retenue » ; éléments Wikidata cités sans lien reconnus ; liens cités au fil du texte repris comme sources. La section Sources sort de la note : la fiche l'affiche à partir des citations (numérotée, citation, traduction, commentaire) ; ce qui n'est pas une source reconnaissable reste dans la note (« Sources (remarques) »). L'export Notion n'apparaît plus que comme provenance. Migration 0002 (traduction, commentaire, rang).
 - Correction : dans la liste d'un type, « Suivantes » revenait aussitôt à la première page (signalé par Kothor à la première utilisation). La page remonte aussi en haut.
 - Guide d'installation : dossier à la racine d'un disque (pas dans Documents, synchronisé par OneDrive), durées réalistes sous Windows.
 - Installation sur le PC : guide pas à pas (docs/installation.md), `installer-windows.bat` (une fois) et `omnipotent.bat` (à chaque fois : mise à jour du code, récupération des données, ouverture de l'interface).
