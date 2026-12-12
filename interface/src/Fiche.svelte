@@ -3,6 +3,7 @@
   import { api } from "./api.js";
   import { aller } from "./route.svelte.js";
   import Recherche from "./Recherche.svelte";
+  import { dateFr, horodatage, differences } from "./format.js";
 
   let { id } = $props();
   let f = $state(null);
@@ -117,12 +118,13 @@
     <div class="meta">
       <span class="badge">{f.type}</span>
       <span class="badge etat-{f.etat_redaction.replace(' ', '-')}">{f.etat_redaction}</span>
-      <span class="discret">{f.statut_canonique} · modifiée le {f.modifie_le.slice(0, 10)}</span>
+      {#if f.statut_canonique !== "réel"}<span class="badge">{f.statut_canonique}</span>{/if}
+      <span class="discret">modifiée le {horodatage(f.modifie_le)}</span>
     </div>
     {#if !edition && !f.supprime_le}
       <span class="actions-fiche">
         <button onclick={commencerEdition}>Modifier</button>
-        <button class="discret-bouton" onclick={() => (confirmerSuppression = true)} title="Mettre à la corbeille (restaurable)">Supprimer</button>
+        <button class="supprimer" onclick={() => (confirmerSuppression = true)} title="Mettre à la corbeille (restaurable)">Supprimer</button>
       </span>
     {/if}
   </header>
@@ -132,7 +134,7 @@
       <button onclick={supprimer}>Mettre à la corbeille</button> <button onclick={() => (confirmerSuppression = false)}>Annuler</button></p>
   {/if}
   {#if f.supprime_le}
-    <p class="bandeau-corbeille">Cette fiche est dans la corbeille depuis le {f.supprime_le.slice(0, 10)}.
+    <p class="bandeau-corbeille">Cette fiche est dans la corbeille depuis le {horodatage(f.supprime_le)}.
       Ses liens sont masqués ailleurs, et reviendront si elle est restaurée.
       <button onclick={restaurer}>Restaurer</button></p>
   {/if}
@@ -161,7 +163,7 @@
           {/each}
         </fieldset>
       {/if}
-      <label>Note (Markdown) <textarea rows="12" bind:value={form.note}></textarea></label>
+      <label>Note (Markdown) <textarea rows={Math.min(40, Math.max(12, (form.note ?? "").split("\n").length + 3))} bind:value={form.note}></textarea></label>
       <fieldset><legend>Source de ces changements (facultatif)</legend>
         <label>URL ou fiche source <input bind:value={form.source} placeholder="https://…" /></label>
         <label>Extrait <input bind:value={form.extrait} /></label>
@@ -174,15 +176,18 @@
   {:else if f.champs.length}
     <h2>Champs</h2>
     <dl class="champs">
-      {#each f.champs as c}<dt>{c.champ}</dt><dd>{c.valeur}</dd>{/each}
+      {#each f.champs as c}<dt>{c.champ}</dt><dd>{#if /^https?:\/\//.test(c.valeur)}<a href={c.valeur} target="_blank" rel="noreferrer">{c.valeur}</a>{:else if /^-?\d+(-\d\d){0,2}$/.test(c.valeur)}{dateFr(c.valeur)}{:else}{c.valeur}{/if}</dd>{/each}
     </dl>
   {/if}
 
   {#if f.classements.length || edition}
     <h2>Classements</h2>
-    <p>
-      {#each f.classements as c}<span class="puce">{c}{#if edition}<button class="x" title="Retirer" onclick={() => declasser(c)}>×</button>{/if}</span>{/each}
-    </p>
+    <dl class="champs">
+      {#each Object.entries(Object.groupBy(f.classements_detail, (c) => c.axe)) as [axe, liste]}
+        <dt>{axe}</dt>
+        <dd>{#each liste as c}<span class="puce" title={c.calcule ? "calculé automatiquement" : ""}>{c.terme}{#if c.calcule}<span class="discret">{" "}(calculé)</span>{/if}{#if edition}<button class="x" title="Retirer" onclick={() => declasser(c.ref)}>×</button>{/if}</span>{/each}</dd>
+      {/each}
+    </dl>
     {#if edition}
       <div class="outils">
         <select bind:value={form.axe} onchange={chargerTermes}>
@@ -233,6 +238,14 @@
     </ul>
   {/if}
 
+  {#if f.cite_par_total}
+    <h2>Citée dans <span class="discret">{f.cite_par_total} fiche{f.cite_par_total > 1 ? "s" : ""}</span></h2>
+    <p class="relations">
+      {#each f.cite_par as o, i}{#if i}{", "}{/if}<a href={"#/objet/" + o.id}>{o.nom}</a>{/each}
+      {#if f.cite_par_total > f.cite_par.length}<button class="lien" onclick={() => { tout = true; charger(); }}>… et {f.cite_par_total - f.cite_par.length} autres</button>{/if}
+    </p>
+  {/if}
+
   {#if f.note && !edition}
     <h2>Note</h2>
     <div class="note">{@html noteHtml(f.note)}</div>
@@ -257,15 +270,25 @@
   {/if}
 
   <h2>Historique</h2>
-  {#if historique}
-    <ul class="historique">
-      {#each historique as h}<li>{h.le.replace("T", " ").slice(0, 16)} — {h.auteur} : {h.action}</li>{/each}
-    </ul>
-  {:else}
-    <ul class="historique">
-      {#each f.historique as h}<li>{h.le.replace("T", " ").slice(0, 16)} — {h.auteur} : {h.action}</li>{/each}
-    </ul>
-    <button class="lien" onclick={voirHistorique}>Tout l'historique</button>
-  {/if}
+  <ul class="historique">
+    {#each historique ?? f.historique as h}
+      <li>
+        {horodatage(h.le)} — {h.auteur} : {h.action}
+        {#if h.avant !== undefined && (h.avant || h.apres)}
+          {@const diff = differences(h.avant, h.apres)}
+          {#if diff.length && h.action !== "création"}
+            <span class="discret">({diff.map((d) => d.quoi).join(", ")})</span>
+            <details><summary class="discret">voir avant / après</summary>
+              {#each diff as d}
+                <div class="diff"><strong>{d.quoi}</strong>
+                  <div class="avant">{d.avant}</div><div class="apres">{d.apres}</div></div>
+              {/each}
+            </details>
+          {/if}
+        {/if}
+      </li>
+    {/each}
+  </ul>
+  {#if !historique}<button class="lien" onclick={voirHistorique}>Tout l'historique (avec le détail des changements)</button>{/if}
   <p class="discret identifiant">id : {f.id}{#if f.notion_id}{" · Notion"} : {f.notion_id}{/if}</p>
 {/if}

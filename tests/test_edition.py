@@ -186,3 +186,21 @@ def test_corbeille_en_ligne_de_commande(base, capsys):
     assert "CORBEILLE" in cli(base, "lire", "Nestor Makhno", capsys=capsys)
     cli(base, "restaurer", "Nestor Makhno")
     assert "Corbeille vide." in cli(base, "corbeille", capsys=capsys)
+
+
+def test_affichage_liste_sources_et_liens_entrants(base):
+    cx = ouvrir(base)
+    page = ed.lister(cx, "Événement", limite=500)
+    assert page["sous_types"] and "début" in page["colonnes"]
+    guerre = next(o for o in page["objets"] if o["nom"] == "Guerre civile russe")
+    assert guerre["dates"]["début"] == "1917-11-07"
+    assert ed.lister(cx, "Personnage")["sous_types"] is False
+    # une source montre les fiches qui la citent
+    source = cx.execute("SELECT source_id FROM citation WHERE cible_table='objet' AND role='confirme' "
+                        "LIMIT 1").fetchone()[0]
+    f = ed.fiche(cx, source)
+    assert f["cite_par_total"] >= 1 and f["cite_par"]
+    # classements lisibles, liens entrants sans code technique
+    makhno = ed.fiche(cx, ed.resoudre(cx, "Nestor Makhno"))
+    assert all({"axe", "terme", "ref"} <= set(c) for c in makhno["classements_detail"])
+    assert not any("[" in libelle for libelle in makhno["relations_entrantes"])

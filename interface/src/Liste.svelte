@@ -2,11 +2,12 @@
   import { untrack } from "svelte";
   import { api } from "./api.js";
   import { aller } from "./route.svelte.js";
+  import { dateFr, sorte } from "./format.js";
 
   let { type } = $props();
   let filtre = $state("");
   let decalage = $state(0);
-  let page = $state({ total: 0, objets: [] });
+  let page = $state({ total: 0, objets: [], colonnes: [], sous_types: false });
   let erreur = $state("");
   let minuteur;
 
@@ -36,10 +37,14 @@
 </div>
 {#if erreur}<p class="erreur">{erreur}</p>{/if}
 <table class="liste">
-  <thead><tr><th>Nom</th><th>Type</th></tr></thead>
+  <thead><tr><th>Nom</th>{#if page.sous_types}<th>Sorte</th>{/if}{#each page.colonnes as c}<th class="date">{c}</th>{/each}</tr></thead>
   <tbody>
     {#each page.objets as o (o.id)}
-      <tr onclick={() => aller("objet", o.id)}><td><a href={"#/objet/" + o.id}>{o.nom}</a></td><td class="discret">{o.type}</td></tr>
+      <tr onclick={() => aller("objet", o.id)}>
+        <td><a href={"#/objet/" + o.id}>{o.nom}</a></td>
+        {#if page.sous_types}<td class="discret date">{sorte(o.type, type)}</td>{/if}
+        {#each page.colonnes as c}<td class="discret date">{dateFr(o.dates[c])}</td>{/each}
+      </tr>
     {/each}
   </tbody>
 </table>

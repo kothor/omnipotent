@@ -89,6 +89,13 @@ button.quitter { margin-left: auto; }
 .a-envoyer { color: #c8811a; font-size: 0.9em; }
 .synchro { display: flex; gap: 8px; align-items: center; }
 .actions-fiche { display: flex; gap: 6px; }
-.discret-bouton { color: var(--discret); }
 .bandeau-corbeille { background: var(--accent-clair); padding: 10px 14px; border-radius: 6px; }
 .corbeille-lien { margin-top: 12px; }
+button.supprimer:hover { color: var(--erreur); border-color: var(--erreur); }
+.liste th.date, .liste td.date { white-space: nowrap; width: 1%; padding-left: 16px; }
+.diff { margin: 6px 0 10px; font-size: 0.92em; }
+.diff .avant { background: #f8e3e1; color: #6b211d; padding: 4px 8px; white-space: pre-wrap; border-radius: 4px; margin: 2px 0; }
+.diff .apres { background: #e1f1e3; color: #1f4d26; padding: 4px 8px; white-space: pre-wrap; border-radius: 4px; }
+@media (prefers-color-scheme: dark) { .diff .avant { background: #4a2523; color: #f3c9c5; } .diff .apres { background: #22402a; color: #c6ecce; } }
+.entete-fiche .meta { white-space: nowrap; }
+.liste th::first-letter, .champs dt::first-letter { text-transform: uppercase; }
