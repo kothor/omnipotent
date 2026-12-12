@@ -1,6 +1,7 @@
 # Journal des changements
 
 ## v0.0.2 (en cours)
+- Vues, comme dans Notion (demandé par Kothor) : au-dessus de chaque liste, des onglets de vues (« Toutes », puis les vues enregistrées) ; « + Vue » pour en créer une, renommer, supprimer (corbeille). Dans chaque vue : colonnes au choix et dans l'ordre voulu (champs, liens dans les deux sens, classements, état, sous-type), tri par clic sur l'en-tête (nom, champs — dates comprises —, état, sous-type), filtres combinés (contient, égal, avant / à partir d'une date, vide / non vide, a / n'a pas un terme, lien vers une fiche nommée…). Une vue est une fiche (type « Vue », créé au premier besoin) : synchronisée et historisée. La dernière vue ouverte est retenue par type. API : `/api/tableau`, `/api/vues`, `/api/types/{type}/colonnes`.
 - Interface, premières retouches :
   - listes : la colonne « Type » (redondante) est remplacée par la sorte (« Ponctuel », « Prolongé »…) quand le type a des sous-types, plus des colonnes de dates (début, fin…) en français ;
   - fiche : dates en français (« 7 novembre 1917 », grands nombres lisibles), heures locales, URL cliquables, classements groupés par axe (« Catégories (Notion) : Champ militaire, … ») ;

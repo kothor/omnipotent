@@ -1,53 +1,257 @@
 <script>
+  // Liste des fiches d'un type, sous forme de tableau, avec des vues enregistrées (comme dans Notion) :
+  // colonnes au choix, tri par en-tête, filtres. « Toutes » est la vue de départ, non enregistrée.
   import { untrack } from "svelte";
   import { api } from "./api.js";
   import { aller } from "./route.svelte.js";
   import { dateFr, sorte } from "./format.js";
 
   let { type } = $props();
-  let filtre = $state("");
+
+  const cle = (c) => `${c.sorte}|${c.code ?? ""}|${c.sorte === "lien" ? (c.sens ?? "sortant") : ""}`;
+  const triable = (c) => !c || ["champ", "etat", "type"].includes(c.sorte);
+  const OPERATEURS = {
+    champ: [["contient", "contient"], ["egal", "est égal à"], ["avant", "avant (date)"], ["apres", "à partir de (date)"], ["vide", "est vide"], ["non_vide", "n'est pas vide"]],
+    lien: [["contient", "contient une fiche nommée"], ["vide", "n'a aucun lien"], ["non_vide", "a au moins un lien"]],
+    axe: [["a", "a le terme"], ["na_pas", "n'a pas le terme"], ["vide", "n'a aucun terme"], ["non_vide", "a un terme"]],
+    etat: [["egal", "est"]],
+    type: [["contient", "contient"]],
+  };
+  const sansValeur = (op) => ["vide", "non_vide"].includes(op);
+
+  let vues = $state([]);
+  let active = $state("");            // id de la vue enregistrée, "" pour « Toutes »
+  let def = $state({ colonnes: null, tri: null, filtres: [] });
+  let dispo = $state([]);
+  let page = $state({ total: 0, colonnes: [], lignes: [] });
+  let recherche = $state("");
   let decalage = $state(0);
-  let page = $state({ total: 0, objets: [], colonnes: [], sous_types: false });
   let erreur = $state("");
-  let minuteur;
+  let panneau = $state("");           // "" | "colonnes" | "filtres" | "nouvelle" | "renommer"
+  let nomVue = $state("");
+  let modifiee = $state(false);       // « Toutes » modifiée : proposer de l'enregistrer
+  let minuteur, minuteurSauvegarde;
+
+  const libelle = (c) => dispo.find((d) => cle(d) === cle(c))?.libelle ?? c.code ?? c.sorte;
+  const memoire = () => `omnipotent:vue:${type}`;
 
   async function charger() {
-    try { page = await api.lister(type, decalage, filtre); erreur = ""; }
+    try {
+      page = await api.tableau({ type, colonnes: def.colonnes, tri: def.tri, filtres: def.filtres.filter((f) => sansValeur(f.op) || (f.valeur ?? "").trim()),
+                                 recherche, decalage, limite: 100 });
+      if (def.colonnes === null) def.colonnes = page.colonnes;  // colonnes de départ, calculées par le serveur
+      erreur = "";
+    } catch (e) { erreur = e.message; }
+  }
+
+  async function ouvrirType() {
+    decalage = 0; recherche = ""; panneau = ""; modifiee = false; page = { total: 0, colonnes: [], lignes: [] };
+    [vues, dispo] = await Promise.all([api.vues(type).catch(() => []), api.colonnes(type).catch(() => [])]);
+    const memorisee = localStorage.getItem(memoire());
+    choisir(vues.some((v) => v.id === memorisee) ? memorisee : "");
+  }
+  $effect(() => { type; untrack(ouvrirType); });
+
+  function choisir(id) {
+    active = id; panneau = ""; decalage = 0; modifiee = false;
+    localStorage.setItem(memoire(), id);
+    const v = vues.find((x) => x.id === id);
+    def = { colonnes: v?.definition?.colonnes ?? null, tri: v?.definition?.tri ?? null, filtres: v?.definition?.filtres ?? [] };
+    charger();
+  }
+
+  // un changement de colonnes, de tri ou de filtres : recharger, et l'enregistrer dans la vue active
+  function changer() {
+    decalage = 0;
+    charger();
+    if (!active) { modifiee = true; return; }
+    clearTimeout(minuteurSauvegarde);
+    const id = active, definition = $state.snapshot(def);
+    minuteurSauvegarde = setTimeout(async () => {
+      try { await api.modifierVue(id, { definition }); const v = vues.find((x) => x.id === id); if (v) v.definition = definition; }
+      catch (e) { erreur = e.message; }
+    }, 800);
+  }
+
+  function trier(c) {
+    if (!triable(c)) return;
+    const meme = def.tri && cle(def.tri.colonne ?? { sorte: "nom" }) === cle(c ?? { sorte: "nom" });
+    def.tri = { colonne: c, sens: meme && def.tri.sens === "asc" ? "desc" : "asc" };
+    changer();
+  }
+  const fleche = (c) => {
+    if (!def.tri) return c === null ? " ↑" : "";
+    return cle(def.tri.colonne ?? { sorte: "nom" }) === cle(c ?? { sorte: "nom" }) ? (def.tri.sens === "desc" ? " ↓" : " ↑") : "";
+  };
+
+  function basculer(c) {
+    const i = def.colonnes.findIndex((x) => cle(x) === cle(c));
+    if (i >= 0) def.colonnes.splice(i, 1);
+    else def.colonnes.push({ sorte: c.sorte, ...(c.code ? { code: c.code } : {}), ...(c.sorte === "lien" ? { sens: c.sens } : {}) });
+    changer();
+  }
+  function deplacer(i, d) {
+    const j = i + d;
+    if (j < 0 || j >= def.colonnes.length) return;
+    [def.colonnes[i], def.colonnes[j]] = [def.colonnes[j], def.colonnes[i]];
+    changer();
+  }
+
+  function ajouterFiltre() {
+    const c = dispo.find((d) => d.sorte === "champ") ?? dispo[0];
+    def.filtres.push({ sorte: c.sorte, code: c.code, sens: c.sens, op: OPERATEURS[c.sorte][0][0], valeur: "" });
+  }
+  function colonneDuFiltre(f, k) {
+    const c = dispo.find((d) => cle(d) === k);
+    Object.assign(f, { sorte: c.sorte, code: c.code, sens: c.sens, op: OPERATEURS[c.sorte][0][0], valeur: "" });
+    if (sansValeur(f.op)) changer();
+  }
+  function filtreChange() {
+    clearTimeout(minuteur);
+    minuteur = setTimeout(changer, 400);
+  }
+  function retirerFiltre(i) { def.filtres.splice(i, 1); changer(); }
+
+  async function creerVue() {
+    if (!nomVue.trim()) return;
+    try {
+      const definition = $state.snapshot(def);
+      const { id } = await api.creerVue({ type, nom: nomVue.trim(), definition });
+      vues = await api.vues(type);
+      nomVue = ""; choisir(id);
+    } catch (e) { erreur = e.message; }
+  }
+  async function renommerVue() {
+    if (!nomVue.trim()) return;
+    try { await api.modifierVue(active, { nom: nomVue.trim() }); vues = await api.vues(type); panneau = ""; nomVue = ""; }
+    catch (e) { erreur = e.message; }
+  }
+  async function supprimerVue() {
+    try { await api.supprimer(active); vues = await api.vues(type); choisir(""); }
     catch (e) { erreur = e.message; }
   }
 
-  // Recharger seulement quand le type change. « untrack » : sans lui, l'effet dépendrait aussi du numéro
-  // de page lu par charger(), et chaque clic sur « Suivantes » le remettrait aussitôt à zéro.
-  $effect(() => {
-    type;
-    untrack(() => { decalage = 0; filtre = ""; charger(); });
-  });
-
-  function filtrer() {
+  function rechercher() {
     clearTimeout(minuteur);
     minuteur = setTimeout(() => { decalage = 0; charger(); }, 250);
   }
   function pager(d) { decalage = Math.max(0, decalage + d); charger(); window.scrollTo(0, 0); }
 </script>
 
+{#snippet cellule(c, v)}
+  {#if v === null || v === undefined}
+  {:else if c.sorte === "lien"}
+    {#each v.objets as o, i}{#if i}{", "}{/if}<a href={"#/objet/" + o.id} onclick={(e) => e.stopPropagation()}>{o.nom}</a>{/each}{#if v.total > v.objets.length}<span class="discret">{" "}+{v.total - v.objets.length}</span>{/if}
+  {:else if c.sorte === "axe"}
+    {#each v as t}<span class="puce">{t}</span>{/each}
+  {:else if c.sorte === "type"}{sorte(v, type)}
+  {:else if c.sorte === "etat"}<span class="badge etat-{v.replace(' ', '-')}">{v}</span>
+  {:else if /^https?:\/\//.test(v)}<a href={v} target="_blank" rel="noreferrer" onclick={(e) => e.stopPropagation()}>{v}</a>
+  {:else if /^-?\d+(-\d\d){0,2}$/.test(v)}<span class="date">{dateFr(v)}</span>
+  {:else}{v}{/if}
+{/snippet}
+
 <h1>{type} <span class="discret">{page.total} fiches</span></h1>
+
+<div class="onglets">
+  <button class:actif={active === ""} onclick={() => choisir("")}>Toutes</button>
+  {#each vues as v (v.id)}<button class:actif={active === v.id} onclick={() => choisir(v.id)}>{v.nom}</button>{/each}
+  <button class="lien" title="Nouvelle vue (reprend les colonnes, le tri et les filtres affichés)" onclick={() => { panneau = panneau === "nouvelle" ? "" : "nouvelle"; nomVue = ""; }}>+ Vue</button>
+</div>
+
 <div class="outils">
-  <input placeholder="Filtrer par nom…" bind:value={filtre} oninput={filtrer} />
+  <input placeholder="Filtrer par nom…" bind:value={recherche} oninput={rechercher} />
+  <button class:actif={panneau === "colonnes"} onclick={() => (panneau = panneau === "colonnes" ? "" : "colonnes")}>Colonnes</button>
+  <button class:actif={panneau === "filtres"} onclick={() => { panneau = panneau === "filtres" ? "" : "filtres"; if (panneau && !def.filtres.length) ajouterFiltre(); }}>
+    Filtres{#if def.filtres.length}{" "}({def.filtres.length}){/if}</button>
+  {#if active}
+    <button class="lien" onclick={() => { panneau = "renommer"; nomVue = vues.find((v) => v.id === active)?.nom ?? ""; }}>Renommer la vue</button>
+    <button class="lien" onclick={supprimerVue} title="Mettre la vue à la corbeille (restaurable)">Supprimer la vue</button>
+  {:else if modifiee}
+    <button class="lien" onclick={() => { panneau = "nouvelle"; nomVue = ""; }}>Enregistrer comme vue…</button>
+  {/if}
   <button onclick={() => aller("nouveau", type)}>+ Nouvelle fiche</button>
 </div>
+
+{#if panneau === "nouvelle" || panneau === "renommer"}
+  <form class="panneau" onsubmit={(e) => { e.preventDefault(); panneau === "nouvelle" ? creerVue() : renommerVue(); }}>
+    <input bind:value={nomVue} placeholder="Nom de la vue…" />
+    <button type="submit" class="principal">{panneau === "nouvelle" ? "Créer la vue" : "Renommer"}</button>
+    <button type="button" onclick={() => (panneau = "")}>Annuler</button>
+  </form>
+{/if}
+
+{#if panneau === "colonnes" && def.colonnes}
+  <div class="panneau colonnes">
+    <div>
+      <h3>Affichées</h3>
+      {#each def.colonnes as c, i (cle(c))}
+        <div class="ligne-colonne">
+          <button class="x" onclick={() => deplacer(i, -1)} disabled={i === 0} title="Monter">↑</button>
+          <button class="x" onclick={() => deplacer(i, 1)} disabled={i === def.colonnes.length - 1} title="Descendre">↓</button>
+          <span>{libelle(c)}</span>
+          <button class="x" onclick={() => basculer(c)} title="Retirer">×</button>
+        </div>
+      {/each}
+      {#if !def.colonnes.length}<p class="discret">Seulement le nom.</p>{/if}
+    </div>
+    <div>
+      <h3>Disponibles</h3>
+      {#each [["champ", "Champs"], ["lien", "Liens"], ["axe", "Classements"], ["etat", "Autres"]] as [s, titre]}
+        {@const liste = dispo.filter((d) => (s === "etat" ? ["etat", "type"].includes(d.sorte) : d.sorte === s) && !def.colonnes.some((x) => cle(x) === cle(d)))}
+        {#if liste.length}
+          <p class="discret groupe">{titre}</p>
+          {#each liste as d}<button class="puce ajout" onclick={() => basculer(d)}>+ {d.libelle}</button>{/each}
+        {/if}
+      {/each}
+    </div>
+  </div>
+{/if}
+
+{#if panneau === "filtres"}
+  <div class="panneau">
+    {#each def.filtres as f, i}
+      <div class="ligne-filtre">
+        <select value={cle(f)} onchange={(e) => colonneDuFiltre(f, e.target.value)}>
+          {#each dispo as d}<option value={cle(d)}>{d.libelle}</option>{/each}
+        </select>
+        <select bind:value={f.op} onchange={() => (sansValeur(f.op) || f.valeur) && changer()}>
+          {#each OPERATEURS[f.sorte] ?? [] as [op, texte]}<option value={op}>{texte}</option>{/each}
+        </select>
+        {#if !sansValeur(f.op)}
+          {#if f.sorte === "etat"}
+            <select bind:value={f.valeur} onchange={changer}><option></option><option>brouillon</option><option>à relire</option><option>validée</option></select>
+          {:else}
+            <input bind:value={f.valeur} oninput={filtreChange}
+                   placeholder={["avant", "apres"].includes(f.op) ? "AAAA, AAAA-MM ou AAAA-MM-JJ" : "valeur…"} />
+          {/if}
+        {/if}
+        <button class="x" onclick={() => retirerFiltre(i)} title="Retirer ce filtre">×</button>
+      </div>
+    {/each}
+    <button class="lien" onclick={ajouterFiltre}>+ Ajouter un filtre</button>
+    <span class="discret">Tous les filtres s'appliquent ensemble.</span>
+  </div>
+{/if}
+
 {#if erreur}<p class="erreur">{erreur}</p>{/if}
 <table class="liste">
-  <thead><tr><th>Nom</th>{#if page.sous_types}<th>Sorte</th>{/if}{#each page.colonnes as c}<th class="date">{c}</th>{/each}</tr></thead>
+  <thead><tr>
+    <th class="triable" onclick={() => trier(null)}>Nom{fleche(null)}</th>
+    {#each page.colonnes as c (cle(c))}
+      <th class:triable={triable(c)} onclick={() => trier(c)} title={triable(c) ? "Trier" : ""}>{libelle(c)}{fleche(c)}</th>
+    {/each}
+  </tr></thead>
   <tbody>
-    {#each page.objets as o (o.id)}
-      <tr onclick={() => aller("objet", o.id)}>
-        <td><a href={"#/objet/" + o.id}>{o.nom}</a></td>
-        {#if page.sous_types}<td class="discret date">{sorte(o.type, type)}</td>{/if}
-        {#each page.colonnes as c}<td class="discret date">{dateFr(o.dates[c])}</td>{/each}
+    {#each page.lignes as l (l.id)}
+      <tr onclick={() => aller("objet", l.id)}>
+        <td><a href={"#/objet/" + l.id}>{l.nom}</a></td>
+        {#each page.colonnes as c, i (cle(c))}<td class="discret">{@render cellule(c, l.valeurs[i])}</td>{/each}
       </tr>
     {/each}
   </tbody>
 </table>
+{#if !page.lignes.length && !erreur}<p class="discret">Aucune fiche.</p>{/if}
 {#if page.total > 100}
   <div class="pagination">
     <button disabled={decalage === 0} onclick={() => pager(-100)}>← Précédentes</button>
