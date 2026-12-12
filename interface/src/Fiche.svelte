@@ -19,12 +19,24 @@
   let termes = $state([]);
   let typesRelation = $state([]);
   let nouveauLien = $state({ relation: "", cible: null });
+  let confirmerSuppression = $state(false);
+
+  // prévient le reste de l'interface (comptes, corbeille, état de synchronisation)
+  const signaler = () => window.dispatchEvent(new Event("omnipotent:change"));
+  async function supprimer() {
+    try { await api.supprimer(id); confirmerSuppression = false; message = "Fiche mise à la corbeille."; await charger(); signaler(); }
+    catch (e) { erreur = e.message; }
+  }
+  async function restaurer() {
+    try { await api.restaurer(id); message = "Fiche restaurée, avec tous ses liens."; await charger(); signaler(); }
+    catch (e) { erreur = e.message; }
+  }
 
   async function charger() {
     try { f = await api.fiche(id, tout); erreur = ""; historique = null; }
     catch (e) { erreur = e.message; f = null; }
   }
-  $effect(() => { id; edition = false; tout = false; message = ""; charger(); });
+  $effect(() => { id; edition = false; tout = false; message = ""; confirmerSuppression = false; charger(); });
 
   // Les liens des notes importées pointent vers les pages Notion : on les ouvre dans omnipotent
   // (l'identifiant Notion suffit pour retrouver la fiche).
@@ -107,10 +119,23 @@
       <span class="badge etat-{f.etat_redaction.replace(' ', '-')}">{f.etat_redaction}</span>
       <span class="discret">{f.statut_canonique} · modifiée le {f.modifie_le.slice(0, 10)}</span>
     </div>
-    {#if !edition}
-      <button onclick={commencerEdition}>Modifier</button>
+    {#if !edition && !f.supprime_le}
+      <span class="actions-fiche">
+        <button onclick={commencerEdition}>Modifier</button>
+        <button class="discret-bouton" onclick={() => (confirmerSuppression = true)} title="Mettre à la corbeille (restaurable)">Supprimer</button>
+      </span>
     {/if}
   </header>
+  {#if confirmerSuppression}
+    <p class="erreur">Mettre « {f.noms[0]?.texte} » à la corbeille ? Elle sera masquée partout (listes, recherche, liens),
+      mais gardée avec son historique et restaurable à tout moment.
+      <button onclick={supprimer}>Mettre à la corbeille</button> <button onclick={() => (confirmerSuppression = false)}>Annuler</button></p>
+  {/if}
+  {#if f.supprime_le}
+    <p class="bandeau-corbeille">Cette fiche est dans la corbeille depuis le {f.supprime_le.slice(0, 10)}.
+      Ses liens sont masqués ailleurs, et reviendront si elle est restaurée.
+      <button onclick={restaurer}>Restaurer</button></p>
+  {/if}
 
   {#if f.noms.length > 1}
     <p class="discret">Autres noms :

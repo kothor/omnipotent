@@ -223,6 +223,18 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
     def delier(ref: str, d: Lien):
         return {"id": ecrire(lambda e: e.delier(ref, d.relation, d.cible))}
 
+    @app.post("/api/objets/{ref}/supprimer")
+    def supprimer(ref: str):
+        return {"id": ecrire(lambda e: e.supprimer(ref))}
+
+    @app.post("/api/objets/{ref}/restaurer")
+    def restaurer(ref: str):
+        return {"id": ecrire(lambda e: e.restaurer(ref))}
+
+    @app.get("/api/corbeille")
+    def corbeille():
+        return ed.corbeille(cx())
+
     # synchronisation -----------------------------------------------------------------------------
     @app.post("/api/synchro/recuperer")
     def synchro_recuperer():

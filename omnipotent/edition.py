@@ -89,7 +89,7 @@ def chercher(cx: sqlite3.Connection, texte: str, type_code: str | None = None, l
         return []
     requete = " ".join('"' + m.replace('"', '""') + '"' for m in mots)
     sql = ("SELECT r.objet_id, bm25(recherche, 0, 10, 1) AS score FROM recherche r "
-           "JOIN objet o ON o.id = r.objet_id WHERE recherche MATCH ?")
+           "JOIN objet o ON o.id = r.objet_id WHERE recherche MATCH ? AND o.supprime_le IS NULL")
     params: list = [requete]
     if type_code:
         types = _sous_types(cx, resoudre_type(cx, type_code))
@@ -111,7 +111,7 @@ def lister(cx: sqlite3.Connection, type_code: str, decalage: int = 0, limite: in
     types = _sous_types(cx, resoudre_type(cx, type_code))
     marques = ",".join("?" * len(types))
     sql = (f"FROM objet o JOIN nom n ON n.objet_id = o.id AND n.sorte = 'principal' "
-           f"JOIN type t ON t.objet_id = o.type_id WHERE o.type_id IN ({marques})")
+           f"JOIN type t ON t.objet_id = o.type_id WHERE o.type_id IN ({marques}) AND o.supprime_le IS NULL")
     params: list = list(types)
     if filtre and filtre.strip():
         sql += " AND n.texte LIKE ? ESCAPE '\\'"
@@ -158,10 +158,12 @@ def fiche(cx: sqlite3.Connection, o: str, limite_relations: int | None = 50, ent
                 g["objets"].append({"id": autre, "nom": nom_principal(cx, autre)})
         return res
 
+    # les liens vers des fiches de la corbeille sont masqués (ils reviennent si on les restaure)
     base = ("SELECT r.*, t.code, t.libelle, t.libelle_inverse, t.symetrique FROM relation r "
-            "JOIN type_relation t ON t.id = r.type_relation_id ")
-    sortantes = groupes(base + "WHERE r.source_id=? ORDER BY t.libelle, r.ordre, r.id", "sortant")
-    entrantes = groupes(base + "WHERE r.cible_id=? ORDER BY t.libelle, r.ordre, r.id", "entrant") if entrantes else {}
+            "JOIN type_relation t ON t.id = r.type_relation_id JOIN objet a ON a.id = r.{autre} "
+            "WHERE a.supprime_le IS NULL AND r.{ici}=? ORDER BY t.libelle, r.ordre, r.id")
+    sortantes = groupes(base.format(autre="cible_id", ici="source_id"), "sortant")
+    entrantes = groupes(base.format(autre="source_id", ici="cible_id"), "entrant") if entrantes else {}
     citations = [{"source": nom_principal(cx, r["source_id"]), "source_id": r["source_id"],
                   "localisation": r["localisation"], "extrait": r["extrait"], "traduction": r["traduction"],
                   "commentaire": r["commentaire"], "role": r["role"], "rang": r["rang"]}
@@ -178,12 +180,13 @@ def fiche(cx: sqlite3.Connection, o: str, limite_relations: int | None = 50, ent
         "champs": champs, "classements": classements,
         "relations": sortantes, "relations_entrantes": entrantes,
         "note": note[0] if note else "", "citations": citations,
-        "historique": historique, "modifie_le": obj["modifie_le"],
+        "historique": historique, "modifie_le": obj["modifie_le"], "supprime_le": obj["supprime_le"],
     }
 
 
 def fiche_en_texte(f: dict) -> str:
-    lignes = [f"# {f['noms'][0]['texte'] if f['noms'] else f['id']}",
+    lignes = [f"# {f['noms'][0]['texte'] if f['noms'] else f['id']}"
+              + (f"   [DANS LA CORBEILLE depuis le {f['supprime_le']}]" if f.get("supprime_le") else ""),
               f"id : {f['id']}   type : {f['type']}   état : {f['etat_redaction']}   statut : {f['statut_canonique']}"]
     autres = [n["texte"] + (f" ({n['sorte']})" if n["sorte"] != "alias" else "") for n in f["noms"][1:]]
     if autres:
@@ -217,7 +220,8 @@ def fiche_en_texte(f: dict) -> str:
 
 
 def lister_types(cx: sqlite3.Connection) -> list[dict]:
-    comptes = dict(cx.execute("SELECT type_id, count(*) FROM objet GROUP BY type_id").fetchall())
+    comptes = dict(cx.execute("SELECT type_id, count(*) FROM objet WHERE supprime_le IS NULL "
+                              "GROUP BY type_id").fetchall())
     return [{"code": r[0], "parent": r[1], "objets": comptes.get(r[2], 0)} for r in cx.execute(
         "SELECT t.code, p.code, t.objet_id FROM type t LEFT JOIN type p ON p.objet_id = t.parent_id ORDER BY t.code")]
 
@@ -252,6 +256,13 @@ def lister_termes(cx: sqlite3.Connection, axe: str) -> list[str]:
         "SELECT t.libelle FROM terme t JOIN axe a ON a.id = t.axe_id WHERE a.code = ? ORDER BY t.libelle", (axe,))]
 
 
+def corbeille(cx: sqlite3.Connection) -> list[dict]:
+    """Fiches supprimées, les plus récentes d'abord."""
+    return [{"id": r[0], "type": type_de(cx, r[0]), "nom": nom_principal(cx, r[0]), "supprime_le": r[1]}
+            for r in cx.execute("SELECT id, supprime_le FROM objet WHERE supprime_le IS NOT NULL "
+                                "ORDER BY supprime_le DESC, id")]
+
+
 def historique(cx: sqlite3.Connection, o: str, limite: int = 20) -> list[dict]:
     return [dict(r) for r in cx.execute(
         "SELECT le, auteur, action, avant, apres FROM historique WHERE table_nom='objet' AND ligne_id=? "
@@ -283,6 +294,7 @@ class Edition:
         """Photo compacte de l'objet pour l'historique (sans les relations entrantes)."""
         f = fiche(self.cx, o, limite_relations=None, entrantes=False)
         return {"type": f["type"], "noms": f["noms"], "etat_redaction": f["etat_redaction"],
+                "supprimee": bool(f["supprime_le"]),
                 "champs": f["champs"], "classements": f["classements"], "note": f["note"],
                 "relations": {k: [x["id"] for x in g["objets"]] for k, g in f["relations"].items()},
                 "citations": [[c["source_id"], c["localisation"]] for c in f["citations"]]}
@@ -299,6 +311,10 @@ class Edition:
             "INSERT INTO recherche (objet_id, noms, note) SELECT ?, "
             "(SELECT group_concat(texte, ' ') FROM nom WHERE objet_id=?), "
             "coalesce((SELECT markdown FROM note WHERE objet_id=?), '')", (o, o, o))
+
+    def _pas_supprime(self, o: str) -> None:
+        if self.cx.execute("SELECT supprime_le FROM objet WHERE id=?", (o,)).fetchone()[0]:
+            raise ErreurEdition(f"« {nom_principal(self.cx, o)} » est dans la corbeille : la restaurer d'abord")
 
     def _champ(self, o: str, code: str, creer: bool, exemple: str) -> sqlite3.Row:
         type_id = self.cx.execute("SELECT type_id FROM objet WHERE id=?", (o,)).fetchone()[0]
@@ -426,6 +442,7 @@ class Edition:
                  extrait: str | None = None, creer_champ: bool = False) -> str:
         def faire() -> str:
             o = resoudre(self.cx, ref)
+            self._pas_supprime(o)
             avant = self._etat(o)
             cx = self.cx
             if nom is not None:
@@ -482,6 +499,8 @@ class Edition:
              extrait: str | None = None) -> str:
         def faire() -> str:
             s, c = resoudre(self.cx, source_ref), resoudre(self.cx, cible_ref)
+            self._pas_supprime(s)
+            self._pas_supprime(c)
             tr, inverse = self._type_relation(type_ref, s)
             if inverse:
                 s, c = c, s
@@ -519,6 +538,29 @@ class Edition:
                 self.cx.execute("DELETE FROM relation WHERE id=?", (rid,))
             self._historiser(s, "modification", avant, self._etat(s))
             return s
+        return self._transaction(faire)
+
+    def supprimer(self, ref: str) -> str:
+        """Met la fiche à la corbeille : masquée partout, mais gardée (liens et historique compris)."""
+        def faire() -> str:
+            o = resoudre(self.cx, ref)
+            self._pas_supprime(o)
+            avant = self._etat(o)
+            self.cx.execute(f"UPDATE objet SET supprime_le={MAINTENANT} WHERE id=?", (o,))
+            self._historiser(o, "suppression", avant, self._etat(o))
+            return o
+        return self._transaction(faire)
+
+    def restaurer(self, ref: str) -> str:
+        """Sort la fiche de la corbeille, avec tous ses liens."""
+        def faire() -> str:
+            o = resoudre(self.cx, ref)
+            if not self.cx.execute("SELECT supprime_le FROM objet WHERE id=?", (o,)).fetchone()[0]:
+                raise ErreurEdition(f"« {nom_principal(self.cx, o)} » n'est pas dans la corbeille")
+            avant = self._etat(o)
+            self.cx.execute("UPDATE objet SET supprime_le=NULL WHERE id=?", (o,))
+            self._historiser(o, "restauration", avant, self._etat(o))
+            return o
         return self._transaction(faire)
 
 
