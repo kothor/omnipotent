@@ -1,5 +1,8 @@
 # Journal des changements
 
+## v0.0.2 (en cours)
+- Stockage des données en fichiers texte (un fichier JSON par objet, catalogues en JSONL) et reconstruction de la base à partir d'eux : base de la synchronisation PC / cloud.
+
 ## v0.0.1 (en cours)
 - Analyse de l'export Notion (docs/analyse-export.md).
 - Squelette Python, tests (pytest), contrôle de style (ruff), intégration continue sur les pull requests.
