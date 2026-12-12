@@ -329,7 +329,10 @@ def encart(cx: sqlite3.Connection, o: str, f: dict) -> list[dict]:
             valeurs = [[{"texte": u}] for u in f["univers"]]
             total = len(valeurs)
         if valeurs:
-            lignes.append({"libelle": e.get("libelle", ""), "valeurs": valeurs, "reste": max(0, total - len(valeurs))})
+            reste = max(0, total - len(valeurs))
+            # ce que l'encart montre en entier n'est plus répété dans la page (une liste coupée y reste)
+            cache = {k: e[k] for k in ("lien", "inverse", "axe", "champ", "sorte") if k in e} if not reste else {}
+            lignes.append({"libelle": e.get("libelle", ""), "valeurs": valeurs, "reste": reste, "cache": cache})
     return lignes
 
 

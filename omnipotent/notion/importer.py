@@ -143,7 +143,7 @@ CONFIG = {
             {"lien": "Factions:Disparition", "libelle": "Disparition"},
             {"sorte": "duree", "libelle": "Durée"},
             {"lien": "Factions:Géographie", "libelle": "Territoire", "max": 3},
-            {"lien": "Factions:Culture dominante", "libelle": "Culture dominante", "max": 4},
+            {"lien": "Factions:Culture dominante", "libelle": "Culture dominante", "max": 10},
             {"lien": "Factions:Hérite de", "libelle": "Prédécesseur"},
             {"inverse": "Factions:Hérite de", "libelle": "Successeurs"},
             {"lien": "Factions:élément parent", "libelle": "Élément parent"},

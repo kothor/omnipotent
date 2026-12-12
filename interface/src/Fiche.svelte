@@ -11,6 +11,20 @@
   // naissance, mort, apparition… : affichés à part, par leur date et leur lieu
   let evenements = $derived(f ? Object.entries(f.relations).filter(([, g]) => g.role)
     .sort(([, a], [, b]) => (a.role === "debut" ? 0 : 1) - (b.role === "debut" ? 0 : 1)) : []);
+  // ce que l'encart montre déjà n'est pas répété dans la page (sauf en édition)
+  let cache = $derived.by(() => {
+    const c = { lien: new Set(), inverse: new Set(), axe: new Set(), champ: new Set(), sorte: new Set() };
+    if (f && !edition) for (const e of f.encart ?? []) for (const [k, v] of Object.entries(e.cache ?? {})) c[k]?.add(v);
+    return c;
+  });
+  // listes de la page, sans ce que l'encart montre déjà
+  let datesDansEncart = $derived(cache.sorte.has("periode") || evenements.some(([, g]) => cache.lien.has(g.type_relation)));
+  let champsPage = $derived(f ? f.champs.filter((c) => !cache.champ.has(c.champ)
+    && !(cache.sorte.has("periode") && ["début", "fin"].includes(c.champ))) : []);
+  let classementsPage = $derived(f ? f.classements_detail.filter((c) => !cache.axe.has(c.axe_code)
+    && !(cache.sorte.has("univers") && c.axe_code === "univers")) : []);
+  let sortantesPage = $derived(f ? Object.entries(f.relations).filter(([, g]) => edition || (!g.role && !cache.lien.has(g.type_relation))) : []);
+  let entrantesPage = $derived(f ? Object.entries(f.relations_entrantes).filter(([, g]) => !cache.inverse.has(g.type_relation)) : []);
   let erreur = $state("");
   let message = $state("");
   let edition = $state(false);
@@ -162,10 +176,10 @@
       {#if f.statut_canonique !== "réel"}<span class="badge">{f.statut_canonique}</span>{/if}
       <span class="discret">modifiée le {horodatage(f.modifie_le)}</span>
     </div>
-    {#if f.periode?.debut || f.periode?.fin || f.univers?.length}
+    {#if (!datesDansEncart && (f.periode?.debut || f.periode?.fin)) || (!cache.sorte.has("univers") && f.univers?.length)}
       <div class="periode">
-        {#if f.periode.debut || f.periode.fin}<span class="dates">{#if f.periode.propre && !f.periode.fin}{dateFr(f.periode.debut)}{:else}{f.periode.debut ? dateFr(f.periode.debut) : "?"} – {f.periode.fin ? dateFr(f.periode.fin) : ""}{/if}</span>{/if}
-        {#each f.univers as u}<a class="badge univers" href={"#/type/" + f.type} onclick={() => choisirUnivers(u)} title="Afficher cet univers">{u}</a>{/each}
+        {#if !datesDansEncart && (f.periode.debut || f.periode.fin)}<span class="dates">{#if f.periode.propre && !f.periode.fin}{dateFr(f.periode.debut)}{:else}{f.periode.debut ? dateFr(f.periode.debut) : "?"} – {f.periode.fin ? dateFr(f.periode.fin) : ""}{/if}</span>{/if}
+        {#each cache.sorte.has("univers") ? [] : f.univers as u}<a class="badge univers" href={"#/type/" + f.type} onclick={() => choisirUnivers(u)} title="Afficher cet univers">{u}</a>{/each}
       </div>
     {/if}
     {#if !edition && !f.supprime_le}
@@ -248,10 +262,10 @@
         <button type="button" onclick={() => (edition = false)}>Annuler</button>
       </div>
     </form>
-  {:else if f.champs.length}
+  {:else if champsPage.length}
     <h2>Champs</h2>
     <dl class="champs">
-      {#each f.champs as c}<dt>{c.champ}</dt><dd>{#if /^https?:\/\//.test(c.valeur)}<a href={c.valeur} target="_blank" rel="noreferrer">{c.valeur}</a>{:else if /^-?\d+(-\d\d){0,2}$/.test(c.valeur)}{dateFr(c.valeur)}{:else}{c.valeur}{/if}</dd>{/each}
+      {#each champsPage as c}<dt>{c.champ}</dt><dd>{#if /^https?:\/\//.test(c.valeur)}<a href={c.valeur} target="_blank" rel="noreferrer">{c.valeur}</a>{:else if /^-?\d+(-\d\d){0,2}$/.test(c.valeur)}{dateFr(c.valeur)}{:else}{c.valeur}{/if}</dd>{/each}
     </dl>
   {/if}
 
@@ -265,10 +279,10 @@
     </ul>
   {/if}
 
-  {#if f.classements.length || edition}
+  {#if classementsPage.length || edition}
     <h2>Classements</h2>
     <dl class="champs">
-      {#each Object.entries(Object.groupBy(f.classements_detail, (c) => c.axe)) as [axe, liste]}
+      {#each Object.entries(Object.groupBy(edition ? f.classements_detail : classementsPage, (c) => c.axe)) as [axe, liste]}
         <dt>{axe}</dt>
         <dd>{#each liste as c}<span class="puce" title={c.calcule ? "calculé automatiquement" : ""}>{c.terme}{#if c.calcule}<span class="discret">{" "}(calculé)</span>{/if}{#if edition}<button class="x" title="Retirer" onclick={() => declasser(c.ref)}>×</button>{/if}</span>{/each}</dd>
       {/each}
@@ -285,10 +299,10 @@
     {/if}
   {/if}
 
-  {#if Object.keys(f.relations).length || edition}
+  {#if sortantesPage.length || edition}
     <h2>Relations</h2>
     <ul class="relations">
-      {#each Object.entries(f.relations).filter(([, g]) => edition || !g.role) as [libelle, g]}
+      {#each sortantesPage as [libelle, g]}
         <li><strong>{libelle}</strong> :
           {@render liens(g, edition)}
           {#if g.total > g.objets.length}<button class="lien" onclick={() => { tout = true; charger(); }}>… et {g.total - g.objets.length} autres</button>{/if}
@@ -311,10 +325,10 @@
     {/if}
   {/if}
 
-  {#if Object.keys(f.relations_entrantes).length}
+  {#if entrantesPage.length}
     <h2>Relations entrantes</h2>
     <ul class="relations">
-      {#each Object.entries(f.relations_entrantes) as [libelle, g]}
+      {#each entrantesPage as [libelle, g]}
         <li><strong>{libelle}</strong> :
           {@render liens(g, false)}
           {#if g.total > g.objets.length}<button class="lien" onclick={() => { tout = true; charger(); }}>… et {g.total - g.objets.length} autres</button>{/if}
