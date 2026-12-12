@@ -11,12 +11,27 @@
   let ouverts = $state({});
   let synchro = $state({ enCours: "", message: "", erreur: "", texte: "" });
   let resultats = $state([]);
+  let quitter = $state("");  // "" | "confirmer" | "arrete"
+  let version = $state(0);   // change quand la base a été mise à jour : la page se recharge
 
   async function chargerTypes() {
     try { types = await api.types(); } catch { types = []; }
   }
-  api.etat().then((e) => (etat = e));
-  chargerTypes();
+
+  // suit la récupération (lancée à l'ouverture, ou par le bouton) jusqu'à la fin
+  async function suivre() {
+    for (;;) {
+      try { etat = await api.etat(); } catch (e) { synchro.erreur = e.message; return; }
+      if (!etat.travail?.en_cours) break;
+      await new Promise((r) => setTimeout(r, 400));
+    }
+    const t = etat.travail;
+    if (t.erreur) synchro.erreur = t.erreur;
+    else if (t.resultat === true) { synchro.message = "Données récupérées : la base est à jour."; version++; }
+    else if (t.resultat === false) synchro.message = "Déjà à jour.";
+    await chargerTypes();
+  }
+  suivre();
 
   // arbre des types : racines, puis sous-types ; total = objets du type et de ses sous-types
   let arbre = $derived.by(() => {
@@ -33,14 +48,14 @@
   });
 
   async function recuperer() {
-    synchro = { ...synchro, enCours: "Récupération…", message: "", erreur: "" };
-    try {
-      const r = await api.recuperer();
-      synchro.message = r.reconstruite ? "Données récupérées, base reconstruite." : "Déjà à jour.";
-      await chargerTypes();
-      if (r.reconstruite) location.reload();
-    } catch (e) { synchro.erreur = e.message; }
-    synchro.enCours = "";
+    synchro = { ...synchro, message: "", erreur: "" };
+    try { await api.recuperer(); } catch (e) { synchro.erreur = e.message; return; }
+    await suivre();
+  }
+  async function demanderQuitter() {
+    try { etat = await api.etat(); } catch {}
+    if (etat?.a_envoyer && quitter !== "confirmer") { quitter = "confirmer"; return; }
+    try { await api.arreter(); quitter = "arrete"; } catch (e) { synchro.erreur = e.message; quitter = ""; }
   }
   async function envoyer() {
     if (!synchro.texte.trim()) { synchro.erreur = "Écrire en quelques mots ce qui a changé."; return; }
@@ -49,11 +64,18 @@
       const r = await api.envoyer(synchro.texte);
       synchro.message = r.envoye ? "Changements envoyés." : "Aucun changement à envoyer.";
       synchro.texte = "";
+      etat = await api.etat();
     } catch (e) { synchro.erreur = e.message; }
     synchro.enCours = "";
   }
 </script>
 
+{#if quitter === "arrete"}
+  <div class="arrete">
+    <h1>omnipotent est arrêté</h1>
+    <p>Tu peux fermer cet onglet. Pour reprendre : double-cliquer sur omnipotent.bat.</p>
+  </div>
+{:else}
 <div class="cadre">
   <aside>
     <a class="logo" href="#/">omnipotent</a>
@@ -92,18 +114,31 @@
         </div>
       {/if}
       {#if etat}<span class="discret">auteur : {etat.auteur}</span>{/if}
+      {#if etat?.quitter}<button class="quitter" onclick={demanderQuitter} title="Arrêter omnipotent">Quitter</button>{/if}
     </header>
+    {#if quitter === "confirmer"}
+      <p class="erreur">Des changements n'ont pas encore été envoyés. Ils restent enregistrés sur ce PC, mais ne seront
+        pas visibles dans le cloud tant qu'ils ne sont pas envoyés.
+        <button onclick={demanderQuitter}>Quitter quand même</button> <button onclick={() => (quitter = "")}>Annuler</button></p>
+    {/if}
     {#if synchro.enCours}<p class="info">{synchro.enCours}</p>{/if}
     {#if synchro.message}<p class="ok">{synchro.message}</p>{/if}
     {#if synchro.erreur}<p class="erreur">{synchro.erreur}</p>{/if}
 
     <main>
-      {#if etat && !etat.base_presente}
+      {#if etat?.travail?.en_cours}
+        <div class="progression">
+          <h1>Récupération des données…</h1>
+          <p>{etat.travail.etape}{#if etat.travail.total} : {etat.travail.fait.toLocaleString("fr")} / {etat.travail.total.toLocaleString("fr")}{/if}</p>
+          {#if etat.travail.total}<progress max={etat.travail.total} value={etat.travail.fait}></progress>{:else}<progress></progress>{/if}
+          <p class="discret">Les changements faits dans le cloud arrivent sur ce PC. Seules les fiches modifiées sont relues.</p>
+        </div>
+      {:else if etat && !etat.base_presente}
         <p class="info">La base n'existe pas encore : cliquer sur « Récupérer » pour la construire à partir des données.</p>
       {:else if route.page === "type" && route.param}
-        <Liste type={route.param} />
+        {#key version}<Liste type={route.param} />{/key}
       {:else if route.page === "objet" && route.param}
-        <Fiche id={route.param} />
+        {#key version}<Fiche id={route.param} />{/key}
       {:else if route.page === "nouveau"}
         <Nouveau type={route.param} {types} />
       {:else if route.page === "chercher"}
@@ -120,3 +155,4 @@
     </main>
   </div>
 </div>
+{/if}

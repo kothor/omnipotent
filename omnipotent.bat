@@ -1,22 +1,24 @@
 @echo off
-rem Lance omnipotent sous Windows : met à jour le code, récupère les données, ouvre l'interface.
-rem Double-cliquer sur ce fichier. Pour arrêter : fermer cette fenêtre.
+rem Lance omnipotent sous Windows : met a jour le code, puis ouvre l'interface dans le navigateur.
+rem Double-cliquer sur ce fichier. Cette fenetre se ferme seule apres quelques secondes :
+rem la recuperation des donnees s'affiche dans le navigateur. Pour arreter : bouton « Quitter ».
 chcp 65001 > nul
 cd /d "%~dp0"
-if not exist ".venv\Scripts\python.exe" (
+if not exist ".venv\Scripts\pythonw.exe" (
   echo L'installation n'est pas faite : lancer d'abord installer-windows.bat
   pause
   exit /b 1
 )
 echo Mise a jour du code...
+set AVANT=
+for /f %%i in ('git rev-parse HEAD 2^>nul') do set AVANT=%%i
 git pull -q --ff-only || echo (code non mis a jour, on continue avec la version actuelle)
-".venv\Scripts\python.exe" -m pip install -q -e . > nul
-echo Recuperation des donnees...
-".venv\Scripts\python.exe" -m omnipotent recuperer
-if errorlevel 1 (
-  echo.
-  echo La recuperation a echoue : voir le message ci-dessus, et demander a Claude si besoin.
-  echo L'interface s'ouvre quand meme, sur la version locale.
-  pause
+rem Reinstaller seulement si la liste des composants a change (pyproject.toml)
+if defined AVANT (
+  git diff --quiet %AVANT% HEAD -- pyproject.toml || (
+    echo Mise a jour des composants...
+    ".venv\Scripts\python.exe" -m pip install -q -e . > nul 2>&1
+  )
 )
-".venv\Scripts\python.exe" -m omnipotent interface
+echo Ouverture d'omnipotent dans le navigateur...
+start "" ".venv\Scripts\pythonw.exe" -m omnipotent interface --recuperer

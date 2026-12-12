@@ -68,13 +68,36 @@ def test_synchro_par_l_api(tmp_path):
                        capture_output=True)
     importer(ouvrir(tmp_path / "cloud.db"), Export(ICI / "echantillon"))
     envoyer(tmp_path / "cloud", tmp_path / "cloud.db", "Import initial")
-    client = TestClient(creer_app(tmp_path / "pc.db", tmp_path / "pc"))
-    assert client.get("/api/etat").json()["base_presente"] is False
-    assert client.post("/api/synchro/recuperer").json() == {"reconstruite": True}
+    arrets = []
+    # comme au lancement par omnipotent.bat : la récupération démarre avec le serveur
+    client = TestClient(creer_app(tmp_path / "pc.db", tmp_path / "pc", recuperer_au_demarrage=True,
+                                  arreter=lambda: arrets.append(1)))
+    etat = _attendre(client)
+    assert etat["travail"]["resultat"] is True and not etat["travail"]["erreur"]
+    assert etat["base_presente"] and etat["a_envoyer"] is False
     o = client.get("/api/objets/Nestor Makhno").json()["id"]
     client.patch(f"/api/objets/{o}", json={"nom": "Nestor Makhno (pc)"})
+    assert client.get("/api/etat").json()["a_envoyer"] is True
     assert client.post("/api/synchro/envoyer", json={"message": "  "}).status_code == 400
     assert client.post("/api/synchro/envoyer", json={"message": "Titre précisé"}).json() == {"envoye": True}
+    assert client.get("/api/etat").json()["a_envoyer"] is False
+    assert client.post("/api/synchro/recuperer").json() == {"lance": True}
+    assert _attendre(client)["travail"]["resultat"] is False  # déjà à jour
+    assert client.post("/api/arreter").json() == {"arrete": True} and arrets == [1]
+
+
+def _attendre(client):
+    import time
+    for _ in range(300):
+        etat = client.get("/api/etat").json()
+        if not etat["travail"]["en_cours"]:
+            return etat
+        time.sleep(0.1)
+    raise AssertionError("la récupération ne se termine pas")
+
+
+def test_quitter_sans_fonction_d_arret(client):
+    assert client.post("/api/arreter").status_code == 400
 
 
 def test_interface_servie(client):

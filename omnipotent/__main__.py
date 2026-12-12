@@ -4,7 +4,7 @@
     python -m omnipotent recuperer                      récupère les données et reconstruit la base
     python -m omnipotent envoyer "message"              enregistre et envoie les changements
 
-    python -m omnipotent interface                      ouvre l'interface dans le navigateur
+    python -m omnipotent interface [--recuperer]        ouvre l'interface dans le navigateur
 
 Lecture : chercher, lire, types, champs, types-relation, termes, historique.
 Édition (avec historique ; auteur par défaut « Claude ») : creer, modifier, lier, delier.
@@ -33,6 +33,10 @@ RACINE = Path(__file__).resolve().parent.parent
 
 
 def main(argv: list[str] | None = None) -> int:
+    if sys.stdout is None or sys.stderr is None:
+        # lancé sans fenêtre (pythonw, depuis omnipotent.bat) : les messages vont dans omnipotent.log
+        journal = open(RACINE / "omnipotent.log", "a", encoding="utf-8", buffering=1)  # noqa: SIM115
+        sys.stdout = sys.stderr = journal
     p = argparse.ArgumentParser(prog="omnipotent")
     p.add_argument("--donnees", default=str(RACINE.parent / "omnipotent-donnees"))
     p.add_argument("--base", default=str(RACINE / "omnipotent.db"))
@@ -48,6 +52,7 @@ def main(argv: list[str] | None = None) -> int:
     ihm.add_argument("--port", type=int, default=8765)
     ihm.add_argument("--auteur", default="Kothor")
     ihm.add_argument("--sans-navigateur", action="store_true")
+    ihm.add_argument("--recuperer", action="store_true", help="récupérer les données à l'ouverture")
     _commandes_edition(sous)
     a = p.parse_args(argv)
     try:
@@ -59,6 +64,8 @@ def main(argv: list[str] | None = None) -> int:
             from omnipotent.notion.export import Export
             from omnipotent.notion.importer import importer
             r = importer(ouvrir(a.base), Export(a.export))
+            # la base ne correspond plus à une version des données : le prochain envoi réécrira tout
+            Path(a.base + ".version").unlink(missing_ok=True)
             Path(a.rapport).write_text(r.markdown(), encoding="utf-8")
             print(r.resume(), f"— rapport : {a.rapport}")
         elif a.commande == "recuperer":
@@ -72,6 +79,15 @@ def main(argv: list[str] | None = None) -> int:
     return 0
 
 
+def _deja_ouverte(url: str) -> bool:
+    import urllib.request
+    try:
+        with urllib.request.urlopen(url + "api/etat", timeout=1) as r:
+            return r.status == 200
+    except OSError:
+        return False
+
+
 def _interface(a) -> int:
     import threading
     import webbrowser
@@ -80,12 +96,25 @@ def _interface(a) -> int:
 
     from omnipotent.api import creer_app
 
-    donnees = a.donnees if Path(a.donnees).exists() else None
     url = f"http://127.0.0.1:{a.port}/"
-    print(f"Interface sur {url} (Ctrl+C pour arrêter)")
+    if _deja_ouverte(url):  # déjà lancée : on ouvre juste un onglet
+        if not a.sans_navigateur:
+            webbrowser.open(url)
+        print(f"omnipotent tourne déjà sur {url}")
+        return 0
+    donnees = a.donnees if Path(a.donnees).exists() else None
+    serveur = None
+
+    def arreter() -> None:
+        serveur.should_exit = True
+
+    app = creer_app(a.base, donnees, a.auteur, recuperer_au_demarrage=a.recuperer, arreter=arreter)
+    serveur = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=a.port, log_level="warning",
+                                            log_config=None))
+    print(f"Interface sur {url} (bouton « Quitter » ou Ctrl+C pour arrêter)")
     if not a.sans_navigateur:
         threading.Timer(1.0, webbrowser.open, (url,)).start()
-    uvicorn.run(creer_app(a.base, donnees, a.auteur), host="127.0.0.1", port=a.port, log_level="warning")
+    serveur.run()
     return 0
 
 
@@ -222,4 +251,9 @@ def _edition(a) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except Exception:
+        import traceback
+        traceback.print_exc()  # dans omnipotent.log quand il n'y a pas de fenêtre
+        raise

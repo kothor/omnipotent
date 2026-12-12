@@ -5,6 +5,7 @@ plus tard Claudine font les mêmes opérations, avec le même historique. L'API 
 la machine elle-même (127.0.0.1) : rien n'est exposé au réseau.
 """
 
+import threading
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
@@ -14,7 +15,7 @@ from pydantic import BaseModel
 
 from omnipotent import edition as ed
 from omnipotent.base import ouvrir
-from omnipotent.synchro import ErreurSynchro, envoyer, recuperer
+from omnipotent.synchro import ErreurSynchro, a_envoyer, envoyer, recuperer
 
 STATIQUE = Path(__file__).parent / "statique"
 
@@ -59,9 +60,49 @@ class Envoi(BaseModel):
     message: str
 
 
-def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str = "Kothor") -> FastAPI:
+class Travail:
+    """La récupération tourne en arrière-plan ; l'interface suit son avancement par /api/etat."""
+
+    def __init__(self):
+        self.verrou = threading.Lock()
+        self.etat = {"en_cours": False, "etape": "", "fait": 0, "total": 0, "erreur": "", "resultat": None}
+
+    def lancer(self, fonction) -> bool:
+        with self.verrou:
+            if self.etat["en_cours"]:
+                return False
+            self.etat = {"en_cours": True, "etape": "Démarrage", "fait": 0, "total": 0, "erreur": "",
+                         "resultat": None}
+
+        def progres(etape: str, fait: int, total: int) -> None:
+            self.etat.update(etape=etape, fait=fait, total=total)
+
+        def tourner():
+            try:
+                self.etat["resultat"] = fonction(progres)
+            except Exception as e:  # noqa: BLE001 — affiché tel quel dans l'interface
+                self.etat["erreur"] = str(e)
+            finally:
+                self.etat["en_cours"] = False
+
+        threading.Thread(target=tourner, daemon=True).start()
+        return True
+
+
+def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str = "Kothor",
+              recuperer_au_demarrage: bool = False, arreter=None) -> FastAPI:
+    """``recuperer_au_demarrage`` : lance la récupération dès l'ouverture (l'interface affiche l'avancement).
+    ``arreter`` : fonction qui arrête le serveur (bouton « Quitter »)."""
     base = Path(base)
     app = FastAPI(title="omnipotent", docs_url="/api/docs", openapi_url="/api/openapi.json")
+    travail = Travail()
+    app.state.travail = travail
+
+    def lancer_recuperation() -> bool:
+        return travail.lancer(lambda progres: recuperer(donnees, base, progres))
+
+    if recuperer_au_demarrage and donnees is not None:
+        lancer_recuperation()
 
     def cx():
         if not base.exists():
@@ -76,8 +117,12 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
     # lecture -------------------------------------------------------------------------------------
     @app.get("/api/etat")
     def etat():
-        return {"auteur": auteur, "base": str(base), "base_presente": base.exists(),
-                "synchro": donnees is not None}
+        t = dict(travail.etat)
+        reponse = {"auteur": auteur, "base": str(base), "base_presente": base.exists(),
+                   "synchro": donnees is not None, "travail": t, "quitter": arreter is not None}
+        if donnees is not None and not t["en_cours"]:
+            reponse["a_envoyer"] = a_envoyer(donnees, base)
+        return reponse
 
     @app.get("/api/types")
     def types():
@@ -149,7 +194,7 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
     def synchro_recuperer():
         if donnees is None:
             raise HTTPException(400, "pas de dossier de données configuré")
-        return {"reconstruite": recuperer(donnees, base)}
+        return {"lance": lancer_recuperation()}  # avancement : /api/etat
 
     @app.post("/api/synchro/envoyer")
     def synchro_envoyer(d: Envoi):
@@ -157,7 +202,16 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
             raise HTTPException(400, "pas de dossier de données configuré")
         if not d.message.strip():
             raise HTTPException(400, "un message est nécessaire")
+        if travail.etat["en_cours"]:
+            raise HTTPException(400, "une récupération est en cours : attendre qu'elle se termine")
         return {"envoye": envoyer(donnees, base, d.message.strip(), auteur)}
+
+    @app.post("/api/arreter")
+    def quitter():
+        if arreter is None:
+            raise HTTPException(400, "arrêt impossible d'ici : fermer la fenêtre du programme")
+        arreter()
+        return {"arrete": True}
 
     # interface -----------------------------------------------------------------------------------
     if (STATIQUE / "index.html").exists():

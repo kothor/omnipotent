@@ -33,4 +33,5 @@ export const api = {
   delier: (id, d) => appel("POST", `/api/objets/${encodeURIComponent(id)}/liens/retirer`, d),
   recuperer: () => appel("POST", "/api/synchro/recuperer"),
   envoyer: (message) => appel("POST", "/api/synchro/envoyer", { message }),
+  arreter: () => appel("POST", "/api/arreter"),
 };
