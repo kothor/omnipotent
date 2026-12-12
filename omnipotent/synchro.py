@@ -14,11 +14,11 @@ aux deux endroits en même temps : git le signalerait comme conflit, et rien ne 
 """
 
 import sqlite3
-import subprocess
 from pathlib import Path
 
 from omnipotent.base import ouvrir
 from omnipotent.donnees import CATALOGUES, Progres, _rien, ecrire, lire, mettre_a_jour
+from omnipotent.processus import lancer
 
 # au-delà, tout relire est plus rapide que de mettre à jour fiche par fiche
 MAXIMUM_PARTIEL = 15000
@@ -34,15 +34,15 @@ _GIT = ["git", "-c", "core.autocrlf=false", "-c", "core.safecrlf=false"]
 
 
 def _git(dossier: Path, *args: str) -> str:
-    r = subprocess.run([*_GIT, "-C", str(dossier), *args], check=False, capture_output=True, text=True,
-                       encoding="utf-8", errors="replace")
+    r = lancer([*_GIT, "-C", str(dossier), *args], capture_output=True, text=True,
+               encoding="utf-8", errors="replace")
     if r.returncode != 0:
         raise ErreurSynchro(f"git {' '.join(args)} a échoué :\n{r.stderr.strip() or r.stdout.strip()}")
     return r.stdout.strip()
 
 
 def _ok(dossier: Path, *args: str) -> bool:
-    return subprocess.run([*_GIT, "-C", str(dossier), *args], check=False, capture_output=True).returncode == 0
+    return lancer([*_GIT, "-C", str(dossier), *args], capture_output=True).returncode == 0
 
 
 def _branche(dossier: Path) -> str:
