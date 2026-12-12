@@ -21,7 +21,8 @@ class ErreurSynchro(RuntimeError):
 
 
 def _git(dossier: Path, *args: str) -> str:
-    r = subprocess.run(["git", "-C", str(dossier), *args], check=False, capture_output=True, text=True)
+    r = subprocess.run(["git", "-C", str(dossier), *args], check=False, capture_output=True, text=True,
+                       encoding="utf-8", errors="replace")
     if r.returncode != 0:
         raise ErreurSynchro(f"git {' '.join(args)} a échoué :\n{r.stderr.strip() or r.stdout.strip()}")
     return r.stdout.strip()
@@ -66,12 +67,12 @@ def _changements(base: Path) -> int:
 
 
 def _lire_repere(base: Path) -> tuple[str, int | None]:
-    lignes = _repere(base).read_text().split() if _repere(base).exists() else []
+    lignes = _repere(base).read_text(encoding="utf-8").split() if _repere(base).exists() else []
     return (lignes[0] if lignes else ""), (int(lignes[1]) if len(lignes) > 1 else None)
 
 
 def _ecrire_repere(donnees: Path, base: Path) -> None:
-    _repere(base).write_text(f"{_version(donnees)}\n{_changements(base)}\n")
+    _repere(base).write_text(f"{_version(donnees)}\n{_changements(base)}\n", encoding="utf-8")
 
 
 def _enregistrer_changements_locaux(donnees: Path, base: Path) -> None:

@@ -44,3 +44,13 @@ def test_ecriture_deterministe(tmp_path):
     ecrire(cx, tmp_path / "a")
     ecrire(lire(tmp_path / "a"), tmp_path / "b")
     assert _empreinte(tmp_path / "a") == _empreinte(tmp_path / "b")
+
+
+def test_fichiers_identiques_sur_tout_systeme(tmp_path):
+    """Fins de ligne « \\n » partout (sous Windows, Python écrirait « \\r\\n » par défaut)."""
+    cx = ouvrir()
+    importer(cx, Export(ICI / "echantillon"))
+    ecrire(cx, tmp_path)
+    for f in tmp_path.rglob("*"):
+        if f.is_file():
+            assert b"\r\n" not in f.read_bytes(), f
