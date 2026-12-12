@@ -1,6 +1,13 @@
 # Journal des changements
 
 ## v0.0.2 (en cours)
+- Interface, premières retouches :
+  - listes : la colonne « Type » (redondante) est remplacée par la sorte (« Ponctuel », « Prolongé »…) quand le type a des sous-types, plus des colonnes de dates (début, fin…) en français ;
+  - fiche : dates en français (« 7 novembre 1917 », grands nombres lisibles), heures locales, URL cliquables, classements groupés par axe (« Catégories (Notion) : Champ militaire, … ») ;
+  - liens entrants sans code technique (« Personnages (depuis Histoire) ») ;
+  - une source montre les fiches qui la citent (« Citée dans ») ;
+  - historique complet avec le détail de chaque changement (avant / après) ;
+  - zone de note plus grande en édition, statut « réel » (valeur par défaut) masqué, bouton Supprimer moins discret.
 - Corbeille restaurable (choix de Kothor) : « Supprimer » met une fiche à la corbeille. Elle est masquée partout (listes, recherche, comptes, liens depuis les autres fiches) mais gardée avec son historique et ses liens ; « Restaurer » la remet telle quelle, liens compris. Page « Corbeille » dans la barre de gauche ; une fiche de la corbeille ne peut être ni modifiée ni liée avant restauration. Commandes `supprimer`, `restaurer`, `corbeille` ; migration 0004. Vider la corbeille (suppression définitive) : plus tard.
 - Synchronisation simplifiée (demandée par Kothor) : un seul bouton « Synchroniser » (envoie puis récupère) à la place de Récupérer / Envoyer, avec un message écrit automatiquement à partir des fiches changées (« 2 fiches : Nestor Makhno, … ») et l'auteur de l'interface. Synchronisation automatique toutes les 3 minutes quand il y a des changements (`interface --sauvegarde-auto MINUTES`, 0 pour aucune). L'état est affiché en haut (« ✓ Synchronisé à … », « ● Changements pas encore synchronisés ») ; « Quitter » propose « Synchroniser puis quitter ». Une modification faite pendant une synchronisation attend sa fin (rien ne peut être compté comme envoyé sans l'avoir été). Commande `synchroniser`.
 - Correction : les comptes de la barre de gauche se mettent à jour après une création.

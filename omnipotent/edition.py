@@ -119,7 +119,19 @@ def lister(cx: sqlite3.Connection, type_code: str, decalage: int = 0, limite: in
     total = cx.execute(f"SELECT count(DISTINCT o.id) {sql}", params).fetchone()[0]
     lignes = cx.execute(f"SELECT o.id, t.code, min(n.texte) AS nom {sql} GROUP BY o.id "
                         f"ORDER BY nom COLLATE NOCASE LIMIT ? OFFSET ?", [*params, limite, decalage]).fetchall()
-    return {"total": total, "objets": [{"id": r[0], "type": r[1], "nom": r[2]} for r in lignes]}
+    objets = [{"id": r[0], "type": r[1], "nom": r[2], "dates": {}} for r in lignes]
+    # colonnes de dates : les champs de nature « date » remplis sur cette page (début, fin…)
+    par_id = {o["id"]: o for o in objets}
+    colonnes: list[str] = []
+    if objets:
+        for v in cx.execute(
+                "SELECT v.objet_id, c.code, v.* FROM valeur v JOIN champ c ON c.id = v.champ_id "
+                f"WHERE c.nature = 'date' AND v.objet_id IN ({','.join('?' * len(objets))}) "
+                "ORDER BY c.code = 'fin', c.code, v.id", list(par_id)):
+            par_id[v[0]]["dates"].setdefault(v[1], _valeur_affichee(v))
+            if v[1] not in colonnes:
+                colonnes.append(v[1])
+    return {"total": total, "objets": objets, "colonnes": colonnes, "sous_types": len(types) > 1}
 
 
 def _valeur_affichee(v: sqlite3.Row) -> str:
@@ -141,16 +153,29 @@ def fiche(cx: sqlite3.Connection, o: str, limite_relations: int | None = 50, ent
     champs = [{"champ": v["code"], "valeur": _valeur_affichee(v)} for v in cx.execute(
         "SELECT c.code, v.* FROM valeur v JOIN champ c ON c.id = v.champ_id WHERE v.objet_id=? ORDER BY c.code, v.id",
         (o,))]
-    classements = [f"{r[0]}:{r[1]}" + (" (calculé)" if r[2] == "calculé" else "") for r in cx.execute(
-        "SELECT a.code, t.libelle, c.provenance FROM classement c JOIN terme t ON t.id = c.terme_id "
-        "JOIN axe a ON a.id = t.axe_id WHERE c.objet_id=? ORDER BY a.code, t.libelle", (o,))]
+    lignes_classement = cx.execute(
+        "SELECT a.code, t.libelle, c.provenance, a.libelle FROM classement c JOIN terme t ON t.id = c.terme_id "
+        "JOIN axe a ON a.id = t.axe_id WHERE c.objet_id=? ORDER BY a.code, t.libelle", (o,)).fetchall()
+    classements = [f"{r[0]}:{r[1]}" + (" (calculé)" if r[2] == "calculé" else "") for r in lignes_classement]
+    classements_detail = [{"ref": f"{r[0]}:{r[1]}", "axe": r[3] or r[0], "terme": r[1], "calcule": r[2] == "calculé"}
+                          for r in lignes_classement]
+    # pour une source : les fiches qui la citent (directement, ou par un de leurs liens)
+    citant = ("SELECT DISTINCT o.id FROM citation c LEFT JOIN relation r ON c.cible_table = 'relation' "
+              "AND r.id = CAST(c.cible_id AS INTEGER) JOIN objet o ON o.id = CASE c.cible_table "
+              "WHEN 'objet' THEN c.cible_id ELSE r.source_id END WHERE c.source_id=? AND o.supprime_le IS NULL")
+    cite_total = cx.execute(f"SELECT count(*) FROM ({citant})", (o,)).fetchone()[0]
+    cite_par = [{"id": r[0], "nom": nom_principal(cx, r[0]), "type": type_de(cx, r[0])}
+                for r in cx.execute(citant + (" LIMIT ?" if limite_relations else ""),
+                                    (o, limite_relations) if limite_relations else (o,))]
 
     def groupes(sql: str, sens: str) -> dict[str, dict]:
         res: dict[str, dict] = {}
         for r in cx.execute(sql, (o,)):
             libelle = r["libelle"] if sens == "sortant" else (r["libelle_inverse"] or r["libelle"])
             if sens == "entrant" and not r["libelle_inverse"] and not r["symetrique"]:
-                libelle = f"← {r['libelle']} [{r['code']}]"  # pas de libellé inverse : on montre le lien d'origine
+                # pas de libellé inverse : le lien d'origine, avec la base d'où il vient (« Histoire:Personnages »)
+                origine = r["code"].split(":", 1)[0] if ":" in r["code"] else r["code"]
+                libelle = f"{r['libelle']} (depuis {origine})"
             g = res.setdefault(libelle, {"type_relation": r["code"], "objets": [], "total": 0})
             g["total"] += 1
             if limite_relations is None or len(g["objets"]) < limite_relations:
@@ -177,7 +202,8 @@ def fiche(cx: sqlite3.Connection, o: str, limite_relations: int | None = 50, ent
         "noms": [{"texte": r[0], "sorte": r[1]} for r in cx.execute(
             "SELECT texte, sorte FROM nom WHERE objet_id=? ORDER BY sorte != 'principal', id", (o,))],
         "etat_redaction": obj["etat_redaction"], "statut_canonique": obj["statut_canonique"],
-        "champs": champs, "classements": classements,
+        "champs": champs, "classements": classements, "classements_detail": classements_detail,
+        "cite_par": cite_par, "cite_par_total": cite_total,
         "relations": sortantes, "relations_entrantes": entrantes,
         "note": note[0] if note else "", "citations": citations,
         "historique": historique, "modifie_le": obj["modifie_le"], "supprime_le": obj["supprime_le"],
