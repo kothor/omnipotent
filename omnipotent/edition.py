@@ -230,9 +230,14 @@ def fiche(cx: sqlite3.Connection, o: str, limite_relations: int | None = 50, ent
                 for r in cx.execute(citant + (" LIMIT ?" if limite_relations else ""),
                                     (o, limite_relations) if limite_relations else (o,))]
 
+    deja: set[str] = set()  # fiches déjà liées en sortant
+
     def groupes(sql: str, sens: str) -> dict[str, dict]:
         res: dict[str, dict] = {}
         for r in cx.execute(sql, (o,)):
+            autre = r["cible_id"] if sens == "sortant" else r["source_id"]
+            if sens == "entrant" and autre in deja:
+                continue  # déjà affiché dans l'autre sens (Mort → « Mort de Makhno », qui la lie en retour)
             libelle = r["libelle"] if sens == "sortant" else (r["libelle_inverse"] or r["libelle"])
             if sens == "entrant" and not r["libelle_inverse"] and not r["symetrique"]:
                 # pas de libellé inverse : le lien d'origine, avec la base d'où il vient (« Histoire:Personnages »)
@@ -241,8 +246,9 @@ def fiche(cx: sqlite3.Connection, o: str, limite_relations: int | None = 50, ent
             g = res.setdefault(libelle, {"type_relation": r["code"], "objets": [], "total": 0})
             g["total"] += 1
             if limite_relations is None or len(g["objets"]) < limite_relations:
-                autre = r["cible_id"] if sens == "sortant" else r["source_id"]
                 lie = {"id": autre, "nom": nom_principal(cx, autre)}
+                if r["dg"] is not None:
+                    lie["date"] = formater_date(r["dg"], r["dr"], r["dp"])
                 if sens == "sortant" and r["role_temps"] in ("debut", "fin"):
                     # naissance, mort, apparition… : on affiche la date et le lieu de l'événement
                     g["role"] = r["role_temps"]
@@ -252,10 +258,16 @@ def fiche(cx: sqlite3.Connection, o: str, limite_relations: int | None = 50, ent
         return res
 
     # les liens vers des fiches de la corbeille sont masqués (ils reviennent si on les restaure)
-    base = ("SELECT r.*, t.code, t.libelle, t.libelle_inverse, t.symetrique, t.role_temps FROM relation r "
+    # les fiches liées datées (événements…) viennent dans l'ordre chronologique, les autres ensuite
+    date = ("(SELECT v.{col} FROM valeur v JOIN champ c ON c.id = v.champ_id WHERE v.objet_id = a.id "
+            "AND c.code = 'début' AND v.date_giga IS NOT NULL ORDER BY v.id LIMIT 1)")
+    base = ("SELECT r.*, t.code, t.libelle, t.libelle_inverse, t.symetrique, t.role_temps, "
+            f"{date.format(col='date_giga')} AS dg, {date.format(col='date_reste')} AS dr, "
+            f"{date.format(col='date_precision')} AS dp FROM relation r "
             "JOIN type_relation t ON t.id = r.type_relation_id JOIN objet a ON a.id = r.{autre} "
-            "WHERE a.supprime_le IS NULL AND r.{ici}=? ORDER BY t.libelle, r.ordre, r.id")
+            "WHERE a.supprime_le IS NULL AND r.{ici}=? ORDER BY t.libelle, dg IS NULL, dg, dr, r.ordre, r.id")
     sortantes = groupes(base.format(autre="cible_id", ici="source_id"), "sortant")
+    deja.update(r[0] for r in cx.execute("SELECT cible_id FROM relation WHERE source_id=?", (o,)))
     entrantes = groupes(base.format(autre="source_id", ici="cible_id"), "entrant") if entrantes else {}
     # « Lieu de naissance » rejoint « Naissance » (affiché « 1888 · Houlaïpole ») au lieu d'être répété
     for role in ("debut", "fin"):

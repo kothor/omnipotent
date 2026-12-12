@@ -124,3 +124,6 @@ button.supprimer:hover { color: var(--erreur); border-color: var(--erreur); }
 .badge.univers { text-decoration: none; }
 ul.vie { list-style: none; padding: 0; margin: 8px 0 0; }
 ul.vie li { margin: 2px 0; }
+ul.chrono { list-style: none; padding: 0; margin: 4px 0 4px 4px; }
+ul.chrono li { display: flex; gap: 10px; align-items: baseline; padding: 1px 0; }
+.date-lien { flex: 0 0 140px; color: var(--discret); font-variant-numeric: tabular-nums; text-align: right; }

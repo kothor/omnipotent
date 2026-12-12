@@ -112,3 +112,22 @@ def test_api_univers(tmp_path):
     r = client.post("/api/tableau", json={"type": "Personnage", "univers": "Thanarchy"})
     assert r.status_code == 200 and r.json()["total"] == 0
     assert client.get("/api/types", params={"univers": "Inconnu"}).status_code == 400
+
+
+def test_fiches_liees_en_chronologie(cx):
+    """Les fiches liées datées viennent dans l'ordre chronologique, avec leur date."""
+    f = ed.fiche(cx, ed.resoudre(cx, "Territoire russe européen"))
+    g = f["relations_entrantes"]["Géographie (depuis Histoire)"]
+    dates = [x.get("date") for x in g["objets"]]
+    assert dates[:4] == ["1917-11-07", "1918-01-09", "1918-05-14", "1918-06-08"]
+    assert g["objets"][0]["nom"] == "Guerre civile russe"
+
+
+def test_lien_deja_affiche_pas_repete_en_entrant(cx):
+    """Makhno → Mort → « Mort de Makhno », qui le lie en retour (Personnages) : affiché une seule fois."""
+    f = ed.fiche(cx, ed.resoudre(cx, "Nestor Makhno"))
+    sortants = {x["id"] for g in f["relations"].values() for x in g["objets"]}
+    entrants = {x["id"] for g in f["relations_entrantes"].values() for x in g["objets"]}
+    assert not sortants & entrants
+    assert "Personnages (depuis Histoire)" not in f["relations_entrantes"]  # plus rien d'autre dedans
+    assert all(g["total"] == len(g["objets"]) for g in f["relations_entrantes"].values())
