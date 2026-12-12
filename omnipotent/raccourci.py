@@ -7,9 +7,10 @@ d'environnement, pour ne pas avoir à les protéger dans la ligne de commande.
 """
 
 import os
-import subprocess
 import sys
 from pathlib import Path
+
+from omnipotent.processus import lancer
 
 RACINE = Path(__file__).resolve().parent.parent  # dossier du dépôt : omnipotent.bat, omnipotent.ico
 
@@ -43,8 +44,8 @@ def creer_raccourcis(dossiers: list[Path] | None = None, bureau: bool = True,
     dossiers = [racine] if dossiers is None else dossiers
     env = dict(os.environ, OMNI_CIBLE=str(racine / "omnipotent.bat"), OMNI_ICONE=str(racine / "omnipotent.ico"),
                OMNI_DOSSIERS="|".join(str(d) for d in dossiers), OMNI_BUREAU="1" if bureau else "0")
-    r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
-                        "-Command", SCRIPT], env=env, capture_output=True, text=True, check=False)
+    r = lancer(["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
+                        "-Command", SCRIPT], env=env, capture_output=True, text=True)
     if r.returncode != 0:
         raise ErreurRaccourci(f"création du raccourci impossible : {r.stderr.strip()}")
     return [ligne for ligne in r.stdout.splitlines() if ligne.strip()]
