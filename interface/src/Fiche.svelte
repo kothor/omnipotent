@@ -192,6 +192,22 @@
     </p>
   {/if}
 
+  <!-- encart, comme l'infobox de Wikipédia : l'essentiel, selon le type (défini dans le catalogue des types) -->
+  {#if f.encart?.length && !edition}
+    <aside class="encart">
+      <div class="encart-titre">{f.noms[0]?.texte}</div>
+      <dl>
+        {#each f.encart as e}
+          <dt>{e.libelle}</dt>
+          <dd>
+            {#each e.valeurs as v, i}{#if i}<br />{/if}{#each v as seg, j}{#if j}{" · "}{/if}{#if seg.id}<a href={"#/objet/" + seg.id}>{seg.date ? dateFr(seg.texte) : seg.texte}</a>{:else}{seg.date ? dateFr(seg.texte) : nombreFr(seg.texte)}{/if}{/each}{/each}
+            {#if e.reste}<span class="discret"> et {e.reste} autre{e.reste > 1 ? "s" : ""}</span>{/if}
+          </dd>
+        {/each}
+      </dl>
+    </aside>
+  {/if}
+
   <!-- la note juste sous le titre, comme dans Notion ; une longue note garde ses sections de travail
        (À revoir, Ancienne note…) repliées -->
   {#if f.note && !edition}
@@ -239,7 +255,7 @@
     </dl>
   {/if}
 
-  {#if !edition && evenements.length}
+  {#if !edition && evenements.length && !f.encart?.length}
     <ul class="vie">
       {#each evenements as [libelle, g]}
         {#each g.objets as o}
