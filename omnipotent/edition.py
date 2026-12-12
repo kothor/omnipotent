@@ -402,9 +402,10 @@ def fiche(cx: sqlite3.Connection, o: str, limite_relations: int | None = 50, ent
                   "commentaire": r["commentaire"], "role": r["role"], "rang": r["rang"]}
                  for r in cx.execute("SELECT * FROM citation WHERE cible_table='objet' AND cible_id=? "
                                      "ORDER BY rang IS NULL, rang, id", (o,))]
-    historique = [dict(r) for r in cx.execute(
-        "SELECT le, auteur, action FROM historique WHERE table_nom='objet' AND ligne_id=? ORDER BY id DESC LIMIT 5",
-        (o,))]
+    historique = [{"le": r["le"], "auteur": r["auteur"], "action": r["action"],
+                   "resume": resumer_changement(cx, r["action"], r["avant"], r["apres"], r["auteur"])}
+                  for r in cx.execute("SELECT le, auteur, action, avant, apres FROM historique WHERE table_nom='objet' "
+                                      "AND ligne_id=? ORDER BY id DESC LIMIT 5", (o,))]
     return {
         "id": o, "notion_id": obj["notion_id"], "type": type_de(cx, o),
         "noms": [{"texte": r[0], "sorte": r[1]} for r in cx.execute(
@@ -451,7 +452,7 @@ def fiche_en_texte(f: dict) -> str:
             lignes += [f"   {x}" for x in (c["extrait"], c["traduction"], c["commentaire"]) if x]
     if f["historique"]:
         lignes.append("\n## Derniers changements")
-        lignes += [f"- {h['le']} {h['auteur']} : {h['action']}" for h in f["historique"]]
+        lignes += [f"- {h['le']} {h['auteur']} : {h['resume']}" for h in f["historique"]]
     return "\n".join(lignes)
 
 
@@ -501,9 +502,69 @@ def corbeille(cx: sqlite3.Connection) -> list[dict]:
 
 
 def historique(cx: sqlite3.Connection, o: str, limite: int = 20) -> list[dict]:
-    return [dict(r) for r in cx.execute(
-        "SELECT le, auteur, action, avant, apres FROM historique WHERE table_nom='objet' AND ligne_id=? "
-        "ORDER BY id DESC LIMIT ?", (o, limite))]
+    return [{**dict(r), "resume": resumer_changement(cx, r["action"], r["avant"], r["apres"], r["auteur"])}
+            for r in cx.execute("SELECT le, auteur, action, avant, apres FROM historique WHERE table_nom='objet' "
+                                "AND ligne_id=? ORDER BY id DESC LIMIT ?", (o, limite))]
+
+
+def _nom_ou_id(cx: sqlite3.Connection, o: str) -> str:
+    r = cx.execute("SELECT texte FROM nom WHERE objet_id=? ORDER BY sorte != 'principal', id LIMIT 1", (o,)).fetchone()
+    return r[0] if r else o
+
+
+def resumer_changement(cx: sqlite3.Connection, action: str, avant: str | dict | None, apres: str | dict | None,
+                       auteur: str = "", maximum: int = 6) -> str:
+    """Ce qu'un changement de l'historique a fait, en clair : « note modifiée ; lien ajouté : Géographie → Asie du sud ».
+
+    Compare les deux photos de la fiche (avant / après). Un lien se reconnaît à la fiche visée, pas au libellé
+    de son type : un libellé renommé depuis n'est pas pris pour un lien retiré puis ajouté.
+    """
+    if action == "création":
+        return "fiche créée"
+    a = json.loads(avant) if isinstance(avant, str) else (avant or {})
+    b = json.loads(apres) if isinstance(apres, str) else (apres or {})
+    if not a and not b:
+        return "réimport depuis Notion (sans détail)" if auteur == "import" else action
+    res: list[str] = []
+    if a.get("supprimee") != b.get("supprimee"):
+        res.append("mise à la corbeille" if b.get("supprimee") else "sortie de la corbeille")
+    noms_a = [n["texte"] for n in a.get("noms", [])]
+    noms_b = [n["texte"] for n in b.get("noms", [])]
+    if noms_a[:1] != noms_b[:1] and noms_a and noms_b:
+        res.append(f"nom : {noms_a[0]} → {noms_b[0]}")
+    res += [f"autre nom ajouté : {n}" for n in noms_b[1:] if n not in noms_a]
+    res += [f"autre nom retiré : {n}" for n in noms_a[1:] if n not in noms_b]
+    if a.get("type") != b.get("type") and a.get("type") and b.get("type"):
+        res.append(f"type : {a['type']} → {b['type']}")
+    if a.get("etat_redaction") != b.get("etat_redaction") and a.get("etat_redaction") and b.get("etat_redaction"):
+        res.append(f"état : {a['etat_redaction']} → {b['etat_redaction']}")
+    champs_a = {c["champ"]: c["valeur"] for c in a.get("champs", [])}
+    champs_b = {c["champ"]: c["valeur"] for c in b.get("champs", [])}
+    for c in sorted(set(champs_a) | set(champs_b)):
+        x, y = champs_a.get(c), champs_b.get(c)
+        if x == y:
+            continue
+        res.append(f"{c} : {y}" if x is None else f"{c} retiré" if y is None else f"{c} : {x} → {y}")
+    if (a.get("note") or "") != (b.get("note") or ""):
+        res.append("note ajoutée" if not a.get("note") else "note effacée" if not b.get("note") else "note modifiée")
+    terme = lambda c: c.split(":", 1)[-1]
+    cl_a, cl_b = set(a.get("classements", [])), set(b.get("classements", []))
+    res += [f"classement ajouté : {terme(c)}" for c in sorted(cl_b - cl_a)]
+    res += [f"classement retiré : {terme(c)}" for c in sorted(cl_a - cl_b)]
+    liens_a = {(o, k) for k, ids in a.get("relations", {}).items() for o in ids}
+    liens_b = {(o, k) for k, ids in b.get("relations", {}).items() for o in ids}
+    ids_a, ids_b = {o for o, _ in liens_a}, {o for o, _ in liens_b}
+    res += [f"lien ajouté : {k} → {_nom_ou_id(cx, o)}" for o, k in sorted(liens_b) if o not in ids_a]
+    res += [f"lien retiré : {k} → {_nom_ou_id(cx, o)}" for o, k in sorted(liens_a) if o not in ids_b]
+    src_a = {tuple(c) for c in a.get("citations", [])}
+    src_b = {tuple(c) for c in b.get("citations", [])}
+    res += [f"source ajoutée : {c[1] or _nom_ou_id(cx, c[0])}" for c in sorted(src_b - src_a, key=str)]
+    res += [f"source retirée : {c[1] or _nom_ou_id(cx, c[0])}" for c in sorted(src_a - src_b, key=str)]
+    if not res:
+        return ("réimport depuis Notion" if auteur == "import" else action) + " (sans changement visible)"
+    if len(res) > maximum:
+        res = res[:maximum] + [f"et {len(res) - maximum} autres changements"]
+    return " ; ".join(res)
 
 
 # -- édition ----------------------------------------------------------------------------------------

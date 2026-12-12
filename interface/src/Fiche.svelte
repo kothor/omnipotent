@@ -337,11 +337,10 @@
   <ul class="historique">
     {#each historique ?? f.historique as h}
       <li>
-        {horodatage(h.le)} — {h.auteur} : {h.action}
+        {horodatage(h.le)} — {h.auteur} : {h.resume ?? h.action}
         {#if h.avant !== undefined && (h.avant || h.apres)}
           {@const diff = differences(h.avant, h.apres)}
           {#if diff.length && h.action !== "création"}
-            <span class="discret">({diff.map((d) => d.quoi).join(", ")})</span>
             <details><summary class="discret">voir avant / après</summary>
               {#each diff as d}
                 <div class="diff"><strong>{d.quoi}</strong>
