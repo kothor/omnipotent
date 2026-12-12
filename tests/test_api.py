@@ -141,3 +141,31 @@ def test_corbeille_par_l_api(client):
     assert all(r["id"] != o for r in client.get("/api/chercher", params={"q": "makhno"}).json())
     assert client.post(f"/api/objets/{o}/restaurer").status_code == 200
     assert client.get("/api/corbeille").json() == []
+
+
+def test_vues_et_tableau(client):
+    cols = client.get("/api/types/Événement/colonnes").json()
+    assert {"sorte": "etat", "libelle": "État"} in cols and any(c["sorte"] == "lien" for c in cols)
+    page = client.post("/api/tableau", json={"type": "Événement", "limite": 5}).json()
+    assert page["total"] > 5 and len(page["lignes"]) == 5 and page["colonnes"]
+    lien = next(c for c in cols if c["sorte"] == "lien" and c["sens"] == "sortant")
+    colonnes = [{"sorte": "champ", "code": "début"}, {"sorte": lien["sorte"], "code": lien["code"]},
+                {"sorte": "axe", "code": "sorte"}]
+    page = client.post("/api/tableau", json={
+        "type": "Événement", "colonnes": colonnes, "tri": {"colonne": colonnes[0], "sens": "asc"},
+        "filtres": [{"sorte": "champ", "code": "début", "op": "apres", "valeur": "1917"}]}).json()
+    debuts = [ligne["valeurs"][0] for ligne in page["lignes"]]
+    assert debuts and all(d >= "1917" for d in debuts) and debuts == sorted(debuts)
+    page = client.post("/api/tableau", json={"type": "Événement", "filtres": [
+        {"sorte": "axe", "code": "sorte", "op": "a", "valeur": "Guerre"}]}).json()
+    assert any(ligne["nom"] == "Guerre civile russe" for ligne in page["lignes"])
+    # une vue enregistrée (fiche de type Vue), modifiable, puis à la corbeille
+    assert client.get("/api/vues", params={"type": "Événement"}).json() == []
+    v = client.post("/api/vues", json={"type": "Événement", "nom": "Guerres", "definition": {"colonnes": colonnes}}).json()["id"]
+    client.patch(f"/api/vues/{v}", json={"nom": "Guerres et traités", "definition": {"colonnes": colonnes[:1]}})
+    assert client.patch(f"/api/vues/{v}", json={"nom": "Guerres et traités"}).status_code == 200  # rien à changer
+    liste = client.get("/api/vues", params={"type": "Événement"}).json()
+    assert liste == [{"id": v, "nom": "Guerres et traités", "definition": {"colonnes": colonnes[:1]}}]
+    assert client.get("/api/vues", params={"type": "Personnage"}).json() == []
+    client.post(f"/api/objets/{v}/supprimer")
+    assert client.get("/api/vues", params={"type": "Événement"}).json() == []

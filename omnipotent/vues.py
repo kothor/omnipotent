@@ -1,0 +1,244 @@
+"""Vues : tableaux de fiches d'un type, avec colonnes, tri et filtres au choix (comme les vues de Notion).
+
+Une vue est elle-même une fiche (type « Vue », créé au premier besoin), avec deux champs : ``pour`` (le type
+qu'elle montre) et ``definition`` (JSON : colonnes, tri, filtres). Elle est donc synchronisée et historisée
+comme toute fiche.
+
+Une colonne est un dictionnaire ``{"sorte": …, "code": …}`` :
+
+- ``{"sorte": "champ", "code": "début"}`` : un champ déclaré du type (ou d'un type parent) ;
+- ``{"sorte": "lien", "code": "Personnages:Culture"}`` : les fiches liées par ce type de relation
+  (``"sens": "entrant"`` pour les liens qui arrivent sur la fiche) ;
+- ``{"sorte": "axe", "code": "sorte"}`` : les termes de cet axe de classement ;
+- ``{"sorte": "etat"}`` : état de rédaction ; ``{"sorte": "type"}`` : sous-type.
+
+Un filtre est une colonne plus ``"op"`` (contient, egal, vide, non_vide, avant, apres, a, na_pas) et ``"valeur"``.
+Le tri : ``{"colonne": <colonne ou null pour le nom>, "sens": "asc" | "desc"}`` ; seules les colonnes champ,
+état et type, et le nom, se trient.
+"""
+
+import json
+import sqlite3
+
+from omnipotent import edition as ed
+from omnipotent.temps import analyser_date
+
+NB_LIES = 5  # fiches liées montrées par cellule (le total est donné)
+
+
+def _types(cx, type_code: str) -> list[str]:
+    return ed._sous_types(cx, ed.resoudre_type(cx, type_code))
+
+
+def colonnes_disponibles(cx: sqlite3.Connection, type_code: str) -> list[dict]:
+    """Toutes les colonnes possibles pour un type : ses champs, les liens et classements que ses fiches
+    utilisent, l'état, et la sorte s'il a des sous-types."""
+    types = _types(cx, type_code)
+    marques = ",".join("?" * len(types))
+    res: list[dict] = []
+    if len(types) > 1:
+        res.append({"sorte": "type", "libelle": "Sous-type"})
+    res.append({"sorte": "etat", "libelle": "État"})
+    for c in ed.lister_champs(cx, type_code):
+        res.append({"sorte": "champ", "code": c["code"], "libelle": c["code"], "nature": c["nature"]})
+    # champs déclarés sur les sous-types
+    for r in cx.execute(f"SELECT code, nature FROM champ WHERE type_id IN ({marques}) ORDER BY code", types):
+        if not any(x.get("sorte") == "champ" and x["code"] == r[0] for x in res):
+            res.append({"sorte": "champ", "code": r[0], "libelle": r[0], "nature": r[1]})
+    for sens, col in (("sortant", "source_id"), ("entrant", "cible_id")):
+        for r in cx.execute(
+                "SELECT t.code, t.libelle, t.libelle_inverse, u.n FROM (SELECT r.type_relation_id, count(*) AS n "
+                f"FROM objet o JOIN relation r ON r.{col} = o.id WHERE o.type_id IN ({marques}) "
+                "GROUP BY r.type_relation_id) u JOIN type_relation t ON t.id = u.type_relation_id "
+                "ORDER BY u.n DESC", types):
+            libelle = r[1] if sens == "sortant" else (r[2] or f"{r[1]} (depuis {r[0].split(':', 1)[0]})")
+            res.append({"sorte": "lien", "code": r[0], "sens": sens, "libelle": libelle, "usages": r[3]})
+    for r in cx.execute(
+            "SELECT a.code, a.libelle, count(*) FROM classement c JOIN terme t ON t.id = c.terme_id "
+            f"JOIN axe a ON a.id = t.axe_id JOIN objet o ON o.id = c.objet_id WHERE o.type_id IN ({marques}) "
+            "GROUP BY a.id ORDER BY a.libelle", types):
+        res.append({"sorte": "axe", "code": r[0], "libelle": r[1] or r[0]})
+    return res
+
+
+def colonnes_par_defaut(cx: sqlite3.Connection, type_code: str) -> list[dict]:
+    """Vue « Toutes » : la sorte s'il y a des sous-types, et les champs de date."""
+    dispo = colonnes_disponibles(cx, type_code)
+    return [{k: v for k, v in c.items() if k in ("sorte", "code", "sens")} for c in dispo
+            if c["sorte"] == "type" or (c["sorte"] == "champ" and c.get("nature") == "date")]
+
+
+def _champ_ids(cx, types: list[str], code: str) -> list[str]:
+    chaine = {t for ty in types for t in ed.ascendance(cx, ty)}
+    return [r[0] for r in cx.execute(
+        f"SELECT id FROM champ WHERE code = ? AND type_id IN ({','.join('?' * len(chaine))})", (code, *chaine))]
+
+
+def _condition(cx, types: list[str], f: dict) -> tuple[str, list]:
+    """Condition SQL (sur l'objet « o ») d'un filtre."""
+    sorte, op, valeur = f.get("sorte"), f.get("op", "contient"), f.get("valeur") or ""
+    like = "%" + valeur.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+    if sorte == "etat":
+        return ("o.etat_redaction = ?", [valeur]) if op == "egal" else ("o.etat_redaction LIKE ? ESCAPE '\\'", [like])
+    if sorte == "type":
+        return ("o.type_id IN (SELECT objet_id FROM type WHERE code LIKE ? ESCAPE '\\')", [like])
+    if sorte == "champ":
+        ids = _champ_ids(cx, types, f["code"])
+        if not ids:
+            return ("0", [])
+        dans = f"v.champ_id IN ({','.join('?' * len(ids))})"
+        existe = f"EXISTS (SELECT 1 FROM valeur v WHERE v.objet_id = o.id AND {dans}"
+        if op == "vide":
+            return ("NOT " + existe + ")", ids)
+        if op == "non_vide":
+            return (existe + ")", ids)
+        if op in ("avant", "apres"):
+            try:
+                giga, reste = analyser_date(valeur).instant.en_paire()
+            except ValueError as e:
+                raise ed.ErreurEdition(f"filtre : {e}") from None
+            cmp = "<" if op == "avant" else ">="
+            return (existe + f" AND (v.date_giga, v.date_reste) {cmp} (?, ?))", [*ids, giga, reste])
+        if op == "egal":
+            return (existe + " AND (v.texte = ? COLLATE NOCASE OR v.nombre = ?))", [*ids, valeur, valeur])
+        return (existe + " AND v.texte LIKE ? ESCAPE '\\')", [*ids, like])
+    if sorte == "axe":
+        existe = ("EXISTS (SELECT 1 FROM classement c JOIN terme t ON t.id = c.terme_id JOIN axe a ON a.id = t.axe_id "
+                  "WHERE c.objet_id = o.id AND a.code = ?")
+        if op in ("vide", "na_pas") and not valeur:
+            return ("NOT " + existe + ")", [f["code"]])
+        if op == "non_vide":
+            return (existe + ")", [f["code"]])
+        cond = existe + " AND t.libelle = ? COLLATE NOCASE)"
+        return (("NOT " + cond) if op == "na_pas" else cond, [f["code"], valeur])
+    if sorte == "lien":
+        ici, autre = ("source_id", "cible_id") if f.get("sens", "sortant") == "sortant" else ("cible_id", "source_id")
+        existe = (f"EXISTS (SELECT 1 FROM relation r JOIN type_relation tr ON tr.id = r.type_relation_id "
+                  f"JOIN objet x ON x.id = r.{autre} WHERE r.{ici} = o.id AND tr.code = ? AND x.supprime_le IS NULL")
+        if op == "vide":
+            return ("NOT " + existe + ")", [f["code"]])
+        if op == "non_vide":
+            return (existe + ")", [f["code"]])
+        return (existe + f" AND EXISTS (SELECT 1 FROM nom n WHERE n.objet_id = r.{autre} AND n.texte LIKE ? "
+                "ESCAPE '\\'))", [f["code"], like])
+    raise ed.ErreurEdition(f"filtre inconnu : {f}")
+
+
+def tableau(cx: sqlite3.Connection, type_code: str, colonnes: list[dict] | None = None, tri: dict | None = None,
+            filtres: list[dict] = (), recherche: str | None = None, decalage: int = 0, limite: int = 100) -> dict:
+    """Une page du tableau : total, puis pour chaque fiche son nom et la valeur de chaque colonne."""
+    types = _types(cx, type_code)
+    colonnes = colonnes_par_defaut(cx, type_code) if colonnes is None else colonnes
+    where = [f"o.type_id IN ({','.join('?' * len(types))})", "o.supprime_le IS NULL"]
+    params: list = list(types)
+    if recherche and recherche.strip():
+        where.append("EXISTS (SELECT 1 FROM nom n WHERE n.objet_id = o.id AND n.texte LIKE ? ESCAPE '\\')")
+        params.append("%" + recherche.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%")
+    for f in filtres:
+        cond, p = _condition(cx, types, f)
+        where.append(cond)
+        params += p
+    clause = " AND ".join(where)
+    total = cx.execute(f"SELECT count(*) FROM objet o WHERE {clause}", params).fetchone()[0]
+
+    nom = "(SELECT texte FROM nom WHERE objet_id = o.id ORDER BY sorte != 'principal', id LIMIT 1)"
+    sens = "DESC" if (tri or {}).get("sens") == "desc" else "ASC"
+    col = (tri or {}).get("colonne")
+    ordre = f"{nom} COLLATE NOCASE {sens}"
+    tri_params: list = []
+    if col and col.get("sorte") == "etat":
+        ordre = f"o.etat_redaction {sens}, " + ordre
+    elif col and col.get("sorte") == "type":
+        ordre = f"(SELECT code FROM type WHERE objet_id = o.type_id) {sens}, " + ordre
+    elif col and col.get("sorte") == "champ":
+        ids = _champ_ids(cx, types, col["code"]) or [""]
+        sous = (f"(SELECT {{}} FROM valeur v WHERE v.objet_id = o.id AND v.champ_id IN ({','.join('?' * len(ids))}) "
+                "ORDER BY v.id LIMIT 1)")
+        # sans valeur : toujours à la fin ; puis dates, nombres, textes
+        ordre = (f"{sous.format('1')} IS NULL, {sous.format('v.date_giga')} {sens}, {sous.format('v.date_reste')} {sens}, "
+                 f"{sous.format('v.nombre')} {sens}, {sous.format('v.texte')} COLLATE NOCASE {sens}, {ordre}")
+        tri_params = ids * 5
+    lignes = cx.execute(f"SELECT o.id, {nom}, o.type_id, o.etat_redaction FROM objet o WHERE {clause} "
+                        f"ORDER BY {ordre} LIMIT ? OFFSET ?", [*params, *tri_params, limite, decalage]).fetchall()
+    ids = [r[0] for r in lignes]
+    codes_types = dict(cx.execute("SELECT objet_id, code FROM type").fetchall())
+    resultat = [{"id": r[0], "nom": r[1] or r[0], "valeurs": []} for r in lignes]
+    marques = ",".join("?" * len(ids))
+    for c in colonnes:
+        valeurs: dict[str, object] = {}
+        if not ids:
+            pass
+        elif c["sorte"] == "etat":
+            valeurs = {r[0]: r[3] for r in lignes}
+        elif c["sorte"] == "type":
+            valeurs = {r[0]: codes_types.get(r[2], "") for r in lignes}
+        elif c["sorte"] == "champ":
+            champs = _champ_ids(cx, types, c["code"])
+            if champs:
+                for v in cx.execute(f"SELECT * FROM valeur WHERE objet_id IN ({marques}) AND champ_id IN "
+                                    f"({','.join('?' * len(champs))}) ORDER BY id", [*ids, *champs]):
+                    valeurs.setdefault(v["objet_id"], ed._valeur_affichee(v))
+        elif c["sorte"] == "axe":
+            for r in cx.execute("SELECT c.objet_id, t.libelle FROM classement c JOIN terme t ON t.id = c.terme_id "
+                                f"JOIN axe a ON a.id = t.axe_id WHERE a.code = ? AND c.objet_id IN ({marques}) "
+                                "ORDER BY t.libelle", [c["code"], *ids]):
+                valeurs.setdefault(r[0], []).append(r[1])
+        elif c["sorte"] == "lien":
+            ici, autre = ("source_id", "cible_id") if c.get("sens", "sortant") == "sortant" else ("cible_id", "source_id")
+            for r in cx.execute(f"SELECT r.{ici}, r.{autre} FROM relation r JOIN type_relation t "
+                                f"ON t.id = r.type_relation_id JOIN objet x ON x.id = r.{autre} "
+                                f"WHERE t.code = ? AND x.supprime_le IS NULL AND r.{ici} IN ({marques}) "
+                                "ORDER BY r.ordre, r.id", [c["code"], *ids]):
+                cellule = valeurs.setdefault(r[0], {"objets": [], "total": 0})
+                cellule["total"] += 1
+                if len(cellule["objets"]) < NB_LIES:
+                    cellule["objets"].append({"id": r[1], "nom": ed.nom_principal(cx, r[1])})
+        for ligne in resultat:
+            ligne["valeurs"].append(valeurs.get(ligne["id"]))
+    return {"total": total, "colonnes": colonnes, "lignes": resultat}
+
+
+# -- vues enregistrées --------------------------------------------------------------------------------
+
+def _assurer_type_vue(e: ed.Edition) -> None:
+    """Le type « Vue » et ses deux champs, créés au premier besoin (ce sont des données, pas du code)."""
+    cx = e.cx
+    if not cx.execute("SELECT 1 FROM type WHERE code = 'Vue'").fetchone():
+        cx.execute("INSERT OR IGNORE INTO objet (id, type_id) VALUES ('type:Vue', 'type:Type')")
+        cx.execute("INSERT INTO type (objet_id, code) VALUES ('type:Vue', 'Vue')")
+        # historisé : la fiche du type part ainsi avec le prochain envoi
+        e._historiser("type:Vue", "création", None, {"type": "Type", "code": "Vue"})
+    for code in ("pour", "definition"):
+        cx.execute("INSERT OR IGNORE INTO champ (id, type_id, code, libelle, nature) VALUES (?, 'type:Vue', ?, ?, 'texte')",
+                   (f"champ:Vue:{code}", code, code))
+
+
+def lister_vues(cx: sqlite3.Connection, type_code: str) -> list[dict]:
+    if not cx.execute("SELECT 1 FROM type WHERE code = 'Vue'").fetchone():
+        return []
+    res = []
+    for r in cx.execute(
+            "SELECT o.id FROM objet o JOIN valeur p ON p.objet_id = o.id AND p.champ_id = 'champ:Vue:pour' "
+            "WHERE o.type_id = 'type:Vue' AND o.supprime_le IS NULL AND p.texte = ? ORDER BY o.cree_le, o.id",
+            (type_code,)):
+        d = cx.execute("SELECT texte FROM valeur WHERE objet_id = ? AND champ_id = 'champ:Vue:definition'",
+                       (r[0],)).fetchone()
+        res.append({"id": r[0], "nom": ed.nom_principal(cx, r[0]), "definition": json.loads(d[0]) if d else {}})
+    return res
+
+
+def creer_vue(e: ed.Edition, type_code: str, nom: str, definition: dict) -> str:
+    ed.resoudre_type(e.cx, type_code)
+    e.cx.execute("BEGIN")
+    try:
+        _assurer_type_vue(e)
+        e.cx.execute("COMMIT")
+    except BaseException:
+        e.cx.execute("ROLLBACK")
+        raise
+    return e.creer("Vue", nom, champs={"pour": type_code, "definition": json.dumps(definition, ensure_ascii=False)})
+
+
+def modifier_vue(e: ed.Edition, vue_id: str, nom: str | None = None, definition: dict | None = None) -> str:
+    champs = {"definition": json.dumps(definition, ensure_ascii=False)} if definition is not None else None
+    return e.modifier(vue_id, nom=nom, champs=champs)

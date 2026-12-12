@@ -201,3 +201,19 @@ def test_synchroniser_en_une_fois_avec_message_automatique(deux_postes):
         "recupere": True, "envoye": False, "message": "Synchronisation"}
     assert nom_de(t / "cloud.db", "Nestor Makhno") == "Nestor Makhno (pc)"
     assert nom_de(t / "pc.db", "Anarchisme") == "Anarchisme (cloud)"
+
+
+def test_une_vue_creee_passe_de_l_autre_cote(deux_postes):
+    """Le type « Vue », créé au premier besoin, doit partir avec l'envoi partiel."""
+    from omnipotent import vues
+    from omnipotent.edition import Edition
+    t = deux_postes
+    importer(ouvrir(t / "pc.db"), Export(ICI / "echantillon"))
+    envoyer(t / "pc", t / "pc.db", "Import initial")
+    recuperer(t / "cloud", t / "cloud.db")
+    cx = ouvrir(t / "pc.db")
+    vues.creer_vue(Edition(cx, "Kothor"), "Personnage", "Ma vue", {"colonnes": [{"sorte": "etat"}]})
+    cx.close()
+    assert envoyer(t / "pc", t / "pc.db", "vue")
+    assert recuperer(t / "cloud", t / "cloud.db")
+    assert [v["nom"] for v in vues.lister_vues(ouvrir(t / "cloud.db"), "Personnage")] == ["Ma vue"]

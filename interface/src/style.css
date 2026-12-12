@@ -34,7 +34,7 @@ aside { background: var(--panneau); border-right: 1px solid var(--bord); padding
 .principal-zone { min-width: 0; }
 .barre { display: flex; gap: 8px; align-items: center; padding: 10px 20px; border-bottom: 1px solid var(--bord); flex-wrap: wrap; position: sticky; top: 0; background: var(--fond); z-index: 5; }
 .barre .recherche { flex: 1; min-width: 260px; }
-main { padding: 16px 28px 60px; max-width: 1000px; }
+main { padding: 16px 28px 60px; max-width: 1300px; }
 h1 { font-size: 24px; margin: 8px 0 12px; }
 h2 { font-size: 16px; margin: 22px 0 6px; border-bottom: 1px solid var(--bord); padding-bottom: 3px; }
 .recherche { position: relative; }
@@ -99,3 +99,19 @@ button.supprimer:hover { color: var(--erreur); border-color: var(--erreur); }
 @media (prefers-color-scheme: dark) { .diff .avant { background: #4a2523; color: #f3c9c5; } .diff .apres { background: #22402a; color: #c6ecce; } }
 .entete-fiche .meta { white-space: nowrap; }
 .liste th::first-letter, .champs dt::first-letter { text-transform: uppercase; }
+.onglets { display: flex; gap: 4px; flex-wrap: wrap; border-bottom: 1px solid var(--bord); margin-bottom: 10px; }
+.onglets button { border: none; background: none; border-bottom: 2px solid transparent; border-radius: 0; padding: 6px 10px; }
+.onglets button.actif { border-bottom-color: var(--accent); color: var(--accent); font-weight: 600; }
+.outils button.actif { background: var(--accent-clair); }
+.panneau { border: 1px solid var(--bord); border-radius: 6px; padding: 10px 12px; margin: 8px 0 12px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.panneau.colonnes { display: grid; grid-template-columns: 1fr 2fr; gap: 20px; align-items: start; }
+.panneau h3 { margin: 0 0 6px; font-size: 14px; }
+.panneau .groupe { margin: 8px 0 4px; }
+.ligne-colonne { display: flex; gap: 6px; align-items: center; padding: 2px 0; }
+.ligne-colonne span { flex: 1; }
+.ligne-filtre { display: flex; gap: 6px; align-items: center; width: 100%; }
+.puce.ajout { cursor: pointer; margin: 2px; }
+.liste th.triable { cursor: pointer; user-select: none; }
+.liste th.triable:hover { color: var(--accent); }
+.liste td .puce { font-size: 0.85em; }
+.liste td .date, .liste td:has(.date) { white-space: nowrap; }

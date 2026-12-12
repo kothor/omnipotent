@@ -16,6 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from omnipotent import edition as ed
+from omnipotent import vues
 from omnipotent.base import ouvrir
 from omnipotent.synchro import ErreurSynchro, a_envoyer, envoyer, recuperer, synchroniser
 
@@ -56,6 +57,22 @@ class Lien(BaseModel):
     cible: str
     sources: list[str] = []
     extrait: str | None = None
+
+
+class Tableau(BaseModel):
+    type: str
+    colonnes: list[dict] | None = None
+    tri: dict | None = None
+    filtres: list[dict] = []
+    recherche: str | None = None
+    decalage: int = 0
+    limite: int = 100
+
+
+class Vue(BaseModel):
+    type: str | None = None
+    nom: str | None = None
+    definition: dict | None = None
 
 
 class Envoi(BaseModel):
@@ -234,6 +251,35 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
     @app.get("/api/corbeille")
     def corbeille():
         return ed.corbeille(cx())
+
+    # vues -----------------------------------------------------------------------------------------------
+    @app.get("/api/types/{code}/colonnes")
+    def colonnes(code: str):
+        return vues.colonnes_disponibles(cx(), code)
+
+    @app.post("/api/tableau")
+    def tableau(d: Tableau):
+        return vues.tableau(cx(), d.type, d.colonnes, d.tri, d.filtres, d.recherche, max(0, d.decalage),
+                            min(max(1, d.limite), 500))
+
+    @app.get("/api/vues")
+    def lister_vues(type: str):
+        return vues.lister_vues(cx(), type)
+
+    @app.post("/api/vues")
+    def creer_vue(d: Vue):
+        if not d.type or not (d.nom or "").strip():
+            raise HTTPException(400, "type et nom de la vue nécessaires")
+        return {"id": ecrire(lambda e: vues.creer_vue(e, d.type, d.nom.strip(), d.definition or {}))}
+
+    @app.patch("/api/vues/{ref}")
+    def modifier_vue(ref: str, d: Vue):
+        try:
+            return {"id": ecrire(lambda e: vues.modifier_vue(e, ref, d.nom, d.definition))}
+        except ed.ErreurEdition as e:
+            if "rien à modifier" in str(e):
+                return {"id": ref}
+            raise
 
     # synchronisation -----------------------------------------------------------------------------
     @app.post("/api/synchro/recuperer")
