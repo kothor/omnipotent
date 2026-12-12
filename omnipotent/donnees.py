@@ -237,10 +237,28 @@ def _retirer_de_l_index(cx, table: str) -> None:
 
 
 def lire(dossier: str | Path, base: str | Path = ":memory:", progres: Progres = _rien) -> sqlite3.Connection:
-    """Reconstruit toute une base SQLite à partir des fichiers texte."""
-    dossier = Path(dossier)
+    """Reconstruit toute une base SQLite à partir des fichiers texte.
+
+    Une base existante n'est jamais effacée : la nouvelle est construite à côté, puis recopiée dedans
+    (copie page à page de SQLite). Sous Windows, effacer le fichier est impossible tant que l'interface
+    le garde ouvert ; et ainsi, ce qui l'a ouvert voit tout de suite la base reconstruite.
+    """
     if str(base) != ":memory:" and Path(base).exists():
-        Path(base).unlink()
+        base = Path(base)
+        temporaire = base.with_name(base.name + ".reconstruction")
+        for f in (temporaire, temporaire.with_name(temporaire.name + "-journal")):
+            f.unlink(missing_ok=True)
+        nouvelle = lire(dossier, temporaire, progres)
+        progres("Remplacement de la base", 0, 1)
+        cible = sqlite3.connect(base, timeout=60)
+        try:
+            nouvelle.backup(cible)
+        finally:
+            cible.close()
+            nouvelle.close()
+        temporaire.unlink(missing_ok=True)
+        return ouvrir(base)
+    dossier = Path(dossier)
     cx = ouvrir(base)
     cx.execute("BEGIN")
     cx.execute("PRAGMA defer_foreign_keys = ON")

@@ -123,3 +123,25 @@ def test_mise_a_jour_partielle_fiche_effacee(tmp_path):
     assert not base.execute("SELECT 1 FROM objet WHERE id=?", (seule,)).fetchone()
     assert not base.execute("SELECT 1 FROM recherche WHERE objet_id=?", (seule,)).fetchone()
     assert not base.execute("SELECT 1 FROM historique WHERE ligne_id=?", (seule,)).fetchone()
+
+
+def test_reconstruction_sans_effacer_la_base_ouverte(tmp_path):
+    """Relire toute la base alors que l'interface la garde ouverte (sous Windows, effacer le fichier
+    échouait : « WinError 32 … utilisé par un autre processus »). La base n'est plus effacée : la
+    connexion déjà ouverte voit directement la base reconstruite."""
+    dossier, base = tmp_path / "donnees", tmp_path / "test.db"
+    cx = ouvrir(base)
+    importer(cx, Export(ICI / "echantillon"))
+    ecrire(cx, dossier)
+    ouverte = ouvrir(base)  # comme l'interface
+    attendu = ouverte.execute("SELECT count(*) FROM objet").fetchone()[0]
+    ouverte.execute("DELETE FROM recherche")  # une base abîmée, que la relecture doit réparer
+    ouverte.execute("DELETE FROM historique")
+    ouverte.commit()
+    inode = base.stat().st_ino
+    lire(dossier, base).close()
+    assert base.stat().st_ino == inode  # même fichier : jamais effacé
+    assert ouverte.execute("SELECT count(*) FROM objet").fetchone()[0] == attendu
+    assert ouverte.execute("SELECT count(*) FROM historique").fetchone()[0] > 0
+    assert not (tmp_path / "test.db.reconstruction").exists()
+    ouverte.close()
