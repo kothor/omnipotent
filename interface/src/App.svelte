@@ -51,7 +51,7 @@
         await new Promise((r) => setTimeout(r, 400));
       }
       const t = etat.travail;
-      if (t.erreur) synchro.erreur = t.erreur;
+      if (t.erreur) synchro.erreur = (etat.voyant?.couleur === "rouge" && etat.voyant.detail) || t.erreur;  // détail complet au survol du voyant
       else if (recu(t.resultat)) {
         if (t.auto) synchro.message = "Des changements venus d'ailleurs sont arrivés : ils s'afficheront en rouvrant les fiches.";
         else { synchro.message = ""; version++; }
@@ -172,11 +172,21 @@
         <div class="synchro">
           <button onclick={synchroniser} disabled={etat.travail?.en_cours}
                   title="Envoyer mes changements et récupérer ceux faits ailleurs (cloud)">⇅ Synchroniser</button>
-          {#if etat.travail?.en_cours}<span class="discret">Synchronisation… {etat.travail.etape}</span>
-          {:else if etat.a_envoyer}<span class="a-envoyer" title={etat.sauvegarde_auto ? `Synchronisation automatique toutes les ${Math.round(etat.sauvegarde_auto / 60)} minutes` : ""}>● Changements pas encore synchronisés</span>
-          {:else if etat.travail?.fini_le && !etat.travail.erreur}<span class="discret">✓ Synchronisé à {heure(etat.travail.fini_le)}</span>{/if}
+          {#if etat.voyant}
+            {@const v = etat.voyant}
+            <span class={"voyant " + v.couleur}
+                  title={[v.detail, v.complet && v.complet !== v.detail ? v.complet : ""].filter(Boolean).join("\n\n")}>
+              <span class="pastille" aria-hidden="true"></span>
+              {#if v.couleur === "en-cours"}Synchronisation… {etat.travail.etape}
+              {:else}{v.texte + (v.le ? " à " + heure(v.le) : "")}{/if}
+            </span>
+          {:else if etat.travail?.en_cours}<span class="discret">Synchronisation… {etat.travail.etape}</span>{/if}
         </div>
       {/if}
+      {#each etat?.presences ?? [] as p (p.poste)}
+        <span class="presence" title={`Marque posée à ${heure(p.depuis)}, dernier signe de vie à ${heure(p.vu_le)}. Éviter de modifier les mêmes fiches en même temps.`}>
+          {p.poste === "cloud" ? "☁" : "🖥"} {p.libelle} depuis {heure(p.depuis)}</span>
+      {/each}
       {#if etat}<span class="discret">auteur : {etat.auteur}</span>{/if}
       {#if etat?.quitter}<button class="quitter" onclick={() => demanderQuitter()} title="Arrêter omnipotent">Quitter</button>{/if}
     </header>

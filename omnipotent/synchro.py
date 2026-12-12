@@ -13,12 +13,14 @@ Règle d'usage : récupérer avant de travailler, envoyer après. Ne pas modifie
 aux deux endroits en même temps : git le signalerait comme conflit, et rien ne serait écrasé.
 """
 
+import json
 import sqlite3
-import subprocess
 from pathlib import Path
 
+from omnipotent import presence
 from omnipotent.base import ouvrir
 from omnipotent.donnees import CATALOGUES, Progres, _rien, ecrire, lire, mettre_a_jour
+from omnipotent.processus import lancer
 
 # au-delà, tout relire est plus rapide que de mettre à jour fiche par fiche
 MAXIMUM_PARTIEL = 15000
@@ -34,15 +36,15 @@ _GIT = ["git", "-c", "core.autocrlf=false", "-c", "core.safecrlf=false"]
 
 
 def _git(dossier: Path, *args: str) -> str:
-    r = subprocess.run([*_GIT, "-C", str(dossier), *args], check=False, capture_output=True, text=True,
-                       encoding="utf-8", errors="replace")
+    r = lancer([*_GIT, "-C", str(dossier), *args], capture_output=True, text=True,
+               encoding="utf-8", errors="replace")
     if r.returncode != 0:
         raise ErreurSynchro(f"git {' '.join(args)} a échoué :\n{r.stderr.strip() or r.stdout.strip()}")
     return r.stdout.strip()
 
 
 def _ok(dossier: Path, *args: str) -> bool:
-    return subprocess.run([*_GIT, "-C", str(dossier), *args], check=False, capture_output=True).returncode == 0
+    return lancer([*_GIT, "-C", str(dossier), *args], capture_output=True).returncode == 0
 
 
 def _branche(dossier: Path) -> str:
@@ -147,6 +149,8 @@ def _fichiers_changes(donnees: Path, avant: str) -> tuple[list[str], list[str], 
     morceaux = [m for m in sortie.split("\0") if m]
     modifies, supprimes, catalogues = [], [], []
     for statut, chemin in zip(morceaux[::2], morceaux[1::2], strict=True):
+        if chemin.startswith(presence.DOSSIER + "/"):
+            continue  # marques de présence : pas dans la base
         if chemin.startswith("catalogues/") and chemin.endswith(".jsonl") and chemin[11:-6] in CATALOGUES:
             catalogues.append(chemin[11:-6])
             continue
@@ -190,6 +194,9 @@ def recuperer(donnees: str | Path, base: str | Path, progres: Progres = _rien) -
         ouvrir(base).close()  # dépôt encore vide : base vide
     else:
         changes = _fichiers_changes(donnees, avant) if base.exists() else None
+        if changes is not None and not any(changes):
+            _ecrire_repere(donnees, base)  # seulement des marques de présence : la base n'a pas changé
+            return False
         if changes is not None:
             progres("Mise à jour des fiches", 0, len(changes[0]) + len(changes[1]))
             cx = ouvrir(base)
@@ -205,12 +212,16 @@ def recuperer(donnees: str | Path, base: str | Path, progres: Progres = _rien) -
     return True
 
 
-def envoyer(donnees: str | Path, base: str | Path, message: str, auteur: str = "Kothor") -> bool:
-    """Écrit les fichiers, puis commit et push s'il y a des changements. Renvoie True si envoyé."""
+def envoyer(donnees: str | Path, base: str | Path, message: str, auteur: str = "Kothor",
+            poste: str | None = None) -> bool:
+    """Écrit les fichiers, puis commit et push s'il y a des changements. Renvoie True si envoyé.
+    ``poste`` : sa marque de présence, s'il en a une, est remise à l'heure au passage."""
     donnees, base = Path(donnees), Path(base)
     _ecrire_changes(donnees, base)
     _git(donnees, "add", "-A")
     if not _ok(donnees, "diff", "--cached", "--quiet"):  # vrais changements seulement
+        if presence.rafraichir(donnees, poste):
+            _git(donnees, "add", "-A")
         _git(donnees, "-c", f"user.name={auteur}", "-c", "user.email=omnipotent@localhost",
              "commit", "-q", "-m", message)
     elif not _en_avance(donnees):
@@ -244,7 +255,7 @@ def message_automatique(base: str | Path) -> str:
 
 
 def synchroniser(donnees: str | Path, base: str | Path, auteur: str = "Kothor", message: str | None = None,
-                 progres: Progres = _rien) -> dict:
+                 progres: Progres = _rien, poste: str | None = None) -> dict:
     """Récupère puis envoie, en une fois : ce que fait le bouton « Synchroniser » (et la sauvegarde
     automatique). Le message, s'il n'est pas donné, est écrit à partir des fiches changées."""
     donnees, base = Path(donnees), Path(base)
@@ -256,6 +267,8 @@ def synchroniser(donnees: str | Path, base: str | Path, auteur: str = "Kothor", 
         _ecrire_changes(donnees, base)
         _git(donnees, "add", "-A")
         if not _ok(donnees, "diff", "--cached", "--quiet"):
+            if presence.rafraichir(donnees, poste):  # signe de vie, dans un envoi qui a lieu de toute façon
+                _git(donnees, "add", "-A")
             _git(donnees, "-c", f"user.name={auteur}", "-c", "user.email=omnipotent@localhost",
                  "commit", "-q", "-m", message)
             if _lire_repere(base)[0] == avant:
@@ -273,3 +286,99 @@ def synchroniser(donnees: str | Path, base: str | Path, auteur: str = "Kothor", 
             if essai:  # l'autre côté a encore envoyé entre-temps : un second tour, puis on abandonne
                 raise
     raise AssertionError("inaccessible")
+
+
+# présence -----------------------------------------------------------------------------------------
+
+def _enregistrer_annexe(donnees: Path, base: Path, fichier: Path, message: str, auteur: str) -> bool:
+    """Enregistre (commit) le seul fichier donné, hors base, puis l'envoie si possible. Renvoie True
+    si c'est envoyé ; sinon il partira avec la prochaine synchronisation.
+
+    Le repère de la base est avancé à la nouvelle version (la base y correspond toujours : le fichier
+    n'en fait pas partie), en gardant le compte des changements pas encore envoyés."""
+    relatif = fichier.relative_to(donnees).as_posix()
+    _git(donnees, "add", "-A", "--", relatif)
+    if _ok(donnees, "diff", "--cached", "--quiet", "--", relatif):
+        return False
+    avant = _version(donnees)
+    _git(donnees, "-c", f"user.name={auteur}", "-c", "user.email=omnipotent@localhost",
+         "commit", "-q", "-m", message, "--", relatif)
+    if base.exists():
+        version, dernier = _lire_repere(base)
+        if version == avant and dernier is not None:
+            _repere(base).write_text(f"{_version(donnees)}\n{dernier}\n", encoding="utf-8")
+    if not _a_une_origine(donnees):
+        return False
+    if _ok(donnees, "push", "-q", "-u", "origin", _branche(donnees)):
+        return True
+    # l'autre côté a envoyé entre-temps : on récupère (ce qui rejoue ce changement par-dessus), et on réessaie
+    try:
+        if base.exists():
+            recuperer(donnees, base)
+        else:
+            _git(donnees, "pull", "-q", "--rebase", "origin", _branche(donnees))
+    except ErreurSynchro:
+        _ok(donnees, "rebase", "--abort")
+        return False
+    return _ok(donnees, "push", "-q", "-u", "origin", _branche(donnees))
+
+
+def poser_presence(donnees: str | Path, base: str | Path, poste: str, qui: str) -> dict:
+    """Pose la marque « <qui> travaille <sur le PC / dans le cloud> depuis … » et l'envoie."""
+    donnees, base = Path(donnees), Path(base)
+    m = presence.marque(poste, qui)
+    f = presence.ecrire(donnees, m)
+    envoye = _enregistrer_annexe(donnees, base, f, f"{presence.libelle(m)} (début)", qui)
+    return {**presence.completer(m), "envoye": envoye}
+
+
+def retirer_presence(donnees: str | Path, base: str | Path, poste: str, qui: str = "omnipotent") -> bool:
+    """Retire la marque du poste (fin de session) et l'envoie. Renvoie False s'il n'y en avait pas."""
+    donnees, base = Path(donnees), Path(base)
+    f = presence.chemin(donnees, poste)
+    if not f.exists():
+        return False
+    try:
+        m = json.loads(f.read_text(encoding="utf-8"))
+    except ValueError:
+        m = {"poste": poste, "qui": qui}
+    f.unlink()
+    _enregistrer_annexe(donnees, base, f, f"{presence.libelle(m)} : fin", m.get("qui") or qui)
+    return True
+
+
+def presences(donnees: str | Path, distant: bool = False) -> list[dict]:
+    """Marques de présence. ``distant`` : telles qu'elles sont sur le dépôt partagé en ce moment (un
+    simple téléchargement, sans rien changer aux fichiers ni à la base) ; sans internet, celles du
+    dossier local."""
+    donnees = Path(donnees)
+    if distant and _a_une_origine(donnees) and _ok(donnees, "symbolic-ref", "-q", "HEAD"):
+        branche = _branche(donnees)
+        _ok(donnees, "fetch", "-q", "origin", branche)  # sans internet : la dernière copie connue
+        ref = f"origin/{branche}"
+        if _ok(donnees, "rev-parse", "--verify", "-q", ref):
+            try:
+                noms = _git(donnees, "ls-tree", "--name-only", f"{ref}:{presence.DOSSIER}").split()
+            except ErreurSynchro:
+                noms = []  # pas encore de dossier de présence
+            return presence.lire_textes({n[:-5]: _git(donnees, "show", f"{ref}:{presence.DOSSIER}/{n}")
+                                         for n in noms if n.endswith(".json")})
+    dossier = donnees / presence.DOSSIER
+    textes = {f.stem: f.read_text(encoding="utf-8") for f in sorted(dossier.glob("*.json"))} if dossier.exists() else {}
+    return presence.lire_textes(textes)
+
+
+def raison_echec(message: str) -> str:
+    """Raison courte et lisible d'un échec de synchronisation (le message complet reste disponible)."""
+    bas = message.lower()
+    if message.startswith("Conflit"):
+        return "Conflit : la même fiche a été modifiée des deux côtés (rien n'est perdu ; demander à Claude)."
+    reseau = ("could not resolve host", "unable to access", "failed to connect", "connection timed out",
+              "network is unreachable", "could not read from remote", "connexion", "timed out")
+    if any(r in bas for r in reseau):
+        return "Pas d'internet, ou GitHub injoignable : nouvel essai à la prochaine synchronisation."
+    if "authentication" in bas or "permission denied" in bas or "403" in bas:
+        return "Accès à GitHub refusé (identifiants à vérifier)."
+    if "refusé" in bas or "rejected" in bas:
+        return "Envoi refusé : l'autre côté a envoyé des changements entre-temps ; resynchroniser."
+    return message.strip().splitlines()[0] if message.strip() else "Erreur inconnue"

@@ -18,6 +18,12 @@ Exemples :
     python -m omnipotent lier <id> "Membres" <id>
 Après des modifications : « envoyer "message" » pour les partager.
 
+Présence (Claude, avant de modifier depuis le cloud) :
+    python -m omnipotent presence                       qui travaille en ce moment, et où
+    python -m omnipotent presence poser                 « Claude travaille dans le cloud » (vu sur le PC)
+    python -m omnipotent presence retirer               à la fin du travail
+Les commandes qui modifient avertissent si Kothor travaille sur le PC à ce moment-là.
+
 Dossiers par défaut : données dans ../omnipotent-donnees (à côté du dossier du code),
 base dans omnipotent.db (dans le dossier du code). Modifiables avec --donnees et --base.
 """
@@ -28,8 +34,17 @@ import sys
 from pathlib import Path
 
 from omnipotent import edition as ed
+from omnipotent import presence as pr
 from omnipotent.base import ouvrir
-from omnipotent.synchro import ErreurSynchro, envoyer, recuperer, synchroniser
+from omnipotent.synchro import (
+    ErreurSynchro,
+    envoyer,
+    poser_presence,
+    presences,
+    recuperer,
+    retirer_presence,
+    synchroniser,
+)
 
 RACINE = Path(__file__).resolve().parent.parent
 
@@ -42,6 +57,8 @@ def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="omnipotent")
     p.add_argument("--donnees", default=str(RACINE.parent / "omnipotent-donnees"))
     p.add_argument("--base", default=str(RACINE / "omnipotent.db"))
+    p.add_argument("--poste", help="nom de ce poste pour la présence (par défaut : « pc » pour l'interface, "
+                                   "« cloud » pour la ligne de commande)")
     sous = p.add_subparsers(dest="commande", required=True)
     imp = sous.add_parser("importer", help="importer un export Notion")
     imp.add_argument("export")
@@ -60,12 +77,19 @@ def main(argv: list[str] | None = None) -> int:
     ihm.add_argument("--recuperer", action="store_true", help="récupérer les données à l'ouverture")
     ihm.add_argument("--sauvegarde-auto", type=float, default=3, metavar="MINUTES",
                      help="synchroniser les changements toutes les N minutes (0 : jamais)")
+    pre = sous.add_parser("presence", help="qui travaille en ce moment (PC, cloud) ; poser ou retirer sa marque")
+    pre.add_argument("action", nargs="?", choices=["voir", "poser", "retirer"], default="voir")
+    pre.add_argument("--qui", default="Claude", help="nom affiché (par défaut : Claude)")
     sous.add_parser("organiser", help="ranger les catégories Notion par axe (univers…), dater et nommer les liens")
     rac = sous.add_parser("raccourci", help="Windows : raccourci « omnipotent » avec le logo")
     rac.add_argument("--sans-bureau", action="store_true", help="seulement dans le dossier d'omnipotent")
     _commandes_edition(sous)
     a = p.parse_args(argv)
     try:
+        if a.commande in MODIFIENT | {"envoyer", "synchroniser"}:
+            _avertir_si_occupe(a)
+        if a.commande == "presence":
+            return _presence(a)
         if a.commande in COMMANDES_EDITION:
             return _edition(a)
         if a.commande == "interface":
@@ -99,16 +123,58 @@ def main(argv: list[str] | None = None) -> int:
             print(r.resume(), f"— rapport : {a.rapport}")
         elif a.commande == "recuperer":
             print("Base reconstruite." if recuperer(a.donnees, a.base) else "Déjà à jour.")
+            for m in presences(a.donnees):
+                if m["active"] and m.get("poste") != _poste(a):
+                    print(f"{m['libelle']} depuis {m['depuis']}.")
         elif a.commande == "synchroniser":
-            r = synchroniser(a.donnees, a.base, a.auteur, a.message)
+            r = synchroniser(a.donnees, a.base, a.auteur, a.message, poste=_poste(a))
             print(("Récupéré. " if r["recupere"] else "") + (f"Envoyé : {r['message']}" if r["envoye"]
                                                               else "Rien à envoyer."))
         elif a.commande == "envoyer":
-            print("Changements envoyés." if envoyer(a.donnees, a.base, a.message, a.auteur)
+            print("Changements envoyés." if envoyer(a.donnees, a.base, a.message, a.auteur, _poste(a))
                   else "Aucun changement à envoyer.")
     except (ErreurSynchro, ed.ErreurEdition) as e:
         print(e, file=sys.stderr)
         return 1
+    return 0
+
+
+MODIFIENT = {"creer", "modifier", "lier", "delier", "supprimer", "restaurer"}
+
+
+def _poste(a) -> str:
+    return a.poste or ("pc" if a.commande == "interface" else "cloud")
+
+
+def _avertir_si_occupe(a) -> None:
+    """Avant de modifier : prévient si un autre poste travaille en ce moment (marque à jour sur GitHub)."""
+    if not Path(a.donnees).exists():
+        return
+    texte = pr.avertissement(presences(a.donnees, distant=True), _poste(a))
+    if texte:
+        print(texte, file=sys.stderr)
+
+
+def _presence(a) -> int:
+    if not Path(a.donnees).exists():
+        raise ErreurSynchro(f"pas de dossier de données {a.donnees}")
+    poste = _poste(a)
+    if a.action == "poser":
+        texte = pr.avertissement(presences(a.donnees, distant=True), poste)
+        m = poser_presence(a.donnees, a.base, poste, a.qui)
+        if texte:
+            print(texte, file=sys.stderr)
+        print(f"Marque posée : {m['libelle']} depuis {m['depuis']}"
+              + ("." if m["envoye"] else " (pas encore envoyée : elle partira avec le prochain envoi)."))
+    elif a.action == "retirer":
+        print("Marque retirée." if retirer_presence(a.donnees, a.base, poste, a.qui) else "Pas de marque à retirer.")
+    else:
+        toutes = presences(a.donnees, distant=True)
+        for m in toutes:
+            etat = "" if m["active"] else " — périmée (plus de signe de vie depuis plusieurs heures)"
+            print(f"{m['libelle']} depuis {m['depuis']} (dernier signe de vie : {m.get('vu_le')}){etat}")
+        if not toutes:
+            print("Aucune marque de présence : personne ne travaille en ce moment.")
     return 0
 
 
@@ -176,7 +242,7 @@ def _interface(a) -> int:
         serveur.should_exit = True
 
     app = creer_app(a.base, donnees, a.auteur, recuperer_au_demarrage=a.recuperer, arreter=arreter,
-                    sauvegarde_auto=a.sauvegarde_auto * 60 or None)
+                    sauvegarde_auto=a.sauvegarde_auto * 60 or None, poste=_poste(a))
     serveur = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=a.port, log_level="warning",
                                             log_config=None))
     print(f"Interface sur {url} (bouton « Quitter » ou Ctrl+C pour arrêter)")
