@@ -5,6 +5,7 @@
   import Liste from "./Liste.svelte";
   import Fiche from "./Fiche.svelte";
   import Nouveau from "./Nouveau.svelte";
+  import Essais from "./Essais.svelte";
   import { univers, choisirUnivers } from "./univers.svelte.js";
 
   let etat = $state(null);
@@ -27,6 +28,16 @@
       if (route.page === "chercher" && route.param) api.chercher(route.param, undefined, u).then((r) => (resultats = r));
     }
   });
+  let essais = $state(false);  // panneau « Essayer une PR » ouvert
+  // retour d'une version d'essai (bouton « Fermer l'essai ») : on l'arrête et on efface sa copie
+  if (new URLSearchParams(location.search).has("fermer-essai")) {
+    history.replaceState(null, "", location.pathname + location.hash);
+    api.fermerEssai().then(async () => {
+      synchro.message = "Version d'essai fermée : tu es revenu à la version normale.";
+      try { etat = await api.etat(); } catch {}
+    })
+      .catch((e) => (synchro.erreur = "Fermeture de l'essai : " + e.message));
+  }
   let codeServeur = null;  // empreinte du code du serveur : si elle change (mise à jour), on recharge
 
   async function chargerTypes() {
@@ -121,6 +132,14 @@
     <p>Tu peux fermer cet onglet. Pour reprendre : double-cliquer sur le raccourci « omnipotent » (ou sur omnipotent.bat).</p>
   </div>
 {:else}
+{#if etat?.essai}
+  <div class="bandeau-essai">
+    🧪 <strong>Version d'essai : PR #{etat.essai.numero}</strong>{etat.essai.titre ? " — " + etat.essai.titre : ""}.
+    Tes changements ne seront pas gardés (copie de ta base, rien n'est synchronisé).
+    <a class="bouton" href={etat.essai.retour + "?fermer-essai=1"}>Fermer l'essai et revenir</a>
+  </div>
+{/if}
+{#if essais}<Essais onfermer={() => (essais = false)} />{/if}
 <div class="cadre">
   <aside>
     <a class="logo" href="#/"><img src="/logo.svg" alt="" />omnipotent</a>
@@ -188,7 +207,16 @@
           {p.poste === "cloud" ? "☁" : "🖥"} {p.libelle} depuis {heure(p.depuis)}</span>
       {/each}
       {#if etat}<span class="discret">auteur : {etat.auteur}</span>{/if}
-      {#if etat?.quitter}<button class="quitter" onclick={() => demanderQuitter()} title="Arrêter omnipotent">Quitter</button>{/if}
+      {#if etat?.essais}
+        {#if etat.essais.statut === "lance"}
+          <a class="bouton" href={etat.essais.url} title="Une version d'essai tourne : la rouvrir">🧪 Essai PR #{etat.essais.numero} en cours</a>
+          <button onclick={async () => { try { await api.fermerEssai(); etat = await api.etat(); } catch (e) { synchro.erreur = e.message; } }}
+                  title="Arrêter la version d'essai et effacer sa copie de la base">Arrêter l'essai</button>
+        {:else}
+          <button onclick={() => (essais = true)} title="Ouvrir la version d'une PR sur une copie de la base, avant de la fusionner">🧪 Essayer une PR</button>
+        {/if}
+      {/if}
+      {#if etat?.quitter && !etat?.essai}<button class="quitter" onclick={() => demanderQuitter()} title="Arrêter omnipotent">Quitter</button>{/if}
     </header>
     {#if quitter === "confirmer"}
       <p class="erreur">Des changements ne sont pas encore synchronisés. Ils restent enregistrés sur ce PC, mais ne seront
@@ -232,7 +260,7 @@
       {:else}
         <h1>Bienvenue</h1>
         <p>Choisir un type à gauche, ou chercher une fiche en haut.</p>
-        <p class="discret">Les changements sont synchronisés avec le cloud automatiquement toutes les quelques minutes, et à la demande avec « Synchroniser ».</p>
+        {#if etat?.synchro}<p class="discret">Les changements sont synchronisés avec le cloud automatiquement toutes les quelques minutes, et à la demande avec « Synchroniser ».</p>{/if}
       {/if}
     </main>
   </div>

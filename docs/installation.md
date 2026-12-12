@@ -54,6 +54,16 @@ Tout se fait seul. Seule précaution : ne pas modifier la même
 fiche sur le PC et dans le cloud en même temps ; si ça arrive, rien n'est perdu : un message « Conflit »
 s'affiche, et il suffit de demander à Claude.
 
+## Essayer une PR avant de la fusionner
+
+1. Dans omnipotent, bouton **🧪 Essayer une PR** en haut. La liste des PR ouvertes s'affiche (numéro et titre).
+2. **Essayer** à côté de la PR voulue. omnipotent télécharge son code et recopie ta base (quelques secondes
+   à une minute), puis ouvre la version d'essai dans le même onglet. Un **bandeau jaune** le rappelle :
+   tout ce que tu y modifies reste dans la copie, rien n'est synchronisé ni envoyé.
+3. **Fermer l'essai et revenir** (dans le bandeau) : l'essai s'arrête, la copie est effacée, et tu reviens à
+   la version normale. Si la PR te plaît, tu la fusionnes ensuite sur GitHub ; au lancement suivant,
+   omnipotent se met à jour avec elle.
+
 ## Depuis le cloud (sans le PC)
 
 Demander à Claude dans le projet : il récupère les mêmes données, fait les changements avec la ligne de commande
