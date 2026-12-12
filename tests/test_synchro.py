@@ -41,9 +41,7 @@ def test_pc_vers_cloud_et_retour(deux_postes):
     assert recuperer(t / "cloud", base_cloud)
     assert nom_de(base_cloud, "Guerre civile russe") == "Guerre civile russe"
     # dans le cloud : une modification, puis envoi
-    cx = ouvrir(base_cloud)
-    cx.execute("UPDATE nom SET texte='Guerre civile russe (1917-1922)' WHERE texte='Guerre civile russe'")
-    cx.close()
+    _editer(base_cloud, "Guerre civile russe", "Guerre civile russe (1917-1922)", "Claude")
     assert envoyer(t / "cloud", base_cloud, "Précision du titre", auteur="Claude")
     # sur le PC : récupération de la modification
     assert recuperer(t / "pc", base_pc)
@@ -59,18 +57,14 @@ def test_envoi_refuse_si_l_autre_cote_a_change(deux_postes):
     envoyer(t / "pc", t / "pc.db", "Import initial")
     recuperer(t / "cloud", t / "cloud.db")
     for poste, titre in (("cloud", "A"), ("pc", "B")):
-        cx = ouvrir(t / f"{poste}.db")
-        cx.execute("UPDATE nom SET texte=? WHERE texte='Anarchisme'", (titre,))
-        cx.close()
+        _editer(t / f"{poste}.db", "Anarchisme", titre, "Kothor")
     envoyer(t / "cloud", t / "cloud.db", "cloud d'abord")
     with pytest.raises(ErreurSynchro, match="refusé"):
         envoyer(t / "pc", t / "pc.db", "pc ensuite")
 
 
 def _modifier(base, ancien, nouveau):
-    cx = ouvrir(base)
-    cx.execute("UPDATE nom SET texte=? WHERE texte=?", (nouveau, ancien))
-    cx.close()
+    _editer(base, ancien, nouveau, "Kothor")
 
 
 def test_changements_sur_des_fiches_differentes_se_rejoignent(deux_postes):
@@ -160,3 +154,29 @@ def test_aller_retour_avec_la_conversion_des_fins_de_ligne_de_windows(deux_poste
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(config))
     test_recuperer_ne_perd_pas_les_changements_pas_encore_envoyes(deux_postes)
     assert not envoyer(deux_postes / "pc", deux_postes / "pc.db", "rien")
+
+
+def test_recuperer_ne_relit_que_les_fiches_changees(deux_postes, monkeypatch):
+    t = deux_postes
+    importer(ouvrir(t / "pc.db"), Export(ICI / "echantillon"))
+    envoyer(t / "pc", t / "pc.db", "Import initial")
+    recuperer(t / "cloud", t / "cloud.db")
+    _editer(t / "cloud.db", "Anarchisme", "Anarchisme (cloud)", "Claude")
+    envoyer(t / "cloud", t / "cloud.db", "cloud", auteur="Claude")
+    _editer(t / "pc.db", "Nestor Makhno", "Nestor Makhno (pc)", "Kothor")  # pas encore envoyé
+
+    import omnipotent.synchro as s
+
+    def interdit(*a, **k):
+        raise AssertionError("tout relire n'aurait pas dû être nécessaire")
+    monkeypatch.setattr(s, "lire", interdit)
+    etapes = []
+    assert recuperer(t / "pc", t / "pc.db", progres=lambda e, f, n: etapes.append(e))
+    assert "Mise à jour des fiches" in etapes
+    assert nom_de(t / "pc.db", "Anarchisme") == "Anarchisme (cloud)"
+    assert nom_de(t / "pc.db", "Nestor Makhno") == "Nestor Makhno (pc)"
+    assert s.non_envoyes(t / "pc.db") == 0  # mis de côté (commit local), il reste à l'envoyer
+    assert envoyer(t / "pc", t / "pc.db", "pc")
+    monkeypatch.undo()
+    recuperer(t / "cloud", t / "cloud.db")
+    assert nom_de(t / "cloud.db", "Nestor Makhno") == "Nestor Makhno (pc)"

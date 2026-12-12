@@ -82,3 +82,8 @@ blockquote.traduction { color: var(--discret); }
 .commentaire { color: var(--discret); font-size: .92em; margin-top: 2px; }
 .provenance { margin-top: 14px; font-size: 12px; }
 h3.discret { font-size: 14px; margin: 14px 0 4px; }
+
+.progression { max-width: 560px; margin: 60px auto; }
+.progression progress { width: 100%; height: 14px; }
+.arrete { max-width: 560px; margin: 120px auto; text-align: center; }
+button.quitter { margin-left: auto; }

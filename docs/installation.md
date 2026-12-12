@@ -34,11 +34,14 @@ complémentaires », puis « Exécuter quand même » (ces fichiers viennent du 
 
 ## À chaque fois : travailler
 
-1. Double-cliquer sur `omnipotent\omnipotent.bat`. Il met le programme à jour, **récupère** les changements
-   faits dans le cloud, puis ouvre l'interface dans le navigateur (http://127.0.0.1:8765).
+1. Double-cliquer sur `omnipotent\omnipotent.bat`. Une fenêtre noire met le programme à jour en quelques
+   secondes, puis disparaît, et l'interface s'ouvre dans le navigateur (http://127.0.0.1:8765). Elle affiche
+   la **récupération** des changements faits dans le cloud, avec sa progression : seules les fiches modifiées
+   sont relues, c'est donc rapide sauf après un gros changement (un réimport par exemple).
 2. Travailler dans le navigateur.
 3. Avant de partir : dans la barre du haut, écrire en quelques mots ce qui a changé, puis **Envoyer**.
-4. Fermer la fenêtre noire pour arrêter.
+4. Bouton **Quitter** (en haut à droite) pour arrêter. S'il reste des changements pas envoyés, il le signale.
+   Relancer `omnipotent.bat` alors que le programme tourne déjà ouvre simplement un nouvel onglet.
 
 Règle simple : récupérer avant de travailler (le lanceur le fait), envoyer après. Ne pas modifier la même
 fiche sur le PC et dans le cloud en même temps ; si ça arrive, rien n'est perdu : un message « Conflit »
@@ -65,6 +68,8 @@ python3 -m venv .venv && .venv/bin/pip install -e .
 ## En cas de souci
 
 - « git n'est pas reconnu » ou « Python n'est pas installé » : refaire l'étape 1 ou 2, puis fermer et rouvrir la fenêtre.
-- La récupération échoue : le message dit pourquoi ; l'interface s'ouvre quand même sur la version locale.
-  Copier le message à Claude.
+- La récupération échoue : le message s'affiche en rouge dans l'interface, qui reste utilisable sur la version
+  locale. Copier le message à Claude.
+- Rien ne s'ouvre : le fichier `omnipotent.log` (dans le dossier du programme) contient l'explication ; le
+  copier à Claude.
 - Le port 8765 est déjà pris : `".venv\Scripts\python.exe" -m omnipotent interface --port 8766`.

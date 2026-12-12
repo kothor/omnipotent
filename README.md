@@ -24,7 +24,8 @@ python -m omnipotent importer export.zip  # (ré)importe un export Notion
 Interface dans le navigateur (adresse http://127.0.0.1:8765, sur la machine seulement) :
 
 ```
-python -m omnipotent interface            # Ctrl+C pour l'arrêter
+python -m omnipotent interface            # bouton « Quitter » ou Ctrl+C pour l'arrêter
+python -m omnipotent interface --recuperer  # récupère d'abord les données (progression affichée)
 ```
 
 Pour modifier l'interface elle-même : sources dans `interface/` (Svelte), puis `npm run build` dans ce dossier,
@@ -46,3 +47,5 @@ python -m omnipotent historique <id>
 `--json` donne une sortie lisible par un programme. Une note longue peut venir d'un fichier (`--note-fichier`).
 
 Règle : récupérer avant de travailler, envoyer après, et ne pas modifier la même fiche sur le PC et dans le cloud en même temps.
+Toujours modifier par ces commandes, l'interface ou l'API (jamais directement en SQL) : l'envoi ne réécrit que les
+fiches qui ont une nouvelle ligne d'historique.
