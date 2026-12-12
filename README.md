@@ -7,6 +7,10 @@ Application locale pour la base de worldbuilding, pour remplacer Notion.
 
 Dépôt privé. Le travail doit pouvoir continuer aussi bien depuis le PC que depuis le cloud.
 
+## Installation sur le PC
+
+Voir [docs/installation.md](docs/installation.md) (Windows : deux fichiers à double-cliquer).
+
 ## Utilisation
 
 Dossiers : le code dans `omnipotent/`, les données dans `omnipotent-donnees/` juste à côté.

@@ -1,6 +1,8 @@
 # Journal des changements
 
 ## v0.0.2 (en cours)
+- Installation sur le PC : guide pas à pas (docs/installation.md), `installer-windows.bat` (une fois) et `omnipotent.bat` (à chaque fois : mise à jour du code, récupération des données, ouverture de l'interface).
+- Compatibilité Windows : fichiers de données écrits avec des fins de ligne « \n » sur tous les systèmes (sinon chaque envoi depuis Windows aurait modifié tous les fichiers), sorties de git lues en UTF-8. Les tests tournent maintenant aussi sous Windows, avec le Python le plus récent.
 - Interface locale dans le navigateur (`python -m omnipotent interface`) : types et sous-types avec leurs comptes, liste par type (filtre, pages de 100), recherche avec suggestions, fiche complète (champs, classements, relations dans les deux sens, note mise en forme, sources, historique), édition simple (nom, autres noms, état, champs, note, classements, liens, source des changements), création de fiche, boutons Récupérer / Envoyer. Les liens des notes importées ouvrent la fiche dans omnipotent. L'interface est livrée déjà construite : sur le PC, seul Python est nécessaire.
 - API locale JSON (FastAPI, `/api/…`, documentation sur `/api/docs`), sur les mêmes fonctions que la ligne de commande ; n'écoute que sur la machine elle-même.
 - `types-relation --pour` beaucoup plus rapide sur la base complète (0,2 s au lieu de 39 s) ; il propose les liens de toute la famille du type.

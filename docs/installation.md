@@ -1,0 +1,66 @@
+# Installer omnipotent sur le PC
+
+Tout se passe dans **un seul dossier dédié**. Il contiendra deux sous-dossiers, côte à côte :
+`omnipotent` (le programme) et `omnipotent-donnees` (la base, en fichiers texte).
+
+Durée : environ 15 minutes, dont la plupart en téléchargements. Rien n'est payant.
+
+## Une seule fois : l'installation (Windows)
+
+1. **Installer Git** depuis https://git-scm.com/downloads (bouton « Windows »). Garder toutes les options par défaut.
+2. **Installer Python** avec le « Python install manager », depuis https://www.python.org/downloads/ (ou le
+   Microsoft Store, application « Python Install Manager »). Garder les options par défaut. Python lui-même
+   s'installe tout seul la première fois qu'on s'en sert.
+3. **Créer le dossier dédié**, par exemple `Documents\omnipotent-projet`.
+4. **Récupérer le programme.** Ouvrir ce dossier dans l'Explorateur, cliquer dans la barre d'adresse en haut,
+   taper `cmd` puis Entrée : une fenêtre noire s'ouvre dans le dossier. Y taper :
+
+   ```
+   git clone https://github.com/kothor/omnipotent.git
+   ```
+
+   La première fois, une fenêtre GitHub demande de se connecter (les dépôts sont privés) : choisir
+   « Sign in with your browser » et accepter.
+5. **Lancer l'installation** : dans le dossier `omnipotent`, double-cliquer sur `installer-windows.bat`.
+   Il prépare Python, télécharge les données (environ 250 Mo) et construit la base. À la fin :
+   « Installation terminée ».
+
+Si Windows affiche « Windows a protégé votre ordinateur » sur un fichier `.bat` : « Informations
+complémentaires », puis « Exécuter quand même » (ces fichiers viennent du dépôt, on peut les lire dans le Bloc-notes).
+
+## À chaque fois : travailler
+
+1. Double-cliquer sur `omnipotent\omnipotent.bat`. Il met le programme à jour, **récupère** les changements
+   faits dans le cloud, puis ouvre l'interface dans le navigateur (http://127.0.0.1:8765).
+2. Travailler dans le navigateur.
+3. Avant de partir : dans la barre du haut, écrire en quelques mots ce qui a changé, puis **Envoyer**.
+4. Fermer la fenêtre noire pour arrêter.
+
+Règle simple : récupérer avant de travailler (le lanceur le fait), envoyer après. Ne pas modifier la même
+fiche sur le PC et dans le cloud en même temps ; si ça arrive, rien n'est perdu : un message « Conflit »
+s'affiche, et il suffit de demander à Claude.
+
+## Depuis le cloud (sans le PC)
+
+Demander à Claude dans le projet : il récupère les mêmes données, fait les changements avec la ligne de commande
+(`python -m omnipotent …`, voir le README) et les envoie. Au retour sur le PC, le lanceur les récupère.
+
+## Mac ou Linux
+
+Installer Git et Python 3.12 ou plus récent, puis dans un terminal, depuis le dossier dédié :
+
+```
+git clone https://github.com/kothor/omnipotent.git
+git clone https://github.com/kothor/omnipotent-donnees.git
+cd omnipotent
+python3 -m venv .venv && .venv/bin/pip install -e .
+.venv/bin/python -m omnipotent recuperer
+.venv/bin/python -m omnipotent interface
+```
+
+## En cas de souci
+
+- « git n'est pas reconnu » ou « Python n'est pas installé » : refaire l'étape 1 ou 2, puis fermer et rouvrir la fenêtre.
+- La récupération échoue : le message dit pourquoi ; l'interface s'ouvre quand même sur la version locale.
+  Copier le message à Claude.
+- Le port 8765 est déjà pris : `".venv\Scripts\python.exe" -m omnipotent interface --port 8766`.

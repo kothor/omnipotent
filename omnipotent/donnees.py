@@ -9,6 +9,7 @@ La base SQLite n'est qu'un cache : elle se reconstruit à partir des fichiers. D
 - ``historique/autres.jsonl`` : l'historique qui ne se rattache à aucun objet existant ;
 - ``propositions/propositions.jsonl``.
 
+Fins de ligne toujours « \\n », y compris sous Windows : les fichiers sont identiques sur le PC et dans le cloud.
 Un fichier par objet, historique compris, limite les conflits git : seuls deux changements sur la même fiche,
 aux deux endroits à la fois, se gênent. Les fichiers sont écrits de façon déterministe
 (clés triées, ordre stable) pour que git ne voie que les vrais changements.
@@ -56,7 +57,7 @@ def ecrire(cx: sqlite3.Connection, dossier: str | Path) -> int:
         cols = [r[1] for r in cx.execute(f"PRAGMA table_info({table})")]
         lignes = _lignes(cx, f"SELECT * FROM {table} ORDER BY {', '.join(cols)}")
         (dossier / "catalogues" / f"{table}.jsonl").write_text(
-            "".join(_json(ligne) + "\n" for ligne in lignes), encoding="utf-8")
+            "".join(_json(ligne) + "\n" for ligne in lignes), encoding="utf-8", newline="\n")
 
     # préchargement des enfants, groupés par propriétaire
     enfants: dict[str, dict[str, list]] = {}
@@ -96,17 +97,18 @@ def ecrire(cx: sqlite3.Connection, dossier: str | Path) -> int:
         chemin = dossier / "objets" / _prefixe(objet["id"]) / f"{_nom_fichier(objet['id'])}.json"
         chemin.parent.mkdir(exist_ok=True)
         chemin.write_text(json.dumps(contenu, ensure_ascii=False, sort_keys=True, indent=1) + "\n",
-                          encoding="utf-8")
+                          encoding="utf-8", newline="\n")
         n += 1
 
     autres = [ligne for lignes in historiques.values() for ligne in lignes]
-    (dossier / "historique" / "autres.jsonl").write_text("".join(_json(x) + "\n" for x in autres), encoding="utf-8")
+    (dossier / "historique" / "autres.jsonl").write_text(
+        "".join(_json(x) + "\n" for x in autres), encoding="utf-8", newline="\n")
     lignes = _lignes(cx, "SELECT * FROM proposition ORDER BY id")
     (dossier / "propositions" / "propositions.jsonl").write_text(
-        "".join(_json(x) + "\n" for x in lignes), encoding="utf-8")
+        "".join(_json(x) + "\n" for x in lignes), encoding="utf-8", newline="\n")
     changements = _lignes(cx, "SELECT * FROM proposition_changement ORDER BY id")
     (dossier / "propositions" / "changements.jsonl").write_text(
-        "".join(_json(x) + "\n" for x in changements), encoding="utf-8")
+        "".join(_json(x) + "\n" for x in changements), encoding="utf-8", newline="\n")
     return n
 
 
