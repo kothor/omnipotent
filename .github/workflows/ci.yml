@@ -48,11 +48,15 @@ jobs:
               | sed -E 's/ +\[ *[0-9]+%\]//; s/^(.*) (PASSED|FAILED|ERROR)$/| `\1` | \2 |/'
           } >> "$GITHUB_STEP_SUMMARY"
   interface:
-    # l'interface construite est livrée dans omnipotent/statique : elle doit correspondre aux sources
+    # l'interface construite (omnipotent/statique) n'est plus committée par les PR : l'action « Après fusion »
+    # la construit dans main. Ici : on vérifie qu'elle se construit, et on la garde (artefact « interface »)
+    # pour « Essayer une PR », qui la télécharge.
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -62,9 +66,16 @@ jobs:
         working-directory: interface
       - run: npm run build
         working-directory: interface
-      - name: Interface construite à jour
+      - uses: actions/upload-artifact@v4
+        with:
+          name: interface
+          path: omnipotent/statique
+          retention-days: 30
+      - name: PR sans interface construite ni CHANGELOG.md modifié
+        if: github.event_name == 'pull_request'
         run: |
-          git status --porcelain omnipotent/statique
-          test -z "$(git status --porcelain omnipotent/statique)" || {
-            echo "::error::omnipotent/statique ne correspond pas aux sources : lancer « npm run build » dans interface/";
-            exit 1; }
+          git fetch -q origin "${{ github.base_ref }}"
+          changes=$(git diff --name-only "origin/${{ github.base_ref }}...${{ github.event.pull_request.head.sha }}" -- omnipotent/statique CHANGELOG.md 2>/dev/null || true)
+          if [ -n "$changes" ]; then
+            echo "::warning::Cette PR modifie $(echo $changes | tr '\n' ' ') : risque de conflit avec les autres PR. Ne pas committer omnipotent/statique (construit après la fusion) ; écrire le journal dans changelog.d/<sujet>.md."
+          fi
