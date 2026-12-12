@@ -113,6 +113,19 @@
   {#if c.commentaire}<div class="commentaire">{c.commentaire}</div>{/if}
 {/snippet}
 
+<!-- fiches liées : en chronologie (date devant le nom) dès qu'une d'elles est datée, sinon à la suite -->
+{#snippet liens(g, retirable)}
+  {#if g.objets.some((o) => o.date)}
+    <ul class="chrono">
+      {#each g.objets as o}
+        <li><span class="date-lien">{o.date ? dateFr(o.date) : "sans date"}</span><a href={"#/objet/" + o.id}>{o.nom}</a>{#if retirable}<button class="x" title="Retirer ce lien" onclick={() => delier(g, o)}>×</button>{/if}</li>
+      {/each}
+    </ul>
+  {:else}
+    {#each g.objets as o, i}{#if i}{", "}{/if}<a href={"#/objet/" + o.id}>{o.nom}</a>{#if retirable}<button class="x" title="Retirer ce lien" onclick={() => delier(g, o)}>×</button>{/if}{/each}
+  {/if}
+{/snippet}
+
 {#if erreur}<p class="erreur">{erreur}</p>{/if}
 {#if message}<p class="ok">{message}</p>{/if}
 
@@ -225,7 +238,7 @@
     <ul class="relations">
       {#each Object.entries(f.relations).filter(([, g]) => edition || !g.role) as [libelle, g]}
         <li><strong>{libelle}</strong> :
-          {#each g.objets as o, i}{#if i}{", "}{/if}<a href={"#/objet/" + o.id}>{o.nom}</a>{#if edition}<button class="x" title="Retirer ce lien" onclick={() => delier(g, o)}>×</button>{/if}{/each}
+          {@render liens(g, edition)}
           {#if g.total > g.objets.length}<button class="lien" onclick={() => { tout = true; charger(); }}>… et {g.total - g.objets.length} autres</button>{/if}
         </li>
       {/each}
@@ -251,7 +264,7 @@
     <ul class="relations">
       {#each Object.entries(f.relations_entrantes) as [libelle, g]}
         <li><strong>{libelle}</strong> :
-          {#each g.objets as o, i}{#if i}{", "}{/if}<a href={"#/objet/" + o.id}>{o.nom}</a>{/each}
+          {@render liens(g, false)}
           {#if g.total > g.objets.length}<button class="lien" onclick={() => { tout = true; charger(); }}>… et {g.total - g.objets.length} autres</button>{/if}
         </li>
       {/each}
