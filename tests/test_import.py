@@ -82,3 +82,21 @@ def test_resultat_independant_de_l_ordre_des_fichiers(monkeypatch):
     cx2 = ouvrir()
     photo2 = photographier(cx2, importer(cx2, Export(ICI / "echantillon")))
     assert photo1 == photo2
+
+
+def test_categorie_vers_un_concept_importe_plus_loin(tmp_path):
+    """Une fiche classée dans un concept dont la page est lue après elle (bug trouvé sur l'export complet)."""
+    ws = tmp_path / "Worldbuilding"
+    (ws / "Factions").mkdir(parents=True)
+    (tmp_path / "Concepts").mkdir()
+    concept = "f" * 32
+    (tmp_path / f"Concepts {'c' * 32}_all.csv").write_text("Nom,élément parent\nUnivers réels,\n", encoding="utf-8")
+    (ws / f"Factions {'d' * 32}_all.csv").write_text("Nom,Catégories\nFrance,x\n", encoding="utf-8")
+    (tmp_path / "Concepts" / f"Univers réels {concept}.md").write_text("# Univers réels\n", encoding="utf-8")
+    (ws / "Factions" / f"France {'1' * 32}.md").write_text(
+        f"# France\n\nCatégories: Univers réels (../../Concepts/Univers%20r%C3%A9els%20{concept}.md)\n",
+        encoding="utf-8")
+    cx = ouvrir()
+    importer(cx, Export(tmp_path))
+    assert cx.execute("SELECT count(*) FROM classement").fetchone()[0] == 1
+    assert cx.execute("PRAGMA foreign_key_check").fetchall() == []
