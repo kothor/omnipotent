@@ -1,6 +1,8 @@
 # Journal des changements
 
 ## v0.0.2 (en cours)
+- Synchronisation PC / cloud (`python -m omnipotent recuperer` / `envoyer`) par le dépôt de données : récupération avec reconstruction de la base, envoi avec message, changements sur des fiches différentes rejoints automatiquement, conflit signalé sans rien perdre si la même fiche a changé des deux côtés.
+- Ligne de commande `python -m omnipotent` (importer, recuperer, envoyer).
 - Stockage des données en fichiers texte (un fichier JSON par objet, catalogues en JSONL) et reconstruction de la base à partir d'eux : base de la synchronisation PC / cloud.
 
 ## v0.0.1 (en cours)

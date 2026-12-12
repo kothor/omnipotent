@@ -1,0 +1,109 @@
+"""Synchronisation PC / cloud par le dépôt git des données (omnipotent-donnees).
+
+- ``recuperer`` : récupère les derniers changements du dépôt de données, puis reconstruit
+  la base locale si les fichiers ont changé depuis la dernière reconstruction.
+- ``envoyer`` : réécrit les fichiers à partir de la base locale, et s'il y a des changements,
+  les enregistre (commit) et les envoie (push) avec un message.
+
+Règle d'usage : récupérer avant de travailler, envoyer après. Ne pas modifier la même fiche
+aux deux endroits en même temps : git le signalerait comme conflit, et rien ne serait écrasé.
+"""
+
+import subprocess
+from pathlib import Path
+
+from omnipotent.base import ouvrir
+from omnipotent.donnees import ecrire, lire
+
+
+class ErreurSynchro(RuntimeError):
+    pass
+
+
+def _git(dossier: Path, *args: str) -> str:
+    r = subprocess.run(["git", "-C", str(dossier), *args], check=False, capture_output=True, text=True)
+    if r.returncode != 0:
+        raise ErreurSynchro(f"git {' '.join(args)} a échoué :\n{r.stderr.strip() or r.stdout.strip()}")
+    return r.stdout.strip()
+
+
+def _ok(dossier: Path, *args: str) -> bool:
+    return subprocess.run(["git", "-C", str(dossier), *args], check=False, capture_output=True).returncode == 0
+
+
+def _branche(dossier: Path) -> str:
+    return _git(dossier, "symbolic-ref", "--short", "HEAD")
+
+
+def _a_une_origine(dossier: Path) -> bool:
+    return _ok(dossier, "remote", "get-url", "origin")
+
+
+def _en_avance(dossier: Path) -> bool:
+    """Des changements déjà enregistrés localement n'ont pas encore été envoyés."""
+    if not _a_une_origine(dossier) or not _ok(dossier, "rev-parse", "--verify", "HEAD"):
+        return False
+    branche = _branche(dossier)
+    if not _ok(dossier, "rev-parse", "--verify", f"origin/{branche}"):
+        return True
+    return _git(dossier, "rev-list", "--count", f"origin/{branche}..HEAD") != "0"
+
+
+def _version(dossier: Path) -> str:
+    return _git(dossier, "rev-parse", "HEAD") if _ok(dossier, "rev-parse", "--verify", "HEAD") else ""
+
+
+def _repere(base: Path) -> Path:
+    return base.with_name(base.name + ".version")
+
+
+def recuperer(donnees: str | Path, base: str | Path) -> bool:
+    """Récupère et reconstruit si besoin. Renvoie True si la base a été reconstruite."""
+    donnees, base = Path(donnees), Path(base)
+    if _git(donnees, "status", "--porcelain"):
+        raise ErreurSynchro("Le dossier des données contient des changements non envoyés : lancer d'abord "
+                            "« envoyer », ou les annuler.")
+    if _a_une_origine(donnees):
+        branche = _branche(donnees)
+        if _git(donnees, "ls-remote", "--heads", "origin", branche):
+            try:
+                # rejoue par-dessus les éventuels changements locaux déjà enregistrés mais pas envoyés
+                _git(donnees, "-c", "user.name=omnipotent", "-c", "user.email=omnipotent@localhost",
+                     "pull", "-q", "--rebase", "origin", branche)
+            except ErreurSynchro as e:
+                _ok(donnees, "rebase", "--abort")
+                raise ErreurSynchro(
+                    "Conflit : la même fiche a été modifiée des deux côtés. Rien n'a été perdu ni écrasé ; "
+                    "il faut choisir quelle version garder (demander à Claude).\n" + str(e)) from e
+    version = _version(donnees)
+    repere = _repere(base)
+    if base.exists() and repere.exists() and repere.read_text().strip() == version:
+        return False
+    if not (donnees / "objets").exists():
+        ouvrir(base).close()  # dépôt encore vide : base vide
+    else:
+        lire(donnees, base).close()
+    repere.write_text(version + "\n")
+    return True
+
+
+def envoyer(donnees: str | Path, base: str | Path, message: str, auteur: str = "Kothor") -> bool:
+    """Écrit les fichiers, puis commit et push s'il y a des changements. Renvoie True si envoyé."""
+    donnees, base = Path(donnees), Path(base)
+    cx = ouvrir(base)
+    ecrire(cx, donnees)
+    cx.close()
+    if _git(donnees, "status", "--porcelain"):
+        _git(donnees, "add", "-A")
+        _git(donnees, "-c", f"user.name={auteur}", "-c", "user.email=omnipotent@localhost",
+             "commit", "-q", "-m", message)
+    elif not _en_avance(donnees):
+        return False
+    if _a_une_origine(donnees):
+        try:
+            _git(donnees, "push", "-q", "-u", "origin", _branche(donnees))
+        except ErreurSynchro as e:
+            raise ErreurSynchro("L'envoi a été refusé : l'autre côté a envoyé des changements entre-temps. "
+                                "Lancer « recuperer », puis « envoyer » à nouveau.\n" + str(e)) from e
+    _repere(base).write_text(_version(donnees) + "\n")
+    return True
