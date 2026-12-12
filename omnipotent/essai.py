@@ -117,6 +117,49 @@ def prs_ouvertes(code: Path, api=_api_github) -> dict:
             + "titres indisponibles, et la liste peut contenir des PR fermées sans être fusionnées."}
 
 
+_TITRE = re.compile(r"^\s{0,3}(#{1,6})\s*(.*?)\s*#*\s*$")
+_A_TESTER = re.compile(r"^(?:\*\*)?\s*[àa]\s+tester\s*(?:\*\*)?\s*:?\s*$", re.IGNORECASE)
+
+
+def section_a_tester(texte: str | None) -> str:
+    """La rubrique « À tester » d'un texte Markdown (titre « ## À tester » ou ligne « **À tester** »),
+    jusqu'au titre suivant ; chaîne vide s'il n'y en a pas."""
+    lignes = (texte or "").replace("\r\n", "\n").split("\n")
+    debut = niveau = None
+    for i, ligne in enumerate(lignes):
+        m = _TITRE.match(ligne)
+        if debut is None:
+            if m and _A_TESTER.match(m.group(2)):
+                debut, niveau = i + 1, len(m.group(1))
+            elif not m and _A_TESTER.match(ligne.strip()):
+                debut, niveau = i + 1, 7  # ligne en gras : s'arrête au premier titre
+        elif m and len(m.group(1)) <= niveau:
+            return "\n".join(lignes[debut:i]).strip()
+    return "\n".join(lignes[debut:]).strip() if debut is not None else ""
+
+
+def a_tester(code: Path, numero: int, api=None) -> list[dict]:
+    """Rubriques « À tester » de la PR : sa description, puis ses commentaires qui en ont une
+    (du plus ancien au plus récent). Liste vide si GitHub ne répond pas."""
+    api = api or _api_github
+    try:
+        depot = depot_github(_git(Path(code), "config", "--get", "remote.origin.url"))
+        if not depot:
+            return []
+        j = jeton(Path(code))
+        pr = api(f"/repos/{depot[0]}/{depot[1]}/pulls/{numero}", j)
+        res = []
+        if t := section_a_tester(pr.get("body")):
+            res.append({"source": "Description de la PR", "texte": t})
+        for c in api(f"/repos/{depot[0]}/{depot[1]}/issues/{numero}/comments?per_page=100", j):
+            if t := section_a_tester(c.get("body")):
+                qui = (c.get("user") or {}).get("login", "?")
+                res.append({"source": f"Commentaire de {qui} ({(c.get('created_at') or '')[:10]})", "texte": t})
+        return res
+    except (ErreurEssai, urllib.error.URLError, OSError, ValueError, KeyError, TypeError, AttributeError):
+        return []
+
+
 def dependances(pyproject: Path) -> list[str]:
     try:
         return sorted(tomllib.loads(pyproject.read_text(encoding="utf-8"))["project"].get("dependencies", []))
@@ -211,8 +254,10 @@ class Essais:
                 python = str(_python_de(venv))
             self._etape("Copie de ta base (tes vraies données ne sont pas touchées)")
             copier(self.base, dossier / "omnipotent.db")
+            self._etape("Lecture de ce qui est à tester (GitHub)")
+            info = {"numero": numero, "titre": titre, "retour": self.url_principale,
+                    "a_tester": a_tester(self.code, numero, self.api)}
             self._etape("Lancement de la version d'essai")
-            info = {"numero": numero, "titre": titre, "retour": self.url_principale}
             env = {**os.environ, VARIABLE: json.dumps(info, ensure_ascii=False), "PYTHONPATH": str(dossier)}
             options = {"creationflags": CREATE_NO_WINDOW} if sys.platform == "win32" else {}
             self.processus = subprocess.Popen(

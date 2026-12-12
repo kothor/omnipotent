@@ -117,11 +117,52 @@ def http(url, methode="GET", corps=None):
         return json.load(r)
 
 
-def test_essai_sur_une_copie_puis_fermeture(depots, tmp_path):
+def adresse_github(depots):
+    """L'adresse est celle de GitHub, mais git va en fait chercher dans le dépôt local."""
+    nu = git(depots, "config", "--get", "remote.origin.url").strip()
+    git(depots, "remote", "set-url", "origin", "https://github.com/kothor/omnipotent.git")
+    git(depots, "config", f"url.{Path(nu).as_posix()}.insteadOf", "https://github.com/kothor/omnipotent.git")
+
+
+def faux_github(chemin, jeton):
+    if chemin.endswith("/pulls/7"):
+        return {"number": 7, "body": "Résumé.\n\n## À tester\n\n1. Ouvrir **Makhno**.\n\n## Tests\n\n8/8"}
+    if "/issues/7/comments" in chemin:
+        return [{"user": {"login": "kothor"}, "created_at": "2026-12-12T23:00:00Z", "body": "Merci"},
+                {"user": {"login": "kothor"}, "created_at": "2026-12-12T23:10:00Z",
+                 "body": "**À tester**\n- Aussi la corbeille"}]
+    raise urllib.error.URLError("inattendu : " + chemin)
+
+
+def test_section_a_tester():
+    assert es.section_a_tester("x\n## À tester\n1. Un\n2. Deux\n\n## Texte proposé\nfin") == "1. Un\n2. Deux"
+    assert es.section_a_tester("### a tester :\n- Un\n#### sous-titre gardé\n- Deux\n## Fin") == \
+        "- Un\n#### sous-titre gardé\n- Deux"
+    assert es.section_a_tester("**À tester**\r\n- Un\r\n## Fin") == "- Un"
+    assert es.section_a_tester("## À tester\n- Jusqu'au bout") == "- Jusqu'au bout"
+    assert es.section_a_tester("Rien à tester ici") == "" and es.section_a_tester(None) == ""
+
+
+def test_a_tester_lu_dans_la_description_et_les_commentaires(depots, monkeypatch):
+    adresse_github(depots)
+    monkeypatch.setattr(es, "jeton", lambda code: None)
+    assert es.a_tester(depots, 7, faux_github) == [
+        {"source": "Description de la PR", "texte": "1. Ouvrir **Makhno**."},
+        {"source": "Commentaire de kothor (2026-12-12)", "texte": "- Aussi la corbeille"}]
+
+    def hors_ligne(chemin, jeton):
+        raise urllib.error.URLError("pas d'internet")
+
+    assert es.a_tester(depots, 7, hors_ligne) == []  # l'essai s'ouvre quand même, sans la rubrique
+
+
+def test_essai_sur_une_copie_puis_fermeture(depots, tmp_path, monkeypatch):
+    adresse_github(depots)
+    monkeypatch.setattr(es, "jeton", lambda code: None)
     base = tmp_path / "vraie.db"
     importer(ouvrir(base), Export(ICI / "echantillon"))
     avant = base.read_bytes()
-    essais = es.Essais(depots, base, "http://127.0.0.1:8765/", port=port_libre())
+    essais = es.Essais(depots, base, "http://127.0.0.1:8765/", port=port_libre(), api=faux_github)
     try:
         assert essais.lancer(7, "Titre de la PR")
         attendre(essais, "lance")
@@ -129,7 +170,9 @@ def test_essai_sur_une_copie_puis_fermeture(depots, tmp_path):
         assert (dossier / "omnipotent" / "nouveau.py").exists()  # le code de la PR, pas celui de main
         assert not (depots / "omnipotent" / "nouveau.py").exists()  # le code normal n'a pas bougé
         e = http(essais.url + "api/etat")
-        assert e["essai"] == {"numero": 7, "titre": "Titre de la PR", "retour": "http://127.0.0.1:8765/"}
+        assert e["essai"] == {"numero": 7, "titre": "Titre de la PR", "retour": "http://127.0.0.1:8765/",
+                              "a_tester": es.a_tester(depots, 7, faux_github)}  # affiché dans le bandeau
+        assert len(e["essai"]["a_tester"]) == 2
         assert e["version"] != version_code()  # c'est bien le code de la PR qui tourne
         assert e["synchro"] is False and Path(e["base"]) == dossier / "omnipotent.db"  # rien ne se synchronise
         o = http(essais.url + "api/chercher?q=makhno")[0]["id"]
