@@ -1,4 +1,5 @@
 <script>
+  import { untrack } from "svelte";
   import { api } from "./api.js";
   import { aller } from "./route.svelte.js";
 
@@ -14,13 +15,18 @@
     catch (e) { erreur = e.message; }
   }
 
-  $effect(() => { type; decalage = 0; filtre = ""; charger(); });
+  // Recharger seulement quand le type change. « untrack » : sans lui, l'effet dépendrait aussi du numéro
+  // de page lu par charger(), et chaque clic sur « Suivantes » le remettrait aussitôt à zéro.
+  $effect(() => {
+    type;
+    untrack(() => { decalage = 0; filtre = ""; charger(); });
+  });
 
   function filtrer() {
     clearTimeout(minuteur);
     minuteur = setTimeout(() => { decalage = 0; charger(); }, 250);
   }
-  function pager(d) { decalage = Math.max(0, decalage + d); charger(); }
+  function pager(d) { decalage = Math.max(0, decalage + d); charger(); window.scrollTo(0, 0); }
 </script>
 
 <h1>{type} <span class="discret">{page.total} fiches</span></h1>
