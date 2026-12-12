@@ -18,7 +18,7 @@ import subprocess
 from pathlib import Path
 
 from omnipotent.base import ouvrir
-from omnipotent.donnees import Progres, _rien, ecrire, lire, mettre_a_jour
+from omnipotent.donnees import CATALOGUES, Progres, _rien, ecrire, lire, mettre_a_jour
 
 # au-delà, tout relire est plus rapide que de mettre à jour fiche par fiche
 MAXIMUM_PARTIEL = 15000
@@ -138,21 +138,24 @@ def _enregistrer_changements_locaux(donnees: Path, base: Path) -> None:
              "commit", "-q", "-m", "Changements locaux pas encore envoyés")
 
 
-def _fichiers_changes(donnees: Path, avant: str) -> tuple[list[str], list[str]] | None:
-    """Fiches ajoutées ou modifiées, et fiches effacées, depuis la version ``avant`` ; None s'il faut tout
-    relire (version inconnue, catalogues ou autres fichiers changés, trop de changements)."""
+def _fichiers_changes(donnees: Path, avant: str) -> tuple[list[str], list[str], list[str]] | None:
+    """Fiches ajoutées ou modifiées, fiches effacées et tables de catalogue changées, depuis la version
+    ``avant`` ; None s'il faut tout relire (version inconnue, autres fichiers changés, trop de changements)."""
     if not avant or not _ok(donnees, "cat-file", "-e", f"{avant}^{{commit}}"):
         return None
     sortie = _git(donnees, "diff", "--name-status", "--no-renames", "-z", avant, "HEAD")
     morceaux = [m for m in sortie.split("\0") if m]
-    modifies, supprimes = [], []
+    modifies, supprimes, catalogues = [], [], []
     for statut, chemin in zip(morceaux[::2], morceaux[1::2], strict=True):
+        if chemin.startswith("catalogues/") and chemin.endswith(".jsonl") and chemin[11:-6] in CATALOGUES:
+            catalogues.append(chemin[11:-6])
+            continue
         if not (chemin.startswith("objets/") and chemin.endswith(".json")):
             return None
         (supprimes if statut == "D" else modifies).append(chemin)
     if len(modifies) + len(supprimes) > MAXIMUM_PARTIEL:
         return None
-    return modifies, supprimes
+    return modifies, supprimes, catalogues
 
 
 def recuperer(donnees: str | Path, base: str | Path, progres: Progres = _rien) -> bool:
@@ -191,7 +194,7 @@ def recuperer(donnees: str | Path, base: str | Path, progres: Progres = _rien) -
             progres("Mise à jour des fiches", 0, len(changes[0]) + len(changes[1]))
             cx = ouvrir(base)
             try:
-                mettre_a_jour(cx, donnees, *changes, progres=progres)
+                mettre_a_jour(cx, donnees, changes[0], changes[1], progres=progres, catalogues=changes[2])
             except sqlite3.Error:
                 changes = None  # incohérence inattendue : on relit tout
             finally:

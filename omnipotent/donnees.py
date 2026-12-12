@@ -315,17 +315,51 @@ def _vider_objets(cx, table: str) -> None:
         cx.execute(f"DELETE FROM {enfant} WHERE {cle} IN (SELECT id FROM {table})")
 
 
+def _mettre_a_jour_catalogue(cx: sqlite3.Connection, dossier: Path, table: str) -> None:
+    """Remet une table de catalogue d'accord avec son fichier : lignes changées, ajoutées, retirées."""
+    chemin = dossier / "catalogues" / f"{table}.jsonl"
+    lignes = [json.loads(x) for x in chemin.read_text(encoding="utf-8").splitlines()] if chemin.exists() else []
+    cles = [r[1] for r in sorted(cx.execute(f"PRAGMA table_info({table})"), key=lambda r: r[5]) if r[5]]
+    if not cles:  # pas de clé : on remplace tout (petite table)
+        cx.execute(f"DELETE FROM {table}")
+        for ligne in lignes:
+            _inserer(cx, table, ligne)
+        return
+    gardees = set()
+    for ligne in lignes:
+        cle = tuple(ligne[c] for c in cles)
+        gardees.add(cle)
+        ou = " AND ".join(f"{c}=?" for c in cles)
+        if cx.execute(f"SELECT 1 FROM {table} WHERE {ou}", cle).fetchone():
+            cols = [c for c in ligne if c not in cles]
+            if cols:
+                cx.execute(f"UPDATE {table} SET {', '.join(f'{c}=?' for c in cols)} WHERE {ou}",
+                           [ligne[c] for c in cols] + list(cle))
+        else:
+            _inserer(cx, table, ligne)
+    for cle in [tuple(r) for r in cx.execute(f"SELECT {', '.join(cles)} FROM {table}")]:
+        if cle not in gardees:
+            cx.execute(f"DELETE FROM {table} WHERE {' AND '.join(f'{c}=?' for c in cles)}", cle)
+
+
 def mettre_a_jour(cx: sqlite3.Connection, dossier: str | Path, modifies: list[str], supprimes: list[str],
-                  progres: Progres = _rien) -> None:
+                  progres: Progres = _rien, catalogues: list[str] = ()) -> None:
     """Met à jour la base à partir de quelques fichiers d'objets seulement (chemins relatifs au dossier,
     tels que git les donne) : ceux qui ont été ajoutés ou modifiés, et ceux qui ont été effacés.
 
-    Bien plus rapide que de tout relire quand peu de fiches ont changé. Tout se fait dans une seule
-    transaction : en cas d'incohérence, rien n'est changé et l'erreur remonte (il faut alors tout relire)."""
+    Bien plus rapide que de tout relire quand peu de fiches ont changé. ``catalogues`` : tables de
+    catalogue dont le fichier a changé (types, champs, axes, termes…), remises d'accord ligne à ligne.
+    Tout se fait dans une seule transaction : en cas d'incohérence, rien n'est changé et l'erreur
+    remonte (il faut alors tout relire)."""
     dossier = Path(dossier)
     total = len(modifies) + len(supprimes)
     cx.execute("BEGIN")
     try:
+        if catalogues:
+            cx.execute("PRAGMA defer_foreign_keys = ON")  # vérifiées à la fin, quand tout est d'accord
+            progres("Mise à jour des catalogues", 0, len(catalogues))
+            for table in [t for t in CATALOGUES if t in catalogues]:  # ordre des dépendances
+                _mettre_a_jour_catalogue(cx, dossier, table)
         contenus = [json.loads((dossier / m).read_text(encoding="utf-8")) for m in modifies]
         for contenu in contenus:  # d'abord les objets, nouveaux ou non, pour que les liens trouvent leur cible
             objet = contenu["objet"]

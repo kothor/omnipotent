@@ -217,3 +217,48 @@ def test_une_vue_creee_passe_de_l_autre_cote(deux_postes):
     assert envoyer(t / "pc", t / "pc.db", "vue")
     assert recuperer(t / "cloud", t / "cloud.db")
     assert [v["nom"] for v in vues.lister_vues(ouvrir(t / "cloud.db"), "Personnage")] == ["Ma vue"]
+
+
+def test_catalogue_change_sans_tout_relire(deux_postes, monkeypatch):
+    """Un changement de structure (axe, terme, libellé d'un type de lien) ne relit plus toute la base :
+    seules les lignes de catalogue changées et les fiches changées sont mises à jour."""
+    from omnipotent import edition as ed
+    from omnipotent.donnees import ecrire, lire
+
+    from .test_donnees import _empreinte
+    t = deux_postes
+    cx = ouvrir(t / "cloud.db")
+    importer(cx, Export(ICI / "echantillon"))
+    cx.execute("INSERT INTO axe (id, code, libelle) VALUES ('axe:essai', 'essai', 'Essai')")
+    cx.execute("INSERT INTO terme (id, axe_id, libelle) VALUES ('terme:essai:Vieux', 'axe:essai', 'Vieux')")
+    cx.commit()
+    envoyer(t / "cloud", t / "cloud.db", "Import initial", auteur="Claude")
+    recuperer(t / "pc", t / "pc.db")
+
+    # dans le cloud : un terme ajouté et utilisé, un retiré, un type de lien renommé
+    cx = ouvrir(t / "cloud.db")
+    cx.execute("INSERT INTO terme (id, axe_id, libelle) VALUES ('terme:essai:Neuf', 'axe:essai', 'Neuf')")
+    cx.execute("DELETE FROM terme WHERE id='terme:essai:Vieux'")
+    cx.execute("UPDATE type_relation SET libelle='Décès' WHERE code='Personnages:Mort'")
+    cx.commit()
+    ed.Edition(cx, "Claude").modifier("Nestor Makhno", classer=["essai:Neuf"])
+    envoyer(t / "cloud", t / "cloud.db", "structure", auteur="Claude")
+
+    import omnipotent.synchro as s
+
+    def interdit(*a, **k):
+        raise AssertionError("tout relire n'aurait pas dû être nécessaire")
+    monkeypatch.setattr(s, "lire", interdit)
+    etapes = []
+    assert recuperer(t / "pc", t / "pc.db", progres=lambda e, f, n: etapes.append(e))
+    assert "Mise à jour des catalogues" in etapes
+    monkeypatch.undo()
+    pc = ouvrir(t / "pc.db")
+    f = ed.fiche(pc, ed.resoudre(pc, "Nestor Makhno"))
+    assert "Décès" in f["relations"] and "essai:Neuf" in f["classements"]
+    assert not pc.execute("SELECT 1 FROM terme WHERE id='terme:essai:Vieux'").fetchone()
+    assert pc.execute("PRAGMA foreign_key_check").fetchall() == []
+    # même résultat qu'une relecture complète
+    ecrire(pc, t / "partiel")
+    ecrire(lire(t / "pc"), t / "complet")
+    assert _empreinte(t / "partiel") == _empreinte(t / "complet")
