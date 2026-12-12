@@ -89,6 +89,15 @@ h3.discret { font-size: 14px; margin: 14px 0 4px; }
 button.quitter { margin-left: auto; }
 .a-envoyer { color: #c8811a; font-size: 0.9em; }
 .synchro { display: flex; gap: 8px; align-items: center; }
+/* voyant de synchronisation : vert = à jour, orange = changements en attente, rouge = échec (raison au survol) */
+.voyant { display: inline-flex; gap: 6px; align-items: center; font-size: .9em; color: var(--discret); cursor: default; }
+.voyant .pastille { width: 10px; height: 10px; border-radius: 50%; background: #9a948a; flex: none; }
+.voyant.vert .pastille { background: #2f9a45; }
+.voyant.orange { color: #c8811a; } .voyant.orange .pastille { background: #e0921c; }
+.voyant.rouge { color: var(--erreur); } .voyant.rouge .pastille { background: #d23c35; }
+.voyant.en-cours .pastille { background: var(--accent); animation: clignote 1s ease-in-out infinite alternate; }
+@keyframes clignote { from { opacity: 1; } to { opacity: .3; } }
+.presence { font-size: .9em; padding: 2px 8px; border-radius: 10px; background: var(--accent-clair); color: var(--accent); }
 .actions-fiche { display: flex; gap: 6px; }
 .bandeau-corbeille { background: var(--accent-clair); padding: 10px 14px; border-radius: 6px; }
 .corbeille-lien { margin-top: 12px; }

@@ -17,9 +17,19 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from omnipotent import edition as ed
-from omnipotent import vues
+from omnipotent import presence, vues
 from omnipotent.base import ouvrir
-from omnipotent.synchro import ErreurSynchro, a_envoyer, envoyer, recuperer, synchroniser
+from omnipotent.synchro import (
+    ErreurSynchro,
+    a_envoyer,
+    envoyer,
+    poser_presence,
+    presences,
+    raison_echec,
+    recuperer,
+    retirer_presence,
+    synchroniser,
+)
 
 STATIQUE = Path(__file__).parent / "statique"
 
@@ -97,6 +107,24 @@ class Envoi(BaseModel):
     message: str
 
 
+def voyant(travail: "Travail", a_envoyer_: bool, sauvegarde_auto: float | None) -> dict:
+    """Couleur du voyant à côté de « Synchroniser » : rouge = dernier échec (raison au survol),
+    orange = changements en attente, vert = synchronisation automatique active et dernière réussie."""
+    if travail.etat["en_cours"]:
+        return {"couleur": "en-cours", "texte": "Synchronisation en cours…", "detail": travail.etat["etape"]}
+    auto = (f"Synchronisation automatique toutes les {round(sauvegarde_auto / 60)} minutes"
+            if sauvegarde_auto else "Synchronisation automatique désactivée")
+    if travail.echec:
+        return {"couleur": "rouge", "texte": "Échec de la synchronisation", "le": travail.echec["le"],
+                "detail": travail.echec["raison"], "complet": travail.echec["detail"]}
+    if a_envoyer_:
+        return {"couleur": "orange", "texte": "Changements en attente", "detail": auto}
+    if travail.reussie_le and sauvegarde_auto:
+        return {"couleur": "vert", "texte": "Synchronisé", "le": travail.reussie_le, "detail": auto}
+    return {"couleur": "gris", "texte": "Synchronisé" if travail.reussie_le else "Pas encore synchronisé",
+            "le": travail.reussie_le, "detail": auto}
+
+
 class Travail:
     """La récupération tourne en arrière-plan ; l'interface suit son avancement par /api/etat."""
 
@@ -107,6 +135,9 @@ class Travail:
         self.ecriture = threading.RLock()
         self.etat = {"en_cours": False, "etape": "", "fait": 0, "total": 0, "erreur": "", "resultat": None,
                      "auto": False, "fini_le": None}
+        # pour le voyant : heure de la dernière synchronisation réussie, et dernier échec (effacé à la réussite suivante)
+        self.reussie_le: str | None = None
+        self.echec: dict | None = None
 
     def lancer(self, fonction, auto: bool = False) -> bool:
         with self.verrou:
@@ -125,7 +156,12 @@ class Travail:
             except Exception as e:  # noqa: BLE001 — affiché tel quel dans l'interface
                 self.etat["erreur"] = str(e)
             finally:
-                self.etat["fini_le"] = datetime.now().astimezone().isoformat(timespec="seconds")
+                fin = datetime.now().astimezone().isoformat(timespec="seconds")
+                if self.etat["erreur"]:
+                    self.echec = {"le": fin, "raison": raison_echec(self.etat["erreur"]), "detail": self.etat["erreur"]}
+                else:
+                    self.reussie_le, self.echec = fin, None
+                self.etat["fini_le"] = fin
                 self.etat["en_cours"] = False
 
         threading.Thread(target=tourner, daemon=True).start()
@@ -133,10 +169,13 @@ class Travail:
 
 
 def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str = "Kothor",
-              recuperer_au_demarrage: bool = False, arreter=None, sauvegarde_auto: float | None = None) -> FastAPI:
+              recuperer_au_demarrage: bool = False, arreter=None, sauvegarde_auto: float | None = None,
+              poste: str | None = None, surveillance: float = 120) -> FastAPI:
     """``recuperer_au_demarrage`` : lance la récupération dès l'ouverture (l'interface affiche l'avancement).
     ``arreter`` : fonction qui arrête le serveur (bouton « Quitter »).
-    ``sauvegarde_auto`` : toutes les N secondes, synchronise s'il y a des changements pas encore envoyés."""
+    ``sauvegarde_auto`` : toutes les N secondes, synchronise s'il y a des changements pas encore envoyés.
+    ``poste`` (« pc ») : pose la marque de présence à l'ouverture (après la récupération) et la retire
+    en quittant ; toutes les ``surveillance`` secondes, regarde si un autre poste travaille (cloud)."""
     base = Path(base)
     app = FastAPI(title="omnipotent", docs_url="/api/docs", openapi_url="/api/openapi.json")
     travail = Travail()
@@ -146,10 +185,49 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
         return travail.lancer(lambda progres: recuperer(donnees, base, progres))
 
     def lancer_synchronisation(auto: bool = False) -> bool:
-        return travail.lancer(lambda progres: synchroniser(donnees, base, auteur, progres=progres), auto=auto)
+        def synchroniser_(progres):
+            r = synchroniser(donnees, base, auteur, progres=progres, poste=poste)
+            app.state.presences = [m for m in presences(donnees) if m.get("poste") != poste]  # venues avec
+            return r
+        return travail.lancer(synchroniser_, auto=auto)
+
+    app.state.presences = []  # marques des autres postes (le cloud), vues lors du dernier coup d'œil
+
+    def regarder_presences() -> None:
+        """Coup d'œil (simple téléchargement) sur les marques des autres postes, sans gêner une synchronisation."""
+        if not travail.ecriture.acquire(blocking=False):
+            return
+        try:
+            app.state.presences = [m for m in presences(donnees, distant=True) if m.get("poste") != poste]
+        except Exception:  # noqa: BLE001, S110 — on regardera au tour suivant
+            pass
+        finally:
+            travail.ecriture.release()
+
+    def ouvrir_session(progres):
+        r = recuperer(donnees, base, progres)
+        progres("Signalement de la présence", 0, 0)
+        try:
+            poser_presence(donnees, base, poste, auteur)
+        except ErreurSynchro:
+            pass  # sans conséquence : la marque partira à la prochaine synchronisation, ou pas du tout
+        app.state.presences = [m for m in presences(donnees) if m.get("poste") != poste]
+        return r
 
     if recuperer_au_demarrage and donnees is not None:
-        lancer_recuperation()
+        if poste:
+            travail.lancer(ouvrir_session)
+        else:
+            lancer_recuperation()
+
+    def surveiller():
+        while True:
+            time.sleep(surveillance)
+            if not travail.etat["en_cours"]:
+                regarder_presences()
+
+    if poste and donnees is not None and surveillance:
+        threading.Thread(target=surveiller, daemon=True).start()
 
     def sauvegarder_regulierement():
         while True:
@@ -193,6 +271,9 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
                    "sauvegarde_auto": sauvegarde_auto, "version": version}
         if donnees is not None and not t["en_cours"]:
             reponse["a_envoyer"] = a_envoyer(donnees, base)
+        if donnees is not None:
+            reponse["voyant"] = voyant(travail, reponse.get("a_envoyer", False), sauvegarde_auto)
+            reponse["presences"] = [m for m in map(presence.completer, app.state.presences) if m["active"]]
         return reponse
 
     @app.get("/api/types")
@@ -328,12 +409,19 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
         if travail.etat["en_cours"]:
             raise HTTPException(400, "une synchronisation est en cours : attendre qu'elle se termine")
         with travail.ecriture:
-            return {"envoye": envoyer(donnees, base, d.message.strip(), auteur)}
+            return {"envoye": envoyer(donnees, base, d.message.strip(), auteur, poste)}
 
     @app.post("/api/arreter")
     def quitter():
         if arreter is None:
             raise HTTPException(400, "arrêt impossible d'ici : fermer la fenêtre du programme")
+        if poste and donnees is not None and travail.ecriture.acquire(timeout=60):
+            try:
+                retirer_presence(donnees, base, poste, auteur)
+            except ErreurSynchro:
+                pass  # la marque se périmera d'elle-même
+            finally:
+                travail.ecriture.release()
         arreter()
         return {"arrete": True}
 

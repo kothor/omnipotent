@@ -51,5 +51,9 @@ python -m omnipotent organiser                          # catégories Notion ran
 `--json` donne une sortie lisible par un programme. Une note longue peut venir d'un fichier (`--note-fichier`).
 
 Règle : récupérer avant de travailler, envoyer après, et ne pas modifier la même fiche sur le PC et dans le cloud en même temps.
+
+Présence (pour Claude dans le cloud) : `presence` dit si Kothor travaille sur le PC en ce moment ; `presence poser`
+avant de modifier (l'interface du PC affiche alors « Claude travaille dans le cloud »), `presence retirer` à la fin.
+Les commandes qui modifient avertissent d'elles-mêmes si Kothor est sur le PC.
 Toujours modifier par ces commandes, l'interface ou l'API (jamais directement en SQL) : l'envoi ne réécrit que les
 fiches qui ont une nouvelle ligne d'historique.
