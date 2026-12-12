@@ -103,6 +103,7 @@ def main(argv: list[str] | None = None) -> int:
                   else "Catégories déjà rangées.")
             print(f"Types de lien datés : {r['roles']}")
             print(f"Libellés de lien changés : {r['libelles']}")
+            print(f"Encarts de types changés : {r['encarts']}")
             return 0
         if a.commande == "raccourci":
             from omnipotent.raccourci import ErreurRaccourci, creer_raccourcis
