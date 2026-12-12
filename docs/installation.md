@@ -38,12 +38,15 @@ complémentaires », puis « Exécuter quand même » (ces fichiers viennent du 
    secondes, puis disparaît, et l'interface s'ouvre dans le navigateur (http://127.0.0.1:8765). Elle affiche
    la **récupération** des changements faits dans le cloud, avec sa progression : seules les fiches modifiées
    sont relues, c'est donc rapide sauf après un gros changement (un réimport par exemple).
-2. Travailler dans le navigateur.
-3. Avant de partir : dans la barre du haut, écrire en quelques mots ce qui a changé, puis **Envoyer**.
-4. Bouton **Quitter** (en haut à droite) pour arrêter. S'il reste des changements pas envoyés, il le signale.
+2. Travailler dans le navigateur. Les changements sont **synchronisés automatiquement** toutes les 3 minutes
+   (envoyés vers le cloud, et ceux du cloud récupérés), avec un message qui liste les fiches changées.
+   Le bouton **Synchroniser** le fait tout de suite. En haut : « ✓ Synchronisé à … » ou
+   « ● Changements pas encore synchronisés ».
+3. Bouton **Quitter** (en haut à droite) pour arrêter. S'il reste des changements pas synchronisés, il propose
+   « Synchroniser puis quitter ».
    Relancer `omnipotent.bat` alors que le programme tourne déjà ouvre simplement un nouvel onglet.
 
-Règle simple : récupérer avant de travailler (le lanceur le fait), envoyer après. Ne pas modifier la même
+Tout se fait seul. Seule précaution : ne pas modifier la même
 fiche sur le PC et dans le cloud en même temps ; si ça arrive, rien n'est perdu : un message « Conflit »
 s'affiche, et il suffit de demander à Claude.
 

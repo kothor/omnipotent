@@ -9,29 +9,46 @@
   let etat = $state(null);
   let types = $state([]);
   let ouverts = $state({});
-  let synchro = $state({ enCours: "", message: "", erreur: "", texte: "" });
+  let synchro = $state({ message: "", erreur: "" });
   let resultats = $state([]);
   let quitter = $state("");  // "" | "confirmer" | "arrete"
   let version = $state(0);   // change quand la base a été mise à jour : la page se recharge
+  let demarrage = $state(true);  // récupération de l'ouverture : la page attend qu'elle finisse
+  let suivi = false;
 
   async function chargerTypes() {
     try { types = await api.types(); } catch { types = []; }
   }
 
-  // suit la récupération (lancée à l'ouverture, ou par le bouton) jusqu'à la fin
+  const heure = (iso) => iso ? new Date(iso).toLocaleTimeString("fr", { hour: "2-digit", minute: "2-digit" }) : "";
+  const recu = (r) => r === true || r?.recupere === true;
+
+  // suit une synchronisation (à l'ouverture, par le bouton, ou automatique) jusqu'à la fin
   async function suivre() {
-    for (;;) {
-      try { etat = await api.etat(); } catch (e) { synchro.erreur = e.message; return; }
-      if (!etat.travail?.en_cours) break;
-      await new Promise((r) => setTimeout(r, 400));
-    }
-    const t = etat.travail;
-    if (t.erreur) synchro.erreur = t.erreur;
-    else if (t.resultat === true) { synchro.message = "Données récupérées : la base est à jour."; version++; }
-    else if (t.resultat === false) synchro.message = "Déjà à jour.";
-    await chargerTypes();
+    if (suivi) return;
+    suivi = true;
+    try {
+      for (;;) {
+        try { etat = await api.etat(); } catch (e) { synchro.erreur = e.message; return; }
+        if (!etat.travail?.en_cours) break;
+        await new Promise((r) => setTimeout(r, 400));
+      }
+      const t = etat.travail;
+      if (t.erreur) synchro.erreur = t.erreur;
+      else if (recu(t.resultat)) {
+        if (t.auto) synchro.message = "Des changements venus d'ailleurs sont arrivés : ils s'afficheront en rouvrant les fiches.";
+        else { synchro.message = ""; version++; }
+      }
+      await chargerTypes();
+    } finally { suivi = false; demarrage = false; }
   }
   suivre();
+  // coup d'œil régulier : sauvegarde automatique en cours, changements à synchroniser
+  setInterval(async () => {
+    if (suivi || quitter === "arrete") return;
+    try { etat = await api.etat(); } catch { return; }
+    if (etat.travail?.en_cours) suivre();
+  }, 15000);
 
   // arbre des types : racines, puis sous-types ; total = objets du type et de ses sous-types
   let arbre = $derived.by(() => {
@@ -46,28 +63,27 @@
   $effect(() => {
     if (route.page === "chercher" && route.param) api.chercher(route.param).then((r) => (resultats = r));
   });
+  // les comptes de la barre de gauche suivent les créations ; l'état suit les modifications
+  $effect(() => {
+    route.page; route.param;
+    if (!demarrage) { chargerTypes(); api.etat().then((e) => { if (!suivi) etat = e; }).catch(() => {}); }
+  });
 
-  async function recuperer() {
-    synchro = { ...synchro, message: "", erreur: "" };
-    try { await api.recuperer(); } catch (e) { synchro.erreur = e.message; return; }
+  async function synchroniser() {
+    synchro = { message: "", erreur: "" };
+    try { await api.synchroniser(); } catch (e) { synchro.erreur = e.message; return; }
     await suivre();
   }
-  async function demanderQuitter() {
+  async function demanderQuitter(synchroniserAvant = false) {
+    if (synchroniserAvant) { await synchroniser(); if (synchro.erreur) { quitter = ""; return; } }
     try { etat = await api.etat(); } catch {}
     if (etat?.a_envoyer && quitter !== "confirmer") { quitter = "confirmer"; return; }
     try { await api.arreter(); quitter = "arrete"; } catch (e) { synchro.erreur = e.message; quitter = ""; }
   }
-  async function envoyer() {
-    if (!synchro.texte.trim()) { synchro.erreur = "Écrire en quelques mots ce qui a changé."; return; }
-    synchro = { ...synchro, enCours: "Envoi…", message: "", erreur: "" };
-    try {
-      const r = await api.envoyer(synchro.texte);
-      synchro.message = r.envoye ? "Changements envoyés." : "Aucun changement à envoyer.";
-      synchro.texte = "";
-      etat = await api.etat();
-    } catch (e) { synchro.erreur = e.message; }
-    synchro.enCours = "";
-  }
+
+  // la page attend seulement pendant la récupération de l'ouverture, ou quand toute la base est relue
+  let attente = $derived(etat?.travail?.en_cours &&
+    (demarrage || ["Lecture des fiches", "Construction de la base", "Index de recherche"].includes(etat.travail.etape)));
 </script>
 
 {#if quitter === "arrete"}
@@ -108,25 +124,27 @@
       <button onclick={() => aller("nouveau")}>+ Nouvelle fiche</button>
       {#if etat?.synchro}
         <div class="synchro">
-          <button onclick={recuperer} disabled={!!synchro.enCours} title="Récupérer les changements faits ailleurs (cloud)">⇣ Récupérer</button>
-          <input bind:value={synchro.texte} placeholder="Ce qui a changé…" />
-          <button onclick={envoyer} disabled={!!synchro.enCours} title="Enregistrer et envoyer mes changements">⇡ Envoyer</button>
+          <button onclick={synchroniser} disabled={etat.travail?.en_cours}
+                  title="Envoyer mes changements et récupérer ceux faits ailleurs (cloud)">⇅ Synchroniser</button>
+          {#if etat.travail?.en_cours}<span class="discret">Synchronisation… {etat.travail.etape}</span>
+          {:else if etat.a_envoyer}<span class="a-envoyer" title={etat.sauvegarde_auto ? `Synchronisation automatique toutes les ${Math.round(etat.sauvegarde_auto / 60)} minutes` : ""}>● Changements pas encore synchronisés</span>
+          {:else if etat.travail?.fini_le && !etat.travail.erreur}<span class="discret">✓ Synchronisé à {heure(etat.travail.fini_le)}</span>{/if}
         </div>
       {/if}
       {#if etat}<span class="discret">auteur : {etat.auteur}</span>{/if}
-      {#if etat?.quitter}<button class="quitter" onclick={demanderQuitter} title="Arrêter omnipotent">Quitter</button>{/if}
+      {#if etat?.quitter}<button class="quitter" onclick={() => demanderQuitter()} title="Arrêter omnipotent">Quitter</button>{/if}
     </header>
     {#if quitter === "confirmer"}
-      <p class="erreur">Des changements n'ont pas encore été envoyés. Ils restent enregistrés sur ce PC, mais ne seront
-        pas visibles dans le cloud tant qu'ils ne sont pas envoyés.
-        <button onclick={demanderQuitter}>Quitter quand même</button> <button onclick={() => (quitter = "")}>Annuler</button></p>
+      <p class="erreur">Des changements ne sont pas encore synchronisés. Ils restent enregistrés sur ce PC, mais ne seront
+        pas visibles dans le cloud tant qu'ils ne sont pas synchronisés.
+        <button onclick={() => demanderQuitter(true)}>Synchroniser puis quitter</button>
+        <button onclick={() => demanderQuitter()}>Quitter quand même</button> <button onclick={() => (quitter = "")}>Annuler</button></p>
     {/if}
-    {#if synchro.enCours}<p class="info">{synchro.enCours}</p>{/if}
     {#if synchro.message}<p class="ok">{synchro.message}</p>{/if}
     {#if synchro.erreur}<p class="erreur">{synchro.erreur}</p>{/if}
 
     <main>
-      {#if etat?.travail?.en_cours}
+      {#if attente}
         <div class="progression">
           <h1>Récupération des données…</h1>
           <p>{etat.travail.etape}{#if etat.travail.total} : {etat.travail.fait.toLocaleString("fr")} / {etat.travail.total.toLocaleString("fr")}{/if}</p>
@@ -134,7 +152,7 @@
           <p class="discret">Les changements faits dans le cloud arrivent sur ce PC. Seules les fiches modifiées sont relues.</p>
         </div>
       {:else if etat && !etat.base_presente}
-        <p class="info">La base n'existe pas encore : cliquer sur « Récupérer » pour la construire à partir des données.</p>
+        <p class="info">La base n'existe pas encore : cliquer sur « Synchroniser » pour la construire à partir des données.</p>
       {:else if route.page === "type" && route.param}
         {#key version}<Liste type={route.param} />{/key}
       {:else if route.page === "objet" && route.param}
@@ -150,7 +168,7 @@
       {:else}
         <h1>Bienvenue</h1>
         <p>Choisir un type à gauche, ou chercher une fiche en haut.</p>
-        <p class="discret">Sur le PC : « Récupérer » avant de travailler, « Envoyer » après, pour retrouver les changements dans le cloud (et inversement).</p>
+        <p class="discret">Les changements sont synchronisés avec le cloud automatiquement toutes les quelques minutes, et à la demande avec « Synchroniser ».</p>
       {/if}
     </main>
   </div>

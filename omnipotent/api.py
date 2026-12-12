@@ -6,6 +6,8 @@ la machine elle-même (127.0.0.1) : rien n'est exposé au réseau.
 """
 
 import threading
+import time
+from datetime import datetime
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
@@ -15,7 +17,7 @@ from pydantic import BaseModel
 
 from omnipotent import edition as ed
 from omnipotent.base import ouvrir
-from omnipotent.synchro import ErreurSynchro, a_envoyer, envoyer, recuperer
+from omnipotent.synchro import ErreurSynchro, a_envoyer, envoyer, recuperer, synchroniser
 
 STATIQUE = Path(__file__).parent / "statique"
 
@@ -65,24 +67,30 @@ class Travail:
 
     def __init__(self):
         self.verrou = threading.Lock()
-        self.etat = {"en_cours": False, "etape": "", "fait": 0, "total": 0, "erreur": "", "resultat": None}
+        # une synchronisation et une modification ne se font jamais en même temps : sinon une modification
+        # faite pendant l'écriture des fichiers pourrait être comptée comme envoyée sans l'avoir été
+        self.ecriture = threading.RLock()
+        self.etat = {"en_cours": False, "etape": "", "fait": 0, "total": 0, "erreur": "", "resultat": None,
+                     "auto": False, "fini_le": None}
 
-    def lancer(self, fonction) -> bool:
+    def lancer(self, fonction, auto: bool = False) -> bool:
         with self.verrou:
             if self.etat["en_cours"]:
                 return False
             self.etat = {"en_cours": True, "etape": "Démarrage", "fait": 0, "total": 0, "erreur": "",
-                         "resultat": None}
+                         "resultat": None, "auto": auto, "fini_le": None}
 
         def progres(etape: str, fait: int, total: int) -> None:
             self.etat.update(etape=etape, fait=fait, total=total)
 
         def tourner():
             try:
-                self.etat["resultat"] = fonction(progres)
+                with self.ecriture:
+                    self.etat["resultat"] = fonction(progres)
             except Exception as e:  # noqa: BLE001 — affiché tel quel dans l'interface
                 self.etat["erreur"] = str(e)
             finally:
+                self.etat["fini_le"] = datetime.now().astimezone().isoformat(timespec="seconds")
                 self.etat["en_cours"] = False
 
         threading.Thread(target=tourner, daemon=True).start()
@@ -90,9 +98,10 @@ class Travail:
 
 
 def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str = "Kothor",
-              recuperer_au_demarrage: bool = False, arreter=None) -> FastAPI:
+              recuperer_au_demarrage: bool = False, arreter=None, sauvegarde_auto: float | None = None) -> FastAPI:
     """``recuperer_au_demarrage`` : lance la récupération dès l'ouverture (l'interface affiche l'avancement).
-    ``arreter`` : fonction qui arrête le serveur (bouton « Quitter »)."""
+    ``arreter`` : fonction qui arrête le serveur (bouton « Quitter »).
+    ``sauvegarde_auto`` : toutes les N secondes, synchronise s'il y a des changements pas encore envoyés."""
     base = Path(base)
     app = FastAPI(title="omnipotent", docs_url="/api/docs", openapi_url="/api/openapi.json")
     travail = Travail()
@@ -101,8 +110,32 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
     def lancer_recuperation() -> bool:
         return travail.lancer(lambda progres: recuperer(donnees, base, progres))
 
+    def lancer_synchronisation(auto: bool = False) -> bool:
+        return travail.lancer(lambda progres: synchroniser(donnees, base, auteur, progres=progres), auto=auto)
+
     if recuperer_au_demarrage and donnees is not None:
         lancer_recuperation()
+
+    def sauvegarder_regulierement():
+        while True:
+            time.sleep(sauvegarde_auto)
+            try:
+                if not travail.etat["en_cours"] and a_envoyer(donnees, base):
+                    lancer_synchronisation(auto=True)
+            except Exception:  # noqa: BLE001, S110 — on retentera au tour suivant
+                pass
+
+    if sauvegarde_auto and donnees is not None:
+        threading.Thread(target=sauvegarder_regulierement, daemon=True).start()
+
+    def ecrire(operation):
+        """Fait une modification, en attendant au besoin la fin d'une synchronisation."""
+        if not travail.ecriture.acquire(timeout=300):
+            raise ed.ErreurEdition("synchronisation en cours : réessayer dans un instant")
+        try:
+            return operation(ed.Edition(cx(), auteur))
+        finally:
+            travail.ecriture.release()
 
     def cx():
         if not base.exists():
@@ -119,7 +152,8 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
     def etat():
         t = dict(travail.etat)
         reponse = {"auteur": auteur, "base": str(base), "base_presente": base.exists(),
-                   "synchro": donnees is not None, "travail": t, "quitter": arreter is not None}
+                   "synchro": donnees is not None, "travail": t, "quitter": arreter is not None,
+                   "sauvegarde_auto": sauvegarde_auto}
         if donnees is not None and not t["en_cours"]:
             reponse["a_envoyer"] = a_envoyer(donnees, base)
         return reponse
@@ -169,25 +203,25 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
     # édition -------------------------------------------------------------------------------------
     @app.post("/api/objets")
     def creer(d: Creation):
-        o = ed.Edition(cx(), auteur).creer(d.type, d.nom, d.note, d.champs, d.classements, d.sources,
-                                            d.extrait, d.etat, d.creer_champ)
+        o = ecrire(lambda e: e.creer(d.type, d.nom, d.note, d.champs, d.classements, d.sources,
+                                     d.extrait, d.etat, d.creer_champ))
         return {"id": o}
 
     @app.patch("/api/objets/{ref}")
     def modifier(ref: str, d: Modification):
-        o = ed.Edition(cx(), auteur).modifier(
+        o = ecrire(lambda e: e.modifier(
             ref, nom=d.nom, alias=d.alias, retirer_alias=d.retirer_alias, note=d.note, ajout_note=d.ajout_note,
             champs=d.champs, retirer_champs=d.retirer_champs, classer=d.classer, declasser=d.declasser,
-            etat=d.etat, type_code=d.type, sources=d.sources, extrait=d.extrait, creer_champ=d.creer_champ)
+            etat=d.etat, type_code=d.type, sources=d.sources, extrait=d.extrait, creer_champ=d.creer_champ))
         return {"id": o}
 
     @app.post("/api/objets/{ref}/liens")
     def lier(ref: str, d: Lien):
-        return {"id": ed.Edition(cx(), auteur).lier(ref, d.relation, d.cible, d.sources, d.extrait)}
+        return {"id": ecrire(lambda e: e.lier(ref, d.relation, d.cible, d.sources, d.extrait))}
 
     @app.post("/api/objets/{ref}/liens/retirer")
     def delier(ref: str, d: Lien):
-        return {"id": ed.Edition(cx(), auteur).delier(ref, d.relation, d.cible)}
+        return {"id": ecrire(lambda e: e.delier(ref, d.relation, d.cible))}
 
     # synchronisation -----------------------------------------------------------------------------
     @app.post("/api/synchro/recuperer")
@@ -196,6 +230,13 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
             raise HTTPException(400, "pas de dossier de données configuré")
         return {"lance": lancer_recuperation()}  # avancement : /api/etat
 
+    @app.post("/api/synchro")
+    def synchro():
+        """Récupère puis envoie (bouton « Synchroniser ») ; avancement : /api/etat."""
+        if donnees is None:
+            raise HTTPException(400, "pas de dossier de données configuré")
+        return {"lance": lancer_synchronisation()}
+
     @app.post("/api/synchro/envoyer")
     def synchro_envoyer(d: Envoi):
         if donnees is None:
@@ -203,8 +244,9 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
         if not d.message.strip():
             raise HTTPException(400, "un message est nécessaire")
         if travail.etat["en_cours"]:
-            raise HTTPException(400, "une récupération est en cours : attendre qu'elle se termine")
-        return {"envoye": envoyer(donnees, base, d.message.strip(), auteur)}
+            raise HTTPException(400, "une synchronisation est en cours : attendre qu'elle se termine")
+        with travail.ecriture:
+            return {"envoye": envoyer(donnees, base, d.message.strip(), auteur)}
 
     @app.post("/api/arreter")
     def quitter():

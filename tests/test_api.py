@@ -83,6 +83,12 @@ def test_synchro_par_l_api(tmp_path):
     assert client.get("/api/etat").json()["a_envoyer"] is False
     assert client.post("/api/synchro/recuperer").json() == {"lance": True}
     assert _attendre(client)["travail"]["resultat"] is False  # déjà à jour
+    # bouton « Synchroniser » : message écrit à partir des fiches changées
+    client.patch(f"/api/objets/{o}", json={"nom": "Nestor Makhno (pc, 2)"})
+    assert client.post("/api/synchro").json() == {"lance": True}
+    etat = _attendre(client)
+    assert etat["travail"]["resultat"] == {"recupere": False, "envoye": True, "message": "1 fiche : Nestor Makhno (pc, 2)"}
+    assert etat["a_envoyer"] is False and etat["travail"]["fini_le"]
     assert client.post("/api/arreter").json() == {"arrete": True} and arrets == [1]
 
 
@@ -105,3 +111,23 @@ def test_interface_servie(client):
     assert r.status_code == 200 and "omnipotent" in r.text
     assert client.get("/type/Faction").status_code == 200  # toute adresse renvoie l'interface
     assert client.get("/api/inexistant").status_code == 404
+
+
+def test_sauvegarde_automatique(tmp_path):
+    import time
+    subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(tmp_path / "depot.git")], check=True)
+    subprocess.run(["git", "clone", "-q", str(tmp_path / "depot.git"), str(tmp_path / "pc")], check=True,
+                   capture_output=True)
+    importer(ouvrir(tmp_path / "pc.db"), Export(ICI / "echantillon"))
+    envoyer(tmp_path / "pc", tmp_path / "pc.db", "Import initial")
+    client = TestClient(creer_app(tmp_path / "pc.db", tmp_path / "pc", sauvegarde_auto=0.2))
+    client.post("/api/objets", json={"type": "Personnage", "nom": "Sauvegardé tout seul"})
+    for _ in range(100):
+        time.sleep(0.1)
+        etat = client.get("/api/etat").json()
+        if not etat["travail"]["en_cours"] and not etat["a_envoyer"]:
+            break
+    assert etat["travail"]["auto"] is True and etat["travail"]["resultat"]["envoye"] is True
+    log = subprocess.run(["git", "-C", str(tmp_path / "depot.git"), "log", "-1", "--format=%s"], check=True,
+                         capture_output=True, text=True).stdout.strip()
+    assert log == "1 fiche : Sauvegardé tout seul"
