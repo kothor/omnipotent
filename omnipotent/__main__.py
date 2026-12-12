@@ -242,8 +242,11 @@ def _interface(a) -> int:
     def arreter() -> None:
         serveur.should_exit = True
 
+    from omnipotent.essai import Essais, info_essai
+    # « Essayer une PR » : seulement dans la version normale, installée avec git (pas dans un essai)
+    essais = Essais(RACINE, Path(a.base), url) if (RACINE / ".git").exists() and info_essai() is None else None
     app = creer_app(a.base, donnees, a.auteur, recuperer_au_demarrage=a.recuperer, arreter=arreter,
-                    sauvegarde_auto=a.sauvegarde_auto * 60 or None, poste=_poste(a))
+                    sauvegarde_auto=a.sauvegarde_auto * 60 or None, poste=_poste(a), essais=essais)
     serveur = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=a.port, log_level="warning",
                                             log_config=None))
     print(f"Interface sur {url} (bouton « Quitter » ou Ctrl+C pour arrêter)")

@@ -47,4 +47,7 @@ export const api = {
   corbeille: () => appel("GET", "/api/corbeille"),
   synchroniser: () => appel("POST", "/api/synchro"),
   arreter: () => appel("POST", "/api/arreter"),
+  essaisPrs: () => appel("GET", "/api/essais/prs"),
+  lancerEssai: (d) => appel("POST", "/api/essais/lancer", d),
+  fermerEssai: () => appel("POST", "/api/essais/fermer"),
 };
