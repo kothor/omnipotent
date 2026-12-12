@@ -205,6 +205,57 @@ def _lieux(cx: sqlite3.Connection, o: str, role: str = "lieu") -> list[dict]:
         "ORDER BY r.ordre, r.id", (o, role))]
 
 
+# identifiant Notion laissé tel quel dans une note (« S1 `41c20a9f…` », « Royaume d'Angleterre (41220a9f…) »),
+# hors des adresses de liens (précédé ou suivi d'un caractère d'URL ou de mot)
+ID_NOTION_NU = re.compile(r"(?<![\w/%.\-#=\[])(\()?(`)?([0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12})"
+                          r"(?![\w%\-]|\.md)(`)?(\))?")
+
+
+def note_affichee(cx: sqlite3.Connection, markdown: str) -> str:
+    """La note, avec les identifiants Notion nus remplacés par un lien vers la fiche, à son nom.
+
+    Seulement pour l'affichage : la note enregistrée ne change pas. Quand le nom de la fiche est déjà
+    écrit juste avant l'identifiant (« Royaume d'Angleterre (41220a9f…) », « « Haris » `39a20a9f…` »),
+    ce nom devient le lien et l'identifiant disparaît. Un identifiant qui ne mène à aucune fiche devient
+    « fiche introuvable » (l'identifiant reste lisible au survol).
+    """
+    if not markdown:
+        return markdown or ""
+    ids = {m.group(3).replace("-", "") for m in ID_NOTION_NU.finditer(markdown)}
+    if not ids:
+        return markdown
+    cibles = {}
+    for n in ids:
+        r = cx.execute("SELECT id FROM objet WHERE notion_id=?", (n,)).fetchone()
+        if r:
+            cibles[n] = (r[0], nom_principal(cx, r[0]))
+    sortie, pos = [], 0
+    for m in ID_NOTION_NU.finditer(markdown):
+        cible = cibles.get(m.group(3).replace("-", ""))
+        if not cible:
+            sortie, pos = ["".join(sortie) + markdown[pos:m.start()] + (m.group(1) or "")
+                           + f'<abbr class="introuvable" title="identifiant Notion {m.group(3)} : aucune fiche ne l\'a">'
+                           "fiche introuvable</abbr>" + (m.group(5) or "")], m.end()
+            continue
+        o, nom = cible
+        avant = "".join(sortie) + markdown[pos:m.start()]
+        texte = nom.replace("[", "\\[").replace("]", "\\]")
+        lien = f"[{texte}](#/objet/{o})"
+        parenthese_ouverte = bool(m.group(1)) and not m.group(5)
+        parenthese_fermee = bool(m.group(5)) and not m.group(1)
+        deja = re.search(re.escape(nom) + r"(\s*»)?(\s*,)?\s*$", avant, re.IGNORECASE)
+        if deja:  # le nom est déjà écrit : c'est lui qui devient le lien
+            avant = avant[:deja.start()] + lien + (deja.group(1) or "")
+            if parenthese_ouverte:
+                avant += " ("
+            fin = ")" if parenthese_fermee else ""
+        else:
+            avant += ("(" if m.group(1) else "") + lien
+            fin = ")" if m.group(5) else ""
+        sortie, pos = [avant + fin], m.end()
+    return "".join(sortie) + markdown[pos:]
+
+
 def fiche(cx: sqlite3.Connection, o: str, limite_relations: int | None = 50, entrantes: bool = True) -> dict:
     """Tout ce qu'on sait d'un objet, sous une forme lisible."""
     obj = cx.execute("SELECT * FROM objet WHERE id=?", (o,)).fetchone()
@@ -314,7 +365,8 @@ def fiche(cx: sqlite3.Connection, o: str, limite_relations: int | None = 50, ent
         "univers": univers, "periode": periode,
         "cite_par": cite_par, "cite_par_total": cite_total,
         "relations": sortantes, "relations_entrantes": entrantes,
-        "note": note[0] if note else "", "citations": citations,
+        "note": note[0] if note else "", "note_affichee": note_affichee(cx, note[0] if note else ""),
+        "citations": citations,
         "historique": historique, "modifie_le": obj["modifie_le"], "supprime_le": obj["supprime_le"],
     }
 

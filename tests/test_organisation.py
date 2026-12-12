@@ -53,7 +53,7 @@ def test_categories_rangees_par_axe_de_leur_racine(cx):
                         "WHERE t.libelle='Thanarchy'").fetchone()[0]
     assert parent == "Univers réels"
     assert not cx.execute("SELECT 1 FROM axe WHERE code='categories-notion'").fetchone()
-    assert organiser(cx, CONFIG) == {"axes": {}, "roles": 0}  # déjà rangé : rien ne change
+    assert organiser(cx, CONFIG) == {"axes": {}, "roles": 0, "libelles": 0}  # déjà rangé : rien ne change
 
 
 def test_naissance_et_mort_par_date_et_lieu(cx):
@@ -117,7 +117,7 @@ def test_api_univers(tmp_path):
 def test_fiches_liees_en_chronologie(cx):
     """Les fiches liées datées viennent dans l'ordre chronologique, avec leur date."""
     f = ed.fiche(cx, ed.resoudre(cx, "Territoire russe européen"))
-    g = f["relations_entrantes"]["Géographie (depuis Histoire)"]
+    g = f["relations_entrantes"]["Événements"]
     dates = [x.get("date") for x in g["objets"]]
     assert dates[:4] == ["1917-11-07", "1918-01-09", "1918-05-14", "1918-06-08"]
     assert g["objets"][0]["nom"] == "Guerre civile russe"
@@ -129,5 +129,5 @@ def test_lien_deja_affiche_pas_repete_en_entrant(cx):
     sortants = {x["id"] for g in f["relations"].values() for x in g["objets"]}
     entrants = {x["id"] for g in f["relations_entrantes"].values() for x in g["objets"]}
     assert not sortants & entrants
-    assert "Personnages (depuis Histoire)" not in f["relations_entrantes"]  # plus rien d'autre dedans
+    assert "Événements" not in f["relations_entrantes"]  # plus rien d'autre dedans
     assert all(g["total"] == len(g["objets"]) for g in f["relations_entrantes"].values())
