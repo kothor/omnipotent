@@ -32,7 +32,7 @@ Chaque lien porte l'identifiant Notion (32 caractères hexadécimaux) de la page
 - `Titre (../Worldbuilding/Base/Titre%20<id>.md)` : 170 440 occurrences ;
 - `Titre (https://app.notion.com/p/Titre-<id>?pvs=21)` ou `https://app.notion.com/<id>` : 4 991 occurrences.
 
-L'importeur extrait l'identifiant par expression régulière, quelle que soit la forme, et ne se fie jamais au titre. Les titres contenant des parenthèses ne posent donc pas de problème.
+Mesuré sur l'export complet : 313 795 liens, dont **99,81 % pointent vers une page présente** dans l'export ; le reste vise surtout les quelques pages manquantes (personnages, concepts). L'importeur extrait l'identifiant par expression régulière, quelle que soit la forme, et ne se fie jamais au titre. Les titres contenant des parenthèses ne posent donc pas de problème.
 
 ## Correspondance des colonnes vers le schéma
 
