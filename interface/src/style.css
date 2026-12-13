@@ -279,3 +279,9 @@ aside.encart-modele .vide { margin: 4px 0; }
   aside.encart-modele { grid-column: 1; grid-row: 1; position: static; max-width: 420px; }
   .modele-et-encart .blocs-modele { grid-row: 2; }
 }
+/* éléments spéciaux (Univers, Calendrier, Ligne temporelle, Source…) : à part, sous les modèles ordinaires */
+aside .speciaux, .arbre-modeles h2.speciaux {
+  margin: 14px 0 4px; padding-top: 8px; border-top: 1px solid var(--bord);
+  font-size: 0.75em; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--discret);
+}
+aside .separateur { margin: 8px 0 6px; border-top: 1px solid var(--bord); }

@@ -1,0 +1,1 @@
+- Éléments spéciaux à part (demandé par Kothor) : dans la barre de gauche et dans « ⚙ Modèles », Univers, Calendrier, Ligne temporelle et Source sont rangés sous les autres, dans une rubrique « Éléments spéciaux » ; les autres modèles sont dans le même ordre aux deux endroits (Histoire à la lettre H) ; « Type » (la fiche de chaque modèle, inutile ici) est caché partout.
