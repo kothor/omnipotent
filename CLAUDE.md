@@ -13,6 +13,19 @@ tout est fait pour que deux PR menées en parallèle ne se gênent pas.
 - Description de la PR : ce que ça fait, **« ## À tester »** (liste numérotée de gestes concrets sur le PC, avec
   le résultat attendu : elle s'affiche dans le bandeau de « Essayer une PR », donc garder ce titre exact),
   résultat des tests, **« ## Texte proposé pour la fusion »**.
+- Dans « À tester », **écrire dans chaque étape faisable les actions qui la font**, entre accents graves, dans
+  l'ordre et à l'endroit du texte où elles doivent apparaître : la version d'essai affiche chaque action comme
+  un **lien** (son argument souligné, à sa place dans la phrase) ; un clic sur le lien la joue. Pas de bouton.
+  Actions :
+  `ouvrir: Nom exact de la fiche` · `liste: Type` · `chercher: texte` · `cliquer: Texte du bouton ou du lien`
+  · `filtrer: Colonne = valeur` (dans une liste ouverte ; `Nom` = la recherche) · `page: #/adresse`.
+  Exemple : « 1. Ouvrir la fiche : l'encart est en haut à droite. `ouvrir: Nestor Makhno` ». Une étape à
+  regarder ou à faire à la main n'a pas d'action. Plusieurs actions dans une étape : « 2. Ouvrir les factions
+  `liste: Faction` puis filtrer `filtrer: Nom = anarch` : la liste se réduit. »
+- Les étapes nomment des **fiches de la vraie base de Kothor** (Nestor Makhno, factions anarchistes…), celle
+  qu'il essaie sur son PC : jamais les noms inventés de l'échantillon des tests (`tests/echantillon`, ex.
+  « Talike Panipo »), qui n'existent pas chez lui. Vérifier le nom exact avec `python -m omnipotent chercher`
+  sur une copie des données.
 - Avant d'annoncer la PR à Kothor : la remettre à jour sur main (`git merge origin/main`), attendre la CI verte
   (Linux, interface ; Windows seulement si la PR touche au lanceur, à la synchro ou aux scripts, voir
   `outils/ci_windows.py`), puis lui expliquer simplement : ouvrir le lien, bouton vert « Merge pull

@@ -75,11 +75,18 @@ def test_liste_depuis_github_avec_les_identifiants_de_git(depots, monkeypatch):
     def api(chemin, jeton):
         appels.append((chemin, jeton))
         return [{"number": 30, "title": "Essayer une PR", "user": {"login": "kothor"},
-                 "updated_at": "2026-12-12T22:00:00Z", "draft": False}]
+                 "updated_at": "2026-12-12T22:00:00Z", "draft": False,
+                 "head": {"repo": {"full_name": "kothor/omnipotent"}}},
+                {"number": 31, "title": "Code d'un inconnu", "user": {"login": "inconnu"},
+                 "head": {"repo": {"full_name": "kothor/omnipotent"}}},
+                {"number": 32, "title": "Depuis une copie", "user": {"login": "kothor"},
+                 "head": {"repo": {"full_name": "inconnu/omnipotent"}}},
+                {"number": 33, "title": "Branche supprimée", "user": {"login": "kothor"}, "head": {"repo": None}}]
 
     r = es.prs_ouvertes(depots, api)
     assert r["complet"] and r["prs"] == [{"numero": 30, "titre": "Essayer une PR", "auteur": "kothor",
                                           "maj": "2026-12-12T22:00:00Z", "brouillon": False}]
+    assert r["masquees"] == 3 and "3 PR masquée(s)" in r["remarque"]  # dépôt public : jamais le code d'un autre
     assert appels[0][0].startswith("/repos/kothor/omnipotent/pulls?state=open") and appels[0][1] == "jeton-de-git"
 
 
@@ -91,7 +98,7 @@ def test_jeton_lu_par_git_credential(tmp_path, monkeypatch):
     assert es.jeton(tmp_path) == "gho_secret"
 
 
-def test_repli_sans_github_retire_les_pr_fusionnees(depots):
+def test_sans_github_aucune_pr_proposee(depots):
     # l'adresse est celle de GitHub, mais git va en fait chercher dans le dépôt local
     nu = git(depots, "config", "--get", "remote.origin.url").strip()
     git(depots, "remote", "set-url", "origin", "https://github.com/kothor/omnipotent.git")
@@ -101,8 +108,9 @@ def test_repli_sans_github_retire_les_pr_fusionnees(depots):
         raise urllib.error.URLError("pas d'internet")
 
     r = es.prs_ouvertes(depots, api)
-    assert [p["numero"] for p in r["prs"]] == [7]  # la #1 est déjà dans main
-    assert not r["complet"] and "pas d'internet" in r["remarque"]
+    # sans GitHub, impossible de savoir qui a écrit une PR (dépôt public) : on n'en propose aucune
+    assert r["prs"] == [] and not r["complet"]
+    assert "pas d'internet" in r["remarque"] and "par prudence" in r["remarque"]
 
 
 def attendre(essais, statut, delai=120):
@@ -128,7 +136,8 @@ def adresse_github(depots):
 
 def faux_github(chemin, jeton):
     if chemin.endswith("/pulls/7"):
-        return {"number": 7, "body": "Résumé.\n\n## À tester\n\n1. Ouvrir **Panipo**.\n\n## Tests\n\n8/8"}
+        return {"number": 7, "state": "open", "user": {"login": "kothor"},
+                "head": {"repo": {"full_name": "kothor/omnipotent"}, "sha": ""}, "body": "Résumé.\n\n## À tester\n\n1. Ouvrir **Panipo**.\n\n## Tests\n\n8/8"}
     if "/issues/7/comments" in chemin:
         return [{"user": {"login": "kothor"}, "created_at": "2026-12-12T23:00:00Z", "body": "Merci"},
                 {"user": {"login": "kothor"}, "created_at": "2026-12-12T23:10:00Z",
@@ -166,8 +175,10 @@ def test_a_tester_lu_dans_la_description_et_les_commentaires(depots, monkeypatch
     adresse_github(depots)
     monkeypatch.setattr(es, "jeton", lambda code: None)
     assert es.a_tester(depots, 7, faux_github) == [
-        {"source": "Description de la PR", "texte": "1. Ouvrir **Panipo**."},
-        {"source": "Commentaire de kothor (2026-12-12)", "texte": "- Aussi la corbeille"}]
+        {"source": "Description de la PR", "texte": "1. Ouvrir **Panipo**.",
+         "etapes": [{"texte": "Ouvrir **Panipo**.", "actions": [], "morceaux": [{"texte": "Ouvrir **Panipo**."}]}]},
+        {"source": "Commentaire de kothor (2026-12-12)", "texte": "- Aussi la corbeille",
+         "etapes": [{"texte": "Aussi la corbeille", "actions": [], "morceaux": [{"texte": "Aussi la corbeille"}]}]}]
 
     def hors_ligne(chemin, jeton):
         raise urllib.error.URLError("pas d'internet")
@@ -197,6 +208,7 @@ def test_essai_sur_une_copie_puis_fermeture(depots, tmp_path, monkeypatch):
         with urllib.request.urlopen(essais.url, timeout=10) as r:
             assert "construite par GitHub pour la PR 7" in r.read().decode()
         assert e["version"] != version_code()  # c'est bien le code de la PR qui tourne
+        assert "presences" not in e and not (dossier / "pas-de-donnees").exists()  # aucune marque de présence
         assert e["synchro"] is False and Path(e["base"]) == dossier / "omnipotent.db"  # rien ne se synchronise
         o = http(essais.url + "api/chercher?q=panipo")[0]["id"]
         http(essais.url + f"api/objets/{o}", "PATCH", {"ajout_note": "Modifié pendant l'essai."})
@@ -210,13 +222,61 @@ def test_essai_sur_une_copie_puis_fermeture(depots, tmp_path, monkeypatch):
     assert git(depots, "for-each-ref", "refs/omnipotent-essai/") == ""
 
 
-def test_essai_d_une_pr_inconnue_signale_l_erreur(depots, tmp_path):
+def test_essai_d_une_pr_inconnue_signale_l_erreur(depots, tmp_path, monkeypatch):
+    adresse_github(depots)
+    monkeypatch.setattr(es, "jeton", lambda code: None)
     base = tmp_path / "vraie.db"
     ouvrir(base)
-    essais = es.Essais(depots, base, "http://127.0.0.1:8765/", port=port_libre())
+    essais = es.Essais(depots, base, "http://127.0.0.1:8765/", port=port_libre(), api=faux_github)
     essais.lancer(99)
     attendre(essais, "erreur")
-    assert "pull/99" in essais.etat["erreur"]
+    assert "impossible de vérifier la PR" in essais.etat["erreur"]
+
+
+@pytest.mark.parametrize("pr, raison", [
+    ({"user": {"login": "inconnu"}, "head": {"repo": {"full_name": "kothor/omnipotent"}}}, "refusée"),
+    ({"user": {"login": "kothor"}, "head": {"repo": {"full_name": "inconnu/omnipotent"}}}, "refusée"),
+    ({"user": {"login": "kothor"}, "head": {"repo": {"full_name": "kothor/omnipotent"}, "sha": "0" * 40}},
+     "pas celui que GitHub annonce"),
+])
+def test_le_code_d_une_pr_pas_de_confiance_n_est_jamais_lance(depots, tmp_path, monkeypatch, pr, raison):
+    # dépôt public : une PR d'un inconnu, ou venant d'une copie du dépôt, est refusée même si on la
+    # demande directement (sans passer par la liste) ; et le code doit être celui annoncé par GitHub
+    adresse_github(depots)
+    monkeypatch.setattr(es, "jeton", lambda code: None)
+    base = tmp_path / "vraie.db"
+    ouvrir(base)
+
+    def api(chemin, jeton):
+        if chemin.endswith("/pulls/7"):
+            return {"number": 7, "state": "open", **pr}
+        return faux_github(chemin, jeton)
+
+    essais = es.Essais(depots, base, "http://127.0.0.1:8765/", port=port_libre(), api=api)
+    essais.lancer(7)
+    attendre(essais, "erreur")
+    assert raison in essais.etat["erreur"]
+    assert not (depots / "essais" / "pr-7").exists() and essais.processus is None  # rien d'extrait ni lancé
+    with pytest.raises(OSError):
+        http(essais.url + "api/etat")
+
+
+def test_commentaires_a_tester_d_inconnus_ignores(depots, monkeypatch):
+    adresse_github(depots)
+    monkeypatch.setattr(es, "jeton", lambda code: None)
+
+    def api(chemin, jeton):
+        if "/issues/7/comments" in chemin:
+            return [{"user": {"login": "inconnu"}, "created_at": "2026-12-13", "body": "## À tester\n- `page: x`"}]
+        return faux_github(chemin, jeton)
+
+    assert [r["source"] for r in es.a_tester(depots, 7, api)] == ["Description de la PR"]
+
+
+def test_le_serveur_n_ecoute_que_sur_ce_pc():
+    # ni le serveur normal ni la version d'essai ne sont joignables depuis le réseau
+    source = (CODE / "omnipotent" / "__main__.py").read_text(encoding="utf-8")
+    assert 'host="127.0.0.1"' in source and "0.0.0.0" not in source
 
 
 def test_bandeau_seulement_dans_la_version_d_essai(tmp_path, monkeypatch):
@@ -311,3 +371,56 @@ def test_telechargement_suit_la_redirection_sans_le_jeton(monkeypatch):
     assert es._telecharger_github("/repos/k/o/actions/artifacts/9/zip", "jeton") == b"ZIP"
     assert vus == [("api", "https://api.github.com/repos/k/o/actions/artifacts/9/zip", "Bearer jeton"),
                    ("stockage", "https://stockage/zip?sig=1", None)]
+
+
+def test_etapes_a_tester_avec_actions():
+    e = es.etapes("1. Ouvrir la fiche **Talike Panipo** : l'encart est à droite. `ouvrir: Talike Panipo`\n"
+                  "2. Regarder les couleurs.\n"
+                  "- Ouvrir les factions `liste: Faction`, filtrer `Filtrer : Nom = ra`, puis `cliquer: Colonnes`.\n"
+                  "3. Cliquer sur Modifier,\n"
+                  "   puis vérifier le champ. `cliquer: Modifier`\n"
+                  "Texte hors liste, ignoré. `liste: Faction`\n"
+                  "4. Une action inconnue reste du texte. `voler: loin`")
+    assert [x["actions"] for x in e] == [
+        [{"verbe": "ouvrir", "argument": "Talike Panipo"}],
+        [],
+        [{"verbe": "liste", "argument": "Faction"}, {"verbe": "filtrer", "argument": "Nom = ra"},
+         {"verbe": "cliquer", "argument": "Colonnes"}],
+        [{"verbe": "cliquer", "argument": "Modifier"}],
+        []]
+    assert [x["texte"] for x in e] == [
+        "Ouvrir la fiche **Talike Panipo** : l'encart est à droite.", "Regarder les couleurs.",
+        "Ouvrir les factions, filtrer, puis.", "Cliquer sur Modifier, puis vérifier le champ.",
+        "Une action inconnue reste du texte. `voler: loin`"]
+
+
+def test_etapes_gardent_les_actions_a_leur_place_pour_en_faire_des_liens():
+    e = es.etapes("1. Ouvrir les factions `liste: Faction`, filtrer `filtrer: Nom = ra`, puis `cliquer: Colonnes`.\n"
+                  "2. Regarder les couleurs.")
+    assert e[0]["morceaux"] == [{"texte": "Ouvrir les factions "}, {"action": 0}, {"texte": ", filtrer "},
+                                {"action": 1}, {"texte": ", puis "}, {"action": 2}, {"texte": "."}]
+    assert e[1]["morceaux"] == [{"texte": "Regarder les couleurs."}]
+
+
+def test_a_tester_donne_les_etapes(depots, monkeypatch):
+    adresse_github(depots)
+    monkeypatch.setattr(es, "jeton", lambda code: None)
+    r = es.a_tester(depots, 7, faux_github)
+    assert all("etapes" in x for x in r) and r[0]["etapes"][0]["texte"] == r[0]["texte"].removeprefix("1. ")
+
+
+def test_etapes_recalculees_si_la_version_qui_lance_l_essai_est_plus_ancienne(monkeypatch):
+    # sur le PC, c'est la version de main (sans les étapes) qui lit « À tester » et lance l'essai
+    monkeypatch.setenv(es.VARIABLE, json.dumps({"numero": 44, "titre": "T", "retour": "http://x/", "a_tester": [
+        {"source": "Description de la PR", "texte": "1. Ouvrir la fiche. `ouvrir: Talike Panipo`"}]}))
+    r = es.info_essai()["a_tester"][0]
+    assert r["etapes"] == [{"texte": "Ouvrir la fiche.", "actions": [{"verbe": "ouvrir", "argument": "Talike Panipo"}],
+                            "morceaux": [{"texte": "Ouvrir la fiche. "}, {"action": 0}]}]
+
+
+def test_etapes_sans_morceaux_recalculees(monkeypatch):
+    # une version un peu plus ancienne donne des étapes avec actions mais sans morceaux (liens)
+    monkeypatch.setenv(es.VARIABLE, json.dumps({"numero": 44, "titre": "T", "retour": "http://x/", "a_tester": [
+        {"source": "Description de la PR", "texte": "1. Ouvrir. `ouvrir: Talike Panipo`",
+         "etapes": [{"texte": "Ouvrir.", "actions": [{"verbe": "ouvrir", "argument": "Talike Panipo"}]}]}]}))
+    assert es.info_essai()["a_tester"][0]["etapes"][0]["morceaux"] == [{"texte": "Ouvrir. "}, {"action": 0}]

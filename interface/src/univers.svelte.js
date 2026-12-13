@@ -1,10 +1,9 @@
-// Univers choisi dans la barre de gauche : filtre les comptes, les listes et la recherche.
-// Retenu d'une ouverture à l'autre (dans le navigateur).
-const CLE = "omnipotent:univers";
-export const univers = $state({ choix: localStorage.getItem(CLE) ?? "" });
+// Le sélecteur d'univers de la barre de gauche est retiré pour l'instant (choix de Kothor, 13/12) : on filtre
+// par les filtres de colonnes (« Univers (noms) » est dans l'univers …). L'état reste vide,
+// et un ancien choix mémorisé dans le navigateur est oublié, pour ne pas filtrer sans qu'on le voie.
+localStorage.removeItem("omnipotent:univers");
+export const univers = $state({ choix: "" });
 
-export function choisirUnivers(u) {
-  univers.choix = u ?? "";
-  if (univers.choix) localStorage.setItem(CLE, univers.choix);
-  else localStorage.removeItem(CLE);
+export function choisirUnivers(_u) {
+  univers.choix = "";
 }

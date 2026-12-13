@@ -14,8 +14,9 @@ import re
 import sqlite3
 import uuid
 
+from omnipotent import calendriers
 from omnipotent.organisation import AXE_UNIVERS, descendants
-from omnipotent.temps import analyser_date, formater_date
+from omnipotent.temps import Instant, formater_date
 
 ESPACE = uuid.UUID("6f6d6e69-706f-7465-6e74-2d6e6f74696f")  # le même que l'import (sources par URL)
 MAINTENANT = "strftime('%Y-%m-%dT%H:%M:%SZ','now')"
@@ -86,6 +87,14 @@ def _sous_types(cx: sqlite3.Connection, type_id: str) -> list[str]:
 SANS_UNIVERS = "(sans univers)"
 
 
+def _terme_univers(cx: sqlite3.Connection, univers: str) -> str:
+    terme = cx.execute("SELECT t.id FROM terme t JOIN axe a ON a.id = t.axe_id WHERE a.code = ? AND t.libelle = ?",
+                       (AXE_UNIVERS, univers)).fetchone()
+    if not terme:
+        raise ErreurEdition(f"univers inconnu : {univers}")
+    return terme[0]
+
+
 def condition_univers(cx: sqlite3.Connection, univers: str | None, alias: str = "o") -> tuple[str, list]:
     """Condition SQL : l'objet est classé dans cet univers ou un de ses sous-univers.
 
@@ -107,8 +116,73 @@ def condition_univers(cx: sqlite3.Connection, univers: str | None, alias: str = 
     return sql, ids
 
 
+def univers_precis(cx: sqlite3.Connection, ids: list[str]) -> dict[str, list[str]]:
+    """Univers de chaque fiche, les plus précis seulement (« Divergence : Thanarchy » plutôt que
+    « Univers réels » quand la fiche est classée dans les deux)."""
+    if not ids:
+        return {}
+    parents = dict(cx.execute("SELECT t.libelle, p.libelle FROM terme t JOIN terme p ON p.id = t.parent_id "
+                              "JOIN axe a ON a.id = t.axe_id WHERE a.code = ?", (AXE_UNIVERS,)).fetchall())
+    classes: dict[str, list[str]] = {}
+    for i in range(0, len(ids), 500):
+        lot = ids[i:i + 500]
+        for o, libelle in cx.execute(
+                "SELECT c.objet_id, t.libelle FROM classement c JOIN terme t ON t.id = c.terme_id JOIN axe a "
+                f"ON a.id = t.axe_id WHERE a.code = ? AND c.objet_id IN ({','.join('?' * len(lot))}) "
+                "ORDER BY t.libelle", (AXE_UNIVERS, *lot)):
+            classes.setdefault(o, []).append(libelle)
+    res = {}
+    for o, univers in classes.items():
+        englobants = set()
+        for u in univers:
+            p = parents.get(u)
+            while p and p not in englobants:
+                englobants.add(p)
+                p = parents.get(p)
+        res[o] = [u for u in univers if u not in englobants]
+    return res
+
+
+# une couleur (« #9b59b6 », « purple ») éventuellement suivie d'un symbole, ou un émoji seul (« 🟣 »)
+PASTILLE = re.compile(r"^(?:(#[0-9a-fA-F]{3,8}|[a-zA-Z]+)(?:\s+(\S.{0,3}))?|[^\sa-zA-Z0-9#]{1,4})$")
+
+
+def pastilles_univers(cx: sqlite3.Connection) -> dict[str, str]:
+    """{libellé de l'univers: pastille} ; sans pastille enregistrée, celle de CONFIG["pastilles_univers"]
+    (icônes Notion), sinon celle de son parent le plus proche."""
+    from omnipotent.notion.importer import CONFIG
+    defaut = CONFIG.get("pastilles_univers", {})
+    termes = {r[0]: (r[1], r[2], r[3] or defaut.get(r[1])) for r in cx.execute(
+        "SELECT t.id, t.libelle, t.parent_id, t.pastille FROM terme t JOIN axe a ON a.id = t.axe_id WHERE a.code = ?",
+        (AXE_UNIVERS,))}
+    res = {}
+    for libelle, parent, pastille in termes.values():
+        vus = set()
+        while not pastille and parent in termes and parent not in vus:
+            vus.add(parent)
+            _, parent, pastille = termes[parent]
+        if pastille:
+            res[libelle] = pastille
+    return res
+
+
+def poser_pastille(cx: sqlite3.Connection, univers: str, pastille: str | None) -> None:
+    """Change la pastille d'un univers (« 🟣 », « #c0392b », « #c0392b ☭ » ; vide : celle par défaut)."""
+    pastille = (pastille or "").strip() or None
+    if pastille and not PASTILLE.match(pastille):
+        raise ErreurEdition(f"pastille illisible : « {pastille} » (attendu une couleur, par ex. #c0392b, "
+                            "éventuellement suivie d'un symbole)")
+    n = cx.execute("UPDATE terme SET pastille=? WHERE libelle=? AND axe_id IN (SELECT id FROM axe WHERE code=?)",
+                   (pastille, univers, AXE_UNIVERS)).rowcount
+    if not n:
+        raise ErreurEdition(f"univers inconnu : {univers}")
+    cx.commit()
+
+
 def lister_univers(cx: sqlite3.Connection) -> list[dict]:
-    """Les univers en arbre (ordre d'affichage, avec leur profondeur) et le nombre de fiches classées."""
+    """Les univers en arbre (ordre d'affichage, avec leur profondeur), leur pastille, le nombre de fiches
+    classées dans chacun (``fiches``) et avec ses sous-univers (``total``)."""
+    pastilles = pastilles_univers(cx)
     termes = cx.execute("SELECT t.id, t.libelle, t.parent_id, (SELECT count(*) FROM classement c JOIN objet o "
                         "ON o.id = c.objet_id WHERE c.terme_id = t.id AND o.supprime_le IS NULL) FROM terme t "
                         "JOIN axe a ON a.id = t.axe_id WHERE a.code = ? ORDER BY t.libelle", (AXE_UNIVERS,)).fetchall()
@@ -119,7 +193,12 @@ def lister_univers(cx: sqlite3.Connection) -> list[dict]:
 
     def parcourir(parent, profondeur):
         for t in enfants.get(parent, []):
-            res.append({"libelle": t[1], "profondeur": profondeur, "fiches": t[3]})
+            ids = descendants(cx, t[0])
+            total = cx.execute(  # fiches de l'univers et de ses sous-univers, chacune une fois
+                f"SELECT count(DISTINCT c.objet_id) FROM classement c JOIN objet o ON o.id = c.objet_id "
+                f"WHERE o.supprime_le IS NULL AND c.terme_id IN ({','.join('?' * len(ids))})", ids).fetchone()[0]
+            res.append({"libelle": t[1], "profondeur": profondeur, "fiches": t[3], "total": total,
+                        "pastille": pastilles.get(t[1])})
             parcourir(t[0], profondeur + 1)
     parcourir(None, 0)
     return res
@@ -256,9 +335,40 @@ def note_affichee(cx: sqlite3.Connection, markdown: str) -> str:
     return "".join(sortie) + markdown[pos:]
 
 
-def _annees(date: str | None) -> int | None:
-    m = re.match(r"^(-?\d+)", date or "")
-    return int(m.group(1)) if m else None
+def _date_parts(date: str | None) -> tuple[int, int | None, int | None] | None:
+    m = re.match(r"^(-?\d+)(?:-(\d\d)(?:-(\d\d))?)?", date or "")
+    if not m:
+        return None
+    return int(m.group(1)), int(m.group(2)) if m.group(2) else None, int(m.group(3)) if m.group(3) else None
+
+
+def duree_en_annees(debut: str | None, fin: str | None) -> tuple[int, int] | None:
+    """Années révolues entre deux dates (un âge) : (au moins, au plus).
+
+    Les deux nombres sont égaux quand les dates suffisent à trancher (anniversaire passé ou non) ;
+    sinon l'écart est d'un an : né le 7/11/1888 et mort en 1934 → 45 ou 46 ans.
+    """
+    a, b = _date_parts(debut), _date_parts(fin)
+    if a is None or b is None:
+        return None
+    ecart = b[0] - a[0]
+    if a[1] and b[1] and (a[1] != b[1] or (a[2] and b[2])):
+        anniversaire_passe = (b[1], b[2] or 0) >= (a[1], a[2] or 0)
+        n = ecart if anniversaire_passe else ecart - 1
+        bornes = (n, n)
+    else:
+        bornes = (ecart - 1, ecart)
+    if bornes[1] < 0:
+        return None
+    return max(0, bornes[0]), bornes[1]
+
+
+def texte_duree(bornes: tuple[int, int]) -> str:
+    bas, haut = bornes
+    if haut == 0:
+        return "moins d'un an"
+    ans = f"an{'s' if haut > 1 else ''}"
+    return f"{haut} {ans}" if bas == haut else f"{bas} ou {haut} {ans}"
 
 
 ENCART_PLAFOND = 500  # au-delà, l'encart s'arrête et la liste complète reste dans la page
@@ -325,12 +435,12 @@ def encart(cx: sqlite3.Connection, o: str, f: dict) -> list[dict]:
                 valeurs = [[{"texte": d or "?", "date": bool(d)}] + ([{"texte": fin, "date": True}] if fin else [])]
             total = len(valeurs)
         elif e.get("sorte") == "duree":
-            a, b = _annees(f["periode"].get("debut")), _annees(f["periode"].get("fin"))
-            if a is not None and b is not None and b >= a:
-                valeurs = [[{"texte": f"{b - a} an{'s' if b - a > 1 else ''}"}]]
+            bornes = duree_en_annees(f["periode"].get("debut"), f["periode"].get("fin"))
+            if bornes:
+                valeurs = [[{"texte": texte_duree(bornes)}]]
             total = len(valeurs)
         elif e.get("sorte") == "univers":
-            valeurs = [[{"texte": u}] for u in f["univers"]]
+            valeurs = [[{"texte": u, "pastille": f.get("pastilles", {}).get(u)}] for u in f["univers"]]
             total = len(valeurs)
         if valeurs:
             reste = max(0, total - len(valeurs))
@@ -468,21 +578,14 @@ def fiche(cx: sqlite3.Connection, o: str, limite_relations: int | None = 50, ent
     # dates de la fiche : les siennes (événement), sinon celles de ses événements de début et de fin
     periode = {"debut": _date_champ(cx, o, "début"), "fin": _date_champ(cx, o, "fin")}
     periode["propre"] = bool(periode["debut"] or periode["fin"])  # dates de l'événement lui-même
+    # sinon celles de ses événements de début et de fin ; jamais en plus de ses propres dates : un événement
+    # daté qui clôt une période (« Fin de période : … (1867–1917) ») ne prend pas la date de cette période
     for role in ("debut", "fin"):
-        if not periode[role]:
+        if not periode["propre"] and not periode[role]:
             evenement = next((g for g in sortantes.values() if g.get("role") == role), None)
             periode[role] = next((x["date"] for x in evenement["objets"] if x.get("date")), None) if evenement else None
     # univers de la fiche : les plus précis (« Divergence : Thanarchy » plutôt que « Univers réels »)
-    univers = [r["terme"] for r in classements_detail if r["axe_code"] == AXE_UNIVERS]
-    parents_univers = dict(cx.execute("SELECT t.libelle, p.libelle FROM terme t JOIN terme p ON p.id = t.parent_id "
-                                      "JOIN axe a ON a.id = t.axe_id WHERE a.code = ?", (AXE_UNIVERS,)).fetchall())
-    englobants = set()
-    for u in univers:
-        p = parents_univers.get(u)
-        while p and p not in englobants:
-            englobants.add(p)
-            p = parents_univers.get(p)
-    univers = [u for u in univers if u not in englobants]
+    univers = univers_precis(cx, [o]).get(o, [])
     citations = [{"source": nom_principal(cx, r["source_id"]), "source_id": r["source_id"],
                   "localisation": r["localisation"], "extrait": r["extrait"], "traduction": r["traduction"],
                   "commentaire": r["commentaire"], "role": r["role"], "rang": r["rang"]}
@@ -494,17 +597,20 @@ def fiche(cx: sqlite3.Connection, o: str, limite_relations: int | None = 50, ent
                                       "AND ligne_id=? ORDER BY id DESC LIMIT 5", (o,))]
     resultat = {
         "id": o, "notion_id": obj["notion_id"], "type": type_de(cx, o), "_type_id": obj["type_id"],
+        "type_libelle": libelle_famille(cx, obj["type_id"]),
         "noms": [{"texte": r[0], "sorte": r[1]} for r in cx.execute(
             "SELECT texte, sorte FROM nom WHERE objet_id=? ORDER BY sorte != 'principal', id", (o,))],
         "etat_redaction": obj["etat_redaction"], "statut_canonique": obj["statut_canonique"],
         "champs": champs, "classements": classements, "classements_detail": classements_detail,
-        "univers": univers, "periode": periode,
+        "univers": univers, "pastilles": {u: p for u, p in pastilles_univers(cx).items() if u in univers},
+        "periode": periode,
         "cite_par": cite_par, "cite_par_total": cite_total,
         "relations": sortantes, "relations_entrantes": entrantes,
         "note": note[0] if note else "", "note_affichee": note_affichee(cx, note[0] if note else ""),
         "citations": citations,
         "historique": historique, "modifie_le": obj["modifie_le"], "supprime_le": obj["supprime_le"],
     }
+    resultat["dates_calendriers"] = calendriers.dates_de_la_fiche(cx, o)
     resultat["encart"] = encart(cx, o, resultat) if avec_encart else []
     del resultat["_type_id"]
     return resultat
@@ -517,6 +623,12 @@ def fiche_en_texte(f: dict) -> str:
     autres = [n["texte"] + (f" ({n['sorte']})" if n["sorte"] != "alias" else "") for n in f["noms"][1:]]
     if autres:
         lignes.append("autres noms : " + " ; ".join(autres))
+    dc = f.get("dates_calendriers") or {}
+    for nom in [c for c in dc.get("calendriers", []) if c != "Grégorien"]:
+        d = next((x["texte"] for x in dc["debut"] if x["calendrier"] == nom), None)
+        fin = next((x["texte"] for x in dc["fin"] if x["calendrier"] == nom), None)
+        if d or fin:
+            lignes.append(f"{nom} : {d or '?'}" + (f" – {fin}" if fin else ""))
     if f["champs"]:
         lignes.append("\n## Champs")
         lignes += [f"- {c['champ']} : {c['valeur']}" for c in f["champs"]]
@@ -545,12 +657,44 @@ def fiche_en_texte(f: dict) -> str:
     return "\n".join(lignes)
 
 
+def libelles_types(cx: sqlite3.Connection) -> dict[str, str]:
+    """{code du type: nom affiché}. Le nom de la fiche du type s'il a été changé (« Modifier » sur la fiche
+    du type), sinon celui de CONFIG["libelles_types"] (ex. « Événement » s'affiche « Histoire », comme la
+    base Notion), sinon le code."""
+    from omnipotent.notion.importer import CONFIG
+    defaut = CONFIG.get("libelles_types", {})
+    res = {}
+    for code, nom in cx.execute("SELECT t.code, (SELECT texte FROM nom WHERE objet_id = t.objet_id "
+                                "ORDER BY sorte != 'principal', id LIMIT 1) FROM type t"):
+        res[code] = nom if nom and nom != code else defaut.get(code, code)
+    return res
+
+
+def libelle_famille(cx: sqlite3.Connection, type_id: str) -> str:
+    """Nom affiché du type d'une fiche, avec sa famille : « Histoire · ponctuel » pour un Événement ponctuel,
+    « Histoire » pour un Événement, « Personnage » pour un Personnage."""
+    libelles = libelles_types(cx)
+    codes = [r[0] for t in ascendance(cx, type_id) for r in cx.execute("SELECT code FROM type WHERE objet_id=?", (t,))]
+    if not codes:
+        return ""
+    racine, code = libelles.get(codes[-1], codes[-1]), codes[0]
+    if len(codes) == 1:
+        return racine
+    precis = libelles.get(code, code)
+    if precis.startswith(codes[-1] + " "):  # « Événement ponctuel » → « ponctuel »
+        precis = precis[len(codes[-1]) + 1:]
+    return f"{racine} · {precis}"
+
+
 def lister_types(cx: sqlite3.Connection, univers: str | None = None) -> list[dict]:
     cond, p = condition_univers(cx, univers)
     comptes = dict(cx.execute(f"SELECT type_id, count(*) FROM objet o WHERE supprime_le IS NULL AND {cond} "
                               "GROUP BY type_id", p).fetchall())
-    return [{"code": r[0], "parent": r[1], "objets": comptes.get(r[2], 0)} for r in cx.execute(
-        "SELECT t.code, p.code, t.objet_id FROM type t LEFT JOIN type p ON p.objet_id = t.parent_id ORDER BY t.code")]
+    libelles = libelles_types(cx)
+    types = [{"code": r[0], "libelle": libelles.get(r[0], r[0]), "parent": r[1], "objets": comptes.get(r[2], 0)}
+             for r in cx.execute("SELECT t.code, p.code, t.objet_id FROM type t LEFT JOIN type p "
+                                 "ON p.objet_id = t.parent_id")]
+    return sorted(types, key=lambda t: t["libelle"].casefold())  # dans l'ordre des noms affichés
 
 
 def lister_champs(cx: sqlite3.Connection, type_code: str) -> list[dict]:
@@ -725,14 +869,14 @@ class Edition:
         champ = self._champ(o, code, creer, valeur)
         self.cx.execute("DELETE FROM valeur WHERE objet_id=? AND champ_id=? AND debut_giga IS NULL "
                         "AND fin_giga IS NULL AND selon_id IS NULL", (o, champ["id"]))
-        if champ["nature"] == "date":
+        if champ["nature"] == "date":  # « 1917-11-07 », ou dans un calendrier : « Julien:1917-10-25 »
             try:
-                d = analyser_date(valeur)
+                secondes, precision = calendriers.lire_date(self.cx, valeur)
             except ValueError as e:
                 raise ErreurEdition(str(e)) from None
-            giga, reste = d.instant.en_paire()
+            giga, reste = Instant(secondes).en_paire()
             self.cx.execute("INSERT INTO valeur (objet_id, champ_id, date_giga, date_reste, date_precision) "
-                            "VALUES (?,?,?,?,?)", (o, champ["id"], giga, reste, d.precision.value))
+                            "VALUES (?,?,?,?,?)", (o, champ["id"], giga, reste, precision))
         else:
             self.cx.execute("INSERT INTO valeur (objet_id, champ_id, texte, nombre) VALUES (?,?,?,?)",
                             (o, champ["id"], valeur, _nombre(valeur)))
@@ -949,6 +1093,65 @@ class Edition:
             self._historiser(o, "restauration", avant, self._etat(o))
             return o
         return self._transaction(faire)
+
+    def calendrier(self, nom: str, definition: dict | None = None, pour: list[str] = (),
+                   par_defaut: bool = False) -> str:
+        """Crée ou modifie un calendrier (sa définition, voir omnipotent/calendriers.py) et le donne aux univers
+        ``pour`` (libellés de l'axe univers) ; ``par_defaut`` : il passe en premier chez eux."""
+        import json as json_
+
+        if definition is not None:
+            try:
+                calendriers.Calendrier.depuis_definition(nom, definition)  # vérifiée avant d'être enregistrée
+            except ValueError as e:
+                raise ErreurEdition(str(e)) from None
+        self.cx.execute("BEGIN")
+        try:
+            calendriers.assurer_catalogue(self)
+            self.cx.execute("COMMIT")
+        except BaseException:
+            self.cx.execute("ROLLBACK")
+            raise
+        try:
+            o = calendriers.trouver(self.cx, nom)[0]
+        except ValueError:
+            o = ""
+        texte = json_.dumps(definition, ensure_ascii=False) if definition is not None else None
+        if not o:
+            if definition is None:
+                raise ErreurEdition(f"nouveau calendrier « {nom} » : donner sa définition (--definition)")
+            o = self.creer("Calendrier", nom, champs={"definition": texte})
+        elif texte is not None:
+            try:
+                self.modifier(o, champs={"definition": texte})
+            except ErreurEdition as e:
+                if "rien à modifier" not in str(e):
+                    raise
+        for u in pour:
+            def lier_univers(u=u) -> None:
+                r = self.cx.execute("SELECT objet_id FROM terme WHERE id=?", (_terme_univers(self.cx, u),)).fetchone()
+                if not r or not r[0]:
+                    raise ErreurEdition(f"l'univers « {u} » n'a pas de fiche à laquelle rattacher un calendrier")
+                source = r[0]
+                avant = self._etat(source)
+                existe = self.cx.execute("SELECT r.id FROM relation r WHERE r.type_relation_id='tr:calendrier' "
+                                         "AND r.source_id=? AND r.cible_id=?", (source, o)).fetchone()
+                bornes = self.cx.execute("SELECT min(ordre), max(ordre) FROM relation WHERE type_relation_id="
+                                         "'tr:calendrier' AND source_id=?", (source,)).fetchone()
+                ordre = ((bornes[0] or 0) - 1) if par_defaut else ((bornes[1] or 0) + 1)
+                if existe:
+                    if not par_defaut:
+                        return
+                    self.cx.execute("UPDATE relation SET ordre=? WHERE id=?", (ordre, existe[0]))
+                else:
+                    self.cx.execute("INSERT INTO relation (type_relation_id, source_id, cible_id, ordre) "
+                                    "VALUES ('tr:calendrier', ?, ?, ?)", (source, o, ordre))
+                apres = self._etat(source)
+                if apres != avant:
+                    self._historiser(source, "modification", avant, apres)
+            self._transaction(lier_univers)
+        return o
+
 
 
 def _nombre(texte: str) -> float | None:

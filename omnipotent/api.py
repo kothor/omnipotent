@@ -8,6 +8,7 @@ la machine elle-même (127.0.0.1) : rien n'est exposé au réseau.
 import hashlib
 import threading
 import time
+import traceback
 from datetime import datetime
 from pathlib import Path
 
@@ -16,8 +17,8 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
+from omnipotent import calendriers, presence, vues
 from omnipotent import edition as ed
-from omnipotent import presence, vues
 from omnipotent.base import ouvrir
 from omnipotent.essai import ErreurEssai, Essais, info_essai
 from omnipotent.synchro import (
@@ -97,6 +98,7 @@ class Tableau(BaseModel):
     decalage: int = 0
     limite: int = 100
     univers: str | None = None
+    brouillons: bool = False
 
 
 class Vue(BaseModel):
@@ -271,6 +273,14 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
     async def erreur(_: Request, e: Exception):
         return JSONResponse(status_code=400, content={"detail": str(e)})
 
+    @app.exception_handler(Exception)
+    async def erreur_inattendue(_: Request, e: Exception):
+        """Une erreur imprévue : son détail dans omnipotent.log, et un message lisible dans l'interface
+        (au lieu de « Internal Server Error ») pour pouvoir la signaler."""
+        traceback.print_exception(e)
+        return JSONResponse(status_code=500, content={
+            "detail": f"Erreur inattendue ({type(e).__name__} : {e}). Le détail est dans omnipotent.log."})
+
     # lecture -------------------------------------------------------------------------------------
     version = version_code()
     essai = info_essai()  # cette version est-elle un essai de PR ? (bandeau dans l'interface)
@@ -296,6 +306,10 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
     @app.get("/api/types")
     def types(univers: str | None = None):
         return ed.lister_types(cx(), univers or None)
+
+    @app.get("/api/calendriers")
+    def calendriers_():
+        return calendriers.lister(cx())
 
     @app.get("/api/univers")
     def univers():
@@ -382,7 +396,8 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
     @app.post("/api/tableau")
     def tableau(d: Tableau):
         return vues.tableau(cx(), d.type, d.colonnes, d.tri, d.filtres, d.recherche, max(0, d.decalage),
-                            min(max(1, d.limite), 500), univers=d.univers or None)
+                            min(max(1, d.limite), 500), univers=d.univers or None,
+                            brouillons=d.brouillons)
 
     @app.get("/api/vues")
     def lister_vues(type: str):

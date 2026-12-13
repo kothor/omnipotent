@@ -3,7 +3,10 @@
   import { api } from "./api.js";
   import { aller } from "./route.svelte.js";
   import Recherche from "./Recherche.svelte";
+  import Pastille from "./Pastille.svelte";
   import { dateFr, horodatage, differences, nombreFr } from "./format.js";
+  import { calendrier } from "./calendrier.svelte.js";
+  import { GREGORIEN, creerCalendrier, convertirSaisie, calendrierActif } from "./calendriers.js";
   import { choisirUnivers } from "./univers.svelte.js";
   const LIGNES_DEFILE = 10; // une liste qui défile dans l'encart montre au moins 10 lignes à la fois
 
@@ -80,11 +83,19 @@
     form = {
       nom: f.noms[0]?.texte ?? "", alias: "", etat: f.etat_redaction, note: f.note,
       champs: Object.fromEntries(f.champs.map((c) => [c.champ, c.valeur])),
-      axe: "", terme: "", source: "", extrait: "",
+      axe: "", terme: "", source: "", extrait: "", calendriers: {}, initiaux: {},
     };
     edition = true;
     const [c, a, t] = await Promise.all([api.champs(f.type), api.axes(), api.typesRelation(id)]);
     champsType = c;
+    // dates : saisies dans un calendrier choisi dans une liste (par défaut, le calendrier actif), au format
+    // AAAA-MM-JJ de ce calendrier ; envoyées au serveur sous la forme « Julien:1917-10-25 »
+    for (const ch of c.filter((x) => x.nature === "date")) {
+      const nom = calendrierActif();
+      form.calendriers[ch.code] = nom;
+      form.champs[ch.code] = convertirSaisie(form.champs[ch.code], GREGORIEN, calendrierNomme(nom));
+      form.initiaux[ch.code] = form.champs[ch.code];
+    }
     axes = a;
     typesRelation = t.length ? t : await api.tousTypesRelation();
     form.axe = axes[0]?.code ?? "";
@@ -97,6 +108,18 @@
     catch (e) { erreur = e.message; message = ""; }
   }
 
+  // calendriers proposés pour saisir une date : le grégorien et ceux qui sont déclarés
+  const calendriersSaisie = $derived([GREGORIEN, ...calendrier.liste.filter((x) => !/^gr[ée]gorien$/i.test(x.nom))
+    .map((x) => creerCalendrier(x.nom, x.definition))]);
+  const calendrierNomme = (nom) => calendriersSaisie.find((x) => x.nom === nom) ?? GREGORIEN;
+  function changerCalendrier(code, nom) {
+    const avantCal = calendrierNomme(form.calendriers[code]), apresCal = calendrierNomme(nom);
+    const inchange = form.champs[code] === form.initiaux[code];
+    form.champs[code] = convertirSaisie(form.champs[code], avantCal, apresCal);
+    if (inchange) form.initiaux[code] = form.champs[code];  // simple changement d'écriture : rien à enregistrer
+    form.calendriers[code] = nom;
+  }
+
   function enregistrer() {
     const d = { sources: form.source.trim() ? [form.source.trim()] : [], extrait: form.extrait.trim() || null };
     if (form.nom !== (f.noms[0]?.texte ?? "")) d.nom = form.nom;
@@ -106,8 +129,11 @@
     const avant = Object.fromEntries(f.champs.map((c) => [c.champ, c.valeur]));
     d.champs = {}; d.retirer_champs = [];
     for (const [k, v] of Object.entries(form.champs)) {
-      if ((v ?? "") === (avant[k] ?? "")) continue;
-      if ((v ?? "").trim()) d.champs[k] = v.trim(); else if (avant[k] !== undefined) d.retirer_champs.push(k);
+      if ((v ?? "") === (form.initiaux[k] ?? avant[k] ?? "")) continue;
+      const cal = form.calendriers[k];
+      const texte = (v ?? "").trim();
+      if (texte) d.champs[k] = cal && !/^gr[ée]gorien$/i.test(cal) ? `${cal}:${texte}` : texte;
+      else if (avant[k] !== undefined) d.retirer_champs.push(k);
     }
     action(async () => { await api.modifier(id, d); edition = false; }, "Modifications enregistrées.");
   }
@@ -170,9 +196,9 @@
 
 {#if f}
   <header class="entete-fiche">
-    <h1>{f.noms[0]?.texte ?? f.id}</h1>
+    <h1 class="titre-fiche">{#each f.univers ?? [] as u}<Pastille univers={u} pastille={f.pastilles?.[u]} />{/each}{f.noms[0]?.texte ?? f.id}</h1>
     <div class="meta">
-      <span class="badge">{f.type}</span>
+      <span class="badge">{f.type_libelle ?? f.type}</span>
       <span class="badge etat-{f.etat_redaction.replace(' ', '-')}">{f.etat_redaction}</span>
       {#if f.statut_canonique !== "réel"}<span class="badge">{f.statut_canonique}</span>{/if}
       <span class="discret">modifiée le {horodatage(f.modifie_le)}</span>
@@ -180,7 +206,7 @@
     {#if (!datesDansEncart && (f.periode?.debut || f.periode?.fin)) || (!cache.sorte.has("univers") && f.univers?.length)}
       <div class="periode">
         {#if !datesDansEncart && (f.periode.debut || f.periode.fin)}<span class="dates">{#if f.periode.propre && !f.periode.fin}{dateFr(f.periode.debut)}{:else}{f.periode.debut ? dateFr(f.periode.debut) : "?"} – {f.periode.fin ? dateFr(f.periode.fin) : ""}{/if}</span>{/if}
-        {#each cache.sorte.has("univers") ? [] : f.univers as u}<a class="badge univers" href={"#/type/" + f.type} onclick={() => choisirUnivers(u)} title="Afficher cet univers">{u}</a>{/each}
+        {#each cache.sorte.has("univers") ? [] : f.univers as u}<a class="badge univers" href={"#/type/" + f.type} onclick={() => choisirUnivers(u)} title="Afficher cet univers"><Pastille univers={u} pastille={f.pastilles?.[u]} />{u}</a>{/each}
       </div>
     {/if}
     {#if !edition && !f.supprime_le}
@@ -219,7 +245,7 @@
           <dt>{e.libelle}</dt>
           <dd>
             <div class={longue ? "defile" : ""} style={longue ? `max-height: ${visibles * 1.5}em` : ""}>
-            {#each e.valeurs as v, i}{#if i}<br />{/if}{#each v as seg, j}{#if j}{" · "}{/if}{#if seg.id}<a href={"#/objet/" + seg.id}>{seg.date ? dateFr(seg.texte) : seg.texte}</a>{:else}{seg.date ? dateFr(seg.texte) : nombreFr(seg.texte)}{/if}{/each}{/each}
+            {#each e.valeurs as v, i}{#if i}<br />{/if}{#each v as seg, j}{#if j}{" · "}{/if}{#if seg.pastille !== undefined}<Pastille univers={seg.texte} pastille={seg.pastille} />{/if}{#if seg.id}<a href={"#/objet/" + seg.id}>{seg.date ? dateFr(seg.texte) : seg.texte}</a>{:else}{seg.date ? dateFr(seg.texte) : nombreFr(seg.texte)}{/if}{/each}{/each}
             </div>
             {#if longue}<span class="discret defile-compte">{e.valeurs.length} au total, faire défiler</span>{/if}
             {#if e.reste}<span class="discret"> et {e.reste} autre{e.reste > 1 ? "s" : ""}</span>{/if}
@@ -253,9 +279,19 @@
       {#if champsType.length}
         <fieldset><legend>Champs</legend>
           {#each champsType as c}
-            <label>{c.code}{#if c.nature === "date"} <span class="discret">(AAAA, AAAA-MM ou AAAA-MM-JJ)</span>{/if}
-              <input bind:value={form.champs[c.code]} />
-            </label>
+            {#if c.nature === "date"}
+              <label>{c.code} <span class="discret">({calendrierNomme(form.calendriers[c.code]).format})</span>
+                <span class="saisie-date">
+                  <select value={form.calendriers[c.code]} onchange={(e) => changerCalendrier(c.code, e.target.value)}
+                          title="Calendrier dans lequel la date est écrite">
+                    {#each calendriersSaisie as cal (cal.nom)}<option>{cal.nom}</option>{/each}
+                  </select>
+                  <input bind:value={form.champs[c.code]} />
+                </span>
+              </label>
+            {:else}
+              <label>{c.code} <input bind:value={form.champs[c.code]} /></label>
+            {/if}
           {/each}
         </fieldset>
       {/if}

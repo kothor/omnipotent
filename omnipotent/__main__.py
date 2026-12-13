@@ -33,10 +33,12 @@ import json
 import sys
 from pathlib import Path
 
+from omnipotent import calendriers as cal
 from omnipotent import edition as ed
 from omnipotent import presence as pr
 from omnipotent.base import ouvrir
 from omnipotent.synchro import (
+    ENVOI_MASSIF,
     ErreurSynchro,
     envoyer,
     poser_presence,
@@ -67,9 +69,11 @@ def main(argv: list[str] | None = None) -> int:
     env = sous.add_parser("envoyer", help="enregistrer et envoyer les changements")
     env.add_argument("message")
     env.add_argument("--auteur", default="Kothor")
+    env.add_argument("--massif", action="store_true", help=f"accepter un envoi de plus de {ENVOI_MASSIF} fiches")
     syn = sous.add_parser("synchroniser", help="récupérer puis envoyer, message écrit automatiquement")
     syn.add_argument("--message", help="sinon : la liste des fiches changées")
     syn.add_argument("--auteur", default="Kothor")
+    syn.add_argument("--massif", action="store_true", help=f"accepter un envoi de plus de {ENVOI_MASSIF} fiches")
     ihm = sous.add_parser("interface", help="ouvrir l'interface dans le navigateur")
     ihm.add_argument("--port", type=int, default=8765)
     ihm.add_argument("--auteur", default="Kothor")
@@ -81,6 +85,9 @@ def main(argv: list[str] | None = None) -> int:
     pre.add_argument("action", nargs="?", choices=["voir", "poser", "retirer"], default="voir")
     pre.add_argument("--qui", default="Claude", help="nom affiché (par défaut : Claude)")
     sous.add_parser("organiser", help="ranger les catégories Notion par axe (univers…), dater et nommer les liens")
+    pas = sous.add_parser("pastille", help="voir ou changer la pastille d'un univers (couleur, symbole)")
+    pas.add_argument("univers", nargs="?", help="sans univers : liste les pastilles")
+    pas.add_argument("pastille", nargs="?", help="« 🟣 », « #c0392b », « #c0392b ☭ » ; vide (\"\") : celle par défaut")
     rac = sous.add_parser("raccourci", help="Windows : raccourci « omnipotent » avec le logo")
     rac.add_argument("--sans-bureau", action="store_true", help="seulement dans le dossier d'omnipotent")
     _commandes_edition(sous)
@@ -104,7 +111,10 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Types de lien datés : {r['roles']}")
             print(f"Libellés de lien changés : {r['libelles']}")
             print(f"Encarts de types changés : {r['encarts']}")
+            print(f"Pastilles d'univers posées : {r['pastilles']}")
             return 0
+        if a.commande == "pastille":
+            return _pastille(a)
         if a.commande == "raccourci":
             from omnipotent.raccourci import ErreurRaccourci, creer_raccourcis
             try:
@@ -128,11 +138,13 @@ def main(argv: list[str] | None = None) -> int:
                 if m["active"] and m.get("poste") != _poste(a):
                     print(f"{m['libelle']} depuis {m['depuis']}.")
         elif a.commande == "synchroniser":
-            r = synchroniser(a.donnees, a.base, a.auteur, a.message, poste=_poste(a))
+            r = synchroniser(a.donnees, a.base, a.auteur, a.message, poste=_poste(a),
+                             maximum=None if a.massif else ENVOI_MASSIF)
             print(("Récupéré. " if r["recupere"] else "") + (f"Envoyé : {r['message']}" if r["envoye"]
                                                               else "Rien à envoyer."))
         elif a.commande == "envoyer":
-            print("Changements envoyés." if envoyer(a.donnees, a.base, a.message, a.auteur, _poste(a))
+            print("Changements envoyés." if envoyer(a.donnees, a.base, a.message, a.auteur, _poste(a),
+                                                     None if a.massif else ENVOI_MASSIF)
                   else "Aucun changement à envoyer.")
     except (ErreurSynchro, ed.ErreurEdition) as e:
         print(e, file=sys.stderr)
@@ -140,7 +152,25 @@ def main(argv: list[str] | None = None) -> int:
     return 0
 
 
-MODIFIENT = {"creer", "modifier", "lier", "delier", "supprimer", "restaurer"}
+MODIFIENT = {"creer", "modifier", "lier", "delier", "supprimer", "restaurer", "pastille", "calendrier"}
+
+
+def _pastille(a) -> int:
+    from omnipotent import edition as ed
+    from omnipotent.base import ouvrir as ouvrir_base
+    cx = ouvrir_base(a.base)
+    if a.univers and a.pastille is not None:
+        try:
+            ed.poser_pastille(cx, a.univers, a.pastille)
+        except ed.ErreurEdition as e:
+            print(e, file=sys.stderr)
+            return 1
+        print("Pastille changée. Pour l'envoyer : python -m omnipotent envoyer \"pastille\" --auteur Claude")
+        return 0
+    for u in ed.lister_univers(cx):
+        if not a.univers or u["libelle"] == a.univers:
+            print(f"{'  ' * u['profondeur']}{u['libelle']} : {u['pastille'] or '(aucune)'}")
+    return 0
 
 
 def _poste(a) -> str:
@@ -266,7 +296,8 @@ def _interface(a) -> int:
 
 
 COMMANDES_EDITION = {"chercher", "lire", "types", "champs", "types-relation", "termes", "historique",
-                     "creer", "modifier", "lier", "delier", "supprimer", "restaurer", "corbeille"}
+                     "creer", "modifier", "lier", "delier", "supprimer", "restaurer", "corbeille",
+                     "calendriers", "calendrier", "date"}
 
 
 def _commandes_edition(sous) -> None:
@@ -329,6 +360,17 @@ def _commandes_edition(sous) -> None:
         c.add_argument("objet")
         c.add_argument("--auteur", default="Claude")
     ajouter("corbeille", "fiches supprimées")
+    ajouter("calendriers", "calendriers déclarés et univers qui les utilisent")
+    c = ajouter("calendrier", "créer ou modifier un calendrier, le donner à des univers")
+    c.add_argument("nom")
+    c.add_argument("--definition", help="définition JSON (voir omnipotent/calendriers.py)")
+    c.add_argument("--definition-fichier", help="définition JSON lue dans un fichier")
+    c.add_argument("--pour", action="append", default=[], metavar="UNIVERS", help="univers qui l'utilise (répétable)")
+    c.add_argument("--par-defaut", action="store_true", help="calendrier par défaut de ces univers")
+    c.add_argument("--auteur", default="Claude")
+    c = ajouter("date", "une date dans tous les calendriers (ceux d'une fiche avec --fiche)")
+    c.add_argument("date", help="AAAA[-MM[-JJ]], ou dans un calendrier : « Julien:1917-10-25 »")
+    c.add_argument("--fiche", help="seulement les calendriers de cette fiche")
 
 
 def _note(a) -> str | None:
@@ -380,6 +422,21 @@ def _edition(a) -> int:
     elif a.commande == "corbeille":
         sortie = ed.corbeille(cx)
         texte = "\n".join(f"{r['supprime_le']}  {r['id']}  [{r['type']}] {r['nom']}" for r in sortie) or "Corbeille vide."
+    elif a.commande == "calendriers":
+        sortie = cal.lister(cx)
+        texte = "\n".join(f"{c['nom']}" + (f" : {', '.join(c['univers'])}" if c["univers"] else " (aucun univers)")
+                          for c in sortie) or "Aucun calendrier déclaré (le grégorien sert partout)."
+    elif a.commande == "date":
+        try:
+            secondes, precision = cal.lire_date(cx, a.date)
+            liste = (cal.de_la_fiche(cx, ed.resoudre(cx, a.fiche)) if a.fiche else
+                     [cal.trouver(cx, c["nom"])[1] for c in cal.lister(cx)])
+            if not a.fiche and not any(c.nom.casefold() in ("grégorien", "gregorien") for c in liste):
+                liste.insert(0, cal.gregorien())  # le grégorien intégré, s'il n'est pas déclaré
+        except ValueError as e:
+            raise ed.ErreurEdition(str(e)) from None
+        sortie = [{"calendrier": c.nom, "texte": c.afficher(secondes, precision)} for c in liste]
+        texte = "\n".join(f"{x['calendrier']} : {x['texte']}" for x in sortie)
     elif a.commande == "historique":
         sortie = ed.historique(cx, ed.resoudre(cx, a.objet), a.limite)
         texte = "\n".join(f"{h['le']} {h['auteur']} : {h['resume']}" for h in sortie)
@@ -401,6 +458,14 @@ def _edition(a) -> int:
         elif a.commande == "restaurer":
             o = e.restaurer(a.objet)
             texte = f"Restauré : {o}"
+        elif a.commande == "calendrier":
+            texte_def = Path(a.definition_fichier).read_text(encoding="utf-8") if a.definition_fichier else a.definition
+            try:
+                definition = json.loads(texte_def) if texte_def else None
+            except ValueError as err:
+                raise ed.ErreurEdition(f"--definition : JSON illisible ({err})") from None
+            o = e.calendrier(a.nom, definition, a.pour, a.par_defaut)
+            texte = f"Calendrier enregistré : {o}"
         elif a.commande == "lier":
             o = e.lier(a.source, a.relation, a.cible, a.sources, a.extrait)
             texte = f"Lien ajouté (sur {o})"

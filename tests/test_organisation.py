@@ -53,7 +53,8 @@ def test_categories_rangees_par_axe_de_leur_racine(cx):
                         "WHERE t.libelle='Thanarchy'").fetchone()[0]
     assert parent == "Univers réels"
     assert not cx.execute("SELECT 1 FROM axe WHERE code='categories-notion'").fetchone()
-    assert organiser(cx, CONFIG) == {"axes": {}, "roles": 0, "libelles": 0, "encarts": 0}  # déjà rangé : rien ne change
+    assert organiser(cx, CONFIG) == {"axes": {}, "roles": 0, "libelles": 0, "encarts": 0,
+                                   "pastilles": 0}  # déjà rangé : rien ne change
 
 
 def test_naissance_et_mort_par_date_et_lieu(cx):
@@ -131,3 +132,14 @@ def test_lien_deja_affiche_pas_repete_en_entrant(cx):
     assert not sortants & entrants
     assert "Événements" not in f["relations_entrantes"]  # plus rien d'autre dedans
     assert all(g["total"] == len(g["objets"]) for g in f["relations_entrantes"].values())
+
+
+def test_evenement_date_ne_prend_pas_la_date_d_une_periode_liee(cx):
+    """Un événement qui a sa propre date et qui clôt une période (lien de rôle « fin ») : la date de la
+    période ne s'ajoute pas comme sa date de fin (Révolution bolchevique · 1867)."""
+    e = ed.Edition(cx, "Test")
+    periode = e.creer("Événement", "Domination coloniale", champs={"début": "1867", "fin": "1917"})
+    revolution = e.creer("Événement", "Révolution", champs={"début": "1917-11-07"})
+    tr = cx.execute("SELECT code FROM type_relation WHERE role_temps = 'fin' ORDER BY code").fetchone()[0]
+    e.lier(revolution, tr, periode)
+    assert ed.fiche(cx, revolution)["periode"] == {"debut": "1917-11-07", "fin": None, "propre": True}

@@ -31,10 +31,12 @@ aside { background: var(--panneau); border-right: 1px solid var(--bord); padding
 .type a { flex: 1; color: var(--texte); }
 .type a.actif { color: var(--accent); font-weight: 600; }
 .type.sous { padding-left: 16px; }
+.titre-univers { color: var(--texte); }
 .pli { width: 18px; padding: 0; border: none; background: none; color: var(--discret); }
 .principal-zone { min-width: 0; }
 .barre { display: flex; gap: 8px; align-items: center; padding: 10px 20px; border-bottom: 1px solid var(--bord); flex-wrap: wrap; position: sticky; top: 0; background: var(--fond); z-index: 5; }
 .barre .recherche { flex: 1; min-width: 260px; }
+.barre .calendrier-actif { display: flex; gap: 6px; align-items: center; font-size: 0.9em; color: var(--discret, #666); }
 main { padding: 16px 28px 60px; max-width: 1300px; }
 h1 { font-size: 24px; margin: 8px 0 12px; }
 h2 { font-size: 16px; margin: 22px 0 6px; border-bottom: 1px solid var(--bord); padding-bottom: 3px; overflow: hidden; }
@@ -128,9 +130,19 @@ button.supprimer:hover { color: var(--erreur); border-color: var(--erreur); }
 
 .choix-univers { display: flex; flex-direction: column; gap: 2px; margin-bottom: 12px; font-size: 12px; color: var(--discret, #777); }
 .choix-univers select { width: 100%; font-size: 14px; }
+.titre-fiche .pastille { width: 16px; height: 16px; margin-right: 8px; }
+.titre-fiche .pastille.emoji { font-size: 0.8em; width: auto; height: auto; }
 .periode { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 4px; }
 .periode .dates { font-size: 16px; font-weight: 600; }
 .badge.univers { text-decoration: none; }
+.pastille { display: inline-flex; align-items: center; justify-content: center; width: 11px; height: 11px;
+  border-radius: 50%; margin-right: 3px; vertical-align: middle; font-size: 9px; line-height: 1; color: #fff;
+  cursor: default; flex: none; }
+.pastille.symbole { width: 16px; height: 16px; font-size: 11px; }
+.pastille.emoji { width: auto; height: auto; background: none; font-size: 12px; color: inherit; }
+.pastille.vide { border: 1px solid var(--discret, #999); box-sizing: border-box; }
+.liste .col-pastilles { width: 1%; white-space: nowrap; padding-right: 0; }
+.badge.univers .pastille { margin-right: 5px; }
 ul.vie { list-style: none; padding: 0; margin: 8px 0 0; }
 ul.vie li { margin: 2px 0; }
 ul.chrono { list-style: none; padding: 0; margin: 4px 0 4px 4px; }
@@ -166,4 +178,10 @@ aside.encart .defile-compte { display: block; font-size: 12px; }
 .bandeau-essai .a-tester summary { font-weight: 600; cursor: pointer; }
 .bandeau-essai .a-tester .source { font-size: .85em; opacity: .75; margin-top: 6px; }
 .bandeau-essai .a-tester p, .bandeau-essai .a-tester ol, .bandeau-essai .a-tester ul { margin: 4px 0; }
+.bandeau-essai .a-tester ol.etapes { margin: 4px 0; padding-left: 22px; }
+.bandeau-essai .a-tester a.action { color: #1d5fb4; text-decoration: underline; cursor: pointer; }
+.bandeau-essai .a-tester a.action.jouee { background: #f3dfb0; border-radius: 3px; }
+.bandeau-essai .a-tester .echec { color: #a8322d; font-size: .9em; margin-top: 4px; }
 .bandeau-essai .a-tester code { background: #f3e5c4; padding: 0 3px; border-radius: 3px; }
+
+.saisie-date { display: flex; gap: 6px; } .saisie-date input { flex: 1; }

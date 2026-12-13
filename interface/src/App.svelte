@@ -6,8 +6,10 @@
   import Fiche from "./Fiche.svelte";
   import Nouveau from "./Nouveau.svelte";
   import Essais from "./Essais.svelte";
-  import { petitMarkdown } from "./format.js";
+  import Pastille from "./Pastille.svelte";
+  import ATester from "./ATester.svelte";
   import { univers, choisirUnivers } from "./univers.svelte.js";
+  import { calendrier, chargerCalendriers, choisirCalendrier } from "./calendrier.svelte.js";
 
   let etat = $state(null);
   let types = $state([]);
@@ -19,8 +21,9 @@
   let version = $state(0);   // change quand la base a été mise à jour : la page se recharge
   let demarrage = $state(true);  // récupération de l'ouverture : la page attend qu'elle finisse
   let suivi = false;
-  let listeUnivers = $state([]);
-  api.univers().then((u) => (listeUnivers = u)).catch(() => {});
+  let listeUnivers = $state([]);  // univers en arbre, pour la barre de gauche
+  const chargerUnivers = () => api.univers().then((u) => (listeUnivers = u)).catch(() => {});
+  chargerUnivers();
   let universCharge = univers.choix;
   $effect(() => {
     const u = univers.choix;
@@ -39,6 +42,7 @@
     })
       .catch((e) => (synchro.erreur = "Fermeture de l'essai : " + e.message));
   }
+  chargerCalendriers();
   let codeServeur = null;  // empreinte du code du serveur : si elle change (mise à jour), on recharge
 
   async function chargerTypes() {
@@ -69,6 +73,8 @@
         else { synchro.message = ""; version++; }
       }
       await chargerTypes();
+      chargerUnivers();
+      await chargerCalendriers();  // un calendrier déclaré ou modifié ailleurs
     } finally { suivi = false; demarrage = false; }
   }
   suivre();
@@ -139,15 +145,7 @@
     Tes changements ne seront pas gardés (copie de ta base, rien n'est synchronisé).
     <a class="bouton" href={etat.essai.retour + "?fermer-essai=1"}>Fermer l'essai et revenir</a>
     {#if etat.essai.a_tester?.length}
-      <details class="a-tester" open>
-        <summary>À tester</summary>
-        {#each etat.essai.a_tester as r}
-          <div class="rubrique">
-            {#if etat.essai.a_tester.length > 1}<div class="source">{r.source} :</div>{/if}
-            {@html petitMarkdown(r.texte)}
-          </div>
-        {/each}
-      </details>
+      <ATester rubriques={etat.essai.a_tester} />
     {:else}
       <span class="discret">(La PR ne dit pas quoi tester : pas de rubrique « À tester » sur GitHub.)</span>
     {/if}
@@ -157,35 +155,41 @@
 <div class="cadre">
   <aside>
     <a class="logo" href="#/"><img src="/logo.svg" alt="" />omnipotent</a>
-    {#if listeUnivers.length}
-      <label class="choix-univers" title="N'afficher que les fiches de cet univers (et de ses sous-univers) : comptes, listes, recherche">
-        <span>Univers</span>
-        <select value={univers.choix} onchange={(e) => choisirUnivers(e.currentTarget.value)}>
-          <option value="">Tous les univers</option>
-          {#each listeUnivers as u}<option value={u.libelle}>{"\u00a0\u00a0".repeat(u.profondeur)}{u.libelle}</option>{/each}
-          <option value="(sans univers)">(sans univers)</option>
-        </select>
-      </label>
-    {/if}
     <nav>
       {#each arbre as t (t.code)}
         <div class="type">
           {#if t.enfants.length}
             <button class="pli" onclick={() => (ouverts[t.code] = !ouverts[t.code])}>{ouverts[t.code] ? "▾" : "▸"}</button>
           {:else}<span class="pli"></span>{/if}
-          <a href={"#/type/" + encodeURIComponent(t.code)} class:actif={route.page === "type" && route.param === t.code}>{t.code}</a>
+          <a href={"#/type/" + encodeURIComponent(t.code)} class:actif={route.page === "type" && route.param === t.code}>{t.libelle ?? t.code}</a>
           <span class="discret">{t.total}</span>
         </div>
         {#if ouverts[t.code]}
           {#each t.enfants.filter((e) => e.objets) as e (e.code)}
             <div class="type sous">
               <span class="pli"></span>
-              <a href={"#/type/" + encodeURIComponent(e.code)} class:actif={route.page === "type" && route.param === e.code}>{e.code}</a>
+              <a href={"#/type/" + encodeURIComponent(e.code)} class:actif={route.page === "type" && route.param === e.code}>{e.libelle ?? e.code}</a>
               <span class="discret">{e.objets}</span>
             </div>
           {/each}
         {/if}
       {/each}
+      <!-- les univers, comme les types : chacun ouvre la liste de ses fiches (tous types, sous-univers compris) -->
+      {#if listeUnivers.length}
+        <div class="type">
+          <button class="pli" onclick={() => (ouverts["*univers"] = !ouverts["*univers"])}>{ouverts["*univers"] ? "▾" : "▸"}</button>
+          <span class="titre-univers">Univers</span>
+        </div>
+        {#if ouverts["*univers"]}
+          {#each listeUnivers as u (u.libelle)}
+            <div class="type sous" style={`padding-left: ${16 + u.profondeur * 12}px`}>
+              <span class="pli"></span>
+              <a href={"#/univers/" + encodeURIComponent(u.libelle)} class:actif={route.page === "univers" && route.param === u.libelle}><Pastille univers={u.libelle} pastille={u.pastille} />{u.libelle}</a>
+              <span class="discret">{u.total}</span>
+            </div>
+          {/each}
+        {/if}
+      {/if}
       {#if corbeille.length}
         <div class="type corbeille-lien">
           <span class="pli"></span>
@@ -201,6 +205,15 @@
       <Recherche placeholder="Chercher une fiche… (Entrée : tous les résultats)" autofocus parUnivers
                  onchoisir={(r) => aller("objet", r.id)} onvalider={(t) => aller("chercher", t)} />
       <button onclick={() => aller("nouveau")}>+ Nouvelle fiche</button>
+      {#if calendrier.liste.length}
+        <label class="calendrier-actif" title="Toutes les dates s'affichent dans ce calendrier (les données ne changent pas)">
+          Calendrier
+          <select value={calendrier.choix} onchange={(e) => choisirCalendrier(e.target.value)}>
+            {#if !calendrier.liste.some((c) => /^gr[ée]gorien$/i.test(c.nom))}<option>Grégorien</option>{/if}
+            {#each calendrier.liste as c (c.id)}<option>{c.nom}</option>{/each}
+          </select>
+        </label>
+      {/if}
       {#if etat?.synchro}
         <div class="synchro">
           <button onclick={synchroniser} disabled={etat.travail?.en_cours}
@@ -252,9 +265,11 @@
       {:else if etat && !etat.base_presente}
         <p class="info">La base n'existe pas encore : cliquer sur « Synchroniser » pour la construire à partir des données.</p>
       {:else if route.page === "type" && route.param}
-        {#key version}<Liste type={route.param} />{/key}
+        {#key `${version}|${calendrier.choix}`}<Liste type={route.param} />{/key}
+      {:else if route.page === "univers" && route.param}
+        {#key `${version}|${calendrier.choix}|${route.param}`}<Liste type="*" dansUnivers={route.param} />{/key}
       {:else if route.page === "objet" && route.param}
-        {#key version}<Fiche id={route.param} />{/key}
+        {#key `${version}|${calendrier.choix}`}<Fiche id={route.param} />{/key}
       {:else if route.page === "nouveau"}
         <Nouveau type={route.param} {types} />
       {:else if route.page === "corbeille"}
