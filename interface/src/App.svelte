@@ -5,7 +5,6 @@
   import Liste from "./Liste.svelte";
   import Fiche from "./Fiche.svelte";
   import Nouveau from "./Nouveau.svelte";
-  import Modele from "./Modele.svelte";
   import Modeles from "./Modeles.svelte";
   import Essais from "./Essais.svelte";
   import Copies from "./Copies.svelte";
@@ -197,7 +196,7 @@
       {/if}
       <div class="type">
         <span class="pli"></span>
-        <a href="#/modeles" class:actif={route.page === "modeles" || route.page === "modele"}>⚙ Modèles des types</a>
+        <a href="#/modeles" class:actif={route.page === "modeles" || route.page === "modele"}>⚙ Modèles</a>
       </div>
       {#if etat?.synchro && !etat?.essai}
         <div class="type">
@@ -285,10 +284,8 @@
         {#key `${version}|${calendrier.choix}|${route.param}`}<Liste type="*" dansUnivers={route.param} />{/key}
       {:else if route.page === "objet" && route.param}
         {#key `${version}|${calendrier.choix}`}<Fiche id={route.param} />{/key}
-      {:else if route.page === "modele" && route.param}
-        {#key `${version}|${route.param}`}<Modele type={route.param} />{/key}
-      {:else if route.page === "modeles"}
-        <Modeles {types} />
+      {:else if route.page === "modele" || route.page === "modeles"}
+        <Modeles {types} choisi={route.page === "modele" ? route.param : null} {version} />
       {:else if route.page === "nouveau"}
         <Nouveau type={route.param} {types} />
       {:else if route.page === "copies"}

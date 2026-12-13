@@ -1,19 +1,21 @@
 <script>
-  // Modèle d'un type : pour chaque lien (dans les deux sens), obligatoire / facultatif / interdit, ou hérité du
-  // type parent (un archipel est un lieu). Une règle que des fiches ne respectent pas est signalée, avec la liste
-  // des fiches en défaut. Les changements attendent « Enregistrer » (une ligne d'historique sur la fiche du type).
+  // Un modèle : ce qu'il demande à ses fiches, en trois blocs (obligatoire, facultatif, interdit). Une propriété
+  // est un classement (Univers…), un champ (début…) ou un lien. Ce qui vient du modèle parent est en gris ; un
+  // clic sur une autre règle la change pour ce modèle (et ses sous-modèles), tout de suite. Seules les propriétés
+  // que des fiches ont, ou qui ont une règle, sont montrées ; « + Ajouter une propriété » cherche les autres.
   import { api } from "./api.js";
-  import { lignesVisibles, CHOIX } from "./modeles.js";
+  import { CHOIX, blocs, aAjouter, deposable } from "./modeles.js";
 
   let { type } = $props();
   let m = $state(null);
   let erreur = $state("");
-  let message = $state("");
-  let changements = $state({});   // {lien: règle ou null (= héritée)} pas encore enregistrés
-  let filtre = $state("");
-  let tout = $state(false);       // montrer aussi les liens jamais utilisés et interdits
-  let ouverts = $state({});       // {lien: {total, fiches} | "chargement"} : fiches en défaut affichées
   let envoi = $state(false);
+  let ajout = $state(null);      // texte cherché dans « Ajouter une propriété » (null : fermé)
+  let ajoutees = $state([]);     // propriétés ajoutées pendant la visite (montrées même sans fiche)
+  let ouverts = $state({});      // {propriété: {total, fiches} | "chargement"} : fiches en défaut dépliées
+  let glisse = $state(null);     // propriété qu'on fait glisser d'un bloc à l'autre
+  let survol = $state(null);     // bloc survolé pendant le glisser
+  let depliees = $state({});     // {règle: true} : propriétés sans fiche montrées
 
   async function charger() {
     erreur = "";
@@ -21,116 +23,138 @@
   }
   charger();
 
-  const regleChoisie = (l) => (l.lien in changements ? changements[l.lien] : l.propre) ?? "";
-  const nbChangements = $derived(Object.keys(changements).length);
-  const visibles = $derived(m ? lignesVisibles(m.liens, { filtre, tout, changements }) : { lignes: [], caches: 0 });
+  const TITRES = { obligatoire: "Obligatoires", facultatif: "Facultatives", interdit: "Interdites" };
+  const AIDES = {
+    obligatoire: "Chaque fiche doit l'avoir.",
+    facultatif: "Une fiche peut l'avoir.",
+    interdit: "Aucune fiche ne doit l'avoir : refusé à l'enregistrement.",
+  };
+  const AUTRES = { obligatoire: "obligatoires", facultatif: "facultatives", interdit: "interdites" };
+  const groupes = $derived(m ? blocs(m.liens, ajoutees) : null);
+  const candidates = $derived(m && ajout !== null ? aAjouter(m.liens, ajoutees, ajout) : []);
+  const nombre = (n) => n.toLocaleString("fr");
+  const chemin = $derived(m ? [...(m.ascendance_libelles ?? m.ascendance)].reverse() : []);
 
-  function choisir(l, valeur) {
-    const v = valeur || null;
-    if (v === (l.propre ?? null)) delete changements[l.lien];
-    else changements[l.lien] = v;
-  }
-
-  async function enregistrer() {
-    envoi = true; erreur = ""; message = "";
+  async function regler(p, regle) {
+    envoi = true; erreur = "";
     try {
-      m = await api.reglerModele(type, changements);
-      const n = nbChangements;
-      changements = {}; ouverts = {};
-      message = `${n} règle${n > 1 ? "s" : ""} enregistrée${n > 1 ? "s" : ""}.`;
+      m = await api.reglerModele(type, { [p.lien]: regle });
+      ouverts = {};
       window.dispatchEvent(new Event("omnipotent:change"));
     } catch (e) { erreur = e.message; }
     envoi = false;
   }
 
-  // listes dépliées sous une ligne : « avec » (fiches qui ont le lien), « sans », « defaut » (en défaut)
-  const cle = (l, quoi) => l.lien + "|" + quoi;
-  const TITRES = { avec: "Fiches qui ont ce lien", sans: "Fiches qui n'ont pas ce lien", defaut: "Fiches en défaut" };
-  async function basculer(l, quoi) {
-    const k = cle(l, quoi);
-    if (ouverts[k]) { delete ouverts[k]; return; }
-    ouverts[k] = "chargement";
-    try {
-      ouverts[k] = quoi === "defaut" ? await api.defautsModele(type, l.lien) : await api.fichesLien(type, l.lien, quoi === "avec");
-    } catch (e) { delete ouverts[k]; erreur = e.message; }
+  async function ajouter(p) {
+    ajoutees = [...ajoutees, p.lien];
+    ajout = null;
+    await regler(p, p.regle === "interdit" ? "facultatif" : p.regle);  // l'ajouter, c'est l'autoriser
   }
-  const depliees = (l) => ["defaut", "sans", "avec"].filter((q) => ouverts[cle(l, q)]);
-  const nombre = (n) => n.toLocaleString("fr");
+
+  // Sur un modèle racine, rien n'est hérité : pas d'origine à montrer. Sur un sous-modèle : réglé ici, ou
+  // hérité du parent (en gris), ou imposé par lui (🔒).
+  function origine(p) {
+    if (!m.parent) return "";
+    if (p.propre) return `réglé ici (le parent dit : ${p.heritee})`;
+    if (p.imposee) return `🔒 imposé par ${nomType(p.heritee_de)}`;
+    return `hérité de ${nomType(p.herite_de ?? m.parent)}`;
+  }
+  const nomType = (code) => {
+    const i = m.ascendance.indexOf(code);
+    return i >= 0 && m.ascendance_libelles ? m.ascendance_libelles[i] : code;
+  };
+
+  async function basculer(p) {
+    if (ouverts[p.lien]) { delete ouverts[p.lien]; return; }
+    ouverts[p.lien] = "chargement";
+    try { ouverts[p.lien] = await api.defautsModele(type, p.lien); } catch (e) { delete ouverts[p.lien]; erreur = e.message; }
+  }
 </script>
 
 {#if erreur}<p class="erreur">{erreur}</p>{/if}
 {#if m}
-  <h1>Modèle : {m.libelle ?? m.type} <span class="discret">{m.fiches} fiches</span></h1>
+  <p class="chemin discret">{#each chemin as c, i}{i ? " › " : ""}{c}{/each}</p>
+  <h2 class="titre-modele">{m.libelle ?? m.type}</h2>
   <p class="discret">
-    {#if m.parent}Sous-type de <a href={"#/modele/" + encodeURIComponent(m.parent)}>{m.parent}</a> : il en hérite les règles,
-      sauf celles réglées ici.{:else}Type principal : ses sous-types héritent de ses règles.{/if}
-    {#if m.sous_types.length}Sous-types :
-      {#each m.sous_types as s, i}{i ? ", " : ""}<a href={"#/modele/" + encodeURIComponent(s)}>{s}</a>{/each}.{/if}
-    <a href={"#/type/" + encodeURIComponent(m.type)}>Voir les fiches</a> · <a href="#/modeles">Tous les modèles</a>
+    <a href={"#/type/" + encodeURIComponent(m.type)}>{nombre(m.fiches)} fiche{m.fiches > 1 ? "s" : ""}</a>
+    {#if m.parent} · ce qui est en gris vient de « {nomType(m.parent)} » : le changer ici ne vaut que pour ce modèle{m.sous_types.length ? " et ses sous-modèles" : ""}.{/if}
   </p>
   {#if m.regles_en_defaut}
-    <p class="erreur alerte-modele">⚠ {m.regles_en_defaut} règle{m.regles_en_defaut > 1 ? "s" : ""} non respectée{m.regles_en_defaut > 1 ? "s" : ""} par des fiches existantes ({m.defauts} défaut{m.defauts > 1 ? "s" : ""}) : voir la colonne « En défaut ».</p>
-  {:else}
-    <p class="ok">✓ Toutes les fiches de ce type respectent son modèle.</p>
+    <p class="erreur alerte-modele">⚠ {nombre(m.defauts)} fiche{m.defauts > 1 ? "s" : ""} en défaut : voir les lignes marquées ⚠.</p>
   {/if}
-  {#if message}<p class="ok">{message}</p>{/if}
 
-  <div class="outils">
-    <input placeholder="Filtrer les liens…" bind:value={filtre} />
-    <label><input type="checkbox" bind:checked={tout} /> Montrer aussi les liens jamais utilisés{visibles.caches ? ` (${visibles.caches} cachés)` : ""}</label>
-  </div>
-
-  <table class="liste modele">
-    <thead><tr><th>Lien</th><th>Règle</th><th>Fiches qui l'ont</th><th>Qui ne l'ont pas</th><th>En défaut</th></tr></thead>
-    <tbody>
-      {#each visibles.lignes as l (l.lien)}
-        <tr class:change={l.lien in changements} class:defaut={l.defauts}>
-          <td>
-            {l.libelle}
-            <span class="discret" title={l.sens === "entrant" ? "Lien posé par l'autre fiche vers celle-ci" : "Lien posé par la fiche"}>
-              {l.sens === "entrant" ? "← " : ""}{l.code}{l.calcule ? " · calculé" : ""}</span>
-          </td>
-          <td>
-            <select value={regleChoisie(l)} onchange={(e) => choisir(l, e.target.value)}>
-              <option value="">Hérité : {l.heritee} ({l.heritee_de ? "de " + l.heritee_de : "par défaut"})</option>
-              {#each CHOIX as c}<option value={c}>{c[0].toUpperCase() + c.slice(1)}</option>{/each}
-            </select>
-          </td>
-          {#each [["avec", l.fiches], ["sans", l.sans], ["defaut", l.defauts]] as [quoi, n] (quoi)}
-            <td>
-              {#if n}
-                <button class="lien" class:alerte={quoi === "defaut"} onclick={() => basculer(l, quoi)}
-                        title={TITRES[quoi]}>{ouverts[cle(l, quoi)] ? "▾" : "▸"} {nombre(n)}</button>
-              {:else}<span class="discret">—</span>{/if}
-            </td>
-          {/each}
-        </tr>
-        {#each depliees(l) as quoi (quoi)}
-          {@const o = ouverts[cle(l, quoi)]}
-          <tr class="fiches-defaut"><td colspan="5">
-            <strong>{TITRES[quoi]}</strong>
-            {#if o === "chargement"}<span class="discret">Chargement…</span>
-            {:else}
-              <ul class="resultats">
-                {#each o.fiches as f (f.id)}
-                  <li><a href={"#/objet/" + f.id}>{f.nom}</a> <span class="discret">{f.type}{quoi === "defaut"
-                    ? " · " + (f.regle === "interdit" ? "a ce lien, interdit" : "n'a pas ce lien, obligatoire") : ""}</span></li>
-                {/each}
-              </ul>
-              {#if o.total > o.fiches.length}<p class="discret">… et {nombre(o.total - o.fiches.length)} autres.</p>{/if}
+  <p class="discret aide-glisser">Glisser une ligne d'un bloc à l'autre pour changer sa règle.</p>
+  {#each CHOIX as regle (regle)}
+    {@const visibles = depliees[regle] ? [...groupes[regle], ...groupes.masquees[regle]] : groupes[regle]}
+    <section class={"bloc-regle " + regle} class:survol={survol === regle}
+             ondragover={(e) => { if (deposable(glisse, regle)) { e.preventDefault(); survol = regle; } }}
+             ondragleave={(e) => { if (!e.currentTarget.contains(e.relatedTarget) && survol === regle) survol = null; }}
+             ondrop={(e) => { e.preventDefault(); const p = glisse; glisse = null; survol = null; if (deposable(p, regle)) regler(p, regle); }}
+             role="list">
+      <h3>{TITRES[regle]} <span class="discret">{AIDES[regle]}</span></h3>
+      {#if visibles.length}
+        <div class="ligne-propriete entete discret"><span>Propriété</span><span>{m.parent ? "Origine" : ""}</span><span class="nombre">Fiches</span><span></span></div>
+      {:else if !groupes.caches[regle]}
+        <p class="discret vide">Aucune. Glisser une ligne ici.</p>
+      {/if}
+      {#each visibles as p (p.lien)}
+        <div class="ligne-propriete" class:heritee={!!m.parent && !p.propre} class:glissee={glisse?.lien === p.lien}
+             draggable={!envoi} role="listitem"
+             title={p.imposee ? `Imposé par « ${nomType(p.heritee_de)} » : ne peut aller que vers un bloc plus strict` : "Glisser vers un autre bloc"}
+             ondragstart={(e) => { glisse = p; e.dataTransfer.effectAllowed = "move"; }}
+             ondragend={() => { glisse = null; survol = null; }}>
+          <span class="nom"><span class="poignee">⠿</span>{p.libelle}{#if p.precision}&nbsp;<span class="discret">({p.precision})</span>{/if}</span>
+          <span class="origine">{origine(p)}
+            {#if p.propre && m.parent && !p.imposee}
+              <button class="lien" disabled={envoi} onclick={() => regler(p, null)}
+                      title={`Revenir à la règle de « ${nomType(m.parent)} » (${p.heritee})`}>↺</button>
             {/if}
-          </td></tr>
-        {/each}
+          </span>
+          <span class="nombre">{nombre(p.fiches)}</span>
+          <span>
+            {#if p.defauts}
+              <button class="lien alerte" onclick={() => basculer(p)}>⚠ {nombre(p.defauts)} en défaut {ouverts[p.lien] ? "▾" : "▸"}</button>
+            {/if}
+          </span>
+          {#if ouverts[p.lien]}
+            <div class="fiches-defaut">
+              {#if ouverts[p.lien] === "chargement"}<span class="discret">Chargement…</span>
+              {:else}
+                <ul class="resultats">
+                  {#each ouverts[p.lien].fiches as f (f.id)}
+                    <li><a href={"#/objet/" + f.id}>{f.nom}</a> <span class="discret">{f.regle === "interdit" ? "l'a" : "ne l'a pas"}</span></li>
+                  {/each}
+                </ul>
+                {#if ouverts[p.lien].total > ouverts[p.lien].fiches.length}
+                  <p class="discret">… et {nombre(ouverts[p.lien].total - ouverts[p.lien].fiches.length)} autres.</p>
+                {/if}
+              {/if}
+            </div>
+          {/if}
+        </div>
       {/each}
-    </tbody>
-  </table>
-  {#if !visibles.lignes.length}<p class="discret">Aucun lien à montrer.</p>{/if}
+      {#if groupes.caches[regle]}
+        <button class="lien replier" onclick={() => (depliees[regle] = !depliees[regle])}>
+          {depliees[regle] ? "▾ Cacher" : "▸ Voir"} les {groupes.caches[regle]} autres {AUTRES[regle]} (aucune fiche ne les a)</button>
+      {/if}
+    </section>
+  {/each}
 
-  {#if nbChangements}
-    <div class="barre-edition">
-      <span class="discret">À enregistrer : {nbChangements} règle{nbChangements > 1 ? "s" : ""}</span>
-      <button class="principal" onclick={enregistrer} disabled={envoi}>Enregistrer</button>
-      <button onclick={() => (changements = {})} disabled={envoi}>Annuler</button>
-    </div>
-  {/if}
+  <div class="ajout-propriete">
+    {#if ajout === null}
+      <button onclick={() => (ajout = "")}>+ Ajouter une propriété</button>
+    {:else}
+      <!-- svelte-ignore a11y_autofocus -->
+      <input placeholder="Chercher un classement, un champ ou un lien…" bind:value={ajout} autofocus
+             onkeydown={(e) => { if (e.key === "Escape") ajout = null; }} />
+      <button class="lien" onclick={() => (ajout = null)}>Fermer</button>
+      <ul class="resultats">
+        {#each candidates as p (p.lien)}
+          <li><button class="lien" onclick={() => ajouter(p)}>{p.libelle}</button>
+            <span class="discret">{p.nature === "lien" ? p.code : p.nature}{p.regle === "interdit" ? " · interdite pour l'instant" : ""}</span></li>
+        {/each}
+        {#if !candidates.length}<li class="discret">Rien à ajouter.</li>{/if}
+      </ul>
+    {/if}
+  </div>
 {/if}

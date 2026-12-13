@@ -59,11 +59,14 @@ def test_un_sous_type_herite_puis_change_la_regle(cx):
     x = _lien(modeles.modele(cx, "Région"), PARENT)
     assert (x["regle"], x["propre"], x["herite_de"], x["heritee"], x["heritee_de"]) == \
         ("interdit", None, "Lieu", "interdit", "Lieu")
-    e.regler_lien("Région", PARENT, "facultatif")
-    assert modeles.regle(cx, "Région", PARENT) == "facultatif"
-    assert modeles.regle(cx, "Macro-région", PARENT) == "interdit"
-    e.regler_lien("Région", PARENT, None)  # retour à l'héritage
+    with pytest.raises(ed.ErreurEdition, match="ne peut pas l'assouplir"):  # une région est un lieu
+        e.regler_lien("Région", PARENT, "facultatif")
+    e.regler_lien("Lieu", PARENT, "facultatif")
+    e.regler_lien("Région", PARENT, "interdit")  # durcir, oui
     assert modeles.regle(cx, "Région", PARENT) == "interdit"
+    assert modeles.regle(cx, "Macro-région", PARENT) == "facultatif"
+    e.regler_lien("Région", PARENT, None)  # retour à l'héritage
+    assert modeles.regle(cx, "Région", PARENT) == "facultatif"
 
 
 def test_regle_interdite_mais_utilisee_signalee(cx):
@@ -74,10 +77,11 @@ def test_regle_interdite_mais_utilisee_signalee(cx):
     assert liste["total"] == m["defauts"]
     assert {f["type"] for f in liste["fiches"]} <= {"Région", "Macro-région"}
     assert all(f["regle"] == "interdit" for f in liste["fiches"])
-    # la région autorise ce lien : ses fiches ne sont plus en défaut, ni chez elle ni chez son parent
-    ed.Edition(cx, "Kothor").regler_lien("Région", PARENT, "facultatif")
-    assert _lien(modeles.modele(cx, "Région"), PARENT)["defauts"] == 0
-    assert modeles.fiches_en_defaut(cx, "Lieu", PARENT)["total"] == m["defauts"] - 4
+    # seule la région l'interdit : seules ses fiches sont en défaut, chez elle comme chez son parent
+    ed.Edition(cx, "Kothor").regler_lien("Lieu", PARENT, "facultatif")
+    ed.Edition(cx, "Kothor").regler_lien("Région", PARENT, "interdit")
+    assert _lien(modeles.modele(cx, "Région"), PARENT)["defauts"] == 4
+    assert modeles.fiches_en_defaut(cx, "Lieu", PARENT)["total"] == 4
 
 
 def test_lien_obligatoire_manquant_signale(cx):
@@ -186,8 +190,7 @@ def test_page_modele_dans_l_interface():
     assert 'route.page === "modele"' in app and "#/modeles" in app
     assert "#/modele/" in (SRC / "Liste.svelte").read_text(encoding="utf-8")
     page = (SRC / "Modele.svelte").read_text(encoding="utf-8")
-    assert "reglerModele" in page and "defautsModele" in page and "Enregistrer" in page
-    assert "fichesLien" in page and "Qui ne l'ont pas" in page
+    assert "reglerModele" in page and "defautsModele" in page  # une règle s'enregistre au clic
 
 
 def test_fiches_qui_ont_ou_n_ont_pas_le_lien_avant_de_choisir(cx):

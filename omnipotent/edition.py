@@ -996,6 +996,8 @@ def resumer_changement(cx: sqlite3.Connection, action: str, avant: str | dict | 
         if reg_a.get(lien) != reg_b.get(lien):
             res.append(f"règle « {modeles.libelle_lien(cx, lien)} » : "
                        f"{reg_b.get(lien) or 'héritée'}" + (f" (avant : {reg_a[lien]})" if lien in reg_a else ""))
+    if a.get("modele_parent") != b.get("modele_parent"):
+        res.append(f"sous-modèle de : {b.get('modele_parent') or '(aucun : modèle racine)'}")
     src_a = {tuple(c) for c in a.get("citations", [])}
     src_b = {tuple(c) for c in b.get("citations", [])}
     res += [f"source ajoutée : {c[1] or _nom_ou_id(cx, c[0])}" for c in sorted(src_b - src_a, key=str)]
@@ -1044,6 +1046,10 @@ class Edition:
         regles = modeles.regles_propres(self.cx, o)  # fiche d'un type : les règles de son modèle
         if regles:
             etat["regles_liens"] = regles
+        parent = self.cx.execute("SELECT p.code FROM type t JOIN type p ON p.objet_id = t.parent_id "
+                                 "WHERE t.objet_id = ?", (o,)).fetchone()
+        if parent:  # fiche d'un sous-modèle : le modèle dont il hérite
+            etat["modele_parent"] = parent[0]
         return etat
 
     def _liens_sortants(self, o: str) -> dict[str, list[str]]:
@@ -1147,8 +1153,15 @@ class Edition:
                         (cid, racine, code, code, nature))
         return self.cx.execute("SELECT * FROM champ WHERE id=?", (cid,)).fetchone()
 
+    def _verifier_classement(self, o: str, terme: str) -> None:
+        """Refuse un classement dans un axe que le modèle du type de la fiche interdit."""
+        axe = self.cx.execute("SELECT a.code FROM terme t JOIN axe a ON a.id = t.axe_id WHERE t.id=?",
+                              (terme,)).fetchone()[0]
+        modeles.verifier_propriete(self.cx, o, modeles.AXE + axe)
+
     def _poser_valeur(self, o: str, code: str, valeur: str, creer: bool) -> None:
         champ = self._champ(o, code, creer, valeur)
+        modeles.verifier_propriete(self.cx, o, modeles.CHAMP + champ["code"])
         self.cx.execute("DELETE FROM valeur WHERE objet_id=? AND champ_id=? AND debut_giga IS NULL "
                         "AND fin_giga IS NULL AND selon_id IS NULL", (o, champ["id"]))
         if champ["nature"] == "date":  # « 1917-11-07 », ou dans un calendrier : « Julien:1917-10-25 »
@@ -1247,7 +1260,9 @@ class Edition:
             for code, valeur in (champs or {}).items():
                 self._poser_valeur(o, code, valeur, creer_champ)
             for ref in classements:
-                self.cx.execute("INSERT INTO classement (objet_id, terme_id) VALUES (?,?)", (o, self._terme(ref)))
+                terme = self._terme(ref)
+                self._verifier_classement(o, terme)
+                self.cx.execute("INSERT INTO classement (objet_id, terme_id) VALUES (?,?)", (o, terme))
             self._citer("objet", o, list(sources), extrait)
             self._rafraichir_recherche(o)
             self._historiser(o, "création", None, self._etat(o))
@@ -1298,6 +1313,7 @@ class Edition:
                 terme = self._terme(t)
                 if not cx.execute("SELECT 1 FROM classement WHERE objet_id=? AND terme_id=? AND provenance='manuel'",
                                   (o, terme)).fetchone():
+                    self._verifier_classement(o, terme)
                     cx.execute("INSERT INTO classement (objet_id, terme_id) VALUES (?,?)", (o, terme))
             for t in declasser:
                 if not cx.execute("DELETE FROM classement WHERE objet_id=? AND terme_id=?",
@@ -1551,7 +1567,8 @@ class Edition:
         return self.regler_liens(type_code, {lien: regle})
 
     def regler_liens(self, type_code: str, regles: dict[str, str | None]) -> str:
-        """Plusieurs règles d'un même type à la fois (une seule ligne d'historique)."""
+        """Plusieurs règles d'un même type à la fois (une seule ligne d'historique). Clés : codes de lien, ou
+        « axe:code » (classement), « champ:code » (champ)."""
         def faire() -> str:
             try:
                 tid = modeles._type_id(self.cx, type_code)
@@ -1559,20 +1576,208 @@ class Edition:
                 for lien, regle in regles.items():
                     if regle is not None and regle not in modeles.REGLES:
                         raise ErreurEdition(f"règle inconnue : « {regle} » (au choix : {', '.join(modeles.REGLES)})")
-                    a_poser[modeles.lire_lien(self.cx, lien)] = regle
+                    a_poser[modeles.lire_cle(self.cx, lien)] = regle
             except modeles.ErreurModele as e:
                 raise ErreurEdition(str(e)) from None
+            types, propres = modeles._types(self.cx), modeles._regles_propres(self.cx)
+            for lien, regle in regles.items():
+                imp = modeles.imposee(types, propres, tid, modeles.lire_cle(self.cx, lien))
+                if regle is not None and imp and regle != imp[0]:
+                    raise ErreurEdition(
+                        f"« {modeles.libelle_lien(self.cx, lien)} » est {imp[0]} pour « {types[imp[1]]['code']} » : "
+                        f"un sous-modèle ne peut pas l'assouplir (à changer sur « {types[imp[1]]['code']} »)")
             avant = self._etat(tid)
-            for (tr, sens), regle in a_poser.items():
-                self.cx.execute("DELETE FROM regle_lien WHERE type_id=? AND type_relation_id=? AND sens=?",
-                                (tid, tr, sens))
-                if regle is not None:
-                    self.cx.execute("INSERT INTO regle_lien (type_id, type_relation_id, sens, regle) VALUES (?,?,?,?)",
-                                    (tid, tr, sens, regle))
+            for k, regle in a_poser.items():
+                self._ecrire_regle(tid, k, regle)
             apres = self._etat(tid)
             if apres != avant:
                 self._historiser(tid, "modification", avant, apres)
+            self._retirer_conflits(tid)
             return tid
+        return self._transaction(faire)
+
+    def _ecrire_regle(self, tid: str, k: tuple, regle: str | None) -> None:
+        tr, sens = k
+        if tr.startswith("#"):  # classement (« #axe », code) ou champ (« #champ », code)
+            self.cx.execute("DELETE FROM regle_propriete WHERE type_id=? AND nature=? AND code=?", (tid, tr[1:], sens))
+            if regle is not None:
+                self.cx.execute("INSERT INTO regle_propriete (type_id, nature, code, regle) VALUES (?,?,?,?)",
+                                (tid, tr[1:], sens, regle))
+            return
+        self.cx.execute("DELETE FROM regle_lien WHERE type_id=? AND type_relation_id=? AND sens=?", (tid, tr, sens))
+        if regle is not None:
+            self.cx.execute("INSERT INTO regle_lien (type_id, type_relation_id, sens, regle) VALUES (?,?,?,?)",
+                            (tid, tr, sens, regle))
+
+    def _retirer_conflits(self, tid: str) -> None:
+        """Retire, sur ``tid`` et ses sous-modèles, les règles qu'un parent rend impossibles (il a durci la
+        règle, ou le modèle a été rangé ailleurs) : le sous-modèle reprend la règle imposée."""
+        par_modele: dict[str, list[tuple]] = {}
+        for t, k in modeles.regles_en_conflit(self.cx, tid):
+            par_modele.setdefault(t, []).append(k)
+        for t, cles in par_modele.items():
+            avant = self._etat(t)
+            for k in cles:
+                self._ecrire_regle(t, k, None)
+            self._historiser(t, "modification", avant, self._etat(t))
+
+    def creer_modele(self, nom: str, parent: str | None = None, note: str | None = None) -> str:
+        """Nouveau modèle (un type de fiche), sous ``parent`` s'il est donné : il en hérite toutes les règles.
+        Son code est son nom. Renvoie l'identifiant de sa fiche."""
+        def faire() -> str:
+            code = " ".join(nom.split())
+            if not code:
+                raise ErreurEdition("le nom du modèle est obligatoire")
+            if self.cx.execute("SELECT 1 FROM type WHERE code = ? COLLATE NOCASE", (code,)).fetchone():
+                raise ErreurEdition(f"le modèle « {code} » existe déjà")
+            parent_id = modeles._type_id(self.cx, parent) if parent else None
+            o = f"type:{code}"
+            if self.cx.execute("SELECT 1 FROM objet WHERE id=?", (o,)).fetchone():
+                o = f"type:{uuid.uuid4()}"
+            self.cx.execute("INSERT INTO objet (id, type_id) VALUES (?, 'type:Type')", (o,))
+            self.cx.execute("INSERT INTO nom (objet_id, texte) VALUES (?,?)", (o, code))
+            if note:
+                self.cx.execute("INSERT INTO note (objet_id, markdown) VALUES (?,?)", (o, note))
+            self.cx.execute("INSERT INTO type (objet_id, code, parent_id) VALUES (?,?,?)", (o, code, parent_id))
+            self._rafraichir_recherche(o)
+            self._historiser(o, "création", None, self._etat(o))
+            return o
+        return self._transaction(faire)
+
+    def deplacer_modele(self, code: str, parent: str | None) -> str:
+        """Range un modèle sous un autre (``parent``), ou à la racine (None). Refuse de le ranger sous lui-même
+        ou sous un de ses sous-modèles."""
+        def faire() -> str:
+            tid = modeles._type_id(self.cx, code)
+            parent_id = modeles._type_id(self.cx, parent) if parent else None
+            if parent_id and parent_id in modeles._descendance(modeles._types(self.cx), tid):
+                raise ErreurEdition(f"« {parent} » est « {code} » ou un de ses sous-modèles")
+            avant = self._etat(tid)
+            self.cx.execute("UPDATE type SET parent_id=? WHERE objet_id=?", (parent_id, tid))
+            apres = self._etat(tid)
+            if apres == avant:
+                raise ErreurEdition("rien à modifier")
+            self._historiser(tid, "modification", avant, apres)
+            self._retirer_conflits(tid)  # rangé sous un modèle plus strict : il en prend les règles imposées
+            return tid
+        return self._transaction(faire)
+
+    def reprendre_axe(self, axe: str, sous: str, remplace: list[str] = (), sauf: list[str] = (),
+                      appliquer: bool = False) -> dict:
+        """Les termes d'un axe qui disent ce qu'est une fiche (sortes d'événement, formes de faction…) deviennent
+        des sous-modèles de ``sous`` (rangés comme les termes : un terme enfant sous son parent), et les fiches
+        classées ainsi passent dans ce sous-modèle (leur classement dans l'axe est retiré : le modèle le dit).
+
+        Une fiche ne change que si son modèle est ``sous`` ou un de ``remplace`` (« Événement ponctuel » : la
+        forme de la date se lit dans ses dates) et qu'elle n'a qu'un terme de l'axe ; sinon elle garde son
+        modèle et son classement (comptée dans le bilan), de même qu'une fiche qui dure sans date de fin (un
+        événement prolongé encore en cours) quand le sous-modèle serait ponctuel. Les termes de ``sauf`` (« Autre ») ne deviennent pas
+        des modèles et restent des classements. Le suffixe « (faction) » d'un terme est retiré du nom du modèle
+        quand le modèle parent s'appelle ainsi. Sans ``appliquer`` : seulement le bilan, rien n'est écrit."""
+        def faire() -> dict:
+            r = self.cx.execute("SELECT id, code FROM axe WHERE code = ? COLLATE NOCASE", (axe,)).fetchone()
+            if not r:
+                raise ErreurEdition(f"axe inconnu : « {axe} »")
+            axe_id = r[0]
+            try:
+                sous_id = modeles._type_id(self.cx, sous)
+                accepte = {sous_id} | {modeles._type_id(self.cx, x) for x in remplace}
+            except modeles.ErreurModele as e:
+                raise ErreurEdition(str(e)) from None
+            types = modeles._types(self.cx)
+            famille = set(modeles._descendance(types, sous_id))
+            par_code = {d["code"].casefold(): t for t, d in types.items()}
+            exclus = {x.casefold() for x in sauf}
+            suffixe = f" ({types[sous_id]['code'].casefold()})"
+            termes = {t: (lib, parent, definition) for t, lib, parent, definition in self.cx.execute(
+                "SELECT id, libelle, parent_id, definition FROM terme WHERE axe_id=?", (axe_id,))
+                if lib.casefold() not in exclus}
+
+            def code_de(t: str) -> str:
+                lib = termes[t][0]
+                return lib[:-len(suffixe)] if lib.casefold().endswith(suffixe) else lib
+
+            # modèles : un par terme, sous le modèle du terme parent (s'il est repris), sinon sous ``sous``
+            a_creer, conflits = [], []
+            for t in sorted(termes, key=lambda x: termes[x][0].casefold()):
+                code = code_de(t)
+                existant = par_code.get(code.casefold())
+                if existant and existant not in famille:
+                    conflits.append(code)
+                elif not existant:
+                    a_creer.append(t)
+            if conflits:
+                raise ErreurEdition("ces noms sont déjà des modèles hors de « " + types[sous_id]["code"] + " » : "
+                                    + ", ".join(conflits))
+
+            def parent_de(t: str) -> str:
+                p = termes[t][1]
+                return code_de(p) if p in termes else types[sous_id]["code"]
+
+            fiches: dict[str, dict] = {}
+            for o, terme, type_id in self.cx.execute(
+                    "SELECT c.objet_id, c.terme_id, o.type_id FROM classement c JOIN terme t ON t.id = c.terme_id "
+                    "JOIN objet o ON o.id = c.objet_id WHERE t.axe_id = ?", (axe_id,)):
+                f = fiches.setdefault(o, {"type": type_id, "termes": set()})
+                f["termes"].add(terme)
+            # une fiche qui dure sans date de fin (événement prolongé encore en cours) ne passe pas dans un
+            # sous-modèle ponctuel : sa durée changerait (voir omnipotent/divergence.py)
+            from omnipotent import divergence
+            ponctuels = divergence._types_ponctuels(self.cx)
+            vers_ponctuel = sous_id in ponctuels
+            bornes = divergence.bornes(self.cx) if vers_ponctuel else {}
+            deplacees: dict[str, list[str]] = {}
+            multiples, hors, gardees, sans_fin = [], {}, {}, []
+            for o, f in fiches.items():
+                repris = f["termes"] & termes.keys()
+                if not repris:
+                    for t in f["termes"]:
+                        lib = self.cx.execute("SELECT libelle FROM terme WHERE id=?", (t,)).fetchone()[0]
+                        gardees[lib] = gardees.get(lib, 0) + 1
+                elif len(repris) > 1:
+                    multiples.append(o)
+                elif f["type"] not in accepte:
+                    code = types[f["type"]]["code"]
+                    hors[code] = hors.get(code, 0) + 1
+                elif vers_ponctuel and f["type"] not in ponctuels and bornes.get(o, (None, None))[1] is None:
+                    sans_fin.append(o)
+                else:
+                    deplacees.setdefault(next(iter(repris)), []).append(o)
+            bilan = {
+                "axe": r[1], "sous": types[sous_id]["code"],
+                "modeles_crees": [{"modele": code_de(t), "parent": parent_de(t)} for t in a_creer],
+                "fiches_deplacees": {code_de(t): len(v) for t, v in sorted(deplacees.items(),
+                                                                         key=lambda x: -len(x[1]))},
+                "total_deplacees": sum(len(v) for v in deplacees.values()),
+                "plusieurs_termes": [nom_principal(self.cx, o) for o in multiples[:50]],
+                "total_plusieurs_termes": len(multiples),
+                "autres_modeles": dict(sorted(hors.items(), key=lambda x: -x[1])),
+                "durables_sans_fin": [nom_principal(self.cx, o) for o in sans_fin[:50]],
+                "total_durables_sans_fin": len(sans_fin),
+                "termes_gardes": gardees,
+            }
+            if not appliquer:
+                return bilan
+            restant = list(a_creer)
+            while restant:  # les parents d'abord
+                prets = [t for t in restant if termes[t][1] not in restant]
+                if not prets:
+                    raise ErreurEdition("les termes de l'axe forment une boucle")
+                for t in prets:
+                    lib, _, definition = termes[t]
+                    note = f"Repris du classement « {lib} » ({r[1]})." + (f"\n\n{definition}" if definition else "")
+                    self.creer_modele(code_de(t), parent_de(t), note)
+                    restant.remove(t)
+            types = modeles._types(self.cx)
+            par_code = {d["code"].casefold(): t for t, d in types.items()}
+            for t, objets in deplacees.items():
+                cible = par_code[code_de(t).casefold()]
+                for o in objets:
+                    avant = self._etat(o)
+                    self.cx.execute("UPDATE objet SET type_id=? WHERE id=?", (cible, o))
+                    self.cx.execute("DELETE FROM classement WHERE objet_id=? AND terme_id=?", (o, t))
+                    self._historiser(o, "modification", avant, self._etat(o))
+            return bilan
         return self._transaction(faire)
 
     def symetriser(self, code: str, appliquer: bool = False) -> dict:

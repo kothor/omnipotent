@@ -460,6 +460,14 @@ def _commandes_edition(sous) -> None:
                    help="règles de départ déduites des fiches (types racines sans règle) ; --appliquer pour les poser")
     c.add_argument("--appliquer", action="store_true")
     c.add_argument("--tout", action="store_true", help="montrer aussi les liens jamais utilisés")
+    c.add_argument("--nouveau", metavar="NOM", help="créer un modèle (sous TYPE s'il est donné)")
+    c.add_argument("--deplacer", metavar="PARENT", help="ranger le modèle TYPE sous PARENT (« racine » : à la racine)")
+    c.add_argument("--reprendre-axe", metavar="AXE",
+                   help="les termes de l'axe deviennent des sous-modèles de TYPE, et leurs fiches y passent "
+                        "(bilan ; --appliquer pour le faire)")
+    c.add_argument("--remplace", default="", metavar="T1,T2",
+                   help="avec --reprendre-axe : modèles dont les fiches peuvent aussi passer dans un sous-modèle")
+    c.add_argument("--sauf", default="", metavar="TERME,…", help="avec --reprendre-axe : termes gardés en classement")
     c.add_argument("--auteur", default="Claude")
     ajouter("calendriers", "calendriers déclarés et univers qui les utilisent")
     c = ajouter("calendrier", "créer ou modifier un calendrier, le donner à des univers")
@@ -504,8 +512,36 @@ def _modele(cx, a) -> tuple[object, str]:
                   f"{sum(r == 'interdit' for r in regles.values())} interdits" for t, regles in sortie.items()]
         fin = "règles posées." if a.appliquer else "rien n'est posé (relancer avec --appliquer)."
         return sortie, "\n".join(lignes + [f"{len(sortie)} types racines : {fin}"])
+    if a.nouveau:
+        o = ed.Edition(cx, a.auteur).creer_modele(a.nouveau, a.type)
+        return {"id": o}, f"Modèle « {a.nouveau} » créé" + (f" sous {a.type}." if a.type else " (racine).")
+    if a.reprendre_axe:
+        if not a.type:
+            raise ed.ErreurEdition("préciser le modèle parent (ex. : modele Événement --reprendre-axe sorte)")
+        liste = lambda x: [y.strip() for y in x.split(",") if y.strip()]
+        b = ed.Edition(cx, a.auteur).reprendre_axe(a.reprendre_axe, a.type, liste(a.remplace), liste(a.sauf),
+                                                   a.appliquer)
+        lignes = [f"Axe « {b['axe']} » → sous-modèles de {b['sous']}",
+                  f"{len(b['modeles_crees'])} modèles à créer : " + ", ".join(
+                      f"{m['modele']}" + (f" (sous {m['parent']})" if m["parent"] != b["sous"] else "")
+                      for m in b["modeles_crees"]),
+                  f"{b['total_deplacees']} fiches changent de modèle : " + ", ".join(
+                      f"{k} {n}" for k, n in b["fiches_deplacees"].items()),
+                  f"{b['total_plusieurs_termes']} fiches gardées (plusieurs termes) : "
+                  + ", ".join(b["plusieurs_termes"][:10]),
+                  f"{b['total_durables_sans_fin']} fiches gardées (durent sans date de fin) : "
+                  + ", ".join(b["durables_sans_fin"][:10]),
+                  "Gardées car d'un autre modèle : " + (", ".join(f"{k} {n}" for k, n in b["autres_modeles"].items())
+                                                       or "aucune"),
+                  "Termes gardés en classement : " + (", ".join(f"{k} {n}" for k, n in b["termes_gardes"].items())
+                                                      or "aucun"),
+                  "Fait." if a.appliquer else "Rien n'est écrit (relancer avec --appliquer)."]
+        return b, "\n".join(lignes)
     if not a.type:
         raise ed.ErreurEdition("préciser le type (ou --deduire)")
+    if a.deplacer:
+        parent = None if a.deplacer.casefold() == "racine" else a.deplacer
+        ed.Edition(cx, a.auteur).deplacer_modele(a.type, parent)
     if a.regle:
         regles = {}
         for x in a.regle:

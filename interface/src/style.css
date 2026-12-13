@@ -204,4 +204,49 @@ table.modele tr:hover td { cursor: default; }
 table.modele tr.change td { background: var(--accent-clair); }
 table.modele button.alerte { color: var(--erreur); }
 table.modele tr.fiches-defaut td { background: var(--panneau); }
+table.modele .nature { display: inline-block; min-width: 6.5em; font-size: 0.75em; padding: 0 0.4em; margin-right: 0.4em;
+  border-radius: 3px; background: var(--panneau); color: var(--discret, #777); text-align: center; }
+table.modele .nature.classement { background: #e8f0fe; color: #1a56c4; }
+table.modele .nature.champ { background: #eef7ee; color: #2d7a2d; }
 ul.arbre-modeles { list-style: none; padding: 0; line-height: 1.7; }
+/* écran des modèles : arbre à gauche, modèle choisi à droite */
+.ecran-modeles { display: flex; gap: 24px; align-items: flex-start; }
+.ecran-modeles nav.arbre-modeles { flex: 0 0 300px; position: sticky; top: 0; max-height: calc(100vh - 80px); overflow-y: auto; }
+.ecran-modeles nav.arbre-modeles ul { list-style: none; padding: 0; margin: 8px 0; }
+.ecran-modeles li.noeud { display: flex; align-items: center; gap: 4px; padding: 2px 4px; border-radius: 4px; cursor: grab; }
+.ecran-modeles li.noeud:hover { background: var(--panneau); }
+.ecran-modeles li.noeud.choisi { background: var(--accent-clair); font-weight: 600; }
+.ecran-modeles li.noeud.survol, .ecran-modeles .racine.survol { outline: 2px dashed var(--accent); background: var(--accent-clair); }
+.ecran-modeles .pli { width: 18px; border: none; background: none; padding: 0; cursor: pointer; color: var(--discret); }
+.ecran-modeles button.plus { margin-left: auto; visibility: hidden; border: none; background: none; color: var(--accent); font-size: 1.1em; cursor: pointer; padding: 0 6px; }
+.ecran-modeles li.noeud:hover button.plus { visibility: visible; }
+.ecran-modeles .racine { padding: 6px; border-radius: 4px; color: var(--discret); }
+.ecran-modeles input.nouveau-modele { width: 100%; }
+.ecran-modeles section.detail-modele { flex: 1; min-width: 0; }
+.detail-modele .titre-modele { margin: 0 0 4px; font-size: 1.6em; }
+.detail-modele .chemin { margin: 0; }
+.bloc-regle { margin: 14px 0; padding: 8px 14px 10px; border: 1px solid var(--bord); border-left: 4px solid var(--bord);
+  border-radius: 6px; background: var(--panneau); }
+.bloc-regle.obligatoire { border-left-color: #c47a1a; }
+.bloc-regle.facultatif { border-left-color: var(--ok); }
+.bloc-regle.interdit { border-left-color: var(--erreur); }
+.bloc-regle.survol { outline: 2px dashed var(--accent); background: var(--accent-clair); }
+.bloc-regle h3 { margin: 4px 0 6px; font-size: 1.05em; }
+.bloc-regle h3 .discret { font-weight: normal; font-size: 0.85em; margin-left: 6px; }
+.ligne-propriete { display: grid; grid-template-columns: minmax(220px, 1fr) 260px 80px 170px; align-items: center;
+  gap: 0 12px; padding: 4px 6px; border-top: 1px solid var(--bord); border-radius: 3px; cursor: grab; }
+.ligne-propriete:hover { background: var(--fond); }
+.ligne-propriete.entete { cursor: default; font-size: 0.8em; border-top: none; padding-bottom: 2px; }
+.ligne-propriete.entete:hover { background: none; }
+.ligne-propriete.glissee { opacity: 0.4; }
+.ligne-propriete.heritee .nom { color: var(--discret); }
+.ligne-propriete .poignee { color: var(--bord); margin-right: 6px; }
+.ligne-propriete:hover .poignee { color: var(--discret); }
+.ligne-propriete .origine { color: var(--discret); font-size: 0.85em; }
+.ligne-propriete .nombre { text-align: right; font-variant-numeric: tabular-nums; }
+.ligne-propriete .fiches-defaut { grid-column: 1 / -1; padding: 4px 12px; background: var(--fond); border-radius: 4px; cursor: default; }
+.bloc-regle .vide { margin: 0; }
+.bloc-regle button.replier { margin-top: 6px; font-size: 0.85em; }
+.detail-modele .aide-glisser { margin: 4px 0 0; font-size: 0.85em; }
+.ajout-propriete { margin: 12px 0 30px; }
+.ajout-propriete input { min-width: 320px; }
