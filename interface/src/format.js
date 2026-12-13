@@ -1,4 +1,6 @@
 // Mise en forme pour l'affichage (les données gardent leur forme d'origine : AAAA-MM-JJ, heures UTC).
+import { dansLeCalendrierActif } from "./calendriers.js";
+
 const MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre",
   "octobre", "novembre", "décembre"];
 
@@ -6,8 +8,10 @@ const MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", 
 // « 1917-11-07 » → « 7 novembre 1917 » ; « 1917-11 » → « novembre 1917 » ;
 // très loin dans le passé : « -2857106000 » → « il y a 2,86 milliards d'années ».
 // Un texte qui n'est pas une date grégorienne (déjà mis en forme, par exemple dans le calendrier d'un univers)
-// est rendu tel quel.
+// est rendu tel quel. Si un autre calendrier est actif (choix en haut de l'écran), la date y est convertie.
 export function dateFr(texte) {
+  const converti = dansLeCalendrierActif(texte);
+  if (converti !== null) return converti;
   const m = /^(-?\d+)(?:-(\d{2}))?(?:-(\d{2}))?$/.exec(texte ?? "");
   if (!m) return texte ?? "";
   const an = Number(m[1]);

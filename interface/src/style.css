@@ -36,6 +36,7 @@ aside { background: var(--panneau); border-right: 1px solid var(--bord); padding
 .principal-zone { min-width: 0; }
 .barre { display: flex; gap: 8px; align-items: center; padding: 10px 20px; border-bottom: 1px solid var(--bord); flex-wrap: wrap; position: sticky; top: 0; background: var(--fond); z-index: 5; }
 .barre .recherche { flex: 1; min-width: 260px; }
+.barre .calendrier-actif { display: flex; gap: 6px; align-items: center; font-size: 0.9em; color: var(--discret, #666); }
 main { padding: 16px 28px 60px; max-width: 1300px; }
 h1 { font-size: 24px; margin: 8px 0 12px; }
 h2 { font-size: 16px; margin: 22px 0 6px; border-bottom: 1px solid var(--bord); padding-bottom: 3px; overflow: hidden; }
@@ -182,3 +183,5 @@ aside.encart .defile-compte { display: block; font-size: 12px; }
 .bandeau-essai .a-tester a.action.jouee { background: #f3dfb0; border-radius: 3px; }
 .bandeau-essai .a-tester .echec { color: #a8322d; font-size: .9em; margin-top: 4px; }
 .bandeau-essai .a-tester code { background: #f3e5c4; padding: 0 3px; border-radius: 3px; }
+
+.saisie-date { display: flex; gap: 6px; } .saisie-date input { flex: 1; }

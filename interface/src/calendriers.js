@@ -1,0 +1,149 @@
+// Calendriers déclarés (fiches « Calendrier ») : le même moteur que omnipotent/calendriers.py, pour afficher
+// toutes les dates dans le calendrier actif choisi en haut de l'écran. Les données ne changent pas : elles
+// restent en grégorien (AAAA-MM-JJ) ; seul l'affichage est converti. Rien de propre à un calendrier ici :
+// tout vient de sa définition (voir omnipotent/calendriers.py).
+
+const ANNEE_TERRESTRE = 365.2425; // jours d'une année grégorienne moyenne
+const SECONDES_PAR_JOUR = 86400;
+// une date connue à l'année (ou au mois) près est convertie depuis le milieu de cette période :
+// « 1917 » en julien reste 1917 (son 1er janvier grégorien tombe encore en décembre 1916 julien)
+const MILIEU_ANNEE = 182;
+const MILIEU_MOIS = 14;
+
+const plafond = (a, b) => -Math.floor(-a / b);
+
+// jours depuis le 1/1/1970 d'une date grégorienne (années astronomiques ; algorithme de H. Hinnant)
+export function joursDepuis1970(a, m, j) {
+  a -= m <= 2 ? 1 : 0;
+  const ere = Math.floor(a / 400);
+  const ae = a - ere * 400;
+  const jdA = Math.floor((153 * (m + (m > 2 ? -3 : 9)) + 2) / 5) + j - 1;
+  const jdE = ae * 365 + Math.floor(ae / 4) - Math.floor(ae / 100) + jdA;
+  return ere * 146097 + jdE - 719468;
+}
+
+function nombre(n) {
+  const a = Math.abs(n);
+  const texte = a < 10000 ? String(a) : a.toLocaleString("fr").replace(/[\s ]/g, " ");
+  return (n < 0 ? "-" : "") + texte;
+}
+
+export function creerCalendrier(nom, d = {}) {
+  const [oa, om, oj] = String(d.origine ?? "1970-01-01").match(/^(-?\d+)-(\d+)-(\d+)$/).slice(1).map(Number);
+  const annee = d.annee ?? {};
+  const c = {
+    nom,
+    origine: joursDepuis1970(oa, om, oj),
+    premiere: Number(d.premiere_annee ?? 1),
+    jours: annee.jours ? Number(annee.jours) : null,
+    bissextile: (annee.bissextile ?? []).map(([x, y]) => [Number(x), Number(y)]),
+    moisBissextile: annee.mois_bissextile ? Number(annee.mois_bissextile) : null,
+    mois: (d.mois ?? []).map(([n, k]) => [String(n), Number(k)]),
+    libelle: String(d.libelle_annee ?? ""),
+    jour: Number(d.jour ?? SECONDES_PAR_JOUR),
+  };
+  c.incomplet = c.jours === null;
+  const avant = (a) => a * c.jours + c.bissextile.reduce((s, [div, k]) => s + k * plafond(a, div), 0);
+  const moyenne = () => c.jours + c.bissextile.reduce((s, [div, k]) => s + k / div, 0);
+
+  // (année, mois, jour) du jour donné (jours depuis 1970) ; mois et jour à null s'il n'y en a pas
+  c.depuisJours = (jours) => {
+    if (c.incomplet) return { annee: c.premiere + Math.floor((jours - c.origine) / ANNEE_TERRESTRE), mois: null, jour: null };
+    const n = Math.floor(((jours - c.origine) * SECONDES_PAR_JOUR) / c.jour) + avant(c.premiere);
+    let a = Math.floor(n / moyenne());
+    while (avant(a) > n) a--;
+    while (avant(a + 1) <= n) a++;
+    let reste = n - avant(a);
+    if (!c.mois.length) return { annee: a, mois: null, jour: reste + 1 };
+    const extra = avant(a + 1) - avant(a) - c.jours;
+    for (let i = 0; i < c.mois.length; i++) {
+      const longueur = c.mois[i][1] + (i + 1 === c.moisBissextile ? extra : 0);
+      if (reste < longueur) return { annee: a, mois: i + 1, jour: reste + 1 };
+      reste -= longueur;
+    }
+    return { annee: a, mois: c.mois.length, jour: reste + 1 };
+  };
+
+  // texte lisible selon la précision (« annee », « mois », « jour »)
+  c.afficher = (jours, precision) => {
+    const { annee: a, mois, jour } = c.depuisJours(jours);
+    const texteAnnee = (c.libelle ? c.libelle + " " : "") + nombre(a);
+    if (precision === "jour" && jour !== null) {
+      if (mois === null) return `jour ${jour} de ${texteAnnee}`;
+      return `${jour === 1 ? "1er" : jour} ${c.mois[mois - 1][0]} ${texteAnnee}`;
+    }
+    if (precision === "mois" && mois !== null) return `${c.mois[mois - 1][0]} ${texteAnnee}`;
+    return texteAnnee + (c.incomplet ? " (années terrestres)" : "");
+  };
+  // jours depuis 1970 du début du jour (ou du mois, de l'année) donné dans ce calendrier ; null si impossible
+  c.enJours = (a, mois = null, jour = null) => {
+    if (c.incomplet) return mois || jour ? null : c.origine + Math.floor((a - c.premiere) * ANNEE_TERRESTRE);
+    let n = avant(a) - avant(c.premiere);
+    let limite = avant(a + 1) - avant(a);
+    if (mois) {
+      if (!c.mois.length || mois < 1 || mois > c.mois.length) return null;
+      const extra = limite - c.jours;
+      const longueurs = c.mois.map(([, k], i) => k + (i + 1 === c.moisBissextile ? extra : 0));
+      n += longueurs.slice(0, mois - 1).reduce((x, y) => x + y, 0);
+      limite = longueurs[mois - 1];
+    }
+    if (jour) {
+      if (jour < 1 || jour > limite) return null;
+      n += jour - 1;
+    }
+    return c.origine + Math.floor((n * c.jour) / SECONDES_PAR_JOUR);
+  };
+  // comment saisir une date dans ce calendrier
+  c.format = c.incomplet ? "numéro d'année" : c.mois.length ? "AAAA, AAAA-MM ou AAAA-MM-JJ" : "AAAA";
+  return c;
+}
+
+const GREGORIEN_DEF = {
+  origine: "1970-01-01", premiere_annee: 1970, annee: { jours: 365, bissextile: [[4, 1], [100, -1], [400, 1]], mois_bissextile: 2 },
+  mois: [["janvier", 31], ["février", 28], ["mars", 31], ["avril", 30], ["mai", 31], ["juin", 30], ["juillet", 31],
+    ["août", 31], ["septembre", 30], ["octobre", 31], ["novembre", 30], ["décembre", 31]],
+};
+export const GREGORIEN = creerCalendrier("Grégorien", GREGORIEN_DEF);
+const deux = (n) => String(n).padStart(2, "0");
+const lireSaisie = (texte) => {
+  const m = /^\s*(-?\d+)(?:-(\d{1,2})(?:-(\d{1,2}))?)?\s*$/.exec(texte ?? "");
+  return m ? [Number(m[1]), m[2] ? Number(m[2]) : null, m[3] ? Number(m[3]) : null] : null;
+};
+
+// Saisie d'une date : « 1917-10-25 » écrit dans le calendrier « de » → le même jour écrit dans le calendrier
+// « vers » (même précision : année, mois ou jour). Texte illisible ou impossible : rendu tel quel.
+export function convertirSaisie(texte, de, vers) {
+  if (!texte?.trim() || de === vers) return texte;
+  const lu = lireSaisie(texte);
+  if (!lu) return texte;
+  const [a, m, j] = lu;
+  let jours = de.enJours(a, m, j);
+  if (jours === null) return texte;
+  const precision = j ? "jour" : m ? "mois" : "annee";
+  jours += precision === "annee" ? MILIEU_ANNEE : precision === "mois" ? MILIEU_MOIS : 0;
+  const d = vers.depuisJours(jours);
+  if (precision === "jour" && d.jour !== null && d.mois !== null) return `${d.annee}-${deux(d.mois)}-${deux(d.jour)}`;
+  if (precision !== "annee" && d.mois !== null) return `${d.annee}-${deux(d.mois)}`;
+  return String(d.annee);
+}
+
+// Le calendrier actif : null = le grégorien d'origine (mise en forme habituelle de dateFr).
+let actif = null;
+export function activerCalendrier(nom, definition) {
+  actif = !nom || /^gr[ée]gorien$/i.test(nom) || !definition ? null : creerCalendrier(nom, definition);
+}
+export function calendrierActif() {
+  return actif ? actif.nom : "Grégorien";
+}
+
+// « 1917-11-07 » (grégorien) → texte dans le calendrier actif ; null s'il n'y a rien à convertir
+export function dansLeCalendrierActif(texte) {
+  if (!actif) return null;
+  const m = /^(-?\d+)(?:-(\d{2}))?(?:-(\d{2}))?$/.exec(texte ?? "");
+  if (!m) return null;
+  const a = Number(m[1]);
+  const precision = m[3] ? "jour" : m[2] ? "mois" : "annee";
+  const jours = joursDepuis1970(a, Number(m[2] ?? 1), Number(m[3] ?? 1))
+    + (precision === "annee" ? MILIEU_ANNEE : precision === "mois" ? MILIEU_MOIS : 0);
+  return actif.afficher(jours, precision);
+}

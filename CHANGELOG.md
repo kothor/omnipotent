@@ -1,6 +1,7 @@
 # Journal des changements
 
 ## v0.0.2 (en cours)
+- Calendriers (demandé par Kothor) : un calendrier se déclare (origine, longueur de l'année, années bissextiles, mois) sans toucher au code ; chaque univers a les siens (le premier par défaut). Les dates d'une fiche s'affichent aussi dans les calendriers de son univers (« Date (Julien) : 25 octobre 1917 ») et se saisissent dans n'importe lequel (en modifiant une fiche, une liste à côté de chaque date pour choisir son calendrier). En haut de l'écran, on choisit le calendrier actif : toutes les dates affichées (listes, fiches, chronologies) y sont converties, sans changer les données. Un calendrier encore incomplet (calendrier impérial des Terres de l'Aube) compte en années terrestres depuis son An 0.
 - Date en trop dans l'encart (signalé par Kothor) : un événement qui a sa propre date ne prend plus en plus la date d'une période qu'il clôt (« Révolution bolchevique : 7 novembre 1917 · 1867 »).
 - Univers dans la barre de gauche (demandé par Kothor) : le sélecteur d'univers disparaît ; les univers apparaissent à gauche comme les types, en arbre, avec leur nombre de fiches. Un clic ouvre la liste de toutes les fiches de cet univers (tous types, sous-univers compris).
 - Âge à la mort exact (demandé par Kothor) : l'âge tient compte du mois et du jour (Makhno : 45 ans, et non plus 46) ; quand une des dates n'est connue qu'à l'année, l'encart dit « 44 ou 45 ans ».
