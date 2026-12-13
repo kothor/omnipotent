@@ -1,0 +1,1 @@
+- Garde-fou d'envoi (demandé par Kothor) : depuis la ligne de commande (le cloud), un envoi qui modifierait plus de 500 fiches s'arrête sans rien envoyer ni perdre, et explique pourquoi ; `--massif` pour le confirmer. Évite les relectures complètes imprévues sur le PC.

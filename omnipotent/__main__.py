@@ -37,6 +37,7 @@ from omnipotent import edition as ed
 from omnipotent import presence as pr
 from omnipotent.base import ouvrir
 from omnipotent.synchro import (
+    ENVOI_MASSIF,
     ErreurSynchro,
     envoyer,
     poser_presence,
@@ -67,9 +68,11 @@ def main(argv: list[str] | None = None) -> int:
     env = sous.add_parser("envoyer", help="enregistrer et envoyer les changements")
     env.add_argument("message")
     env.add_argument("--auteur", default="Kothor")
+    env.add_argument("--massif", action="store_true", help=f"accepter un envoi de plus de {ENVOI_MASSIF} fiches")
     syn = sous.add_parser("synchroniser", help="récupérer puis envoyer, message écrit automatiquement")
     syn.add_argument("--message", help="sinon : la liste des fiches changées")
     syn.add_argument("--auteur", default="Kothor")
+    syn.add_argument("--massif", action="store_true", help=f"accepter un envoi de plus de {ENVOI_MASSIF} fiches")
     ihm = sous.add_parser("interface", help="ouvrir l'interface dans le navigateur")
     ihm.add_argument("--port", type=int, default=8765)
     ihm.add_argument("--auteur", default="Kothor")
@@ -128,11 +131,13 @@ def main(argv: list[str] | None = None) -> int:
                 if m["active"] and m.get("poste") != _poste(a):
                     print(f"{m['libelle']} depuis {m['depuis']}.")
         elif a.commande == "synchroniser":
-            r = synchroniser(a.donnees, a.base, a.auteur, a.message, poste=_poste(a))
+            r = synchroniser(a.donnees, a.base, a.auteur, a.message, poste=_poste(a),
+                             maximum=None if a.massif else ENVOI_MASSIF)
             print(("Récupéré. " if r["recupere"] else "") + (f"Envoyé : {r['message']}" if r["envoye"]
                                                               else "Rien à envoyer."))
         elif a.commande == "envoyer":
-            print("Changements envoyés." if envoyer(a.donnees, a.base, a.message, a.auteur, _poste(a))
+            print("Changements envoyés." if envoyer(a.donnees, a.base, a.message, a.auteur, _poste(a),
+                                                     None if a.massif else ENVOI_MASSIF)
                   else "Aucun changement à envoyer.")
     except (ErreurSynchro, ed.ErreurEdition) as e:
         print(e, file=sys.stderr)

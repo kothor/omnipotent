@@ -265,13 +265,37 @@ def recuperer(donnees: str | Path, base: str | Path, progres: Progres = _rien) -
     return True
 
 
+ENVOI_MASSIF = 500  # au-delà, un envoi depuis la ligne de commande s'arrête et demande confirmation
+
+
+def _verifier_ampleur(donnees: Path, maximum: int | None) -> None:
+    """Refuse un envoi qui toucherait plus de ``maximum`` fiches (None : pas de limite).
+
+    Garde-fou : un envoi massif force une relecture complète sur l'autre poste, et il est rarement voulu
+    (dossier des données sur une autre branche, base reconstruite…). Rien n'est perdu : les fichiers sont
+    remis comme avant, les changements restent dans la base."""
+    if maximum is None:
+        return
+    fiches = [c for c in _git(donnees, "diff", "--cached", "--name-only", "--no-renames", "-z").split("\0")
+              if c.startswith("objets/")]
+    if len(fiches) <= maximum:
+        return
+    _git(donnees, "reset", "-q", "--hard", "HEAD")
+    _ok(donnees, "clean", "-fdq", "--", "objets", "catalogues", "historique", "propositions")
+    raise ErreurSynchro(f"Cet envoi modifierait {len(fiches)} fiches (plus de {maximum}) : ce n'est sans doute pas "
+                        "voulu (dossier des données sur une autre branche, base reconstruite…). Rien n'a été envoyé "
+                        "et les changements restent dans la base. Pour envoyer quand même : --massif.")
+
+
 def envoyer(donnees: str | Path, base: str | Path, message: str, auteur: str = "Kothor",
-            poste: str | None = None) -> bool:
+            poste: str | None = None, maximum: int | None = None) -> bool:
     """Écrit les fichiers, puis commit et push s'il y a des changements. Renvoie True si envoyé.
-    ``poste`` : sa marque de présence, s'il en a une, est remise à l'heure au passage."""
+    ``poste`` : sa marque de présence, s'il en a une, est remise à l'heure au passage. ``maximum`` : nombre
+    de fiches au-delà duquel l'envoi est refusé (garde-fou de la ligne de commande)."""
     donnees, base = Path(donnees), Path(base)
     _ecrire_changes(donnees, base)
     _git(donnees, "add", "-A")
+    _verifier_ampleur(donnees, maximum)
     if not _ok(donnees, "diff", "--cached", "--quiet"):  # vrais changements seulement
         if presence.rafraichir(donnees, poste):
             _git(donnees, "add", "-A")
@@ -308,7 +332,7 @@ def message_automatique(base: str | Path) -> str:
 
 
 def synchroniser(donnees: str | Path, base: str | Path, auteur: str = "Kothor", message: str | None = None,
-                 progres: Progres = _rien, poste: str | None = None) -> dict:
+                 progres: Progres = _rien, poste: str | None = None, maximum: int | None = None) -> dict:
     """Récupère puis envoie, en une fois : ce que fait le bouton « Synchroniser » (et la sauvegarde
     automatique). Le message, s'il n'est pas donné, est écrit à partir des fiches changées."""
     donnees, base = Path(donnees), Path(base)
@@ -319,6 +343,7 @@ def synchroniser(donnees: str | Path, base: str | Path, auteur: str = "Kothor", 
         avant = _version(donnees)
         _ecrire_changes(donnees, base)
         _git(donnees, "add", "-A")
+        _verifier_ampleur(donnees, maximum)
         if not _ok(donnees, "diff", "--cached", "--quiet"):
             if presence.rafraichir(donnees, poste):  # signe de vie, dans un envoi qui a lieu de toute façon
                 _git(donnees, "add", "-A")
