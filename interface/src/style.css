@@ -193,6 +193,7 @@ aside.encart .defile-compte { display: block; font-size: 12px; }
 .puce.a-ajouter { border-style: dashed; border-color: var(--accent, #2a6); }
 .a-ajouter-liste { margin: 4px 0; font-size: 13px; }
 .puce .type-a-choisir { font-size: 12px; padding: 0 2px; margin: 0; }
+.puce .type-a-choisir.a-choisir { outline: 1px solid #e5a; }
 .barre-edition { position: sticky; bottom: 0; z-index: 5; display: flex; gap: 8px; align-items: center; justify-content: flex-end;
   flex-wrap: wrap; padding: 8px 12px; margin-top: 12px; background: var(--fond, #fff); border-top: 1px solid var(--bord); }
 .barre-edition .discret { margin-right: auto; }

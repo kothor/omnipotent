@@ -358,6 +358,10 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
     def axes():
         return [dict(r) for r in cx().execute("SELECT code, libelle FROM axe ORDER BY code")]
 
+    @app.get("/api/termes")
+    def chercher_termes(q: str, axe: str | None = None, limite: int = 20):
+        return ed.chercher_termes(cx(), q, axe or None, limite)
+
     @app.get("/api/axes/{code}/termes")
     def termes(code: str):
         return ed.lister_termes(cx(), code)
