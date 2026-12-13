@@ -321,12 +321,15 @@ class Essais:
             self._etape("Lancement de la version d'essai")
             env = {**os.environ, VARIABLE: json.dumps(info, ensure_ascii=False), "PYTHONPATH": str(dossier)}
             options = {"creationflags": CREATE_NO_WINDOW} if sys.platform == "win32" else {}
+            # messages et erreurs de la version d'essai : dans son omnipotent.log (lu si elle s'arrête)
+            journal = open(dossier / "omnipotent.log", "a", encoding="utf-8")  # noqa: SIM115
             self.processus = subprocess.Popen(
                 [python, "-m", "omnipotent", "--base", str(dossier / "omnipotent.db"),
                  "--donnees", str(dossier / "pas-de-donnees"), "interface", "--port", str(self.port),
                  "--sans-navigateur", "--sauvegarde-auto", "0"],
-                cwd=dossier, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL, **options)
+                cwd=dossier, env=env, stdin=subprocess.DEVNULL, stdout=journal, stderr=subprocess.STDOUT,
+                **options)
+            journal.close()  # la version d'essai garde le sien
             fin = time.monotonic() + attente
             while time.monotonic() < fin:
                 if self.processus.poll() is not None:

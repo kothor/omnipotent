@@ -107,8 +107,72 @@ def condition_univers(cx: sqlite3.Connection, univers: str | None, alias: str = 
     return sql, ids
 
 
+def univers_precis(cx: sqlite3.Connection, ids: list[str]) -> dict[str, list[str]]:
+    """Univers de chaque fiche, les plus précis seulement (« Divergence : Thanarchy » plutôt que
+    « Univers réels » quand la fiche est classée dans les deux)."""
+    if not ids:
+        return {}
+    parents = dict(cx.execute("SELECT t.libelle, p.libelle FROM terme t JOIN terme p ON p.id = t.parent_id "
+                              "JOIN axe a ON a.id = t.axe_id WHERE a.code = ?", (AXE_UNIVERS,)).fetchall())
+    classes: dict[str, list[str]] = {}
+    for i in range(0, len(ids), 500):
+        lot = ids[i:i + 500]
+        for o, libelle in cx.execute(
+                "SELECT c.objet_id, t.libelle FROM classement c JOIN terme t ON t.id = c.terme_id JOIN axe a "
+                f"ON a.id = t.axe_id WHERE a.code = ? AND c.objet_id IN ({','.join('?' * len(lot))}) "
+                "ORDER BY t.libelle", (AXE_UNIVERS, *lot)):
+            classes.setdefault(o, []).append(libelle)
+    res = {}
+    for o, univers in classes.items():
+        englobants = set()
+        for u in univers:
+            p = parents.get(u)
+            while p and p not in englobants:
+                englobants.add(p)
+                p = parents.get(p)
+        res[o] = [u for u in univers if u not in englobants]
+    return res
+
+
+# une couleur (« #9b59b6 », « purple ») éventuellement suivie d'un symbole, ou un émoji seul (« 🟣 »)
+PASTILLE = re.compile(r"^(?:(#[0-9a-fA-F]{3,8}|[a-zA-Z]+)(?:\s+(\S.{0,3}))?|[^\sa-zA-Z0-9#]{1,4})$")
+
+
+def pastilles_univers(cx: sqlite3.Connection) -> dict[str, str]:
+    """{libellé de l'univers: pastille} ; sans pastille enregistrée, celle de CONFIG["pastilles_univers"]
+    (icônes Notion), sinon celle de son parent le plus proche."""
+    from omnipotent.notion.importer import CONFIG
+    defaut = CONFIG.get("pastilles_univers", {})
+    termes = {r[0]: (r[1], r[2], r[3] or defaut.get(r[1])) for r in cx.execute(
+        "SELECT t.id, t.libelle, t.parent_id, t.pastille FROM terme t JOIN axe a ON a.id = t.axe_id WHERE a.code = ?",
+        (AXE_UNIVERS,))}
+    res = {}
+    for libelle, parent, pastille in termes.values():
+        vus = set()
+        while not pastille and parent in termes and parent not in vus:
+            vus.add(parent)
+            _, parent, pastille = termes[parent]
+        if pastille:
+            res[libelle] = pastille
+    return res
+
+
+def poser_pastille(cx: sqlite3.Connection, univers: str, pastille: str | None) -> None:
+    """Change la pastille d'un univers (« 🟣 », « #c0392b », « #c0392b ☭ » ; vide : celle par défaut)."""
+    pastille = (pastille or "").strip() or None
+    if pastille and not PASTILLE.match(pastille):
+        raise ErreurEdition(f"pastille illisible : « {pastille} » (attendu une couleur, par ex. #c0392b, "
+                            "éventuellement suivie d'un symbole)")
+    n = cx.execute("UPDATE terme SET pastille=? WHERE libelle=? AND axe_id IN (SELECT id FROM axe WHERE code=?)",
+                   (pastille, univers, AXE_UNIVERS)).rowcount
+    if not n:
+        raise ErreurEdition(f"univers inconnu : {univers}")
+    cx.commit()
+
+
 def lister_univers(cx: sqlite3.Connection) -> list[dict]:
-    """Les univers en arbre (ordre d'affichage, avec leur profondeur) et le nombre de fiches classées."""
+    """Les univers en arbre (ordre d'affichage, avec leur profondeur), leur pastille et le nombre de fiches."""
+    pastilles = pastilles_univers(cx)
     termes = cx.execute("SELECT t.id, t.libelle, t.parent_id, (SELECT count(*) FROM classement c JOIN objet o "
                         "ON o.id = c.objet_id WHERE c.terme_id = t.id AND o.supprime_le IS NULL) FROM terme t "
                         "JOIN axe a ON a.id = t.axe_id WHERE a.code = ? ORDER BY t.libelle", (AXE_UNIVERS,)).fetchall()
@@ -119,7 +183,7 @@ def lister_univers(cx: sqlite3.Connection) -> list[dict]:
 
     def parcourir(parent, profondeur):
         for t in enfants.get(parent, []):
-            res.append({"libelle": t[1], "profondeur": profondeur, "fiches": t[3]})
+            res.append({"libelle": t[1], "profondeur": profondeur, "fiches": t[3], "pastille": pastilles.get(t[1])})
             parcourir(t[0], profondeur + 1)
     parcourir(None, 0)
     return res
@@ -330,7 +394,7 @@ def encart(cx: sqlite3.Connection, o: str, f: dict) -> list[dict]:
                 valeurs = [[{"texte": f"{b - a} an{'s' if b - a > 1 else ''}"}]]
             total = len(valeurs)
         elif e.get("sorte") == "univers":
-            valeurs = [[{"texte": u}] for u in f["univers"]]
+            valeurs = [[{"texte": u, "pastille": f.get("pastilles", {}).get(u)}] for u in f["univers"]]
             total = len(valeurs)
         if valeurs:
             reste = max(0, total - len(valeurs))
@@ -473,16 +537,7 @@ def fiche(cx: sqlite3.Connection, o: str, limite_relations: int | None = 50, ent
             evenement = next((g for g in sortantes.values() if g.get("role") == role), None)
             periode[role] = next((x["date"] for x in evenement["objets"] if x.get("date")), None) if evenement else None
     # univers de la fiche : les plus précis (« Divergence : Thanarchy » plutôt que « Univers réels »)
-    univers = [r["terme"] for r in classements_detail if r["axe_code"] == AXE_UNIVERS]
-    parents_univers = dict(cx.execute("SELECT t.libelle, p.libelle FROM terme t JOIN terme p ON p.id = t.parent_id "
-                                      "JOIN axe a ON a.id = t.axe_id WHERE a.code = ?", (AXE_UNIVERS,)).fetchall())
-    englobants = set()
-    for u in univers:
-        p = parents_univers.get(u)
-        while p and p not in englobants:
-            englobants.add(p)
-            p = parents_univers.get(p)
-    univers = [u for u in univers if u not in englobants]
+    univers = univers_precis(cx, [o]).get(o, [])
     citations = [{"source": nom_principal(cx, r["source_id"]), "source_id": r["source_id"],
                   "localisation": r["localisation"], "extrait": r["extrait"], "traduction": r["traduction"],
                   "commentaire": r["commentaire"], "role": r["role"], "rang": r["rang"]}
@@ -498,7 +553,8 @@ def fiche(cx: sqlite3.Connection, o: str, limite_relations: int | None = 50, ent
             "SELECT texte, sorte FROM nom WHERE objet_id=? ORDER BY sorte != 'principal', id", (o,))],
         "etat_redaction": obj["etat_redaction"], "statut_canonique": obj["statut_canonique"],
         "champs": champs, "classements": classements, "classements_detail": classements_detail,
-        "univers": univers, "periode": periode,
+        "univers": univers, "pastilles": {u: p for u, p in pastilles_univers(cx).items() if u in univers},
+        "periode": periode,
         "cite_par": cite_par, "cite_par_total": cite_total,
         "relations": sortantes, "relations_entrantes": entrantes,
         "note": note[0] if note else "", "note_affichee": note_affichee(cx, note[0] if note else ""),

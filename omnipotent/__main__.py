@@ -81,6 +81,9 @@ def main(argv: list[str] | None = None) -> int:
     pre.add_argument("action", nargs="?", choices=["voir", "poser", "retirer"], default="voir")
     pre.add_argument("--qui", default="Claude", help="nom affiché (par défaut : Claude)")
     sous.add_parser("organiser", help="ranger les catégories Notion par axe (univers…), dater et nommer les liens")
+    pas = sous.add_parser("pastille", help="voir ou changer la pastille d'un univers (couleur, symbole)")
+    pas.add_argument("univers", nargs="?", help="sans univers : liste les pastilles")
+    pas.add_argument("pastille", nargs="?", help="« 🟣 », « #c0392b », « #c0392b ☭ » ; vide (\"\") : celle par défaut")
     rac = sous.add_parser("raccourci", help="Windows : raccourci « omnipotent » avec le logo")
     rac.add_argument("--sans-bureau", action="store_true", help="seulement dans le dossier d'omnipotent")
     _commandes_edition(sous)
@@ -104,7 +107,10 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Types de lien datés : {r['roles']}")
             print(f"Libellés de lien changés : {r['libelles']}")
             print(f"Encarts de types changés : {r['encarts']}")
+            print(f"Pastilles d'univers posées : {r['pastilles']}")
             return 0
+        if a.commande == "pastille":
+            return _pastille(a)
         if a.commande == "raccourci":
             from omnipotent.raccourci import ErreurRaccourci, creer_raccourcis
             try:
@@ -140,7 +146,25 @@ def main(argv: list[str] | None = None) -> int:
     return 0
 
 
-MODIFIENT = {"creer", "modifier", "lier", "delier", "supprimer", "restaurer"}
+MODIFIENT = {"creer", "modifier", "lier", "delier", "supprimer", "restaurer", "pastille"}
+
+
+def _pastille(a) -> int:
+    from omnipotent import edition as ed
+    from omnipotent.base import ouvrir as ouvrir_base
+    cx = ouvrir_base(a.base)
+    if a.univers and a.pastille is not None:
+        try:
+            ed.poser_pastille(cx, a.univers, a.pastille)
+        except ed.ErreurEdition as e:
+            print(e, file=sys.stderr)
+            return 1
+        print("Pastille changée. Pour l'envoyer : python -m omnipotent envoyer \"pastille\" --auteur Claude")
+        return 0
+    for u in ed.lister_univers(cx):
+        if not a.univers or u["libelle"] == a.univers:
+            print(f"{'  ' * u['profondeur']}{u['libelle']} : {u['pastille'] or '(aucune)'}")
+    return 0
 
 
 def _poste(a) -> str:
