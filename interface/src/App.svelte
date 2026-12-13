@@ -99,8 +99,7 @@
     const { ordinaires, speciaux } = racines(types);
     return {
       ordinaires: ordinaires.map(avecTotal).filter((t) => t.total > 0),
-      // « Type » (la fiche de chaque modèle) n'est montré que dans « Modèles » ; un spécial vide reste visible
-      speciaux: speciaux.map(avecTotal).filter((t) => t.code !== "Type"),
+      speciaux: speciaux.map(avecTotal),  // un élément spécial vide reste visible
     };
   });
 

@@ -207,8 +207,10 @@ CONFIG = {
     "libelles_types": {"Événement": "Histoire"},
     # éléments spéciaux : modèles qui ne sont pas des fiches du monde (ils servent à le décrire). La barre de
     # gauche et l'écran « Modèles » les montrent à part, sous les autres, dans cet ordre (après les univers,
-    # à gauche). « Type » = la fiche de chaque modèle elle-même : seul l'écran « Modèles » la montre.
-    "types_speciaux": ["Calendrier", "Ligne temporelle", "Source", "Type"],
+    # à gauche).
+    "types_speciaux": ["Calendrier", "Ligne temporelle", "Source"],
+    # modèles cachés partout (barre de gauche et « Modèles ») : « Type » = la fiche de chaque modèle elle-même
+    "types_caches": ["Type"],
     # types dont une fiche sans date de fin ne dure que sa date (voir omnipotent/divergence.py) ; les autres
     # (périodes, factions, personnages…) existent toujours tant qu'aucune fin n'est connue
     # (tout l'arbre d'Événement, sauf les modèles de « types_durables » et leurs sous-modèles : une naissance,

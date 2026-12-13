@@ -153,7 +153,7 @@
       {#if glisse}Déposer ici : modèle racine{:else}<button class="lien" onclick={() => commencerCreation("")}>+ Nouveau modèle racine</button>{/if}
     </div>
     {#if lignes.speciaux.length}
-      <!-- même ordre que la barre de gauche ; « Type » = la fiche de chaque modèle (son nom, son historique) -->
+      <!-- même ordre que la barre de gauche -->
       <h2 class="speciaux" title="Ils servent à décrire le monde sans en être des fiches">Éléments spéciaux</h2>
       <ul>
         {#each lignes.speciaux as t (t.code)}{@render noeud(t)}{/each}

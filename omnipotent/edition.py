@@ -796,9 +796,11 @@ def lister_types(cx: sqlite3.Connection, univers: str | None = None) -> list[dic
     libelles = libelles_types(cx)
     from omnipotent.notion.importer import CONFIG
     speciaux = {code: i for i, code in enumerate(CONFIG.get("types_speciaux", []))}
-    # « special » : rang de l'élément spécial (modèle racine seulement ; ses sous-modèles le suivent), sinon None
+    caches = set(CONFIG.get("types_caches", []))
+    # « special » : rang de l'élément spécial (modèle racine seulement ; ses sous-modèles le suivent), sinon None ;
+    # « cache » : modèle qu'aucun écran ne montre
     types = [{"code": r[0], "libelle": libelles.get(r[0], r[0]), "parent": r[1], "objets": comptes.get(r[2], 0),
-              "special": speciaux.get(r[0]) if r[1] is None else None}
+              "special": speciaux.get(r[0]) if r[1] is None else None, "cache": r[0] in caches}
              for r in cx.execute("SELECT t.code, p.code, t.objet_id FROM type t LEFT JOIN type p "
                                  "ON p.objet_id = t.parent_id")]
     return sorted(types, key=lambda t: t["libelle"].casefold())  # dans l'ordre des noms affichés

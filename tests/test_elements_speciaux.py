@@ -1,7 +1,7 @@
-"""Éléments spéciaux (Univers, Calendrier, Ligne temporelle, Source, et « Type » dans « Modèles ») : ils servent
+"""Éléments spéciaux (Univers, Calendrier, Ligne temporelle, Source) : ils servent
 à décrire le monde sans en être des fiches. La barre de gauche et l'écran « Modèles » les montrent à part, sous
 les modèles ordinaires, dans le même ordre ; les modèles ordinaires sont rangés aux deux endroits par nom
-affiché (« Histoire » à la lettre H, pas à « Événement »)."""
+affiché (« Histoire » à la lettre H, pas à « Événement »). « Type » (la fiche de chaque modèle) est caché partout."""
 
 import json
 import shutil
@@ -29,12 +29,13 @@ def cx():
 
 
 def test_ordre_des_elements_speciaux_dans_la_configuration():
-    assert CONFIG["types_speciaux"] == ["Calendrier", "Ligne temporelle", "Source", "Type"]
+    assert CONFIG["types_speciaux"] == ["Calendrier", "Ligne temporelle", "Source"]
+    assert CONFIG["types_caches"] == ["Type"]
 
 
 def test_lister_types_marque_les_racines_speciales(cx):
     types = {t["code"]: t for t in ed.lister_types(cx)}
-    assert types["Source"]["special"] == 2 and types["Type"]["special"] == 3
+    assert types["Source"]["special"] == 2 and types["Type"]["cache"] and not types["Source"]["cache"]
     assert types["Ligne temporelle"]["special"] == 1
     assert types["Personnage"]["special"] is None and types["Événement"]["special"] is None
     sous_source = [t for t in types.values() if t["parent"] == "Source"]
@@ -55,7 +56,7 @@ def test_api_types_donne_special(cx, tmp_path):
 @pytest.mark.skipif(not shutil.which("node"), reason="node absent")
 def test_racines_separees_et_dans_le_meme_ordre():
     types = [
-        {"code": "Type", "libelle": "Type", "parent": None, "special": 3},
+        {"code": "Type", "libelle": "Type", "parent": None, "special": None, "cache": True},
         {"code": "Événement", "libelle": "Histoire", "parent": None, "special": None},
         {"code": "Source", "libelle": "Source", "parent": None, "special": 2},
         {"code": "Faction", "libelle": "Faction", "parent": None, "special": None},
@@ -70,7 +71,7 @@ def test_racines_separees_et_dans_le_meme_ordre():
     sortie = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True, check=True)
     ordinaires, speciaux, sous = json.loads(sortie.stdout)
     assert ordinaires == ["Faction", "Histoire", "Personnage"]  # par nom affiché
-    assert speciaux == ["Calendrier", "Source", "Type"]
+    assert speciaux == ["Calendrier", "Source"]  # Type caché
     assert sous == ["Page web"]
 
 
@@ -82,3 +83,4 @@ def test_barre_de_gauche_et_modeles_utilisent_le_meme_rangement():
     # à gauche : les univers ouvrent les éléments spéciaux, avant Calendrier, Ligne temporelle, Source
     assert app.index("Éléments spéciaux") < app.index('ouverts["*univers"]') < app.index("arbre.speciaux as t")
     assert "arbre.ordinaires as t" in app and "lignes.speciaux as t" in modeles
+    assert 'code !== "Type"' not in app  # plus rien de codé en dur : « types_caches »
