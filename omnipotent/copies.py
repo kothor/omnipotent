@@ -7,7 +7,7 @@ les catalogues, l'historique et les fichiers joints (images), tels qu'enregistr�
 
 - **Quand** : une fois par jour, au premier lancement de l'interface (après la récupération) ; à la demande
   (bouton « Faire une copie maintenant », commande ``copie``) ; et toujours juste avant une restauration.
-- **Combien** : toutes celles du jour, la plus récente de chacun des 6 jours d'avant qui ont une copie, puis la plus récente de
+- **Combien** : les 5 plus récentes du jour, la plus récente de chacun des 6 jours d'avant qui ont une copie, puis la plus récente de
   chacune des 4 semaines d'avant qui en ont une ; les autres sont effacées. On compte les jours *qui ont une
   copie* (pas le calendrier) : après deux mois sans lancer omnipotent, les anciennes copies restent.
 - **Restaurer** : remet les données dans l'état de la copie, en ne
@@ -44,6 +44,7 @@ from omnipotent.synchro import (
 DOSSIER = "omnipotent-copies"
 JOURS = 7
 SEMAINES = 4
+DU_JOUR = 5  # plafond des copies du dernier jour (boutons cliqués souvent…) : au plus ~15 copies en tout
 MANIFESTE = "copie.json"
 NOM = re.compile(r"^copie-(\d{4}-\d{2}-\d{2})_(\d{6})\.zip$")
 # ce qu'une restauration remet d'accord avec la copie (les fichiers joints, jamais modifiés une fois écrits,
@@ -135,17 +136,19 @@ def faite_aujourdhui(dossier: str | Path, maintenant: datetime | None = None) ->
     return dossier.is_dir() and any(f.name.startswith(jour) and NOM.match(f.name) for f in dossier.iterdir())
 
 
-def a_garder(noms: list[str], jours: int = JOURS, semaines: int = SEMAINES) -> set[str]:
-    """Parmi des noms de copies : toutes celles du dernier jour, la plus récente de chacun des ``jours - 1``
+def a_garder(noms: list[str], jours: int = JOURS, semaines: int = SEMAINES, du_jour: int = DU_JOUR) -> set[str]:
+    """Parmi des noms de copies : les ``du_jour`` plus récentes du dernier jour, la plus récente de chacun des ``jours - 1``
     jours d'avant qui en ont une, puis la plus récente de chacune des ``semaines`` semaines d'avant qui en ont une."""
     dates = sorted(((_date_du_nom(n), n) for n in noms if _date_du_nom(n)), reverse=True)
-    garder, vus_jours, vues_semaines = set(), [], []
+    garder, vus_jours, vues_semaines, n_du_jour = set(), [], [], 0
     for quand, nom in dates:
         jour = quand.date()
         if jour == dates[0][0].date():
-            # toutes celles du dernier jour : celle d'où l'on vient de restaurer reste après la copie « avant »
+            # les plus récentes du dernier jour : celle d'où l'on vient de restaurer reste après la copie « avant »
             vus_jours[:1] = [jour]
-            garder.add(nom)
+            if n_du_jour < du_jour:
+                garder.add(nom)
+                n_du_jour += 1
             continue
         if jour in vus_jours:
             continue
