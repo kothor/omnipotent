@@ -578,8 +578,10 @@ def fiche(cx: sqlite3.Connection, o: str, limite_relations: int | None = 50, ent
     # dates de la fiche : les siennes (événement), sinon celles de ses événements de début et de fin
     periode = {"debut": _date_champ(cx, o, "début"), "fin": _date_champ(cx, o, "fin")}
     periode["propre"] = bool(periode["debut"] or periode["fin"])  # dates de l'événement lui-même
+    # sinon celles de ses événements de début et de fin ; jamais en plus de ses propres dates : un événement
+    # daté qui clôt une période (« Fin de période : … (1867–1917) ») ne prend pas la date de cette période
     for role in ("debut", "fin"):
-        if not periode[role]:
+        if not periode["propre"] and not periode[role]:
             evenement = next((g for g in sortantes.values() if g.get("role") == role), None)
             periode[role] = next((x["date"] for x in evenement["objets"] if x.get("date")), None) if evenement else None
     # univers de la fiche : les plus précis (« Divergence : Thanarchy » plutôt que « Univers réels »)
