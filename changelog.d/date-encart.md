@@ -1,1 +1,0 @@
-- Date en trop dans l'encart (signalé par Kothor) : un événement qui a sa propre date ne prend plus en plus la date d'une période qu'il clôt (« Révolution bolchevique : 7 novembre 1917 · 1867 »).
