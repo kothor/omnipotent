@@ -5,6 +5,8 @@
   import Recherche from "./Recherche.svelte";
   import Pastille from "./Pastille.svelte";
   import { dateFr, horodatage, differences, nombreFr } from "./format.js";
+  import { calendrier } from "./calendrier.svelte.js";
+  import { GREGORIEN, creerCalendrier, convertirSaisie, calendrierActif } from "./calendriers.js";
   import { choisirUnivers } from "./univers.svelte.js";
   const LIGNES_DEFILE = 10; // une liste qui défile dans l'encart montre au moins 10 lignes à la fois
 
@@ -81,11 +83,19 @@
     form = {
       nom: f.noms[0]?.texte ?? "", alias: "", etat: f.etat_redaction, note: f.note,
       champs: Object.fromEntries(f.champs.map((c) => [c.champ, c.valeur])),
-      axe: "", terme: "", source: "", extrait: "",
+      axe: "", terme: "", source: "", extrait: "", calendriers: {}, initiaux: {},
     };
     edition = true;
     const [c, a, t] = await Promise.all([api.champs(f.type), api.axes(), api.typesRelation(id)]);
     champsType = c;
+    // dates : saisies dans un calendrier choisi dans une liste (par défaut, le calendrier actif), au format
+    // AAAA-MM-JJ de ce calendrier ; envoyées au serveur sous la forme « Julien:1917-10-25 »
+    for (const ch of c.filter((x) => x.nature === "date")) {
+      const nom = calendrierActif();
+      form.calendriers[ch.code] = nom;
+      form.champs[ch.code] = convertirSaisie(form.champs[ch.code], GREGORIEN, calendrierNomme(nom));
+      form.initiaux[ch.code] = form.champs[ch.code];
+    }
     axes = a;
     typesRelation = t.length ? t : await api.tousTypesRelation();
     form.axe = axes[0]?.code ?? "";
@@ -98,6 +108,18 @@
     catch (e) { erreur = e.message; message = ""; }
   }
 
+  // calendriers proposés pour saisir une date : le grégorien et ceux qui sont déclarés
+  const calendriersSaisie = $derived([GREGORIEN, ...calendrier.liste.filter((x) => !/^gr[ée]gorien$/i.test(x.nom))
+    .map((x) => creerCalendrier(x.nom, x.definition))]);
+  const calendrierNomme = (nom) => calendriersSaisie.find((x) => x.nom === nom) ?? GREGORIEN;
+  function changerCalendrier(code, nom) {
+    const avantCal = calendrierNomme(form.calendriers[code]), apresCal = calendrierNomme(nom);
+    const inchange = form.champs[code] === form.initiaux[code];
+    form.champs[code] = convertirSaisie(form.champs[code], avantCal, apresCal);
+    if (inchange) form.initiaux[code] = form.champs[code];  // simple changement d'écriture : rien à enregistrer
+    form.calendriers[code] = nom;
+  }
+
   function enregistrer() {
     const d = { sources: form.source.trim() ? [form.source.trim()] : [], extrait: form.extrait.trim() || null };
     if (form.nom !== (f.noms[0]?.texte ?? "")) d.nom = form.nom;
@@ -107,8 +129,11 @@
     const avant = Object.fromEntries(f.champs.map((c) => [c.champ, c.valeur]));
     d.champs = {}; d.retirer_champs = [];
     for (const [k, v] of Object.entries(form.champs)) {
-      if ((v ?? "") === (avant[k] ?? "")) continue;
-      if ((v ?? "").trim()) d.champs[k] = v.trim(); else if (avant[k] !== undefined) d.retirer_champs.push(k);
+      if ((v ?? "") === (form.initiaux[k] ?? avant[k] ?? "")) continue;
+      const cal = form.calendriers[k];
+      const texte = (v ?? "").trim();
+      if (texte) d.champs[k] = cal && !/^gr[ée]gorien$/i.test(cal) ? `${cal}:${texte}` : texte;
+      else if (avant[k] !== undefined) d.retirer_champs.push(k);
     }
     action(async () => { await api.modifier(id, d); edition = false; }, "Modifications enregistrées.");
   }
@@ -254,9 +279,19 @@
       {#if champsType.length}
         <fieldset><legend>Champs</legend>
           {#each champsType as c}
-            <label>{c.code}{#if c.nature === "date"} <span class="discret">(AAAA, AAAA-MM ou AAAA-MM-JJ)</span>{/if}
-              <input bind:value={form.champs[c.code]} />
-            </label>
+            {#if c.nature === "date"}
+              <label>{c.code} <span class="discret">({calendrierNomme(form.calendriers[c.code]).format})</span>
+                <span class="saisie-date">
+                  <select value={form.calendriers[c.code]} onchange={(e) => changerCalendrier(c.code, e.target.value)}
+                          title="Calendrier dans lequel la date est écrite">
+                    {#each calendriersSaisie as cal (cal.nom)}<option>{cal.nom}</option>{/each}
+                  </select>
+                  <input bind:value={form.champs[c.code]} />
+                </span>
+              </label>
+            {:else}
+              <label>{c.code} <input bind:value={form.champs[c.code]} /></label>
+            {/if}
           {/each}
         </fieldset>
       {/if}

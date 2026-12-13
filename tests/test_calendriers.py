@@ -207,3 +207,24 @@ def test_api_donne_les_definitions(tmp_path):
     c.close()
     client = TestClient(creer_app(base, auteur="Kothor"))
     assert client.get("/api/calendriers").json()[0]["definition"] == JULIEN
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node absent")
+def test_saisie_dans_un_calendrier_choisi():
+    """Modifier une fiche : la date s'écrit dans le calendrier choisi dans une liste, au format AAAA-MM-JJ de ce
+    calendrier ; changer de calendrier réécrit la date saisie (même jour)."""
+    src = ICI.parent / "interface" / "src"
+    script = (f"const c = await import({json.dumps((src / 'calendriers.js').as_uri())});"
+              f"const J = c.creerCalendrier('Julien', {json.dumps(JULIEN)});"
+              f"const I = c.creerCalendrier('Impérial', {json.dumps(IMPERIAL)});"
+              "const G = c.GREGORIEN;"
+              "console.log(JSON.stringify([c.convertirSaisie('1917-11-07', G, J), c.convertirSaisie('1917-10-25', J, G),"
+              "c.convertirSaisie('1917', G, J), c.convertirSaisie('-2400000000', G, I), c.convertirSaisie('pas une date', G, J),"
+              "J.format, I.format]));")
+    sortie = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True,
+                            check=True).stdout
+    assert json.loads(sortie) == ["1917-10-25", "1917-11-07", "1917", "0", "pas une date",
+                                  "AAAA, AAAA-MM ou AAAA-MM-JJ", "numéro d'année"]
+    # le serveur lit ce que l'interface envoie (« Julien:1917-10-25 ») : même jour
+    j = cal.Calendrier.depuis_definition("Julien", JULIEN)
+    assert j.analyser("1917-10-25")[0] == jours_depuis_1970(1917, 11, 7) * J

@@ -75,7 +75,56 @@ export function creerCalendrier(nom, d = {}) {
     if (precision === "mois" && mois !== null) return `${c.mois[mois - 1][0]} ${texteAnnee}`;
     return texteAnnee + (c.incomplet ? " (années terrestres)" : "");
   };
+  // jours depuis 1970 du début du jour (ou du mois, de l'année) donné dans ce calendrier ; null si impossible
+  c.enJours = (a, mois = null, jour = null) => {
+    if (c.incomplet) return mois || jour ? null : c.origine + Math.floor((a - c.premiere) * ANNEE_TERRESTRE);
+    let n = avant(a) - avant(c.premiere);
+    let limite = avant(a + 1) - avant(a);
+    if (mois) {
+      if (!c.mois.length || mois < 1 || mois > c.mois.length) return null;
+      const extra = limite - c.jours;
+      const longueurs = c.mois.map(([, k], i) => k + (i + 1 === c.moisBissextile ? extra : 0));
+      n += longueurs.slice(0, mois - 1).reduce((x, y) => x + y, 0);
+      limite = longueurs[mois - 1];
+    }
+    if (jour) {
+      if (jour < 1 || jour > limite) return null;
+      n += jour - 1;
+    }
+    return c.origine + Math.floor((n * c.jour) / SECONDES_PAR_JOUR);
+  };
+  // comment saisir une date dans ce calendrier
+  c.format = c.incomplet ? "numéro d'année" : c.mois.length ? "AAAA, AAAA-MM ou AAAA-MM-JJ" : "AAAA";
   return c;
+}
+
+const GREGORIEN_DEF = {
+  origine: "1970-01-01", premiere_annee: 1970, annee: { jours: 365, bissextile: [[4, 1], [100, -1], [400, 1]], mois_bissextile: 2 },
+  mois: [["janvier", 31], ["février", 28], ["mars", 31], ["avril", 30], ["mai", 31], ["juin", 30], ["juillet", 31],
+    ["août", 31], ["septembre", 30], ["octobre", 31], ["novembre", 30], ["décembre", 31]],
+};
+export const GREGORIEN = creerCalendrier("Grégorien", GREGORIEN_DEF);
+const deux = (n) => String(n).padStart(2, "0");
+const lireSaisie = (texte) => {
+  const m = /^\s*(-?\d+)(?:-(\d{1,2})(?:-(\d{1,2}))?)?\s*$/.exec(texte ?? "");
+  return m ? [Number(m[1]), m[2] ? Number(m[2]) : null, m[3] ? Number(m[3]) : null] : null;
+};
+
+// Saisie d'une date : « 1917-10-25 » écrit dans le calendrier « de » → le même jour écrit dans le calendrier
+// « vers » (même précision : année, mois ou jour). Texte illisible ou impossible : rendu tel quel.
+export function convertirSaisie(texte, de, vers) {
+  if (!texte?.trim() || de === vers) return texte;
+  const lu = lireSaisie(texte);
+  if (!lu) return texte;
+  const [a, m, j] = lu;
+  let jours = de.enJours(a, m, j);
+  if (jours === null) return texte;
+  const precision = j ? "jour" : m ? "mois" : "annee";
+  jours += precision === "annee" ? MILIEU_ANNEE : precision === "mois" ? MILIEU_MOIS : 0;
+  const d = vers.depuisJours(jours);
+  if (precision === "jour" && d.jour !== null && d.mois !== null) return `${d.annee}-${deux(d.mois)}-${deux(d.jour)}`;
+  if (precision !== "annee" && d.mois !== null) return `${d.annee}-${deux(d.mois)}`;
+  return String(d.annee);
 }
 
 // Le calendrier actif : null = le grégorien d'origine (mise en forme habituelle de dateFr).
