@@ -220,3 +220,28 @@ def test_chercher_en_cours_de_frappe_par_l_api(base):
     r = client.get("/api/chercher", params={"q": "Talike Pani"})
     assert r.status_code == 200
     assert r.json()[0]["nom"] == "Talike Panipo"
+
+
+def test_chercher_les_fiches_avant_les_pages_web(base):
+    """Plus de 20 000 pages web (sources) noyaient les fiches : « révolution » ne montrait presque
+    que des pages web. Les fiches dont le nom contient les mots passent devant, les sources à la fin."""
+    cx = ouvrir(base)
+    e = ed.Edition(cx, "Claude")
+    for i in range(40):
+        e.creer("Page web", f"Zorbul {i}")
+    for i in range(40):
+        e.creer("Personnage", f"Témoin {i}", note="Il a vu la zorbul de près.")
+    fiche = e.creer("Événement", "Zorbul de Kasisom")
+    r = ed.chercher(cx, "zorb", limite=30)
+    assert r[0]["id"] == fiche
+    assert [x["type"] for x in r[1:30]] == ["Personnage"] * 29  # notes avant pages web
+
+
+def test_chercher_mot_entier_et_nom_court_d_abord(base):
+    cx = ouvrir(base)
+    e = ed.Edition(cx, "Claude")
+    long_ = e.creer("Événement", "Mort de Kesu Bronto")
+    court = e.creer("Personnage", "Kesu Bronto")
+    marque = e.creer("Faction", "Brontovchtchina")
+    assert [x["id"] for x in ed.chercher(cx, "bronto")[:2]] == [court, long_]  # mot entier, nom court
+    assert [x["id"] for x in ed.chercher(cx, "bront")] == [marque, court, long_]  # en cours de frappe

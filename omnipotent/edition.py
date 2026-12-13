@@ -12,6 +12,7 @@ catalogues de la base. Ce module refuse ce qui n'y figure pas, sauf demande expl
 import json
 import re
 import sqlite3
+import unicodedata
 import uuid
 
 from omnipotent.organisation import AXE_UNIVERS, descendants
@@ -201,6 +202,10 @@ def chercher(cx: sqlite3.Connection, texte: str, type_code: str | None = None, l
 
     Chaque mot vaut aussi pour les mots qui commencent par lui : « révolution bolch » trouve
     « Révolution bolchevique » pendant qu'on tape, sans attendre le mot entier.
+    Ordre : le nom exact ; puis les fiches dont le nom contient tous les mots (d'abord celles qui ont les
+    mots entiers, puis celles dont le nom commence par le texte, puis les noms les plus courts) ; puis les
+    autres fiches (mots trouvés dans la note) ; les sources (pages web, plus de 20 000, qui noieraient
+    sinon les fiches) en dernier.
     """
     mots = [m for m in re.split(r"\s+", texte.strip()) if m]
     if not mots:
@@ -217,13 +222,40 @@ def chercher(cx: sqlite3.Connection, texte: str, type_code: str | None = None, l
     sql += " AND " + cond
     params += p
     sql += " ORDER BY score LIMIT ?"
-    params.append(limite)
+    params.append(max(limite, CANDIDATS_RECHERCHE))  # assez de candidats pour remonter les bons noms
+    ids_sources = set(_sous_types(cx, resoudre_type(cx, "Source"))) if _type_existe(cx, "Source") else set()
     resultats = []
     for o, _ in cx.execute(sql, params).fetchall():
-        resultats.append({"id": o, "type": type_de(cx, o), "nom": nom_principal(cx, o)})
-    exact = texte.strip().casefold()
-    resultats.sort(key=lambda r: r["nom"].casefold() != exact)  # le nom exact en tête
-    return resultats
+        type_id = cx.execute("SELECT type_id FROM objet WHERE id=?", (o,)).fetchone()[0]
+        resultats.append({"id": o, "type": type_de(cx, o), "nom": nom_principal(cx, o),
+                          "_source": type_id in ids_sources})
+    exact = _sans_accents(texte.strip())
+    voulus = [_sans_accents(m) for m in mots]
+
+    def rang(r: dict) -> tuple:
+        nom = _sans_accents(r["nom"])
+        mots_du_nom = re.findall(r"[^\W_]+", nom)
+        dans_le_nom = all(any(n.startswith(v) for n in mots_du_nom) for v in voulus)
+        mots_entiers = all(v in mots_du_nom for v in voulus)
+        return (nom != exact, r["_source"], not dans_le_nom, not mots_entiers, not nom.startswith(exact),
+                len(nom) if dans_le_nom else 0)
+
+    resultats.sort(key=rang)  # tri stable : à rang égal, l'ordre de pertinence de la recherche
+    for r in resultats:
+        del r["_source"]
+    return resultats[:limite]
+
+
+CANDIDATS_RECHERCHE = 300
+
+
+def _sans_accents(texte: str) -> str:
+    decompose = unicodedata.normalize("NFKD", texte.casefold())
+    return "".join(c for c in decompose if not unicodedata.combining(c))
+
+
+def _type_existe(cx: sqlite3.Connection, code: str) -> bool:
+    return cx.execute("SELECT 1 FROM type WHERE code = ? COLLATE NOCASE", (code,)).fetchone() is not None
 
 
 def lister(cx: sqlite3.Connection, type_code: str, decalage: int = 0, limite: int = 100,
