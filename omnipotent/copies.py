@@ -7,9 +7,10 @@ les catalogues, l'historique et les fichiers joints (images), tels qu'enregistr�
 
 - **Quand** : une fois par jour, au premier lancement de l'interface (après la récupération) ; à la demande
   (bouton « Faire une copie maintenant », commande ``copie``) ; et toujours juste avant une restauration.
-- **Combien** : les 5 plus récentes du jour, la plus récente de chacun des 6 jours d'avant qui ont une copie, puis la plus récente de
-  chacune des 4 semaines d'avant qui en ont une ; les autres sont effacées. On compte les jours *qui ont une
-  copie* (pas le calendrier) : après deux mois sans lancer omnipotent, les anciennes copies restent.
+- **Combien** (choix de Kothor, limites écrites en dur) : les 5 plus récentes de chaque sorte (quotidienne, à
+  la demande, avant une restauration), donc 15 au plus ; dès qu'une copie est faite, la plus ancienne de la même
+  sorte est effacée. On compte les copies, pas le calendrier : après deux mois sans lancer omnipotent, les
+  anciennes copies restent.
 - **Restaurer** : remet les données dans l'état de la copie, en ne
   réécrivant que ce qui diffère, met la base à jour et enregistre le tout comme un changement (commit), que la
   synchronisation suivante envoie. Une copie de l'état d'avant est faite
@@ -42,9 +43,10 @@ from omnipotent.synchro import (
 )
 
 DOSSIER = "omnipotent-copies"
-JOURS = 7
-SEMAINES = 4
-DU_JOUR = 5  # plafond des copies du dernier jour (boutons cliqués souvent…) : au plus ~15 copies en tout
+# limites écrites en dur (choix de Kothor : un défaut ne doit jamais pouvoir remplir le disque de copies)
+PAR_SORTE = 5  # copies gardées pour chaque sorte : quotidienne, à la demande, avant une restauration
+SEMAINES = 0  # copies quotidiennes plus anciennes gardées en plus, une par semaine
+SORTES = ("quotidienne", "à la demande", "avant une restauration")
 MANIFESTE = "copie.json"
 NOM = re.compile(r"^copie-(\d{4}-\d{2}-\d{2})_(\d{6})\.zip$")
 # ce qu'une restauration remet d'accord avec la copie (les fichiers joints, jamais modifiés une fois écrits,
@@ -136,45 +138,50 @@ def faite_aujourdhui(dossier: str | Path, maintenant: datetime | None = None) ->
     return dossier.is_dir() and any(f.name.startswith(jour) and NOM.match(f.name) for f in dossier.iterdir())
 
 
-def a_garder(noms: list[str], jours: int = JOURS, semaines: int = SEMAINES, du_jour: int = DU_JOUR) -> set[str]:
-    """Parmi des noms de copies : les ``du_jour`` plus récentes du dernier jour, la plus récente de chacun des ``jours - 1``
-    jours d'avant qui en ont une, puis la plus récente de chacune des ``semaines`` semaines d'avant qui en ont une."""
-    dates = sorted(((_date_du_nom(n), n) for n in noms if _date_du_nom(n)), reverse=True)
-    garder, vus_jours, vues_semaines, n_du_jour = set(), [], [], 0
-    for quand, nom in dates:
-        jour = quand.date()
-        if jour == dates[0][0].date():
-            # les plus récentes du dernier jour : celle d'où l'on vient de restaurer reste après la copie « avant »
-            vus_jours[:1] = [jour]
-            if n_du_jour < du_jour:
-                garder.add(nom)
-                n_du_jour += 1
-            continue
-        if jour in vus_jours:
-            continue
-        if len(vus_jours) < jours:
-            vus_jours.append(jour)
+def sorte(raison: str) -> str:
+    """La sorte d'une copie, d'après sa raison : « quotidienne », « avant une restauration » ou « à la demande »
+    (toute autre raison, y compris une copie illisible)."""
+    if raison == "quotidienne":
+        return "quotidienne"
+    if raison.startswith("avant la restauration"):
+        return "avant une restauration"
+    return "à la demande"
+
+
+def a_garder(liste: list[dict], par_sorte: int = PAR_SORTE, semaines: int = SEMAINES) -> set[str]:
+    """Parmi des copies (comme ``lister`` les donne) : les ``par_sorte`` plus récentes de chaque sorte ; et, si
+    ``semaines``, parmi les quotidiennes plus anciennes, la plus récente de chacune des ``semaines`` semaines
+    d'avant qui en ont une."""
+    par = {}
+    for c in sorted((c for c in liste if _date_du_nom(c["nom"])), key=lambda c: c["nom"], reverse=True):
+        par.setdefault(sorte(c["raison"]), []).append(c["nom"])
+    garder = set()
+    for noms in par.values():
+        garder.update(noms[:par_sorte])
+    vues = {_date_du_nom(n).isocalendar()[:2] for n in par.get("quotidienne", [])[:par_sorte]}
+    hebdomadaires = 0
+    for nom in par.get("quotidienne", [])[par_sorte:]:
+        if hebdomadaires >= semaines:
+            break
+        semaine = _date_du_nom(nom).isocalendar()[:2]
+        if semaine not in vues:  # la plus récente de cette semaine (déjà représentée : on passe)
+            vues.add(semaine)
             garder.add(nom)
-            continue
-        semaine = jour.isocalendar()[:2]
-        if semaine in vues_semaines or any(j.isocalendar()[:2] == semaine for j in vus_jours):
-            continue  # semaine déjà représentée (par une copie plus récente)
-        if len(vues_semaines) < semaines:
-            vues_semaines.append(semaine)
-            garder.add(nom)
+            hebdomadaires += 1
     return garder
 
 
-def nettoyer(dossier: str | Path, jours: int = JOURS, semaines: int = SEMAINES) -> list[str]:
-    """Efface les copies qui ne sont plus à garder (et les copies interrompues). Renvoie les noms effacés."""
+def nettoyer(dossier: str | Path, par_sorte: int = PAR_SORTE, semaines: int = SEMAINES) -> list[str]:
+    """Efface les copies qui ne sont plus à garder (et les copies interrompues). Renvoie les noms effacés.
+    Appelé juste après chaque copie : la plus ancienne de la même sorte part aussitôt."""
     dossier = Path(dossier)
     if not dossier.is_dir():
         return []
     for f in dossier.glob("copie-*.zip.partielle"):
         f.unlink(missing_ok=True)
-    noms = [f.name for f in dossier.iterdir() if f.is_file() and NOM.match(f.name)]
-    garder = a_garder(noms, jours, semaines)
-    effaces = sorted(n for n in noms if n not in garder)
+    liste = lister(dossier)
+    garder = a_garder(liste, par_sorte, semaines)
+    effaces = sorted(c["nom"] for c in liste if c["nom"] not in garder)
     for n in effaces:
         (dossier / n).unlink(missing_ok=True)
     return effaces

@@ -87,26 +87,27 @@ def test_la_copie_contient_les_changements_pas_encore_envoyes(poste):
     assert existe(t / "cloud.db", "Talike Panipo (pas encore envoyé)")
 
 
-def test_a_garder_7_jours_puis_4_semaines_comptes_parmi_les_copies():
+def _copie(quand, raison):
+    return {"nom": f"copie-{quand:%Y-%m-%d_%H%M%S}.zip", "raison": raison}
+
+
+def test_a_garder_les_5_plus_recentes_de_chaque_sorte():
     debut = datetime(2026, 9, 1, 9, 0, 0, tzinfo=UTC)
-    noms = []
-    for j in range(90):  # une copie par jour pendant 90 jours, deux certains jours
-        for h in (0, 5) if j in (40, 85) else (0,):
-            noms.append(f"copie-{debut + timedelta(days=j, hours=h):%Y-%m-%d_%H%M%S}.zip")
-    garder = copies.a_garder(noms)
-    jours = sorted({n[6:16] for n in garder}, reverse=True)
-    assert len(garder) == 11
-    assert jours[:7] == [f"{debut + timedelta(days=j):%Y-%m-%d}" for j in range(89, 82, -1)]
-    # le plus récent d'un jour qui en a deux
-    assert f"copie-{debut + timedelta(days=85, hours=5):%Y-%m-%d_%H%M%S}.zip" in garder
-    semaines = {date.fromisoformat(j).isocalendar()[:2] for j in jours[7:]}
-    assert len(semaines) == 4
-    # deux mois sans copie : les anciennes restent (on compte les jours qui ont une copie)
-    vieilles = [f"copie-2026-0{m}-1{j}_100000.zip" for m in (6, 7) for j in range(5)]
-    assert copies.a_garder(vieilles + ["copie-2026-12-13_100000.zip"]) >= set(vieilles[-6:])
-    # les copies récentes du dernier jour restent (celle d'où l'on restaure, puis la copie « avant »)
-    du_jour = [f"copie-2026-12-13_{h:02d}0000.zip" for h in range(8, 12)]
-    assert copies.a_garder(noms + du_jour) >= set(du_jour)
+    quotidiennes = [_copie(debut + timedelta(days=j), "quotidienne") for j in range(90)]
+    demandes = [_copie(debut + timedelta(days=j, hours=2), "à la demande") for j in range(0, 90, 3)]
+    avant = [_copie(debut + timedelta(days=j, hours=3), f"avant la restauration de la copie du {j}") for j in range(8)]
+    illisible = [_copie(debut + timedelta(days=89, hours=5), "illisible")]  # comptée « à la demande »
+    garder = copies.a_garder(quotidiennes + demandes + avant + illisible)
+    assert len(garder) == 15
+    assert garder >= {c["nom"] for c in quotidiennes[-5:] + demandes[-4:] + avant[-5:] + illisible}
+    assert copies.sorte("avant la restauration de la copie du 12/12/2026 à 9 h 00") == "avant une restauration"
+    # on compte les copies, pas le calendrier : deux mois sans copie, les anciennes restent
+    vieilles = [_copie(datetime(2026, 6, j, 10, tzinfo=UTC), "quotidienne") for j in range(1, 5)]
+    assert copies.a_garder(vieilles + [_copie(datetime(2026, 12, 13, 10, tzinfo=UTC), "quotidienne")]) >= {
+        c["nom"] for c in vieilles}
+    # en option (pas par défaut) : des quotidiennes hebdomadaires en plus, une par semaine
+    hebdo = copies.a_garder(quotidiennes, semaines=4) - copies.a_garder(quotidiennes)
+    assert len(hebdo) == 4 and len({date.fromisoformat(n[6:16]).isocalendar()[:2] for n in hebdo}) == 4
 
 
 def test_copie_du_jour_une_seule_fois_et_menage(poste):
@@ -122,8 +123,8 @@ def test_copie_du_jour_une_seule_fois_et_menage(poste):
     assert copies.copie_du_jour(t / "pc", t / "pc.db", d, maintenant=midi + timedelta(hours=3)) is None
     restants = sorted(f.name for f in d.iterdir())
     assert "autre.txt" in restants and not any(n.endswith(".partielle") for n in restants)
-    # aujourd'hui + 6 derniers jours de novembre, puis les 2 semaines d'avant qui ne sont pas déjà représentées
-    assert len([n for n in restants if n.endswith(".zip")]) == 9
+    # la quotidienne d'aujourd'hui + les 5 plus récentes des anciennes (illisibles : comptées « à la demande »)
+    assert len([n for n in restants if n.endswith(".zip")]) == 6
 
 
 def test_restaurer_remet_l_etat_de_la_copie_et_garde_l_etat_d_avant(poste):
@@ -302,19 +303,23 @@ def test_restauration_remet_une_fiche_effacee_et_les_images_absentes(poste, sans
     assert (t / "pc" / "fichiers" / "ab" / "abcdef0123456789abcdef01.png").exists()
 
 
-def test_au_plus_5_copies_du_jour(poste):
-    """Plafond écrit en dur : même en cliquant 50 fois « Faire une copie maintenant », pas plus de 5 copies
-    du jour (les plus récentes), donc environ 15 copies en tout."""
-    noms = [f"copie-2026-12-13_{h:02d}{m:02d}00.zip" for h in range(8, 18) for m in (0, 30)]
-    noms += [f"copie-2026-12-{j:02d}_100000.zip" for j in range(1, 13)] + ["copie-2026-11-02_100000.zip"]
-    garder = copies.a_garder(noms)
-    assert sorted(n for n in garder if n.startswith("copie-2026-12-13")) == sorted(noms[:20])[-5:]
-    assert len(garder) <= 5 + 6 + 4
+def test_au_plus_5_copies_de_chaque_sorte_la_plus_ancienne_part_aussitot(poste):
+    """Limite écrite en dur : même en cliquant 50 fois « Faire une copie maintenant », pas plus de 5 copies
+    à la demande ; chaque nouvelle copie efface aussitôt la plus ancienne de la même sorte, pas une autre."""
     t = poste
-    for s in range(8):
-        copies.faire_copie(t / "pc", t / "pc.db", t / "c", maintenant=datetime(2026, 12, 13, 12, 0, s, tzinfo=UTC))
+    midi = datetime(2026, 12, 13, 12, 0, 0, tzinfo=UTC)
+    for j in range(6):
+        copies.copie_du_jour(t / "pc", t / "pc.db", t / "c", maintenant=midi - timedelta(days=j))
+    assert len(copies.lister(t / "c")) == 5
+    for s in range(7):
+        copies.faire_copie(t / "pc", t / "pc.db", t / "c", maintenant=midi + timedelta(hours=1, seconds=s))
         copies.nettoyer(t / "c")
-    assert [c["nom"][-10:-4] for c in copies.lister(t / "c")] == ["120007", "120006", "120005", "120004", "120003"]
+        demandes = [c for c in copies.lister(t / "c") if c["raison"] == "à la demande"]
+        assert len(demandes) == min(s + 1, 5) and demandes[0]["nom"].endswith(f"13000{s}.zip")
+    restantes = copies.lister(t / "c")
+    assert [c["nom"][-10:-4] for c in restantes if c["raison"] == "à la demande"] == [
+        "130006", "130005", "130004", "130003", "130002"]
+    assert len([c for c in restantes if c["raison"] == "quotidienne"]) == 5  # les quotidiennes intactes
 
 
 def test_deux_copies_dans_la_meme_seconde_ne_s_ecrasent_pas(poste):

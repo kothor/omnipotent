@@ -58,8 +58,9 @@ s'affiche, et il suffit de demander à Claude.
 
 Chaque jour, au premier lancement, omnipotent fait une **copie datée** de toutes les fiches (avec les catalogues,
 l'historique et les images) : un fichier zip d'environ 90 Mo, rangé dans le dossier `omnipotent-copies`, à côté
-de `omnipotent` et `omnipotent-donnees`. On garde les 5 plus récentes du jour, la plus récente de chacun des 6 jours d'avant,
-puis une par semaine sur les 4 semaines d'avant (environ 1 Go au plus) ; les plus anciennes s'effacent seules.
+de `omnipotent` et `omnipotent-donnees`. On garde les 5 plus récentes de chaque sorte (quotidienne, à la demande, avant une
+restauration), donc 15 au plus (environ 1,4 Go) : dès qu'une copie est faite, la plus ancienne de la même sorte
+est effacée.
 
 Dans la barre de gauche, **💾 Copies de sauvegarde** : la liste des copies, le bouton « Faire une copie
 maintenant », et « Restaurer » à côté de chaque copie. Restaurer remet **toutes** les fiches dans l'état de la
