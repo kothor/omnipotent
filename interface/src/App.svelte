@@ -6,6 +6,7 @@
   import Fiche from "./Fiche.svelte";
   import Nouveau from "./Nouveau.svelte";
   import Essais from "./Essais.svelte";
+  import Pastille from "./Pastille.svelte";
   import ATester from "./ATester.svelte";
   import { univers, choisirUnivers } from "./univers.svelte.js";
   import { calendrier, chargerCalendriers, choisirCalendrier } from "./calendrier.svelte.js";
@@ -20,6 +21,9 @@
   let version = $state(0);   // change quand la base a été mise à jour : la page se recharge
   let demarrage = $state(true);  // récupération de l'ouverture : la page attend qu'elle finisse
   let suivi = false;
+  let listeUnivers = $state([]);  // univers en arbre, pour la barre de gauche
+  const chargerUnivers = () => api.univers().then((u) => (listeUnivers = u)).catch(() => {});
+  chargerUnivers();
   let universCharge = univers.choix;
   $effect(() => {
     const u = univers.choix;
@@ -69,6 +73,7 @@
         else { synchro.message = ""; version++; }
       }
       await chargerTypes();
+      chargerUnivers();
       await chargerCalendriers();  // un calendrier déclaré ou modifié ailleurs
     } finally { suivi = false; demarrage = false; }
   }
@@ -169,6 +174,22 @@
           {/each}
         {/if}
       {/each}
+      <!-- les univers, comme les types : chacun ouvre la liste de ses fiches (tous types, sous-univers compris) -->
+      {#if listeUnivers.length}
+        <div class="type">
+          <button class="pli" onclick={() => (ouverts["*univers"] = !ouverts["*univers"])}>{ouverts["*univers"] ? "▾" : "▸"}</button>
+          <span class="titre-univers">Univers</span>
+        </div>
+        {#if ouverts["*univers"]}
+          {#each listeUnivers as u (u.libelle)}
+            <div class="type sous" style={`padding-left: ${16 + u.profondeur * 12}px`}>
+              <span class="pli"></span>
+              <a href={"#/univers/" + encodeURIComponent(u.libelle)} class:actif={route.page === "univers" && route.param === u.libelle}><Pastille univers={u.libelle} pastille={u.pastille} />{u.libelle}</a>
+              <span class="discret">{u.total}</span>
+            </div>
+          {/each}
+        {/if}
+      {/if}
       {#if corbeille.length}
         <div class="type corbeille-lien">
           <span class="pli"></span>
@@ -245,6 +266,8 @@
         <p class="info">La base n'existe pas encore : cliquer sur « Synchroniser » pour la construire à partir des données.</p>
       {:else if route.page === "type" && route.param}
         {#key `${version}|${calendrier.choix}`}<Liste type={route.param} />{/key}
+      {:else if route.page === "univers" && route.param}
+        {#key `${version}|${calendrier.choix}|${route.param}`}<Liste type="*" dansUnivers={route.param} />{/key}
       {:else if route.page === "objet" && route.param}
         {#key `${version}|${calendrier.choix}`}<Fiche id={route.param} />{/key}
       {:else if route.page === "nouveau"}

@@ -33,7 +33,15 @@ from omnipotent.temps import analyser_date
 NB_LIES = 5  # fiches liées montrées par cellule (le total est donné)
 
 
+TOUS = "*"  # « type » des listes d'un univers : toutes les fiches, quel que soit leur type
+TYPES_TECHNIQUES = ("type:Type", "type:Vue")
+
+
 def _types(cx, type_code: str) -> list[str]:
+    if type_code == TOUS:
+        return [r[0] for r in cx.execute(
+            f"SELECT objet_id FROM type WHERE objet_id NOT IN ({','.join('?' * len(TYPES_TECHNIQUES))})",
+            TYPES_TECHNIQUES)]
     return ed._sous_types(cx, ed.resoudre_type(cx, type_code))
 
 
@@ -44,10 +52,10 @@ def colonnes_disponibles(cx: sqlite3.Connection, type_code: str) -> list[dict]:
     marques = ",".join("?" * len(types))
     res: list[dict] = []
     if len(types) > 1:
-        res.append({"sorte": "type", "libelle": "Sous-type"})
+        res.append({"sorte": "type", "libelle": "Type" if type_code == TOUS else "Sous-type"})
     res.append({"sorte": "univers", "libelle": "Univers (noms)"})
     res.append({"sorte": "etat", "libelle": "État"})
-    for c in ed.lister_champs(cx, type_code):
+    for c in ([] if type_code == TOUS else ed.lister_champs(cx, type_code)):
         res.append({"sorte": "champ", "code": c["code"], "libelle": c["code"], "nature": c["nature"]})
     # champs déclarés sur les sous-types
     for r in cx.execute(f"SELECT code, nature FROM champ WHERE type_id IN ({marques}) ORDER BY code", types):
@@ -232,7 +240,7 @@ def tableau(cx: sqlite3.Connection, type_code: str, colonnes: list[dict] | None 
         for ligne in resultat:
             ligne["valeurs"].append(valeurs.get(ligne["id"]))
     return {"total": total, "colonnes": colonnes, "lignes": resultat, "brouillons": nb_brouillons,
-            "libelle": ed.libelles_types(cx).get(type_code, type_code)}
+            "libelle": univers if type_code == TOUS and univers else ed.libelles_types(cx).get(type_code, type_code)}
 
 
 # -- vues enregistrées --------------------------------------------------------------------------------
