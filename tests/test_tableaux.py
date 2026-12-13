@@ -24,8 +24,8 @@ def _culture_avec_personnages(cx, n=7):
     for i in range(n):
         p = e.creer("Personnage", f"Classe {i} imaginaire (~2020)", champs={"Effectif": str(1000 * (i + 1))},
                     creer_champ=True)
-        e.lier(p, "Personnages:Culture", "Chiite")
-    return ed.fiche(cx, ed.resoudre(cx, "Chiite"))
+        e.lier(p, "Personnages:Culture", "Voveru")
+    return ed.fiche(cx, ed.resoudre(cx, "Voveru"))
 
 
 def test_longue_liste_en_tableau_avec_date_du_nom_et_champs(cx):

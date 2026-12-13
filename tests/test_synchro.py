@@ -39,13 +39,13 @@ def test_pc_vers_cloud_et_retour(deux_postes):
     assert envoyer(t / "pc", base_pc, "Import initial")
     # dans le cloud : récupération
     assert recuperer(t / "cloud", base_cloud)
-    assert nom_de(base_cloud, "Guerre civile russe") == "Guerre civile russe"
+    assert nom_de(base_cloud, "Guerre dozoni rosum") == "Guerre dozoni rosum"
     # dans le cloud : une modification, puis envoi
-    _editer(base_cloud, "Guerre civile russe", "Guerre civile russe (1917-1922)", "Claude")
+    _editer(base_cloud, "Guerre dozoni rosum", "Guerre dozoni rosum (1917-1922)", "Claude")
     assert envoyer(t / "cloud", base_cloud, "Précision du titre", auteur="Claude")
     # sur le PC : récupération de la modification
     assert recuperer(t / "pc", base_pc)
-    assert nom_de(base_pc, "Guerre civile russe") == "Guerre civile russe (1917-1922)"
+    assert nom_de(base_pc, "Guerre dozoni rosum") == "Guerre dozoni rosum (1917-1922)"
     # rien de neuf : pas de reconstruction, pas d'envoi
     assert not recuperer(t / "pc", base_pc)
     assert not envoyer(t / "pc", base_pc, "rien")
@@ -57,7 +57,7 @@ def test_envoi_refuse_si_l_autre_cote_a_change(deux_postes):
     envoyer(t / "pc", t / "pc.db", "Import initial")
     recuperer(t / "cloud", t / "cloud.db")
     for poste, titre in (("cloud", "A"), ("pc", "B")):
-        _editer(t / f"{poste}.db", "Anarchisme", titre, "Kothor")
+        _editer(t / f"{poste}.db", "Redopulil", titre, "Kothor")
     envoyer(t / "cloud", t / "cloud.db", "cloud d'abord")
     with pytest.raises(ErreurSynchro, match="refusé"):
         envoyer(t / "pc", t / "pc.db", "pc ensuite")
@@ -72,8 +72,8 @@ def test_changements_sur_des_fiches_differentes_se_rejoignent(deux_postes):
     importer(ouvrir(t / "pc.db"), Export(ICI / "echantillon"))
     envoyer(t / "pc", t / "pc.db", "Import initial")
     recuperer(t / "cloud", t / "cloud.db")
-    _modifier(t / "cloud.db", "Anarchisme", "Anarchisme (cloud)")
-    _modifier(t / "pc.db", "Nestor Makhno", "Nestor Makhno (pc)")
+    _modifier(t / "cloud.db", "Redopulil", "Redopulil (cloud)")
+    _modifier(t / "pc.db", "Talike Panipo", "Talike Panipo (pc)")
     envoyer(t / "cloud", t / "cloud.db", "cloud")
     with pytest.raises(ErreurSynchro, match="refusé"):
         envoyer(t / "pc", t / "pc.db", "pc")
@@ -81,8 +81,8 @@ def test_changements_sur_des_fiches_differentes_se_rejoignent(deux_postes):
     assert envoyer(t / "pc", t / "pc.db", "pc, après récupération")  # envoie ce qui attendait
     recuperer(t / "cloud", t / "cloud.db")
     for base in ("pc.db", "cloud.db"):
-        assert nom_de(t / base, "Anarchisme") == "Anarchisme (cloud)"
-        assert nom_de(t / base, "Nestor Makhno") == "Nestor Makhno (pc)"
+        assert nom_de(t / base, "Redopulil") == "Redopulil (cloud)"
+        assert nom_de(t / base, "Talike Panipo") == "Talike Panipo (pc)"
 
 
 def test_meme_fiche_des_deux_cotes_signale_un_conflit_sans_rien_perdre(deux_postes):
@@ -90,14 +90,14 @@ def test_meme_fiche_des_deux_cotes_signale_un_conflit_sans_rien_perdre(deux_post
     importer(ouvrir(t / "pc.db"), Export(ICI / "echantillon"))
     envoyer(t / "pc", t / "pc.db", "Import initial")
     recuperer(t / "cloud", t / "cloud.db")
-    _modifier(t / "cloud.db", "Anarchisme", "Anarchisme A")
-    _modifier(t / "pc.db", "Anarchisme", "Anarchisme B")
+    _modifier(t / "cloud.db", "Redopulil", "Redopulil A")
+    _modifier(t / "pc.db", "Redopulil", "Redopulil B")
     envoyer(t / "cloud", t / "cloud.db", "cloud")
     with pytest.raises(ErreurSynchro, match="refusé"):
         envoyer(t / "pc", t / "pc.db", "pc")
     with pytest.raises(ErreurSynchro, match="Conflit"):
         recuperer(t / "pc", t / "pc.db")
-    assert nom_de(t / "pc.db", "Anarchisme") == "Anarchisme B"
+    assert nom_de(t / "pc.db", "Redopulil") == "Redopulil B"
 
 
 def _editer(base, ancien, nouveau, auteur):
@@ -114,17 +114,17 @@ def test_editions_historisees_sur_des_fiches_differentes_se_rejoignent(deux_post
     importer(ouvrir(t / "pc.db"), Export(ICI / "echantillon"))
     envoyer(t / "pc", t / "pc.db", "Import initial")
     recuperer(t / "cloud", t / "cloud.db")
-    _editer(t / "cloud.db", "Anarchisme", "Anarchisme (cloud)", "Claude")
+    _editer(t / "cloud.db", "Redopulil", "Redopulil (cloud)", "Claude")
     envoyer(t / "cloud", t / "cloud.db", "cloud", auteur="Claude")
-    _editer(t / "pc.db", "Nestor Makhno", "Nestor Makhno (pc)", "Kothor")
+    _editer(t / "pc.db", "Talike Panipo", "Talike Panipo (pc)", "Kothor")
     with pytest.raises(ErreurSynchro, match="refusé"):
         envoyer(t / "pc", t / "pc.db", "pc")
     recuperer(t / "pc", t / "pc.db")
     assert envoyer(t / "pc", t / "pc.db", "pc, après récupération")
     recuperer(t / "cloud", t / "cloud.db")
     for base in ("pc.db", "cloud.db"):
-        assert nom_de(t / base, "Anarchisme") == "Anarchisme (cloud)"
-        assert nom_de(t / base, "Nestor Makhno") == "Nestor Makhno (pc)"
+        assert nom_de(t / base, "Redopulil") == "Redopulil (cloud)"
+        assert nom_de(t / base, "Talike Panipo") == "Talike Panipo (pc)"
         cx = ouvrir(t / base)
         auteurs = {r[0] for r in cx.execute("SELECT auteur FROM historique WHERE auteur != 'import'")}
         assert auteurs == {"Claude", "Kothor"}
@@ -135,15 +135,15 @@ def test_recuperer_ne_perd_pas_les_changements_pas_encore_envoyes(deux_postes):
     importer(ouvrir(t / "pc.db"), Export(ICI / "echantillon"))
     envoyer(t / "pc", t / "pc.db", "Import initial")
     recuperer(t / "cloud", t / "cloud.db")
-    _editer(t / "cloud.db", "Anarchisme", "Anarchisme (cloud)", "Claude")
+    _editer(t / "cloud.db", "Redopulil", "Redopulil (cloud)", "Claude")
     envoyer(t / "cloud", t / "cloud.db", "cloud", auteur="Claude")
-    _editer(t / "pc.db", "Nestor Makhno", "Nestor Makhno (pc)", "Kothor")  # pas envoyé
+    _editer(t / "pc.db", "Talike Panipo", "Talike Panipo (pc)", "Kothor")  # pas envoyé
     assert recuperer(t / "pc", t / "pc.db")  # récupère le changement du cloud…
-    assert nom_de(t / "pc.db", "Anarchisme") == "Anarchisme (cloud)"
-    assert nom_de(t / "pc.db", "Nestor Makhno") == "Nestor Makhno (pc)"  # …sans perdre celui du PC
+    assert nom_de(t / "pc.db", "Redopulil") == "Redopulil (cloud)"
+    assert nom_de(t / "pc.db", "Talike Panipo") == "Talike Panipo (pc)"  # …sans perdre celui du PC
     assert envoyer(t / "pc", t / "pc.db", "pc")
     recuperer(t / "cloud", t / "cloud.db")
-    assert nom_de(t / "cloud.db", "Nestor Makhno") == "Nestor Makhno (pc)"
+    assert nom_de(t / "cloud.db", "Talike Panipo") == "Talike Panipo (pc)"
 
 
 def test_aller_retour_avec_la_conversion_des_fins_de_ligne_de_windows(deux_postes, monkeypatch):
@@ -161,9 +161,9 @@ def test_recuperer_ne_relit_que_les_fiches_changees(deux_postes, monkeypatch):
     importer(ouvrir(t / "pc.db"), Export(ICI / "echantillon"))
     envoyer(t / "pc", t / "pc.db", "Import initial")
     recuperer(t / "cloud", t / "cloud.db")
-    _editer(t / "cloud.db", "Anarchisme", "Anarchisme (cloud)", "Claude")
+    _editer(t / "cloud.db", "Redopulil", "Redopulil (cloud)", "Claude")
     envoyer(t / "cloud", t / "cloud.db", "cloud", auteur="Claude")
-    _editer(t / "pc.db", "Nestor Makhno", "Nestor Makhno (pc)", "Kothor")  # pas encore envoyé
+    _editer(t / "pc.db", "Talike Panipo", "Talike Panipo (pc)", "Kothor")  # pas encore envoyé
 
     import omnipotent.synchro as s
 
@@ -173,13 +173,13 @@ def test_recuperer_ne_relit_que_les_fiches_changees(deux_postes, monkeypatch):
     etapes = []
     assert recuperer(t / "pc", t / "pc.db", progres=lambda e, f, n: etapes.append(e))
     assert "Mise à jour des fiches" in etapes
-    assert nom_de(t / "pc.db", "Anarchisme") == "Anarchisme (cloud)"
-    assert nom_de(t / "pc.db", "Nestor Makhno") == "Nestor Makhno (pc)"
+    assert nom_de(t / "pc.db", "Redopulil") == "Redopulil (cloud)"
+    assert nom_de(t / "pc.db", "Talike Panipo") == "Talike Panipo (pc)"
     assert s.non_envoyes(t / "pc.db") == 0  # mis de côté (commit local), il reste à l'envoyer
     assert envoyer(t / "pc", t / "pc.db", "pc")
     monkeypatch.undo()
     recuperer(t / "cloud", t / "cloud.db")
-    assert nom_de(t / "cloud.db", "Nestor Makhno") == "Nestor Makhno (pc)"
+    assert nom_de(t / "cloud.db", "Talike Panipo") == "Talike Panipo (pc)"
 
 
 def test_synchroniser_en_une_fois_avec_message_automatique(deux_postes):
@@ -188,19 +188,19 @@ def test_synchroniser_en_une_fois_avec_message_automatique(deux_postes):
     importer(ouvrir(t / "pc.db"), Export(ICI / "echantillon"))
     envoyer(t / "pc", t / "pc.db", "Import initial")
     recuperer(t / "cloud", t / "cloud.db")
-    _editer(t / "cloud.db", "Anarchisme", "Anarchisme (cloud)", "Claude")
-    _editer(t / "pc.db", "Nestor Makhno", "Nestor Makhno (pc)", "Kothor")
+    _editer(t / "cloud.db", "Redopulil", "Redopulil (cloud)", "Claude")
+    _editer(t / "pc.db", "Talike Panipo", "Talike Panipo (pc)", "Kothor")
     r = synchroniser(t / "cloud", t / "cloud.db", "Claude")
-    assert r == {"recupere": False, "envoye": True, "message": "1 fiche : Anarchisme (cloud)"}
+    assert r == {"recupere": False, "envoye": True, "message": "1 fiche : Redopulil (cloud)"}
     r = synchroniser(t / "pc", t / "pc.db", "Kothor")  # récupère le cloud, puis envoie le PC
-    assert r["recupere"] and r["envoye"] and r["message"] == "1 fiche : Nestor Makhno (pc)"
+    assert r["recupere"] and r["envoye"] and r["message"] == "1 fiche : Talike Panipo (pc)"
     dernier = subprocess.run(["git", "-C", str(t / "pc"), "log", "-1", "--format=%an|%s"], check=True,
                              capture_output=True, text=True).stdout.strip()
-    assert dernier == "Kothor|1 fiche : Nestor Makhno (pc)"
+    assert dernier == "Kothor|1 fiche : Talike Panipo (pc)"
     assert synchroniser(t / "cloud", t / "cloud.db", "Claude") == {
         "recupere": True, "envoye": False, "message": "Synchronisation"}
-    assert nom_de(t / "cloud.db", "Nestor Makhno") == "Nestor Makhno (pc)"
-    assert nom_de(t / "pc.db", "Anarchisme") == "Anarchisme (cloud)"
+    assert nom_de(t / "cloud.db", "Talike Panipo") == "Talike Panipo (pc)"
+    assert nom_de(t / "pc.db", "Redopulil") == "Redopulil (cloud)"
 
 
 def test_une_vue_creee_passe_de_l_autre_cote(deux_postes):
@@ -241,7 +241,7 @@ def test_catalogue_change_sans_tout_relire(deux_postes, monkeypatch):
     cx.execute("DELETE FROM terme WHERE id='terme:essai:Vieux'")
     cx.execute("UPDATE type_relation SET libelle='Décès' WHERE code='Personnages:Mort'")
     cx.commit()
-    ed.Edition(cx, "Claude").modifier("Nestor Makhno", classer=["essai:Neuf"])
+    ed.Edition(cx, "Claude").modifier("Talike Panipo", classer=["essai:Neuf"])
     envoyer(t / "cloud", t / "cloud.db", "structure", auteur="Claude")
 
     import omnipotent.synchro as s
@@ -254,7 +254,7 @@ def test_catalogue_change_sans_tout_relire(deux_postes, monkeypatch):
     assert "Mise à jour des catalogues" in etapes
     monkeypatch.undo()
     pc = ouvrir(t / "pc.db")
-    f = ed.fiche(pc, ed.resoudre(pc, "Nestor Makhno"))
+    f = ed.fiche(pc, ed.resoudre(pc, "Talike Panipo"))
     assert "Décès" in f["relations"] and "essai:Neuf" in f["classements"]
     assert not pc.execute("SELECT 1 FROM terme WHERE id='terme:essai:Vieux'").fetchone()
     assert pc.execute("PRAGMA foreign_key_check").fetchall() == []

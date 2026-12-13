@@ -25,13 +25,13 @@ def client(tmp_path):
 def test_lecture(client):
     assert client.get("/api/etat").json()["auteur"] == "Kothor"
     assert any(t["code"] == "Personnage" for t in client.get("/api/types").json())
-    r = client.get("/api/chercher", params={"q": "makhno"}).json()
-    assert r[0]["nom"] == "Nestor Makhno"
+    r = client.get("/api/chercher", params={"q": "panipo"}).json()
+    assert r[0]["nom"] == "Talike Panipo"
     page = client.get("/api/objets", params={"type": "Événement", "limite": 5}).json()
     assert page["total"] > 5 and len(page["objets"]) == 5
     f = client.get(f"/api/objets/{r[0]['id']}").json()
     assert f["type"] == "Personnage" and "Naissance" in f["relations"]
-    assert client.get("/api/objets/Nestor Makhno").json()["id"] == r[0]["id"]  # par le nom
+    assert client.get("/api/objets/Talike Panipo").json()["id"] == r[0]["id"]  # par le nom
     assert any(t["code"] == "Personnages:Culture" for t in client.get(f"/api/objets/{r[0]['id']}/types-relation").json())
     assert "Guerre" in client.get("/api/axes/sorte/termes").json()
     assert [c["code"] for c in client.get("/api/types/Événement ponctuel/champs").json()] == ["début", "fin"]
@@ -41,7 +41,7 @@ def test_edition_et_historique(client):
     o = client.post("/api/objets", json={"type": "Personnage", "nom": "Jean Test", "note": "Note.",
                                          "sources": ["https://exemple.org/jean"]}).json()["id"]
     assert client.patch(f"/api/objets/{o}", json={"alias": ["J. T."], "classer": ["sorte:Guerre"]}).status_code == 200
-    ukr = client.get("/api/chercher", params={"q": "Ukrainien"}).json()[0]["id"]
+    ukr = client.get("/api/chercher", params={"q": "Memicakem"}).json()[0]["id"]
     assert client.post(f"/api/objets/{o}/liens", json={"relation": "Culture", "cible": ukr}).status_code == 200
     f = client.get(f"/api/objets/{o}").json()
     assert [n["texte"] for n in f["noms"]] == ["Jean Test", "J. T."]
@@ -56,7 +56,7 @@ def test_erreurs_lisibles(client):
     assert r.status_code == 400 and "aucun objet" in r.json()["detail"]
     r = client.post("/api/objets", json={"type": "Type inventé", "nom": "x"})
     assert r.status_code == 400 and "type inconnu" in r.json()["detail"]
-    o = client.get("/api/chercher", params={"q": "Guerre civile russe"}).json()[0]["id"]
+    o = client.get("/api/chercher", params={"q": "Guerre dozoni rosum"}).json()[0]["id"]
     r = client.patch(f"/api/objets/{o}", json={"champs": {"début": "novembre 1917"}})
     assert r.status_code == 400 and "date illisible" in r.json()["detail"]
 
@@ -75,8 +75,8 @@ def test_synchro_par_l_api(tmp_path):
     etat = _attendre(client)
     assert etat["travail"]["resultat"] is True and not etat["travail"]["erreur"]
     assert etat["base_presente"] and etat["a_envoyer"] is False
-    o = client.get("/api/objets/Nestor Makhno").json()["id"]
-    client.patch(f"/api/objets/{o}", json={"nom": "Nestor Makhno (pc)"})
+    o = client.get("/api/objets/Talike Panipo").json()["id"]
+    client.patch(f"/api/objets/{o}", json={"nom": "Talike Panipo (pc)"})
     assert client.get("/api/etat").json()["a_envoyer"] is True
     assert client.post("/api/synchro/envoyer", json={"message": "  "}).status_code == 400
     assert client.post("/api/synchro/envoyer", json={"message": "Titre précisé"}).json() == {"envoye": True}
@@ -84,10 +84,10 @@ def test_synchro_par_l_api(tmp_path):
     assert client.post("/api/synchro/recuperer").json() == {"lance": True}
     assert _attendre(client)["travail"]["resultat"] is False  # déjà à jour
     # bouton « Synchroniser » : message écrit à partir des fiches changées
-    client.patch(f"/api/objets/{o}", json={"nom": "Nestor Makhno (pc, 2)"})
+    client.patch(f"/api/objets/{o}", json={"nom": "Talike Panipo (pc, 2)"})
     assert client.post("/api/synchro").json() == {"lance": True}
     etat = _attendre(client)
-    assert etat["travail"]["resultat"] == {"recupere": False, "envoye": True, "message": "1 fiche : Nestor Makhno (pc, 2)"}
+    assert etat["travail"]["resultat"] == {"recupere": False, "envoye": True, "message": "1 fiche : Talike Panipo (pc, 2)"}
     assert etat["a_envoyer"] is False and etat["travail"]["fini_le"]
     assert client.post("/api/arreter").json() == {"arrete": True}
     _attendre_que(lambda: arrets == [1])  # le ménage de fin se fait juste après la réponse
@@ -191,11 +191,11 @@ def test_sauvegarde_automatique(tmp_path):
 
 
 def test_corbeille_par_l_api(client):
-    o = client.get("/api/objets/Nestor Makhno").json()["id"]
+    o = client.get("/api/objets/Talike Panipo").json()["id"]
     assert client.post(f"/api/objets/{o}/supprimer").status_code == 200
     assert [r["id"] for r in client.get("/api/corbeille").json()] == [o]
     assert client.get(f"/api/objets/{o}").json()["supprime_le"]
-    assert all(r["id"] != o for r in client.get("/api/chercher", params={"q": "makhno"}).json())
+    assert all(r["id"] != o for r in client.get("/api/chercher", params={"q": "panipo"}).json())
     assert client.post(f"/api/objets/{o}/restaurer").status_code == 200
     assert client.get("/api/corbeille").json() == []
 
@@ -215,7 +215,7 @@ def test_vues_et_tableau(client):
     assert debuts and all(d >= "1917" for d in debuts) and debuts == sorted(debuts)
     page = client.post("/api/tableau", json={"type": "Événement", "filtres": [
         {"sorte": "axe", "code": "sorte", "op": "a", "valeur": "Guerre"}]}).json()
-    assert any(ligne["nom"] == "Guerre civile russe" for ligne in page["lignes"])
+    assert any(ligne["nom"] == "Guerre dozoni rosum" for ligne in page["lignes"])
     # une vue enregistrée (fiche de type Vue), modifiable, puis à la corbeille
     assert client.get("/api/vues", params={"type": "Événement"}).json() == []
     v = client.post("/api/vues", json={"type": "Événement", "nom": "Guerres", "definition": {"colonnes": colonnes}}).json()["id"]

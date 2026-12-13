@@ -25,17 +25,17 @@ def _dernier(cx, o):
 
 def test_resume_de_chaque_sorte_de_changement(cx):
     e = ed.Edition(cx, "Claude")
-    o = ed.resoudre(cx, "Nestor Makhno")
+    o = ed.resoudre(cx, "Talike Panipo")
     e.modifier(o, note="Nouvelle note")
     assert _dernier(cx, o) == "note modifiée"
-    e.lier(o, "Personnages:Culture", "Chiite")
-    assert _dernier(cx, o) == "lien ajouté : Culture → Chiite"
-    e.delier(o, "Personnages:Culture", "Chiite")
-    assert _dernier(cx, o) == "lien retiré : Culture → Chiite"
+    e.lier(o, "Personnages:Culture", "Voveru")
+    assert _dernier(cx, o) == "lien ajouté : Culture → Voveru"
+    e.delier(o, "Personnages:Culture", "Voveru")
+    assert _dernier(cx, o) == "lien retiré : Culture → Voveru"
     e.modifier(o, alias=["Batko"], etat="à relire")
     assert _dernier(cx, o) == "autre nom ajouté : Batko ; état : validée → à relire"
-    e.modifier(o, nom="Nestor Ivanovitch Makhno")
-    assert _dernier(cx, o).startswith("nom : Nestor Makhno → Nestor Ivanovitch Makhno")
+    e.modifier(o, nom="Talike Ivo Panipo")
+    assert _dernier(cx, o).startswith("nom : Talike Panipo → Talike Ivo Panipo")
     e.supprimer(o)
     assert _dernier(cx, o) == "mise à la corbeille"
     e.restaurer(o)
@@ -57,7 +57,7 @@ def test_libelle_renomme_pas_pris_pour_un_lien_change(cx):
 
 
 def test_resume_dans_la_fiche_et_l_interface(cx):
-    o = ed.resoudre(cx, "Nestor Makhno")
+    o = ed.resoudre(cx, "Talike Panipo")
     ed.Edition(cx, "Claude").modifier(o, note="Autre")
     assert ed.fiche(cx, o)["historique"][0]["resume"] == "note modifiée"
     js = "".join(p.read_text(encoding="utf-8") for p in (ICI.parent / "omnipotent" / "statique" / "assets").glob("*.js"))
