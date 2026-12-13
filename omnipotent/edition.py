@@ -499,7 +499,9 @@ def encart(cx: sqlite3.Connection, o: str, f: dict) -> list[dict]:
                 total = len(valeurs)
             else:
                 for autre_id, role in rows[:ENCART_PLAFOND]:
-                    if sortant and role in ("debut", "fin"):
+                    if e.get("details") is not None:  # réglé dans l'écran des modèles
+                        valeurs.append(_parties(cx, autre_id, e["details"]))
+                    elif sortant and role in ("debut", "fin"):
                         date = _date_champ(cx, autre_id, "début")
                         lieux = _lieux(cx, autre_id) + _lieux(cx, o, f"lieu-{role}")
                         vus = []
@@ -542,6 +544,36 @@ def encart(cx: sqlite3.Connection, o: str, f: dict) -> list[dict]:
             lignes.append({"libelle": e.get("libelle", ""), "valeurs": valeurs, "max": maxi,
                            "reste": reste, "cache": cache})
     return lignes
+
+
+def _parties(cx: sqlite3.Connection, x: str, details: list[str]) -> list[dict]:
+    """Ce qu'une ligne de l'encart montre d'une fiche liée ``x`` : son nom, ses champs (une date reste une
+    date), les fiches qu'elle lie, ses classements, dans l'ordre choisi. Le premier morceau mène à la fiche ;
+    sans rien à montrer, son nom."""
+    parties: list[dict] = []
+    for d in details:
+        if d == modeles.NOM:
+            parties.append({"texte": nom_principal(cx, x), "id": x})
+        elif d.startswith(modeles.CHAMP):
+            for v in cx.execute("SELECT v.* FROM valeur v JOIN champ c ON c.id = v.champ_id WHERE v.objet_id = ? "
+                                "AND c.code = ? ORDER BY v.id", (x, d[len(modeles.CHAMP):])):
+                parties.append({"texte": _valeur_affichee(v), "date": v["date_giga"] is not None})
+        elif d.startswith(modeles.AXE):
+            parties += [{"texte": r[0]} for r in cx.execute(
+                "SELECT t.libelle FROM classement c JOIN terme t ON t.id = c.terme_id JOIN axe a ON a.id = t.axe_id "
+                "WHERE c.objet_id = ? AND a.code = ? ORDER BY t.libelle", (x, d[len(modeles.AXE):]))]
+        else:
+            sortant = not d.startswith(modeles.INVERSE)
+            ici, autre = ("source_id", "cible_id") if sortant else ("cible_id", "source_id")
+            parties += [{"texte": nom_principal(cx, r[0]), "id": r[0]} for r in cx.execute(
+                f"SELECT r.{autre} FROM relation r JOIN type_relation t ON t.id = r.type_relation_id "
+                f"JOIN objet y ON y.id = r.{autre} WHERE r.{ici} = ? AND t.code = ? AND y.supprime_le IS NULL "
+                "ORDER BY r.ordre, r.id LIMIT 3", (x, d.removeprefix(modeles.INVERSE)))]
+    if not parties:
+        return [{"texte": nom_principal(cx, x), "id": x}]
+    if "id" not in parties[0]:
+        parties[0]["id"] = x
+    return parties
 
 
 LISTE_LONGUE = 6  # à partir de combien de fiches liées une liste s'affiche en tableau
@@ -798,7 +830,13 @@ def lister_types(cx: sqlite3.Connection, univers: str | None = None) -> list[dic
     comptes = dict(cx.execute(f"SELECT type_id, count(*) FROM objet o WHERE supprime_le IS NULL AND {cond} "
                               "GROUP BY type_id", p).fetchall())
     libelles = libelles_types(cx)
-    types = [{"code": r[0], "libelle": libelles.get(r[0], r[0]), "parent": r[1], "objets": comptes.get(r[2], 0)}
+    from omnipotent.notion.importer import CONFIG
+    speciaux = {code: i for i, code in enumerate(CONFIG.get("types_speciaux", []))}
+    caches = set(CONFIG.get("types_caches", []))
+    # « special » : rang de l'élément spécial (modèle racine seulement ; ses sous-modèles le suivent), sinon None ;
+    # « cache » : modèle qu'aucun écran ne montre
+    types = [{"code": r[0], "libelle": libelles.get(r[0], r[0]), "parent": r[1], "objets": comptes.get(r[2], 0),
+              "special": speciaux.get(r[0]) if r[1] is None else None, "cache": r[0] in caches}
              for r in cx.execute("SELECT t.code, p.code, t.objet_id FROM type t LEFT JOIN type p "
                                  "ON p.objet_id = t.parent_id")]
     return sorted(types, key=lambda t: t["libelle"].casefold())  # dans l'ordre des noms affichés
