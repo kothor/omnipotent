@@ -1,0 +1,299 @@
+"""Modèles des types : quels liens sont obligatoires, facultatifs ou interdits pour chaque type de fiche.
+
+Les règles sont des données (table ``regle_lien``, rangée dans les catalogues) : rien n'est codé en dur.
+Un lien se désigne par le code de son type de relation, précédé de « ~ » quand la fiche en est la cible
+(comme dans ``edition.lister_types_relation`` : sur un lieu, « ~Histoire:Géographie » = les événements qui
+s'y passent). Un sous-type hérite des règles de son type (un archipel est un lieu) et peut les changer ;
+un type racine sans règle laisse le lien facultatif.
+
+Une règle non respectée par des fiches existantes (lien interdit présent, lien obligatoire absent) est
+signalée : nombre de fiches en défaut et leur liste. Chaque fiche est jugée selon les règles de son propre
+type (un sous-type qui a changé la règle n'est pas compté avec son parent).
+"""
+
+import sqlite3
+
+REGLES = ("obligatoire", "facultatif", "interdit")
+PAR_DEFAUT = "facultatif"
+INVERSE = "~"
+LIMITE_FICHES = 200
+
+
+class ErreurModele(ValueError):
+    pass
+
+
+# -- arbre des types ---------------------------------------------------------------------------------
+def _types(cx: sqlite3.Connection) -> dict[str, dict]:
+    """{id du type: {code, parent}}."""
+    return {r[0]: {"code": r[1], "parent": r[2]} for r in cx.execute("SELECT objet_id, code, parent_id FROM type")}
+
+
+def _type_id(cx: sqlite3.Connection, code: str) -> str:
+    r = cx.execute("SELECT objet_id FROM type WHERE code = ? COLLATE NOCASE", (code.strip(),)).fetchone()
+    if not r:
+        raise ErreurModele(f"type inconnu : « {code} »")
+    return r[0]
+
+
+def _ascendance(types: dict[str, dict], tid: str) -> list[str]:
+    chaine = []
+    while tid and tid not in chaine and tid in types:
+        chaine.append(tid)
+        tid = types[tid]["parent"]
+    return chaine
+
+
+def _descendance(types: dict[str, dict], tid: str) -> list[str]:
+    res, a_voir = [], [tid]
+    while a_voir:
+        t = a_voir.pop()
+        if t in res:
+            continue
+        res.append(t)
+        a_voir += [x for x, d in types.items() if d["parent"] == t]
+    return res
+
+
+# -- liens -------------------------------------------------------------------------------------------
+def _types_relation(cx: sqlite3.Connection) -> dict[str, dict]:
+    """{id du type de relation: {code, libelle, libelle_inverse, symetrique, calcule}}."""
+    return {r[0]: {"code": r[1], "libelle": r[2], "libelle_inverse": r[3], "symetrique": bool(r[4]),
+                   "calcule": bool(r[5])}
+            for r in cx.execute("SELECT id, code, libelle, libelle_inverse, symetrique, calcul FROM type_relation")}
+
+
+def code_lien(code_relation: str, sens: str) -> str:
+    return (INVERSE if sens == "entrant" else "") + code_relation
+
+
+def lire_lien(cx: sqlite3.Connection, lien: str) -> tuple[str, str]:
+    """(id du type de relation, sens) d'après « code » ou « ~code »."""
+    sens = "entrant" if lien.startswith(INVERSE) else "sortant"
+    code = lien[len(INVERSE):] if sens == "entrant" else lien
+    r = cx.execute("SELECT id, symetrique FROM type_relation WHERE code = ? COLLATE NOCASE", (code.strip(),)).fetchone()
+    if not r:
+        raise ErreurModele(f"type de lien inconnu : « {lien} »")
+    if r[1]:  # un lien symétrique n'a pas de sens : une seule règle
+        sens = "sortant"
+    return r[0], sens
+
+
+def libelle_lien(cx: sqlite3.Connection, lien: str) -> str:
+    try:
+        tr, sens = lire_lien(cx, lien)
+    except ErreurModele:
+        return lien
+    libelle, inverse = cx.execute("SELECT libelle, libelle_inverse FROM type_relation WHERE id=?", (tr,)).fetchone()
+    return (inverse or f"{libelle} (inverse)") if sens == "entrant" else libelle
+
+
+# -- règles ------------------------------------------------------------------------------------------
+def _regles_propres(cx: sqlite3.Connection) -> dict[str, dict[tuple[str, str], str]]:
+    """{type: {(type de relation, sens): règle}} : les règles posées sur chaque type, sans héritage."""
+    res: dict[str, dict[tuple[str, str], str]] = {}
+    for tid, tr, sens, regle in cx.execute("SELECT type_id, type_relation_id, sens, regle FROM regle_lien"):
+        res.setdefault(tid, {})[(tr, sens)] = regle
+    return res
+
+
+def regles_propres(cx: sqlite3.Connection, type_id: str) -> dict[str, str]:
+    """Règles posées sur ce type (sans héritage), par code de lien : sert à l'historique de la fiche du type."""
+    return {code_lien(code, sens): regle for code, sens, regle in cx.execute(
+        "SELECT t.code, r.sens, r.regle FROM regle_lien r JOIN type_relation t ON t.id = r.type_relation_id "
+        "WHERE r.type_id = ? ORDER BY t.code, r.sens", (type_id,))}
+
+
+def _effective(types, propres, tid: str, cle: tuple[str, str]) -> tuple[str, str | None]:
+    """(règle, type où elle est posée ; None = facultatif par défaut, rien de posé)."""
+    for t in _ascendance(types, tid):
+        if cle in propres.get(t, {}):
+            return propres[t][cle], t
+    return PAR_DEFAUT, None
+
+
+def regle(cx: sqlite3.Connection, type_code: str, lien: str) -> str:
+    """Règle qui s'applique à un type de fiche pour ce lien (héritage compris)."""
+    return _effective(_types(cx), _regles_propres(cx), _type_id(cx, type_code), lire_lien(cx, lien))[0]
+
+
+def liens_interdits(cx: sqlite3.Connection, type_id: str) -> set[str]:
+    """Codes des liens interdits pour ce type (héritage compris) : pour ne pas les proposer."""
+    types, propres = _types(cx), _regles_propres(cx)
+    trs = _types_relation(cx)
+    cles = {c for t in _ascendance(types, type_id) for c in propres.get(t, {})}
+    return {code_lien(trs[c[0]]["code"], c[1]) for c in cles
+            if c[0] in trs and _effective(types, propres, type_id, c)[0] == "interdit"}
+
+
+def _usages(cx: sqlite3.Connection, types_ids: list[str]) -> dict[tuple[str, str, str], int]:
+    """{(type de fiche, type de relation, sens): nombre de fiches (pas à la corbeille) qui ont ce lien}.
+    Un lien symétrique compte des deux côtés, sous le sens « sortant »."""
+    if not types_ids:
+        return {}
+    place = ",".join("?" * len(types_ids))
+    res: dict[tuple[str, str, str], int] = {}
+    for ici, autre, sens in (("source_id", "cible_id", "sortant"), ("cible_id", "source_id", "entrant")):
+        for tid, tr, n in cx.execute(
+                f"SELECT o.type_id, r.type_relation_id, count(DISTINCT o.id) FROM relation r "
+                f"JOIN objet o ON o.id = r.{ici} JOIN objet x ON x.id = r.{autre} "
+                f"JOIN type_relation t ON t.id = r.type_relation_id "
+                f"WHERE o.type_id IN ({place}) AND o.supprime_le IS NULL AND x.supprime_le IS NULL "
+                f"AND t.symetrique = 0 GROUP BY o.type_id, r.type_relation_id", types_ids):
+            res[(tid, tr, sens)] = n
+    for tid, tr, n in cx.execute(  # lien symétrique : la fiche l'a qu'elle soit source ou cible
+            f"SELECT o.type_id, l.tr, count(DISTINCT o.id) FROM (SELECT r.source_id AS ici, r.cible_id AS autre, "
+            f"r.type_relation_id AS tr FROM relation r JOIN type_relation t ON t.id = r.type_relation_id "
+            f"WHERE t.symetrique = 1 UNION ALL SELECT r.cible_id, r.source_id, r.type_relation_id FROM relation r "
+            f"JOIN type_relation t ON t.id = r.type_relation_id WHERE t.symetrique = 1) l "
+            f"JOIN objet o ON o.id = l.ici JOIN objet x ON x.id = l.autre "
+            f"WHERE o.type_id IN ({place}) AND o.supprime_le IS NULL AND x.supprime_le IS NULL "
+            f"GROUP BY o.type_id, l.tr", types_ids):
+        res[(tid, tr, "sortant")] = n
+    return res
+
+
+def _totaux(cx: sqlite3.Connection, types_ids: list[str]) -> dict[str, int]:
+    place = ",".join("?" * len(types_ids))
+    return {r[0]: r[1] for r in cx.execute(
+        f"SELECT type_id, count(*) FROM objet WHERE type_id IN ({place}) AND supprime_le IS NULL GROUP BY type_id",
+        types_ids)}
+
+
+def modele(cx: sqlite3.Connection, type_code: str) -> dict:
+    """Le modèle d'un type : chaque lien possible (dans les deux sens) avec sa règle, d'où elle vient,
+    combien de fiches du type (sous-types compris) ont ce lien et combien sont en défaut."""
+    types, propres, trs = _types(cx), _regles_propres(cx), _types_relation(cx)
+    tid = _type_id(cx, type_code)
+    famille = _descendance(types, tid)
+    usages, totaux = _usages(cx, famille), _totaux(cx, famille)
+    liens = []
+    for tr, d in sorted(trs.items(), key=lambda x: x[1]["code"]):
+        for sens in (("sortant",) if d["symetrique"] else ("sortant", "entrant")):
+            cle = (tr, sens)
+            regle_, ou = _effective(types, propres, tid, cle)
+            parent = types[tid]["parent"]  # ce qui s'appliquerait sans règle posée ici
+            heritee, heritee_de = _effective(types, propres, parent, cle) if parent else (PAR_DEFAUT, None)
+            n_ont = sum(usages.get((t, tr, sens), 0) for t in famille)
+            defauts = 0
+            for t in famille:  # chaque fiche est jugée selon la règle de son propre type
+                r_t = _effective(types, propres, t, cle)[0]
+                if r_t == "interdit":
+                    defauts += usages.get((t, tr, sens), 0)
+                elif r_t == "obligatoire":
+                    defauts += totaux.get(t, 0) - usages.get((t, tr, sens), 0)
+            liens.append({
+                "lien": code_lien(d["code"], sens), "code": d["code"], "sens": sens,
+                "libelle": (d["libelle_inverse"] or f"{d['libelle']} (inverse)") if sens == "entrant" else d["libelle"],
+                "base": d["code"].split(":", 1)[0] if ":" in d["code"] else "",
+                "calcule": d["calcule"], "symetrique": d["symetrique"],
+                "regle": regle_, "propre": propres.get(tid, {}).get(cle),
+                "herite_de": types[ou]["code"] if ou and ou != tid else None,
+                "heritee": heritee, "heritee_de": types[heritee_de]["code"] if heritee_de else None,
+                "fiches": n_ont, "sans": sum(totaux.values()) - n_ont, "defauts": defauts,
+            })
+    parent = types[tid]["parent"]
+    return {
+        "type": types[tid]["code"],
+        "parent": types[parent]["code"] if parent in types else None,
+        "ascendance": [types[t]["code"] for t in _ascendance(types, tid)],
+        "sous_types": sorted(types[t]["code"] for t in famille if types[t]["parent"] == tid),
+        "fiches": sum(totaux.values()),
+        "defauts": sum(x["defauts"] for x in liens),
+        "regles_en_defaut": sum(1 for x in liens if x["defauts"]),
+        "liens": liens,
+    }
+
+
+def _condition_lien(sym: bool, sens: str) -> str:
+    """Condition SQL « la fiche o a ce lien » (paramètre :tr), liens vers la corbeille exclus."""
+    if sym:
+        return ("(EXISTS (SELECT 1 FROM relation r JOIN objet x ON x.id = r.cible_id WHERE r.source_id = o.id "
+                "AND r.type_relation_id = :tr AND x.supprime_le IS NULL) OR EXISTS (SELECT 1 FROM relation r "
+                "JOIN objet x ON x.id = r.source_id WHERE r.cible_id = o.id AND r.type_relation_id = :tr "
+                "AND x.supprime_le IS NULL))")
+    ici, autre = ("source_id", "cible_id") if sens == "sortant" else ("cible_id", "source_id")
+    return (f"EXISTS (SELECT 1 FROM relation r JOIN objet x ON x.id = r.{autre} WHERE r.{ici} = o.id "
+            "AND r.type_relation_id = :tr AND x.supprime_le IS NULL)")
+
+
+def _liste(cx: sqlite3.Connection, union: str, params: dict, limite: int) -> dict:
+    total = cx.execute(f"SELECT count(*) FROM ({union})", params).fetchone()[0]
+    lignes = cx.execute(
+        f"SELECT d.id, d.regle, t.code, (SELECT texte FROM nom WHERE objet_id = d.id AND sorte = 'principal' "
+        f"ORDER BY id LIMIT 1) AS nom FROM ({union}) d JOIN objet o ON o.id = d.id JOIN type t ON t.objet_id = o.type_id "
+        f"ORDER BY nom COLLATE NOCASE LIMIT {int(limite)}", params).fetchall()
+    return {"total": total, "fiches": [{"id": r[0], "regle": r[1], "type": r[2], "nom": r[3] or r[0]} for r in lignes]}
+
+
+def fiches_lien(cx: sqlite3.Connection, type_code: str, lien: str, avec: bool,
+                limite: int = LIMITE_FICHES) -> dict:
+    """Les fiches du type (sous-types compris) qui ont ce lien (``avec``), ou qui ne l'ont pas : pour voir, avant
+    de rendre un lien interdit ou obligatoire, quelles fiches seraient en défaut."""
+    types, propres = _types(cx), _regles_propres(cx)
+    tid = _type_id(cx, type_code)
+    tr, sens = lire_lien(cx, lien)
+    sym = bool(cx.execute("SELECT symetrique FROM type_relation WHERE id=?", (tr,)).fetchone()[0])
+    morceaux, params = [], {"tr": tr}
+    condition = _condition_lien(sym, sens) if avec else f"NOT {_condition_lien(sym, sens)}"
+    par_regle: dict[str, list[str]] = {}
+    for t in _descendance(types, tid):
+        par_regle.setdefault(_effective(types, propres, t, (tr, sens))[0], []).append(t)
+    for regle_, ids in par_regle.items():
+        noms = []
+        for i, t in enumerate(ids):
+            params[f"{regle_[0]}{i}"] = t
+            noms.append(f":{regle_[0]}{i}")
+        morceaux.append(f"SELECT o.id, '{regle_}' AS regle FROM objet o WHERE o.supprime_le IS NULL "
+                        f"AND o.type_id IN ({','.join(noms)}) AND {condition}")
+    return _liste(cx, " UNION ALL ".join(morceaux), params, limite)
+
+
+def fiches_en_defaut(cx: sqlite3.Connection, type_code: str, lien: str, limite: int = LIMITE_FICHES) -> dict:
+    """Les fiches du type (sous-types compris) qui ne respectent pas la règle de ce lien, selon leur type."""
+    types, propres = _types(cx), _regles_propres(cx)
+    tid = _type_id(cx, type_code)
+    tr, sens = lire_lien(cx, lien)
+    sym = cx.execute("SELECT symetrique FROM type_relation WHERE id=?", (tr,)).fetchone()[0]
+    par_regle: dict[str, list[str]] = {"interdit": [], "obligatoire": []}
+    for t in _descendance(types, tid):
+        r_t = _effective(types, propres, t, (tr, sens))[0]
+        if r_t in par_regle:
+            par_regle[r_t].append(t)
+    a_le_lien = _condition_lien(bool(sym), sens)
+    morceaux, params = [], {"tr": tr}
+    for regle_, ids in par_regle.items():
+        if not ids:
+            continue
+        noms = []
+        for i, t in enumerate(ids):
+            params[f"{regle_[0]}{i}"] = t
+            noms.append(f":{regle_[0]}{i}")
+        condition = a_le_lien if regle_ == "interdit" else f"NOT {a_le_lien}"
+        morceaux.append(f"SELECT o.id, '{regle_}' AS regle FROM objet o WHERE o.supprime_le IS NULL "
+                        f"AND o.type_id IN ({','.join(noms)}) AND {condition}")
+    if not morceaux:
+        return {"total": 0, "fiches": []}
+    return _liste(cx, " UNION ALL ".join(morceaux), params, limite)
+
+
+def deduire(cx: sqlite3.Connection) -> dict[str, dict[str, str]]:
+    """Règles de départ déduites des fiches, pour les types racines qui n'ont encore aucune règle : un lien que
+    des fiches du type (sous-types compris) ont déjà est facultatif, un lien qu'aucune n'a est interdit.
+    Rien n'est obligatoire. Renvoie {type: {lien: règle}} sans rien écrire (voir ``Edition.deduire_regles``)."""
+    types, propres, trs = _types(cx), _regles_propres(cx), _types_relation(cx)
+    res: dict[str, dict[str, str]] = {}
+    for tid, d in sorted(types.items(), key=lambda x: x[1]["code"]):
+        if d["parent"] or propres.get(tid):
+            continue
+        famille = _descendance(types, tid)
+        if not sum(_totaux(cx, famille).values()):
+            continue  # type sans fiche : rien à déduire
+        usages = _usages(cx, famille)
+        utilises = {(tr, sens) for (_, tr, sens), n in usages.items() if n}
+        regles = {}
+        for tr, x in trs.items():
+            for sens in (("sortant",) if x["symetrique"] else ("sortant", "entrant")):
+                regles[code_lien(x["code"], sens)] = "facultatif" if (tr, sens) in utilises else "interdit"
+        res[d["code"]] = regles
+    return res

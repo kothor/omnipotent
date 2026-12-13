@@ -194,3 +194,10 @@ aside.encart .defile-compte { display: block; font-size: 12px; }
 .barre-edition { position: sticky; bottom: 0; z-index: 5; display: flex; gap: 8px; align-items: center; justify-content: flex-end;
   flex-wrap: wrap; padding: 8px 12px; margin-top: 12px; background: var(--fond, #fff); border-top: 1px solid var(--bord); }
 .barre-edition .discret { margin-right: auto; }
+/* modèles des types */
+.lien-modele { font-size: 14px; font-weight: normal; margin-left: 10px; }
+table.modele tr:hover td { cursor: default; }
+table.modele tr.change td { background: var(--accent-clair); }
+table.modele button.alerte { color: var(--erreur); }
+table.modele tr.fiches-defaut td { background: var(--panneau); }
+ul.arbre-modeles { list-style: none; padding: 0; line-height: 1.7; }

@@ -192,7 +192,8 @@
   {:else}{v}{/if}
 {/snippet}
 
-<h1>{page.libelle ?? type} <span class="discret">{page.total} fiches</span></h1>
+<h1>{page.libelle ?? type} <span class="discret">{page.total} fiches</span>
+  {#if !tousTypes}<a class="lien-modele" href={"#/modele/" + encodeURIComponent(type)} title="Liens obligatoires, facultatifs, interdits pour ce type">⚙ Modèle</a>{/if}</h1>
 
 <div class="onglets">
   <button class:actif={active === ""} onclick={() => choisir("")}>Toutes</button>
