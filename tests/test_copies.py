@@ -226,3 +226,77 @@ def test_page_des_copies_dans_l_interface():
     assert 'href="#/copies"' in app and "<Copies" in app and "omnipotent:suivre" in app
     assert "Faire une copie maintenant" in page and "Oui, restaurer" in page
     assert "/api/copies/restaurer" in api
+
+
+# restauration rapide : seuls les fichiers qui diffèrent sont réécrits, la base n'est pas relue en entier -------
+
+@pytest.fixture
+def sans_relecture(monkeypatch):
+    """Une relecture complète de la base ferait échouer le test."""
+    def interdit(*_a, **_k):
+        raise AssertionError("relecture complète de la base")
+    monkeypatch.setattr(copies, "lire", interdit)
+
+
+def _empreintes(dossier):
+    return {f: f.stat().st_mtime_ns for f in (dossier / "objets").rglob("*.json")}
+
+
+def test_restauration_ne_reecrit_que_les_fiches_qui_different(poste, sans_relecture, monkeypatch):
+    t = poste
+    # git sait ce qui a changé depuis la copie : pas besoin de comparer les 68 000 fichiers un par un
+    monkeypatch.setattr(copies, "_comparer", lambda *_: (_ for _ in ()).throw(AssertionError("comparaison lente")))
+    c = copies.faire_copie(t / "pc", t / "pc.db", t / "copies", maintenant=datetime(2026, 12, 12, 9, 0, 0, tzinfo=UTC))
+    renommer(t / "pc.db", "Talike Panipo", "Talike Panipo (abîmé)")
+    envoyer(t / "pc", t / "pc.db", "Erreur")
+    avant = _empreintes(t / "pc")
+    time.sleep(0.05)
+    r = copies.restaurer(t / "pc", t / "pc.db", t / "copies", c["nom"])
+    apres = _empreintes(t / "pc")
+    reecrites = [f for f in apres if apres[f] != avant.get(f)]
+    assert len(reecrites) == 1 and r["fiches"] == 1
+    assert existe(t / "pc.db", "Talike Panipo") and not existe(t / "pc.db", "Talike Panipo (abîmé)")
+
+
+def test_restauration_rapide_efface_les_fiches_creees_depuis_et_remet_les_catalogues(poste, sans_relecture):
+    t = poste
+    c = copies.faire_copie(t / "pc", t / "pc.db", t / "copies", maintenant=datetime(2026, 12, 12, 9, 0, 0, tzinfo=UTC))
+    cx = ouvrir(t / "pc.db")
+    ed = Edition(cx, "Kothor")
+    nouvelle = ed.creer("Personnage", "Fiche créée après la copie")
+    ed.creer_type_relation("lien-apres-copie", "Lien après la copie")
+    cx.close()
+    envoyer(t / "pc", t / "pc.db", "Après la copie")
+    r = copies.restaurer(t / "pc", t / "pc.db", t / "copies", c["nom"])
+    assert r["fiches"] == 1 and not existe(t / "pc.db", "Fiche créée après la copie")
+    cx = ouvrir(t / "pc.db")
+    assert cx.execute("SELECT 1 FROM objet WHERE id=?", (nouvelle,)).fetchone() is None
+    assert cx.execute("SELECT 1 FROM type_relation WHERE code='lien-apres-copie'").fetchone() is None
+    cx.close()
+    # la base mise à jour fiche par fiche est identique à une base relue entièrement
+    assert synchroniser(t / "pc", t / "pc.db")["envoye"]
+    recuperer(t / "cloud", t / "cloud.db")
+    assert not existe(t / "cloud.db", "Fiche créée après la copie") and existe(t / "cloud.db", "Talike Panipo")
+
+
+def test_restauration_remet_une_fiche_effacee_et_les_images_absentes(poste, sans_relecture):
+    """Fichiers changés à la main (hors git) : comparaison fichier par fichier avec la copie."""
+    t = poste
+    c = copies.faire_copie(t / "pc", t / "pc.db", t / "copies")
+    with zipfile.ZipFile(t / "copies" / c["nom"], "a") as z:  # une image dans la copie, absente des données
+        z.writestr("fichiers/ab/abcdef0123456789abcdef01.png", b"\x89PNG\r\n\x1a\nimage")
+    cx = ouvrir(t / "pc.db")
+    ident = cx.execute("SELECT objet_id FROM nom WHERE texte = 'Talike Panipo'").fetchone()[0]
+    cx.close()
+    fiche = next((t / "pc" / "objets").rglob(f"{ident}.json"))
+    fiche.unlink()
+    from omnipotent.donnees import mettre_a_jour
+    cx = ouvrir(t / "pc.db")
+    mettre_a_jour(cx, t / "pc", [], [fiche.relative_to(t / "pc").as_posix()])
+    cx.close()
+    cx = ouvrir(t / "pc.db")
+    assert cx.execute("SELECT 1 FROM objet WHERE id=?", (ident,)).fetchone() is None
+    cx.close()
+    copies.restaurer(t / "pc", t / "pc.db", t / "copies", c["nom"])
+    assert fiche.exists() and existe(t / "pc.db", "Talike Panipo")
+    assert (t / "pc" / "fichiers" / "ab" / "abcdef0123456789abcdef01.png").exists()

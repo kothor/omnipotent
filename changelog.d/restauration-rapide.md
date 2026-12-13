@@ -1,0 +1,1 @@
+- Restauration rapide des copies (demandé par Kothor) : restaurer une copie de sauvegarde ne réécrit plus que les fiches qui ont changé depuis, et ne met la base à jour que pour elles : quelques secondes au lieu de plusieurs minutes.
