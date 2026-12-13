@@ -131,6 +131,8 @@ button.supprimer:hover { color: var(--erreur); border-color: var(--erreur); }
 .periode { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 4px; }
 .periode .dates { font-size: 16px; font-weight: 600; }
 .badge.univers { text-decoration: none; }
+.badge.herite { background: #eceae4; color: #6b665c; font-size: 12px; margin-left: 4px; }
+.ligne-temporelle { margin: 2px 0 8px; font-size: 12px; }
 ul.vie { list-style: none; padding: 0; margin: 8px 0 0; }
 ul.vie li { margin: 2px 0; }
 ul.chrono { list-style: none; padding: 0; margin: 4px 0 4px 4px; }

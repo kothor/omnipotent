@@ -47,6 +47,10 @@ python -m omnipotent historique <id>
 python -m omnipotent supprimer <id>                    # corbeille (masquée partout, restaurable)
 python -m omnipotent restaurer <id> | corbeille
 python -m omnipotent organiser                          # catégories Notion rangées par axe (univers…), liens datés
+python -m omnipotent ligne "Thanarchy" --parente "Univers réels" --divergence 2015-01-11   # ligne temporelle
+python -m omnipotent ligne "Les Terres de l’Aube" --a-part   # ligne à part : ni mélangée ni héritée
+python -m omnipotent lignes                             # lignes déclarées
+python -m omnipotent chercher "séisme" --univers "Thanarchy"   # héritage compris (« hérité de … »)
 ```
 
 `--json` donne une sortie lisible par un programme. Une note longue peut venir d'un fichier (`--note-fichier`).

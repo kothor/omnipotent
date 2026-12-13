@@ -6,7 +6,7 @@
   import Fiche from "./Fiche.svelte";
   import Nouveau from "./Nouveau.svelte";
   import Essais from "./Essais.svelte";
-  import { petitMarkdown } from "./format.js";
+  import { petitMarkdown, dateFr } from "./format.js";
   import { univers, choisirUnivers } from "./univers.svelte.js";
 
   let etat = $state(null);
@@ -159,13 +159,20 @@
     <a class="logo" href="#/"><img src="/logo.svg" alt="" />omnipotent</a>
     {#if listeUnivers.length}
       <label class="choix-univers" title="N'afficher que les fiches de cet univers (et de ses sous-univers) : comptes, listes, recherche">
-        <span>Univers</span>
+        <span>{listeUnivers.some((u) => u.parente || u.a_part) ? "Ligne temporelle" : "Univers"}</span>
         <select value={univers.choix} onchange={(e) => choisirUnivers(e.currentTarget.value)}>
-          <option value="">Tous les univers</option>
+          <option value="">Tout</option>
           {#each listeUnivers as u}<option value={u.libelle}>{"\u00a0\u00a0".repeat(u.profondeur)}{u.libelle}</option>{/each}
           <option value="(sans univers)">(sans univers)</option>
         </select>
       </label>
+      {@const ligne = listeUnivers.find((u) => u.libelle === univers.choix)}
+      {#if ligne?.parente}
+        <p class="ligne-temporelle discret" title="Ligne temporelle : ses propres fiches, plus celles de sa ligne parente qui commencent avant la divergence (ou n'ont pas de date), marquées « hérité »">
+          Hérite de {ligne.parente}{ligne.divergence ? ` avant le ${dateFr(ligne.divergence)}` : " (date de divergence à fixer : seulement ses fiches sans date)"}</p>
+      {:else if ligne?.a_part}
+        <p class="ligne-temporelle discret" title="Ligne à part : ses fiches ne se mélangent pas à l'univers au-dessus, et elle n'hérite de rien">Ligne à part</p>
+      {/if}
     {/if}
     <nav>
       {#each arbre as t (t.code)}
@@ -268,7 +275,7 @@
       {:else if route.page === "chercher"}
         <h1>Résultats pour « {route.param} »</h1>
         <ul class="resultats">
-          {#each resultats as r (r.id)}<li><a href={"#/objet/" + r.id}>{r.nom}</a> <span class="discret">{r.type}</span></li>{/each}
+          {#each resultats as r (r.id)}<li><a href={"#/objet/" + r.id}>{r.nom}</a> <span class="discret">{r.type}</span>{#if r.herite} <span class="badge herite" title={`Visible ici par héritage de la ligne « ${r.herite} »`}>hérité</span>{/if}</li>{/each}
         </ul>
         {#if !resultats.length}<p class="discret">Aucun résultat.</p>{/if}
       {:else}
