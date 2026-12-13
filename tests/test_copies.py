@@ -98,16 +98,18 @@ def test_a_garder_les_5_plus_recentes_de_chaque_sorte():
     avant = [_copie(debut + timedelta(days=j, hours=3), f"avant la restauration de la copie du {j}") for j in range(8)]
     illisible = [_copie(debut + timedelta(days=89, hours=5), "illisible")]  # comptée « à la demande »
     garder = copies.a_garder(quotidiennes + demandes + avant + illisible)
-    assert len(garder) == 15
-    assert garder >= {c["nom"] for c in quotidiennes[-5:] + demandes[-4:] + avant[-5:] + illisible}
+    assert len(garder) == 6 + 4 + 5 + 5
+    assert garder >= {c["nom"] for c in quotidiennes[-6:] + demandes[-4:] + avant[-5:] + illisible}
+    # 4 hebdomadaires : la plus récente de chacune des 4 semaines d'avant pas déjà représentées
+    hebdo = {c["nom"] for c in quotidiennes} & garder - {c["nom"] for c in quotidiennes[-6:]}
+    semaines = {date.fromisoformat(n[6:16]).isocalendar()[:2] for n in hebdo}
+    recentes = {date.fromisoformat(c["nom"][6:16]).isocalendar()[:2] for c in quotidiennes[-6:]}
+    assert len(hebdo) == 4 and len(semaines) == 4 and not semaines & recentes
     assert copies.sorte("avant la restauration de la copie du 12/12/2026 à 9 h 00") == "avant une restauration"
     # on compte les copies, pas le calendrier : deux mois sans copie, les anciennes restent
     vieilles = [_copie(datetime(2026, 6, j, 10, tzinfo=UTC), "quotidienne") for j in range(1, 5)]
     assert copies.a_garder(vieilles + [_copie(datetime(2026, 12, 13, 10, tzinfo=UTC), "quotidienne")]) >= {
         c["nom"] for c in vieilles}
-    # en option (pas par défaut) : des quotidiennes hebdomadaires en plus, une par semaine
-    hebdo = copies.a_garder(quotidiennes, semaines=4) - copies.a_garder(quotidiennes)
-    assert len(hebdo) == 4 and len({date.fromisoformat(n[6:16]).isocalendar()[:2] for n in hebdo}) == 4
 
 
 def test_copie_du_jour_une_seule_fois_et_menage(poste):
@@ -304,13 +306,13 @@ def test_restauration_remet_une_fiche_effacee_et_les_images_absentes(poste, sans
 
 
 def test_au_plus_5_copies_de_chaque_sorte_la_plus_ancienne_part_aussitot(poste):
-    """Limite écrite en dur : même en cliquant 50 fois « Faire une copie maintenant », pas plus de 5 copies
+    """Limites écrites en dur : même en cliquant 50 fois « Faire une copie maintenant », pas plus de 5 copies
     à la demande ; chaque nouvelle copie efface aussitôt la plus ancienne de la même sorte, pas une autre."""
     t = poste
     midi = datetime(2026, 12, 13, 12, 0, 0, tzinfo=UTC)
     for j in range(6):
         copies.copie_du_jour(t / "pc", t / "pc.db", t / "c", maintenant=midi - timedelta(days=j))
-    assert len(copies.lister(t / "c")) == 5
+    assert len(copies.lister(t / "c")) == 6
     for s in range(7):
         copies.faire_copie(t / "pc", t / "pc.db", t / "c", maintenant=midi + timedelta(hours=1, seconds=s))
         copies.nettoyer(t / "c")
@@ -319,7 +321,7 @@ def test_au_plus_5_copies_de_chaque_sorte_la_plus_ancienne_part_aussitot(poste):
     restantes = copies.lister(t / "c")
     assert [c["nom"][-10:-4] for c in restantes if c["raison"] == "à la demande"] == [
         "130006", "130005", "130004", "130003", "130002"]
-    assert len([c for c in restantes if c["raison"] == "quotidienne"]) == 5  # les quotidiennes intactes
+    assert len([c for c in restantes if c["raison"] == "quotidienne"]) == 6  # les quotidiennes intactes
 
 
 def test_deux_copies_dans_la_meme_seconde_ne_s_ecrasent_pas(poste):

@@ -7,9 +7,9 @@ les catalogues, l'historique et les fichiers joints (images), tels qu'enregistr�
 
 - **Quand** : une fois par jour, au premier lancement de l'interface (après la récupération) ; à la demande
   (bouton « Faire une copie maintenant », commande ``copie``) ; et toujours juste avant une restauration.
-- **Combien** (choix de Kothor, limites écrites en dur) : les 5 plus récentes de chaque sorte (quotidienne, à
-  la demande, avant une restauration), donc 15 au plus ; dès qu'une copie est faite, la plus ancienne de la même
-  sorte est effacée. On compte les copies, pas le calendrier : après deux mois sans lancer omnipotent, les
+- **Combien** (choix de Kothor, limites écrites en dur) : les 6 plus récentes quotidiennes plus une par semaine
+  sur les 4 semaines d'avant, les 5 plus récentes à la demande, les 5 plus récentes avant une restauration :
+  20 au plus ; dès qu'une copie est faite, la plus ancienne de la même sorte est effacée. On compte les copies, pas le calendrier : après deux mois sans lancer omnipotent, les
   anciennes copies restent.
 - **Restaurer** : remet les données dans l'état de la copie, en ne
   réécrivant que ce qui diffère, met la base à jour et enregistre le tout comme un changement (commit), que la
@@ -44,9 +44,8 @@ from omnipotent.synchro import (
 
 DOSSIER = "omnipotent-copies"
 # limites écrites en dur (choix de Kothor : un défaut ne doit jamais pouvoir remplir le disque de copies)
-PAR_SORTE = 5  # copies gardées pour chaque sorte : quotidienne, à la demande, avant une restauration
-SEMAINES = 0  # copies quotidiennes plus anciennes gardées en plus, une par semaine
-SORTES = ("quotidienne", "à la demande", "avant une restauration")
+PAR_SORTE = {"quotidienne": 6, "à la demande": 5, "avant une restauration": 5}  # les plus récentes de chaque sorte
+SEMAINES = 4  # en plus, des quotidiennes plus anciennes : la plus récente de chacune des 4 semaines d'avant
 MANIFESTE = "copie.json"
 NOM = re.compile(r"^copie-(\d{4}-\d{2}-\d{2})_(\d{6})\.zip$")
 # ce qu'une restauration remet d'accord avec la copie (les fichiers joints, jamais modifiés une fois écrits,
@@ -148,19 +147,21 @@ def sorte(raison: str) -> str:
     return "à la demande"
 
 
-def a_garder(liste: list[dict], par_sorte: int = PAR_SORTE, semaines: int = SEMAINES) -> set[str]:
-    """Parmi des copies (comme ``lister`` les donne) : les ``par_sorte`` plus récentes de chaque sorte ; et, si
-    ``semaines``, parmi les quotidiennes plus anciennes, la plus récente de chacune des ``semaines`` semaines
-    d'avant qui en ont une."""
+def a_garder(liste: list[dict], par_sorte: dict[str, int] | None = None, semaines: int = SEMAINES) -> set[str]:
+    """Parmi des copies (comme ``lister`` les donne) : les plus récentes de chaque sorte (``par_sorte``) ; puis,
+    parmi les quotidiennes plus anciennes, la plus récente de chacune des ``semaines`` semaines d'avant qui en
+    ont une (une semaine déjà représentée par une quotidienne gardée ne compte pas)."""
+    par_sorte = PAR_SORTE if par_sorte is None else par_sorte
     par = {}
     for c in sorted((c for c in liste if _date_du_nom(c["nom"])), key=lambda c: c["nom"], reverse=True):
         par.setdefault(sorte(c["raison"]), []).append(c["nom"])
     garder = set()
-    for noms in par.values():
-        garder.update(noms[:par_sorte])
-    vues = {_date_du_nom(n).isocalendar()[:2] for n in par.get("quotidienne", [])[:par_sorte]}
+    for nom_sorte, noms in par.items():
+        garder.update(noms[:par_sorte[nom_sorte]])
+    n_quotidiennes = par_sorte["quotidienne"]
+    vues = {_date_du_nom(n).isocalendar()[:2] for n in par.get("quotidienne", [])[:n_quotidiennes]}
     hebdomadaires = 0
-    for nom in par.get("quotidienne", [])[par_sorte:]:
+    for nom in par.get("quotidienne", [])[n_quotidiennes:]:
         if hebdomadaires >= semaines:
             break
         semaine = _date_du_nom(nom).isocalendar()[:2]
@@ -171,7 +172,7 @@ def a_garder(liste: list[dict], par_sorte: int = PAR_SORTE, semaines: int = SEMA
     return garder
 
 
-def nettoyer(dossier: str | Path, par_sorte: int = PAR_SORTE, semaines: int = SEMAINES) -> list[str]:
+def nettoyer(dossier: str | Path, par_sorte: dict[str, int] | None = None, semaines: int = SEMAINES) -> list[str]:
     """Efface les copies qui ne sont plus à garder (et les copies interrompues). Renvoie les noms effacés.
     Appelé juste après chaque copie : la plus ancienne de la même sorte part aussitôt."""
     dossier = Path(dossier)

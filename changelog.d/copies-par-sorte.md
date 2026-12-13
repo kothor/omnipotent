@@ -1,1 +1,1 @@
-- Copies gardées par sorte (demandé par Kothor) : on garde les 5 plus récentes de chaque sorte de copie (quotidienne, à la demande, avant une restauration), soit 15 au plus ; dès qu'une copie est faite, la plus ancienne de la même sorte est effacée.
+- Copies gardées par sorte (demandé par Kothor) : on garde les 6 dernières copies quotidiennes plus une par semaine sur les 4 semaines d'avant, les 5 dernières faites à la demande et les 5 dernières faites avant une restauration (20 au plus) ; dès qu'une copie est faite, la plus ancienne de la même sorte est effacée.
