@@ -44,9 +44,11 @@
 <h1>Copies de sauvegarde</h1>
 <p class="discret">
   Une copie datée de toutes les fiches (catalogues, historique et images compris) est faite <strong>chaque jour</strong>
-  au premier lancement, et juste avant chaque restauration. On garde les 5 plus récentes du jour, la plus récente de
-  chacun des {(info?.garder?.jours ?? 7) - 1} jours d'avant, puis une par semaine sur les {info?.garder?.semaines ?? 4}
-  semaines d'avant ; les plus anciennes s'effacent toutes seules.
+  au premier lancement, et juste avant chaque restauration. On garde les {info?.garder?.par_sorte?.["quotidienne"] ?? 6}
+  dernières quotidiennes plus une par semaine sur les {info?.garder?.semaines ?? 4} semaines d'avant, les
+  {info?.garder?.par_sorte?.["à la demande"] ?? 5} dernières faites à la demande et les
+  {info?.garder?.par_sorte?.["avant une restauration"] ?? 5} dernières faites avant une restauration : dès qu'une copie
+  est faite, la plus ancienne de la même sorte est effacée.
   {#if info?.dossier}<br />Dossier : <code>{info.dossier}</code>{/if}
 </p>
 <p>

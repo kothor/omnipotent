@@ -605,7 +605,7 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
     def lister_copies():
         dossier = dossier_copies_()
         return {"dossier": str(Path(dossier).resolve()), "copies": copies.lister(dossier), **app.state.copie,
-                "garder": {"jours": copies.JOURS, "semaines": copies.SEMAINES}}
+                "garder": {"par_sorte": copies.PAR_SORTE, "semaines": copies.SEMAINES}}
 
     @app.post("/api/copies")
     def nouvelle_copie():
