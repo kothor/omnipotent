@@ -315,3 +315,14 @@ def test_au_plus_5_copies_du_jour(poste):
         copies.faire_copie(t / "pc", t / "pc.db", t / "c", maintenant=datetime(2026, 12, 13, 12, 0, s, tzinfo=UTC))
         copies.nettoyer(t / "c")
     assert [c["nom"][-10:-4] for c in copies.lister(t / "c")] == ["120007", "120006", "120005", "120004", "120003"]
+
+
+def test_deux_copies_dans_la_meme_seconde_ne_s_ecrasent_pas(poste):
+    t = poste
+    midi = datetime(2026, 12, 13, 12, 0, 0, tzinfo=UTC)
+    a = copies.faire_copie(t / "pc", t / "pc.db", t / "c", maintenant=midi)
+    b = copies.faire_copie(t / "pc", t / "pc.db", t / "c", maintenant=midi)
+    assert a["nom"] == "copie-2026-12-13_120000.zip" and b["nom"] == "copie-2026-12-13_120001.zip"
+    # restaurer juste après la copie : la copie « avant » ne remplace pas celle qu'on restaure (refusé sous Windows)
+    r = copies.restaurer(t / "pc", t / "pc.db", t / "c", b["nom"], maintenant=midi + timedelta(seconds=1))
+    assert r["avant"]["nom"] == "copie-2026-12-13_120002.zip" and (t / "c" / b["nom"]).exists()

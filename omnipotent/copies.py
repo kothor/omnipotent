@@ -25,7 +25,7 @@ import re
 import sqlite3
 import zipfile
 from contextlib import nullcontext
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path, PurePosixPath
 
 from omnipotent import fichiers, presence
@@ -88,6 +88,8 @@ def faire_copie(donnees: str | Path, base: str | Path, dossier: str | Path, rais
     progres("Copie de sauvegarde", 0, 0)
     quand = (maintenant or _maintenant()).replace(microsecond=0)
     dossier.mkdir(parents=True, exist_ok=True)
+    while (dossier / f"copie-{quand:%Y-%m-%d_%H%M%S}.zip").exists():
+        quand += timedelta(seconds=1)  # deux copies dans la même seconde : jamais l'une sur l'autre
     nom = f"copie-{quand:%Y-%m-%d_%H%M%S}.zip"
     cible = dossier / nom
     partielle = dossier / (nom + ".partielle")
