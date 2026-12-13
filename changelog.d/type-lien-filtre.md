@@ -1,1 +1,0 @@
-- Type de lien = simple filtre (demandé par Kothor) : en mode Modifier, la liste des types de lien n'est plus obligatoire ; elle restreint les fiches proposées. Choisir une fiche l'ajoute tout de suite à « À ajouter » (plus de bouton « Ajouter le lien ») ; le type de lien est deviné quand un seul convient, sinon on le choisit dans la liste « À ajouter » avant d'enregistrer.

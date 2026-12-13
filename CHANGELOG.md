@@ -1,6 +1,7 @@
 # Journal des changements
 
 ## v0.0.2 (en cours)
+- Type de lien = simple filtre (demandé par Kothor) : en mode Modifier, la liste des types de lien n'est plus obligatoire ; elle restreint les fiches proposées. Choisir une fiche l'ajoute tout de suite à « À ajouter » (plus de bouton « Ajouter le lien ») ; le type de lien est deviné quand un seul convient, sinon on le choisit dans la liste « À ajouter » avant d'enregistrer.
 - Images de l'export Notion (demandé par Kothor) : un réimport joint aux fiches les images de leur page Notion (captures de cartes…), rangées avec les données et affichées dans l'encart ; leur ligne quitte la note.
 - Images jointes aux fiches (demandé par Kothor) : en mode Modifier, « Ajouter une image » (png, jpg, gif, webp, bmp, avif, ico ; 20 Mo au plus) ; comme le reste du formulaire, elle n'est jointe qu'à « Enregistrer » (« Annuler » n'ajoute rien). Elle s'affiche en haut de l'encart de la fiche et part avec la synchronisation (rangée dans les données). Depuis le cloud : `python -m omnipotent joindre "Fiche" image.png`.
 - Titres lisibles pour les sources web (demandé par Kothor) : une source ajoutée par son adresse prend un titre déduit de l'adresse (« Wikipédia (fr), « Nestor Makhno » », « Wikidata, Q42 », « site.org, « Titre de la page » ») au lieu de l'adresse brute, sans rien télécharger. Nouvelle commande `titrer-sources` pour montrer (puis, avec --appliquer, faire) le même renommage sur les sources existantes.
