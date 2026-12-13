@@ -182,7 +182,7 @@ aside.encart .defile-compte { display: block; font-size: 12px; }
 .bandeau-essai .a-tester ol.etapes li { display: flex; gap: 8px; align-items: baseline; padding: 2px 4px; border-radius: 6px; }
 .bandeau-essai .a-tester ol.etapes li.courante { background: #f3dfb0; }
 .bandeau-essai .a-tester ol.etapes li .texte p { margin: 0; }
-.bandeau-essai .a-tester .faire { padding: 0 7px; min-width: 26px; text-align: center; }
+.bandeau-essai .a-tester .faire { padding: 0 7px; min-width: 26px; text-align: center; white-space: nowrap; }
 .bandeau-essai .a-tester .faire.main { opacity: .6; }
 .bandeau-essai .a-tester .resultat { font-size: .9em; color: #2f7a3b; white-space: nowrap; }
 .bandeau-essai .a-tester .resultat.echec { color: #a8322d; white-space: normal; }

@@ -52,7 +52,7 @@ def info_essai() -> dict | None:
     # la rubrique « À tester » est lue par la version qui lance l'essai (souvent plus ancienne) : les étapes
     # sont recalculées ici, avec le code de la PR essayée, si elle ne les a pas données
     for r in d.get("a_tester") or []:
-        if isinstance(r, dict) and "etapes" not in r:
+        if isinstance(r, dict) and not all("actions" in e for e in r.get("etapes") or [{}]):
             r["etapes"] = etapes(r.get("texte") or "")
     return d
 
@@ -212,32 +212,27 @@ def section_a_tester(texte: str | None) -> str:
 
 
 VERBES = ("ouvrir", "liste", "chercher", "cliquer", "filtrer", "page")
-_ACTION = re.compile(r"\s*`\s*(" + "|".join(VERBES) + r")\s*:\s*([^`]*?)\s*`\s*\.?\s*$", re.IGNORECASE)
+_ACTION = re.compile(r"`\s*(" + "|".join(VERBES) + r")\s*:\s*([^`]*?)\s*`", re.IGNORECASE)
 _ETAPE = re.compile(r"^\s{0,3}(?:[-*]|\d+[.)])\s+(.*)$")
 
 
 def etapes(section: str) -> list[dict]:
-    """Les étapes (éléments de liste) d'une rubrique « À tester », avec l'action écrite en fin d'étape :
-    « Ouvrir la fiche : l'encart est à droite. `ouvrir: Nestor Makhno` » →
-    {"texte": "Ouvrir la fiche : l'encart est à droite.", "action": {"verbe": "ouvrir", "argument": "Nestor Makhno"}}.
-    Une étape sans action garde ``action`` à None (à faire à la main)."""
-    res = []
+    """Les étapes (éléments de liste) d'une rubrique « À tester », avec leurs actions entre accents graves,
+    dans l'ordre : « Ouvrir les factions `liste: Faction`, filtrer `filtrer: Nom = anarch` » →
+    {"texte": "Ouvrir les factions, filtrer", "actions": [{"verbe": "liste", "argument": "Faction"},
+    {"verbe": "filtrer", "argument": "Nom = anarch"}]}. Une étape sans action (à regarder) a ``actions`` vide.
+    Le bouton de l'étape joue une action par clic ; « Tout faire » les joue toutes."""
+    brutes: list[str] = []
     for ligne in (section or "").split("\n"):
-        m = _ETAPE.match(ligne)
-        if not m:
-            if res and ligne.startswith("   ") and ligne.strip():  # suite de l'étape précédente
-                res[-1]["texte"] += " " + ligne.strip()
-            continue
-        texte, action = m.group(1).strip(), None
-        if a := _ACTION.search(texte):
-            texte = texte[:a.start()].rstrip()
-            action = {"verbe": a.group(1).lower(), "argument": a.group(2)}
-        res.append({"texte": texte, "action": action})
-    # suite ajoutée après coup : l'action peut aussi être en fin de la ligne de suite
-    for e in res:
-        if e["action"] is None and (a := _ACTION.search(e["texte"])):
-            e["texte"], e["action"] = e["texte"][:a.start()].rstrip(), {"verbe": a.group(1).lower(),
-                                                                         "argument": a.group(2)}
+        if m := _ETAPE.match(ligne):
+            brutes.append(m.group(1).strip())
+        elif brutes and ligne.startswith("   ") and ligne.strip():  # suite de l'étape précédente
+            brutes[-1] += " " + ligne.strip()
+    res = []
+    for brute in brutes:
+        actions = [{"verbe": a.group(1).lower(), "argument": a.group(2)} for a in _ACTION.finditer(brute)]
+        texte = re.sub(r"\s+([,.)])", r"\1", re.sub(r"\s{2,}", " ", _ACTION.sub("", brute))).strip()
+        res.append({"texte": texte.rstrip(" ,;") if actions else texte, "actions": actions})
     return res
 
 

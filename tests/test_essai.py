@@ -176,9 +176,9 @@ def test_a_tester_lu_dans_la_description_et_les_commentaires(depots, monkeypatch
     monkeypatch.setattr(es, "jeton", lambda code: None)
     assert es.a_tester(depots, 7, faux_github) == [
         {"source": "Description de la PR", "texte": "1. Ouvrir **Panipo**.",
-         "etapes": [{"texte": "Ouvrir **Panipo**.", "action": None}]},
+         "etapes": [{"texte": "Ouvrir **Panipo**.", "actions": []}]},
         {"source": "Commentaire de kothor (2026-12-12)", "texte": "- Aussi la corbeille",
-         "etapes": [{"texte": "Aussi la corbeille", "action": None}]}]
+         "etapes": [{"texte": "Aussi la corbeille", "actions": []}]}]
 
     def hors_ligne(chemin, jeton):
         raise urllib.error.URLError("pas d'internet")
@@ -376,18 +376,21 @@ def test_telechargement_suit_la_redirection_sans_le_jeton(monkeypatch):
 def test_etapes_a_tester_avec_actions():
     e = es.etapes("1. Ouvrir la fiche **Talike Panipo** : l'encart est à droite. `ouvrir: Talike Panipo`\n"
                   "2. Regarder les couleurs.\n"
-                  "- Filtrer les factions. `Filtrer : Nom = ra`.\n"
+                  "- Ouvrir les factions `liste: Faction`, filtrer `Filtrer : Nom = ra`, puis `cliquer: Colonnes`.\n"
                   "3. Cliquer sur Modifier,\n"
                   "   puis vérifier le champ. `cliquer: Modifier`\n"
                   "Texte hors liste, ignoré. `liste: Faction`\n"
                   "4. Une action inconnue reste du texte. `voler: loin`")
     assert e == [
         {"texte": "Ouvrir la fiche **Talike Panipo** : l'encart est à droite.",
-         "action": {"verbe": "ouvrir", "argument": "Talike Panipo"}},
-        {"texte": "Regarder les couleurs.", "action": None},
-        {"texte": "Filtrer les factions.", "action": {"verbe": "filtrer", "argument": "Nom = ra"}},
-        {"texte": "Cliquer sur Modifier, puis vérifier le champ.", "action": {"verbe": "cliquer", "argument": "Modifier"}},
-        {"texte": "Une action inconnue reste du texte. `voler: loin`", "action": None}]
+         "actions": [{"verbe": "ouvrir", "argument": "Talike Panipo"}]},
+        {"texte": "Regarder les couleurs.", "actions": []},
+        {"texte": "Ouvrir les factions, filtrer, puis.",
+         "actions": [{"verbe": "liste", "argument": "Faction"}, {"verbe": "filtrer", "argument": "Nom = ra"},
+                     {"verbe": "cliquer", "argument": "Colonnes"}]},  # plusieurs actions : une par clic
+        {"texte": "Cliquer sur Modifier, puis vérifier le champ.",
+         "actions": [{"verbe": "cliquer", "argument": "Modifier"}]},
+        {"texte": "Une action inconnue reste du texte. `voler: loin`", "actions": []}]
 
 
 def test_a_tester_donne_les_etapes(depots, monkeypatch):
@@ -402,4 +405,4 @@ def test_etapes_recalculees_si_la_version_qui_lance_l_essai_est_plus_ancienne(mo
     monkeypatch.setenv(es.VARIABLE, json.dumps({"numero": 44, "titre": "T", "retour": "http://x/", "a_tester": [
         {"source": "Description de la PR", "texte": "1. Ouvrir la fiche. `ouvrir: Talike Panipo`"}]}))
     r = es.info_essai()["a_tester"][0]
-    assert r["etapes"] == [{"texte": "Ouvrir la fiche.", "action": {"verbe": "ouvrir", "argument": "Talike Panipo"}}]
+    assert r["etapes"] == [{"texte": "Ouvrir la fiche.", "actions": [{"verbe": "ouvrir", "argument": "Talike Panipo"}]}]

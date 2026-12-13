@@ -1,50 +1,57 @@
 <script>
-  // Rubrique « À tester » de la PR (version d'essai) : chaque étape qui finit par une action
-  // (`ouvrir: …`, `cliquer: …`…) a un bouton ▶ qui la fait ; ◀ ▶ avancent d'une étape ; « Tout faire » enchaîne.
+  // Rubrique « À tester » de la PR (version d'essai). Chaque étape peut contenir plusieurs actions entre
+  // accents graves (`ouvrir: …`, `filtrer: …`, `cliquer: …`) : son bouton joue UNE action par clic, dans
+  // l'ordre ; « Tout faire » joue toutes les actions de toutes les étapes, une par une.
   import { petitMarkdown } from "./format.js";
   import { executer } from "./etapes.js";
 
   let { rubriques } = $props();
-  // toutes les étapes, dans l'ordre (les rubriques sans étapes restent en texte)
-  let etapes = $derived(rubriques.flatMap((r, i) => (r.etapes ?? []).map((e) => ({ ...e, rubrique: i }))));
-  let avecActions = $derived(etapes.some((e) => e.action));
-  let courante = $state(-1);       // dernière étape faite (ou en cours)
-  let resultats = $state({});      // index → "ok" | message d'erreur
+  let etapes = $derived(rubriques.flatMap((r, k) => (r.etapes ?? []).map((e) => ({ ...e, actions: e.actions ?? [], rubrique: k }))));
+  let avecActions = $derived(etapes.some((e) => e.actions.length));
+  let faites = $state({});     // étape → nombre d'actions déjà jouées
+  let erreurs = $state({});    // étape → message
+  let courante = $state(-1);   // étape surlignée
   let enCours = $state(false);
   let arret = false;
 
-  async function faire(i) {
-    if (i < 0 || i >= etapes.length) return false;
-    courante = i;
+  const pauseRegard = () => new Promise((r) => setTimeout(r, 1000));
+
+  // joue l'action suivante de l'étape i ; renvoie false en cas d'échec
+  async function suivante(i) {
     const e = etapes[i];
-    if (!e.action) { resultats[i] = "à la main"; return true; }
-    resultats[i] = "…";
-    try { await executer(e.action); resultats[i] = "ok"; return true; }
-    catch (err) { resultats[i] = err.message; return false; }
+    const n = (faites[i] ?? 0) >= e.actions.length ? 0 : (faites[i] ?? 0);  // tout fait : on recommence
+    courante = i; erreurs[i] = "";
+    try { await executer(e.actions[n]); faites[i] = n + 1; return true; }
+    catch (err) { erreurs[i] = err.message; faites[i] = n; return false; }
   }
-  async function un(i) { if (enCours) return; enCours = true; try { await faire(i); } finally { enCours = false; } }
-  async function tout() {
+  async function cliquerEtape(i) {
     if (enCours) return;
-    enCours = true; arret = false;
+    enCours = true;
+    try { await suivante(i); } finally { enCours = false; }
+  }
+  async function toutFaire() {
+    if (enCours) return;
+    enCours = true; arret = false; faites = {}; erreurs = {};
     try {
-      for (let i = courante + 1 >= etapes.length ? 0 : courante + 1; i < etapes.length && !arret; i++) {
-        if (!(await faire(i))) break;
-        await new Promise((r) => setTimeout(r, 1200));  // le temps de regarder
+      for (let i = 0; i < etapes.length && !arret; i++) {
+        courante = i;
+        if (!etapes[i].actions.length) { await pauseRegard(); continue; }  // étape à regarder
+        for (let k = 0; k < etapes[i].actions.length && !arret; k++) {
+          if (!(await suivante(i))) return;
+          await pauseRegard();
+        }
       }
     } finally { enCours = false; }
   }
-  const etat = (i) => resultats[i] === "ok" ? "✓" : resultats[i] === "…" ? "…" : resultats[i] === "à la main" ? "✋" : resultats[i] ? "✗" : "";
 </script>
 
 <details class="a-tester" open>
   <summary>À tester</summary>
   {#if avecActions}
     <div class="commandes">
-      <button onclick={() => un(courante - 1)} disabled={enCours || courante <= 0} title="Refaire l'étape précédente">◀</button>
-      <button onclick={() => un(courante + 1)} disabled={enCours || courante >= etapes.length - 1} title="Faire l'étape suivante">▶</button>
       {#if enCours}<button onclick={() => (arret = true)}>■ Arrêter</button>
-      {:else}<button class="principal" onclick={tout} title="Faire toutes les étapes, une par une">▶▶ Tout faire</button>{/if}
-      <span class="discret">Étape {Math.max(courante + 1, 0)} / {etapes.length}</span>
+      {:else}<button class="principal" onclick={toutFaire} title="Jouer toutes les actions de toutes les étapes, une par une">▶▶ Tout faire</button>{/if}
+      <span class="discret">ou le bouton de chaque étape : une action par clic</span>
     </div>
   {/if}
   {#each rubriques as r, k}
@@ -55,11 +62,17 @@
           {#each etapes as e, i}
             {#if e.rubrique === k}
               <li class:courante={i === courante}>
-                {#if e.action}
-                  <button class="faire" onclick={() => un(i)} disabled={enCours} title={`Faire : ${e.action.verbe} ${e.action.argument}`}>▶</button>
-                {:else}<span class="faire main" title="À faire à la main">✋</span>{/if}
+                {#if e.actions.length}
+                  {@const n = faites[i] ?? 0}
+                  {@const prochaine = e.actions[n >= e.actions.length ? 0 : n]}
+                  <button class="faire" onclick={() => cliquerEtape(i)} disabled={enCours}
+                          title={`Action suivante : ${prochaine.verbe} ${prochaine.argument}`}>
+                    {n >= e.actions.length ? "↻" : "▶"}{#if e.actions.length > 1}{" "}{Math.min(n + 1, e.actions.length)}/{e.actions.length}{/if}
+                  </button>
+                {:else}<span class="faire main" title="À regarder ou à faire à la main">✋</span>{/if}
                 <span class="texte">{@html petitMarkdown(e.texte)}</span>
-                {#if etat(i) && etat(i) !== "✋"}<span class={"resultat " + (etat(i) === "✗" ? "echec" : "")} title={resultats[i]}>{etat(i)}{etat(i) === "✗" ? " " + resultats[i] : ""}</span>{/if}
+                {#if erreurs[i]}<span class="resultat echec">✗ {erreurs[i]}</span>
+                {:else if e.actions.length && (faites[i] ?? 0) >= e.actions.length}<span class="resultat">✓</span>{/if}
               </li>
             {/if}
           {/each}
