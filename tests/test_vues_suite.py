@@ -251,3 +251,49 @@ def test_erreur_inattendue_lisible_au_lieu_de_internal_server_error(tmp_path, mo
 def test_pastille_devant_le_nom_de_la_fiche():
     fiche = (ICI.parent / "interface" / "src" / "Fiche.svelte").read_text(encoding="utf-8")
     assert re.search(r'<h1 class="titre-fiche">\{#each f\.univers[^}]*\}<Pastille', fiche)
+
+
+def test_migration_par_plusieurs_requetes_a_la_fois_sans_verrouiller_la_base(tmp_path, monkeypatch):
+    """À la première ouverture d'une nouvelle version (ex. « Essayer une PR »), l'interface envoie plusieurs
+    requêtes à la fois : une seule migre la base, et elle reste ensuite modifiable (avant : « database is
+    locked » en créant une fiche ou en changeant l'univers)."""
+    import threading
+
+    import omnipotent.base as b
+    import omnipotent.organisation as org
+
+    toutes = b.migrations()
+    monkeypatch.setattr(b, "migrations", lambda: [m for m in toutes if m[0] < 7])
+    monkeypatch.setattr(org, "poser_pastilles", lambda cx, p: 0)
+    base = tmp_path / "o.db"
+    c = b.ouvrir(base)
+    importer(c, Export(ICI / "echantillon"))
+    c.close()
+    monkeypatch.undo()
+
+    erreurs, connexions = [], []
+    depart = threading.Barrier(8)
+
+    def requete():
+        depart.wait()
+        try:
+            connexions.append(b.ouvrir(base))  # gardées ouvertes, comme celles du serveur
+        except Exception as e:  # noqa: BLE001
+            erreurs.append(e)
+    fils = [threading.Thread(target=requete) for _ in range(8)]
+    for f in fils:
+        f.start()
+    for f in fils:
+        f.join()
+    assert erreurs == []
+    cx = b.ouvrir(base)
+    cx.execute("PRAGMA busy_timeout = 2000")
+    assert cx.execute("PRAGMA user_version").fetchone()[0] == max(n for n, _ in toutes)
+    ed.Edition(cx, "Kothor").creer("Événement", "test", etat="brouillon")  # la base n'est pas verrouillée
+
+
+def test_decoupage_des_migrations_en_instructions():
+    from omnipotent.base import _instructions
+    sql = "-- un commentaire ; avec point-virgule\nALTER TABLE t ADD COLUMN a TEXT;\n\nCREATE INDEX i ON t(a);\n-- fin\n"
+    assert _instructions(sql) == ["-- un commentaire ; avec point-virgule\nALTER TABLE t ADD COLUMN a TEXT;",
+                                  "CREATE INDEX i ON t(a);"]

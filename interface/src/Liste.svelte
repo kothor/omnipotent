@@ -108,6 +108,21 @@
     changer();
   }
 
+  // termes proposés dans un filtre « a le terme » (axe, univers), chargés au premier besoin
+  let termes = $state({});
+  const axeDu = (f) => (f.sorte === "univers" ? "univers" : f.code);
+  const termesDe = (f) => termes[axeDu(f)] ?? [];
+  const demandes = new Set();
+  $effect(() => {
+    for (const f of def.filtres) {
+      if (!["univers", "axe"].includes(f.sorte)) continue;
+      const axe = axeDu(f);
+      if (demandes.has(axe)) continue;
+      demandes.add(axe);
+      api.termes(axe).then((t) => (termes[axe] = t)).catch(() => demandes.delete(axe));
+    }
+  });
+
   function ajouterFiltre() {
     const c = dispo.find((d) => d.sorte === "champ") ?? dispo[0];
     def.filtres.push({ sorte: c.sorte, code: c.code, sens: c.sens, op: OPERATEURS[c.sorte][0][0], valeur: "" });
@@ -238,6 +253,12 @@
         {#if !sansValeur(f.op)}
           {#if f.sorte === "etat"}
             <select bind:value={f.valeur} onchange={changer}><option></option><option>brouillon</option><option>à relire</option><option>validée</option></select>
+          {:else if ["univers", "axe"].includes(f.sorte)}
+            <!-- les termes possibles, au lieu de devoir les taper exactement -->
+            <select bind:value={f.valeur} onchange={changer}>
+              <option value="">Choisir…</option>
+              {#each termesDe(f) as t}<option>{t}</option>{/each}
+            </select>
           {:else}
             <input bind:value={f.valeur} oninput={filtreChange}
                    placeholder={["avant", "apres"].includes(f.op) ? "AAAA, AAAA-MM ou AAAA-MM-JJ" : "valeur…"} />
