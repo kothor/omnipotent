@@ -283,6 +283,9 @@ def _annees(date: str | None) -> int | None:
     return int(m.group(1)) if m else None
 
 
+ENCART_PLAFOND = 500  # au-delà, l'encart s'arrête et la liste complète reste dans la page
+
+
 def encart(cx: sqlite3.Connection, o: str, f: dict) -> list[dict]:
     """L'encart de la fiche (comme l'infobox de Wikipédia), d'après la définition de son type.
 
@@ -291,7 +294,8 @@ def encart(cx: sqlite3.Connection, o: str, f: dict) -> list[dict]:
     naissance, apparition… — donne « date · lieu »), ``inverse`` (fiches qui lient celle-ci ;
     ``compte`` : leur nombre seulement), ``axe`` (classements sur cet axe), ``champ``, ``periode``
     (dates de la fiche), ``duree`` (années entre début et fin), ``univers``. ``max`` : nombre de
-    fiches montrées (4 par défaut). Renvoie [{libelle, valeurs: [[{texte, id?, date?}…]…], reste}] ;
+    lignes visibles (4 par défaut) ; la liste est donnée en entier (jusqu'à ENCART_PLAFOND) et
+    l'interface fait défiler le reste. Renvoie [{libelle, valeurs: [[{texte, id?, date?}…]…], max, reste}] ;
     une entrée vide n'est pas montrée.
     """
     definition = None
@@ -316,7 +320,7 @@ def encart(cx: sqlite3.Connection, o: str, f: dict) -> list[dict]:
                 valeurs = [[{"texte": f"{total:,}".replace(",", "\u202f")}]] if total else []
                 total = len(valeurs)
             else:
-                for autre_id, role in rows[:maxi]:
+                for autre_id, role in rows[:ENCART_PLAFOND]:
                     if sortant and role in ("debut", "fin"):
                         date = _date_champ(cx, autre_id, "début")
                         lieux = _lieux(cx, autre_id) + _lieux(cx, o, f"lieu-{role}")
@@ -331,12 +335,12 @@ def encart(cx: sqlite3.Connection, o: str, f: dict) -> list[dict]:
         elif "axe" in e:
             termes = [c["terme"] for c in f["classements_detail"] if c["axe_code"] == e["axe"]]
             total = len(termes)
-            valeurs = [[{"texte": x}] for x in termes[:maxi]]
+            valeurs = [[{"texte": x}] for x in termes[:ENCART_PLAFOND]]
         elif "champ" in e:
             vals = [c["valeur"] for c in f["champs"] if c["champ"] == e["champ"]]
             total = len(vals)
             valeurs = [[{"texte": v, "date": bool(re.match(r"^-?\d+(-\d\d){0,2}$", v))
-                         and e.get("nature") == "date"}] for v in vals[:maxi]]
+                         and e.get("nature") == "date"}] for v in vals[:ENCART_PLAFOND]]
         elif e.get("sorte") == "periode":
             d, fin = f["periode"].get("debut"), f["periode"].get("fin")
             if d or fin:
@@ -352,9 +356,10 @@ def encart(cx: sqlite3.Connection, o: str, f: dict) -> list[dict]:
             total = len(valeurs)
         if valeurs:
             reste = max(0, total - len(valeurs))
-            # ce que l'encart montre en entier n'est plus répété dans la page (une liste coupée y reste)
+            # ce que l'encart montre en entier (même en défilant) n'est plus répété dans la page
             cache = {k: e[k] for k in ("lien", "inverse", "axe", "champ", "sorte") if k in e} if not reste else {}
-            lignes.append({"libelle": e.get("libelle", ""), "valeurs": valeurs, "reste": reste, "cache": cache})
+            lignes.append({"libelle": e.get("libelle", ""), "valeurs": valeurs, "max": maxi,
+                           "reste": reste, "cache": cache})
     return lignes
 
 

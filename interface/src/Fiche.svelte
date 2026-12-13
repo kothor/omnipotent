@@ -5,6 +5,7 @@
   import Recherche from "./Recherche.svelte";
   import { dateFr, horodatage, differences, nombreFr } from "./format.js";
   import { choisirUnivers } from "./univers.svelte.js";
+  const LIGNES_DEFILE = 10; // une liste qui défile dans l'encart montre au moins 10 lignes à la fois
 
   let { id } = $props();
   let f = $state(null);
@@ -212,9 +213,15 @@
       <div class="encart-titre">{f.noms[0]?.texte}</div>
       <dl>
         {#each f.encart as e}
+          <!-- une longue liste défile dans l'encart au lieu d'être coupée -->
+          {@const visibles = Math.max(e.max ?? 0, LIGNES_DEFILE)}
+          {@const longue = e.max && e.valeurs.length > visibles}
           <dt>{e.libelle}</dt>
           <dd>
+            <div class={longue ? "defile" : ""} style={longue ? `max-height: ${visibles * 1.5}em` : ""}>
             {#each e.valeurs as v, i}{#if i}<br />{/if}{#each v as seg, j}{#if j}{" · "}{/if}{#if seg.id}<a href={"#/objet/" + seg.id}>{seg.date ? dateFr(seg.texte) : seg.texte}</a>{:else}{seg.date ? dateFr(seg.texte) : nombreFr(seg.texte)}{/if}{/each}{/each}
+            </div>
+            {#if longue}<span class="discret defile-compte">{e.valeurs.length} au total, faire défiler</span>{/if}
             {#if e.reste}<span class="discret"> et {e.reste} autre{e.reste > 1 ? "s" : ""}</span>{/if}
           </dd>
         {/each}
