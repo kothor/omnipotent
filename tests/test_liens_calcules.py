@@ -142,6 +142,7 @@ def test_base_existante_migree_sans_organiser(tmp_path, monkeypatch):
     toutes = b.migrations()
     monkeypatch.setattr(b, "migrations", lambda: [m for m in toutes if m[0] < 8])
     monkeypatch.setattr(org, "poser_calculs", lambda cx, c: 0)
+    monkeypatch.setattr(org, "poser_sans_reciproque", lambda cx, c: 0)  # ni les liens à sens unique (0009)
     base = tmp_path / "o.db"
     c = b.ouvrir(base)
     importer(c, Export(ICI / "echantillon"))

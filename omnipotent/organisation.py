@@ -116,6 +116,14 @@ def poser_calculs(cx: sqlite3.Connection, calculs: dict[str, list[str]]) -> int:
     return n
 
 
+def poser_sans_reciproque(cx: sqlite3.Connection, codes: list[str]) -> int:
+    """Liens à sens unique strict (codes des types de lien) : le lien inverse entre les deux mêmes fiches est
+    refusé à la saisie (voir ``Edition.lier``) et listé par ``python -m omnipotent reciproques``. Un tel lien
+    n'est donc pas symétrique (à poser avant les libellés : seul un lien orienté a un libellé inverse)."""
+    return sum(cx.execute("UPDATE type_relation SET sans_reciproque=1, symetrique=0 WHERE code=? "
+                          "AND (NOT sans_reciproque OR symetrique)", (code,)).rowcount for code in codes)
+
+
 def poser_encarts(cx: sqlite3.Connection, encarts: dict[str, list]) -> int:
     """Encart de chaque type ({code du type: [entrées…]}), rangé dans le catalogue des types."""
     n = 0
@@ -139,6 +147,7 @@ def organiser(cx: sqlite3.Connection, config: dict, transaction: bool = True) ->
     try:
         resultat = {"axes": ranger_categories(cx, config.get("axes_categories", {}), config.get("lien_parent_concepts")),
                     "roles": poser_roles(cx, config.get("roles_temps", {})),
+                    "sans_reciproque": poser_sans_reciproque(cx, config.get("liens_sans_reciproque", [])),
                     "libelles": poser_libelles(cx, config.get("libelles_liens", {})),
                     "calculs": poser_calculs(cx, config.get("liens_calcules", {})),
                     "encarts": poser_encarts(cx, config.get("encarts", {})),
