@@ -1,6 +1,7 @@
 # Journal des changements
 
 ## v0.0.2 (en cours)
+- Modèles des types (demandé par Kothor) : nouvelle page « ⚙ Modèles des types » (barre de gauche, et « ⚙ Modèle » en tête de chaque liste). Pour chaque type et sous-type, chaque lien se règle obligatoire, facultatif, interdit ou hérité du type parent (un archipel est un lieu). Les règles non respectées par des fiches existantes sont signalées, avec la liste des fiches. Chaque changement est inscrit dans l'historique de la fiche du type et se synchronise.
 - Lien « Membres » à sens unique (demandé par Kothor) : une organisation a ses membres (sur l'OTAN : « Membres : USA » ; sur USA : « Membre de : OTAN ») ; poser le même lien dans l'autre sens est maintenant refusé avec un message clair. La commande `python -m omnipotent reciproques` liste les paires encore enregistrées dans les deux sens.
 - Type de lien = simple filtre (demandé par Kothor) : en mode Modifier, la liste des types de lien n'est plus obligatoire ; elle restreint les fiches proposées. Choisir une fiche l'ajoute tout de suite à « À ajouter » (plus de bouton « Ajouter le lien ») ; le type de lien est deviné quand un seul convient, sinon on le choisit dans la liste « À ajouter » avant d'enregistrer.
 - Images de l'export Notion (demandé par Kothor) : un réimport joint aux fiches les images de leur page Notion (captures de cartes…), rangées avec les données et affichées dans l'encart ; leur ligne quitte la note.
