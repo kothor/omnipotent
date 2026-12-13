@@ -1,1 +1,0 @@
-- La liste « Événement » s'appelle « Histoire » (demandé par Kothor) : comme la base Notion, dans la barre de gauche, en titre de la liste, sur les fiches et dans « Nouvelle fiche ». Le nom reste modifiable depuis la fiche du type.
