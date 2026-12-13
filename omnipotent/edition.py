@@ -197,11 +197,15 @@ def lister_univers(cx: sqlite3.Connection) -> list[dict]:
 
 def chercher(cx: sqlite3.Connection, texte: str, type_code: str | None = None, limite: int = 20,
              univers: str | None = None) -> list[dict]:
-    """Recherche plein texte (noms d'abord, puis notes), accents et casse ignorés."""
+    """Recherche plein texte (noms d'abord, puis notes), accents et casse ignorés.
+
+    Chaque mot vaut aussi pour les mots qui commencent par lui : « révolution bolch » trouve
+    « Révolution bolchevique » pendant qu'on tape, sans attendre le mot entier.
+    """
     mots = [m for m in re.split(r"\s+", texte.strip()) if m]
     if not mots:
         return []
-    requete = " ".join('"' + m.replace('"', '""') + '"' for m in mots)
+    requete = " ".join('"' + m.replace('"', '""') + '"*' for m in mots)
     sql = ("SELECT r.objet_id, bm25(recherche, 0, 10, 1) AS score FROM recherche r "
            "JOIN objet o ON o.id = r.objet_id WHERE recherche MATCH ? AND o.supprime_le IS NULL")
     params: list = [requete]

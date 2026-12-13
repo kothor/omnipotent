@@ -4,9 +4,11 @@ import json
 from pathlib import Path
 
 import pytest
+from fastapi.testclient import TestClient
 
 from omnipotent import edition as ed
 from omnipotent.__main__ import main
+from omnipotent.api import creer_app
 from omnipotent.base import ouvrir
 from omnipotent.donnees import ecrire, lire
 from omnipotent.notion.export import Export
@@ -204,3 +206,17 @@ def test_affichage_liste_sources_et_liens_entrants(base):
     perso = ed.fiche(cx, ed.resoudre(cx, "Talike Panipo"))
     assert all({"axe", "terme", "ref"} <= set(c) for c in perso["classements_detail"])
     assert not any("[" in libelle for libelle in perso["relations_entrantes"])
+
+
+def test_chercher_un_mot_en_cours_de_frappe(base):
+    """La grande barre cherche à chaque frappe : un mot pas encore fini doit déjà trouver la fiche."""
+    cx = ouvrir(base)
+    assert ed.chercher(cx, "Talike Pani")[0]["nom"] == "Talike Panipo"
+    assert ed.chercher(cx, "tal pan")[0]["nom"] == "Talike Panipo"  # chaque mot, sans accents ni casse
+
+
+def test_chercher_en_cours_de_frappe_par_l_api(base):
+    client = TestClient(creer_app(base))
+    r = client.get("/api/chercher", params={"q": "Talike Pani"})
+    assert r.status_code == 200
+    assert r.json()[0]["nom"] == "Talike Panipo"

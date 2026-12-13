@@ -1,0 +1,1 @@
+- Recherche pendant la frappe (demandé par Kothor) : la grande barre de recherche trouve les fiches dès le début d'un mot (« révolution bolch » propose déjà « Révolution bolchevique »), au lieu de ne rien montrer tant que le mot n'est pas tapé en entier.
