@@ -24,7 +24,7 @@ def _caches(f):
 
 
 def test_encart_dit_ce_qu_il_montre_en_entier(cx):
-    caches = _caches(ed.fiche(cx, ed.resoudre(cx, "Nestor Makhno")))
+    caches = _caches(ed.fiche(cx, ed.resoudre(cx, "Talike Panipo")))
     assert {"lien": "Personnages:Naissance"} in caches and {"lien": "Personnages:Culture"} in caches
 
 
@@ -39,7 +39,7 @@ def test_liste_trop_longue_reste_dans_la_page(cx, monkeypatch):
 
 
 def test_culture_dominante_entiere_dans_l_encart(cx):
-    ligne = next(x for x in ed.fiche(cx, ed.resoudre(cx, "Egypte"))["encart"] if x["libelle"] == "Culture dominante")
+    ligne = next(x for x in ed.fiche(cx, ed.resoudre(cx, "Zubene"))["encart"] if x["libelle"] == "Culture dominante")
     assert ligne["reste"] == 0 and ligne["cache"] == {"lien": "Factions:Culture dominante"}
 
 

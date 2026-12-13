@@ -1,0 +1,10 @@
+# Fezal-Zufamo
+
+Notes: Lobetu bocidifaf tacopitan la Dovivoz, la Kenuv, l'Tuta, l'Guli, Mamado, le Duteg, la Curikebo et la vomelipir Nuvezabo.
+Type: Macro-région, Région
+Sous-élément: Territoire vimesigok (https://app.notion.com/p/Territoire-vimesigok-28320a9fc3ca8021baf0f25187682952?pvs=21), Territoire piro (https://app.notion.com/p/Territoire-piro-28320a9fc3ca8008b444c491001e7724?pvs=21), Panu (https://app.notion.com/p/Ha-l-28420a9fc3ca8068a61ae5d9b6de48e1?pvs=21), Gabakuka (https://app.notion.com/p/Gabakuka-28a20a9fc3ca80b68a47eebe163b1416?pvs=21), Menucu (https://app.notion.com/p/Menucu-28f20a9fc3ca80e890c7e19d3045752f?pvs=21), Territoire zofazo (https://app.notion.com/p/Territoire-zofazo-37020a9fc3ca81698ea8ce143279d6e7?pvs=21), Territoire nifuras (https://app.notion.com/p/Territoire-nifuras-3b120a9fc3ca81fead59e434e2f6f622?pvs=21), Territoire mevafek (https://app.notion.com/p/Territoire-mevafek-3b320a9fc3ca81be817fd440721d4aef?pvs=21), Territoire larivolem (https://app.notion.com/p/Territoire-cofa-dame-3b320a9fc3ca81e6a33edf24f037cca8?pvs=21), Territoire garicifal (https://app.notion.com/p/Territoire-garicifal-3b820a9fc3ca81fbb02ce03d43a41399?pvs=21), Territoire cezenebe (https://app.notion.com/p/Territoire-cezenebe-3b820a9fc3ca817284bbef1be66206ae?pvs=21), Territoire poluvufos (https://app.notion.com/p/Territoire-poluvufos-3b820a9fc3ca815fa9a6c8fd4ffbb377?pvs=21), Territoire nuvezabo (https://app.notion.com/p/Territoire-nuvezabo-3b920a9fc3ca8160a534db0439b8b667?pvs=21), Zugu (https://app.notion.com/p/Zugu-27d20a9fc3ca80018ee8de5654c9d495?pvs=21), Gedipezur (https://app.notion.com/p/Gedipezur-28320a9fc3ca802d9f9dd8b0507b0a6b?pvs=21)
+Élément parent: Nupuk (https://app.notion.com/p/Nupuk-21220a9fc3ca80a39f79e7b466e5ff6d?pvs=21)
+Parallèles: Siku de l’gukiv (https://app.notion.com/p/Siku-de-l-gukiv-21220a9fc3ca80719e18e6e76443f9e6?pvs=21)
+Catégories: Univers réels (../../Concepts/Univers%20r%C3%A9els%202ec20a9fc3ca80f3a153f835f5a073cb.md)
+Vérif univers: ✅
+Vérification: ✅

@@ -66,12 +66,12 @@ def _base_editee(tmp_path):
     debut = cx.execute("SELECT max(id) FROM historique").fetchone()[0]
     e = Edition(cx, "Claude")
     nouveau = e.creer("Personnage", "Jean Test", note="Une note.", sources=["https://exemple.org/a"])
-    e.modifier("Anarchisme", nom="Anarchisme (modifié)", ajout_note="Ajout.", sources=["https://exemple.org/b"])
-    makhno = chercher(cx, "Nestor Makhno")[0]["id"]
+    e.modifier("Redopulil", nom="Redopulil (modifié)", ajout_note="Ajout.", sources=["https://exemple.org/b"])
+    perso = chercher(cx, "Talike Panipo")[0]["id"]
     rel = cx.execute("SELECT t.code, r.cible_id FROM relation r JOIN type_relation t ON t.id = r.type_relation_id "
-                     "WHERE r.source_id=? LIMIT 1", (makhno,)).fetchone()
-    e.delier(makhno, rel[0], rel[1])
-    e.lier(makhno, rel[0], nouveau, sources=["https://exemple.org/c"])
+                     "WHERE r.source_id=? LIMIT 1", (perso,)).fetchone()
+    e.delier(perso, rel[0], rel[1])
+    e.lier(perso, rel[0], nouveau, sources=["https://exemple.org/c"])
     return cx, debut
 
 

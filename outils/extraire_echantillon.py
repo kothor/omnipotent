@@ -5,6 +5,9 @@ Usage : python -I outils/extraire_echantillon.py <export.zip> <dossier_sortie> <
 Part d'une ou plusieurs fiches, suit ses liens sur un niveau (puis un second tant que le plafond
 n'est pas atteint), et recopie pour chaque page retenue son fichier .md et sa ligne
 dans le CSV « _all » de sa base, en gardant l'arborescence de l'export.
+
+Le résultat contient de vraies fiches : ne jamais le committer tel quel (le dépôt est public). Le passer
+d'abord dans outils/anonymiser_echantillon.py (voir tests/echantillon/LISEZMOI.md).
 """
 
 import csv
