@@ -1,6 +1,6 @@
 """Ligne de commande d'omnipotent.
 
-    python -m omnipotent importer <export.zip>          importe (ou réimporte) l'export Notion
+    python -m omnipotent importer <export.zip> [autres]  importe (ou réimporte) l'export Notion
     python -m omnipotent recuperer                      récupère les données et reconstruit la base
     python -m omnipotent envoyer "message"              enregistre et envoie les changements
     python -m omnipotent synchroniser                   les deux à la suite, message automatique
@@ -62,8 +62,11 @@ def main(argv: list[str] | None = None) -> int:
                                    "« cloud » pour la ligne de commande)")
     sous = p.add_subparsers(dest="commande", required=True)
     imp = sous.add_parser("importer", help="importer un export Notion")
-    imp.add_argument("export")
+    imp.add_argument("export", nargs="+", help="un ou plusieurs exports ; une page en double est prise dans le premier")
     imp.add_argument("--rapport", default="rapport-import.md")
+    cmp = sous.add_parser("comparer", help="vérifier que la base n'a rien perdu par rapport à l'export Notion")
+    cmp.add_argument("export", nargs="+", help="les mêmes exports que pour importer")
+    cmp.add_argument("--rapport", default="rapport-comparaison.md")
     sous.add_parser("recuperer", help="récupérer les données et reconstruire la base")
     env = sous.add_parser("envoyer", help="enregistrer et envoyer les changements")
     env.add_argument("message")
@@ -126,11 +129,18 @@ def main(argv: list[str] | None = None) -> int:
         if a.commande == "importer":
             from omnipotent.notion.export import Export
             from omnipotent.notion.importer import importer
-            r = importer(ouvrir(a.base), Export(a.export))
+            r = importer(ouvrir(a.base), Export(*a.export))
             # la base ne correspond plus à une version des données : le prochain envoi réécrira tout
             Path(a.base + ".version").unlink(missing_ok=True)
             Path(a.rapport).write_text(r.markdown(), encoding="utf-8")
             print(r.resume(), f"— rapport : {a.rapport}")
+        elif a.commande == "comparer":
+            from omnipotent.notion.comparer import comparer
+            from omnipotent.notion.export import Export
+            r = comparer(ouvrir(a.base), Export(*a.export))
+            Path(a.rapport).write_text(r.markdown(), encoding="utf-8")
+            print(f"{sum(r.fiches.values())} fiches comparées, {r.manques()} écart(s) — rapport : {a.rapport}")
+            return 1 if r.manques() else 0
         elif a.commande == "recuperer":
             print("Base reconstruite." if recuperer(a.donnees, a.base) else "Déjà à jour.")
             for m in presences(a.donnees):
