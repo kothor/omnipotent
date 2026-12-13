@@ -847,9 +847,12 @@ class Edition:
         if not auteur.strip():
             raise ErreurEdition("l'auteur est obligatoire")
         self.cx, self.auteur = cx, auteur.strip()
+        self._regroupees: dict[str, int] | None = None  # pendant ``enregistrer`` : {fiche: ligne d'historique}
 
     # outils internes ----------------------------------------------------------------------------
     def _transaction(self, fonction, *args, **kw):
+        if self.cx.in_transaction:  # opération faite dans ``enregistrer`` : sa transaction englobe tout
+            return fonction(*args, **kw)
         self.cx.execute("BEGIN")
         try:
             resultat = fonction(*args, **kw)
@@ -881,8 +884,16 @@ class Edition:
 
     def _historiser(self, o: str, action: str, avant: dict | None, apres: dict | None) -> None:
         dump = lambda x: None if x is None else json.dumps(x, ensure_ascii=False, sort_keys=True)
-        self.cx.execute("INSERT INTO historique (auteur, table_nom, ligne_id, action, avant, apres) "
-                        "VALUES (?, 'objet', ?, ?, ?, ?)", (self.auteur, o, action, dump(avant), dump(apres)))
+        groupe = self._regroupees
+        if groupe is not None and o in groupe and action == "modification":
+            # même « Enregistrer » : une seule ligne d'historique par fiche (avant de tout, après tout)
+            self.cx.execute("UPDATE historique SET apres=? WHERE id=?", (dump(apres), groupe[o]))
+        else:
+            rid = self.cx.execute("INSERT INTO historique (auteur, table_nom, ligne_id, action, avant, apres) "
+                                  "VALUES (?, 'objet', ?, ?, ?, ?)",
+                                  (self.auteur, o, action, dump(avant), dump(apres))).lastrowid
+            if groupe is not None and action == "modification":
+                groupe[o] = rid
         self.cx.execute(f"UPDATE objet SET modifie_le={MAINTENANT} WHERE id=?", (o,))
 
     def _rafraichir_recherche(self, o: str) -> None:
@@ -1103,6 +1114,32 @@ class Edition:
                 raise ErreurEdition("rien à modifier")
             self._rafraichir_recherche(o)
             self._historiser(o, "modification", avant, apres)
+            return o
+        return self._transaction(faire)
+
+    def enregistrer(self, ref: str, modification: dict | None = None, lier: list[dict] = (),
+                    delier: list[dict] = ()) -> str:
+        """Tout ce qu'un « Enregistrer » de l'interface envoie, appliqué d'un bloc : les changements de la
+        fiche (arguments de ``modifier``), puis les liens retirés, puis les liens ajoutés ({relation, cible,
+        sources, extrait}). Si une partie échoue, rien n'est gardé. Une seule ligne d'historique par fiche."""
+        def faire() -> str:
+            o = resoudre(self.cx, ref)
+            self._regroupees = {}
+            try:
+                if modification:
+                    try:
+                        self.modifier(o, **modification)
+                    except ErreurEdition as e:  # seulement des liens à changer : pas une erreur
+                        if str(e) != "rien à modifier" or not (lier or delier):
+                            raise
+                for d in delier:
+                    self.delier(o, d["relation"], d["cible"])
+                for d in lier:
+                    self.lier(o, d["relation"], d["cible"], d.get("sources") or [], d.get("extrait"))
+                if not (modification or lier or delier):
+                    raise ErreurEdition("rien à modifier")
+            finally:
+                self._regroupees = None
             return o
         return self._transaction(faire)
 
