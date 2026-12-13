@@ -151,7 +151,7 @@ def main(argv: list[str] | None = None) -> int:
     return 0
 
 
-MODIFIENT = {"creer", "modifier", "lier", "delier", "supprimer", "restaurer", "pastille", "ligne"}
+MODIFIENT = {"creer", "modifier", "lier", "delier", "supprimer", "restaurer", "pastille"}
 
 
 def _pastille(a) -> int:
@@ -295,7 +295,7 @@ def _interface(a) -> int:
 
 
 COMMANDES_EDITION = {"chercher", "lire", "types", "champs", "types-relation", "termes", "historique",
-                     "creer", "modifier", "lier", "delier", "supprimer", "restaurer", "corbeille", "lignes", "ligne"}
+                     "creer", "modifier", "lier", "delier", "supprimer", "restaurer", "corbeille"}
 
 
 def _commandes_edition(sous) -> None:
@@ -312,7 +312,6 @@ def _commandes_edition(sous) -> None:
     c.add_argument("texte")
     c.add_argument("--type")
     c.add_argument("--limite", type=int, default=20)
-    c.add_argument("--univers", help="seulement cet univers (héritage des lignes temporelles compris)")
     c = ajouter("lire", "afficher une fiche")
     c.add_argument("objet")
     c.add_argument("--tout", action="store_true", help="toutes les relations, sans limite")
@@ -359,13 +358,6 @@ def _commandes_edition(sous) -> None:
         c.add_argument("objet")
         c.add_argument("--auteur", default="Claude")
     ajouter("corbeille", "fiches supprimées")
-    ajouter("lignes", "univers qui partent d'un autre (lignes temporelles)")
-    c = ajouter("ligne", "faire partir un univers d'un autre à une date (ligne temporelle)")
-    c.add_argument("univers")
-    c.add_argument("--parente", help="univers d'où il part (vide : ne part plus d'aucun)")
-    c.add_argument("--divergence", help="date de divergence : AAAA, AAAA-MM ou AAAA-MM-JJ")
-    c.add_argument("--a-part", action="store_true", help="ligne à part : ni mélangée à l'univers au-dessus, ni héritée")
-    c.add_argument("--auteur", default="Claude")
 
 
 def _note(a) -> str | None:
@@ -393,9 +385,8 @@ def _edition(a) -> int:
     sortie = None
     texte = None
     if a.commande == "chercher":
-        sortie = ed.chercher(cx, a.texte, a.type, a.limite, a.univers)
-        texte = "\n".join(f"{r['id']}  [{r['type']}] {r['nom']}"
-                          + (f"  (hérité de {r['herite']})" if r.get("herite") else "") for r in sortie) or "Aucun résultat."
+        sortie = ed.chercher(cx, a.texte, a.type, a.limite)
+        texte = "\n".join(f"{r['id']}  [{r['type']}] {r['nom']}" for r in sortie) or "Aucun résultat."
     elif a.commande == "lire":
         sortie = ed.fiche(cx, ed.resoudre(cx, a.objet), None if a.tout else 50)
         texte = ed.fiche_en_texte(sortie)
@@ -418,11 +409,6 @@ def _edition(a) -> int:
     elif a.commande == "corbeille":
         sortie = ed.corbeille(cx)
         texte = "\n".join(f"{r['supprime_le']}  {r['id']}  [{r['type']}] {r['nom']}" for r in sortie) or "Corbeille vide."
-    elif a.commande == "lignes":
-        sortie = ed.lignes_declarees(cx)
-        texte = "\n".join(f"{x['univers']} : " + (f"part de {x['parente']}" + (f" le {x['divergence']}" if x["divergence"]
-                          else "") if x["parente"] else "ligne à part (ou racine d'autres lignes)")
-                          for x in sortie) or "Aucune ligne déclarée."
     elif a.commande == "historique":
         sortie = ed.historique(cx, ed.resoudre(cx, a.objet), a.limite)
         texte = "\n".join(f"{h['le']} {h['auteur']} : {h['resume']}" for h in sortie)
@@ -444,9 +430,6 @@ def _edition(a) -> int:
         elif a.commande == "restaurer":
             o = e.restaurer(a.objet)
             texte = f"Restauré : {o}"
-        elif a.commande == "ligne":
-            o = e.declarer_ligne(a.univers, a.parente, a.divergence, a.a_part)
-            texte = f"Ligne temporelle enregistrée (sur la fiche {o})"
         elif a.commande == "lier":
             o = e.lier(a.source, a.relation, a.cible, a.sources, a.extrait)
             texte = f"Lien ajouté (sur {o})"

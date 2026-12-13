@@ -133,7 +133,6 @@ button.supprimer:hover { color: var(--erreur); border-color: var(--erreur); }
 .periode { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 4px; }
 .periode .dates { font-size: 16px; font-weight: 600; }
 .badge.univers { text-decoration: none; }
-.badge.herite { background: #eceae4; color: #6b665c; font-size: 12px; margin-left: 4px; }
 .pastille { display: inline-flex; align-items: center; justify-content: center; width: 11px; height: 11px;
   border-radius: 50%; margin-right: 3px; vertical-align: middle; font-size: 9px; line-height: 1; color: #fff;
   cursor: default; flex: none; }

@@ -1,0 +1,1 @@
+- Sélecteur d'univers retiré (demandé par Kothor) : la barre de gauche n'a plus le choix « Univers » ; pour n'afficher qu'un univers, on utilise le filtre de colonne « Univers (noms) ».

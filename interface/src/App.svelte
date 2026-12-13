@@ -248,7 +248,7 @@
       {:else if route.page === "chercher"}
         <h1>Résultats pour « {route.param} »</h1>
         <ul class="resultats">
-          {#each resultats as r (r.id)}<li><a href={"#/objet/" + r.id}>{r.nom}</a> <span class="discret">{r.type}</span>{#if r.herite} <span class="badge herite" title={`Visible ici par héritage de la ligne « ${r.herite} »`}>hérité</span>{/if}</li>{/each}
+          {#each resultats as r (r.id)}<li><a href={"#/objet/" + r.id}>{r.nom}</a> <span class="discret">{r.type}</span></li>{/each}
         </ul>
         {#if !resultats.length}<p class="discret">Aucun résultat.</p>{/if}
       {:else}
