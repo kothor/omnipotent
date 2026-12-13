@@ -54,6 +54,18 @@ Tout se fait seul. Seule précaution : ne pas modifier la même
 fiche sur le PC et dans le cloud en même temps ; si ça arrive, rien n'est perdu : un message « Conflit »
 s'affiche, et il suffit de demander à Claude.
 
+## Copies de sauvegarde
+
+Chaque jour, au premier lancement, omnipotent fait une **copie datée** de toutes les fiches (avec les catalogues,
+l'historique et les images) : un fichier zip d'environ 90 Mo, rangé dans le dossier `omnipotent-copies`, à côté
+de `omnipotent` et `omnipotent-donnees`. On garde celles du jour, la plus récente de chacun des 6 jours d'avant,
+puis une par semaine sur les 4 semaines d'avant (environ 1 Go au plus) ; les plus anciennes s'effacent seules.
+
+Dans la barre de gauche, **💾 Copies de sauvegarde** : la liste des copies, le bouton « Faire une copie
+maintenant », et « Restaurer » à côté de chaque copie. Restaurer remet **toutes** les fiches dans l'état de la
+copie, puis l'envoie au cloud comme un changement normal. L'état actuel est copié juste avant : pour annuler une
+restauration, restaurer cette copie-là (raison « avant la restauration… »).
+
 ## Essayer une PR avant de la fusionner
 
 1. Dans omnipotent, bouton **🧪 Essayer une PR** en haut. La liste des PR ouvertes s'affiche (numéro et titre).

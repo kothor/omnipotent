@@ -338,27 +338,39 @@ def message_automatique(base: str | Path) -> str:
     return f"{len(ids)} fiche{'s' if len(ids) > 1 else ''} : {', '.join(noms)}{suite}"
 
 
+def enregistrer_localement(donnees: str | Path, base: str | Path, auteur: str = "Kothor", message: str | None = None,
+                           progres: Progres = _rien, poste: str | None = None, maximum: int | None = None) -> bool:
+    """Enregistre (commit, sans envoi) les changements de la base pas encore envoyés, sous le bon auteur et
+    avec le bon message (par défaut, la liste des fiches changées). Renvoie True si un enregistrement a été fait.
+    Ensuite, la version actuelle des données contient tout ce que la base a de neuf (copie de sauvegarde…)."""
+    donnees, base = Path(donnees), Path(base)
+    if not (base.exists() and non_envoyes(base)):
+        return False
+    message = message or message_automatique(base)
+    progres("Enregistrement des changements", 0, 0)
+    avant = _version(donnees)
+    _ecrire_changes(donnees, base)
+    _git(donnees, "add", "-A")
+    _verifier_ampleur(donnees, maximum)
+    if _ok(donnees, "diff", "--cached", "--quiet"):
+        return False
+    if presence.rafraichir(donnees, poste):  # signe de vie, dans un envoi qui a lieu de toute façon
+        _git(donnees, "add", "-A")
+    _git(donnees, "-c", f"user.name={auteur}", "-c", "user.email=omnipotent@localhost",
+         "commit", "-q", "-m", message)
+    if _lire_repere(base)[0] == avant:
+        # la base correspond exactement à cette nouvelle version : rien à relire de ce côté
+        _ecrire_repere(donnees, base)
+    return True
+
+
 def synchroniser(donnees: str | Path, base: str | Path, auteur: str = "Kothor", message: str | None = None,
                  progres: Progres = _rien, poste: str | None = None, maximum: int | None = None) -> dict:
     """Récupère puis envoie, en une fois : ce que fait le bouton « Synchroniser » (et la sauvegarde
     automatique). Le message, s'il n'est pas donné, est écrit à partir des fiches changées."""
     donnees, base = Path(donnees), Path(base)
     message = message or message_automatique(base) if base.exists() else (message or "Synchronisation")
-    if base.exists() and non_envoyes(base):
-        # les changements locaux sont enregistrés (commit) sous le bon auteur et avec le bon message
-        progres("Enregistrement des changements", 0, 0)
-        avant = _version(donnees)
-        _ecrire_changes(donnees, base)
-        _git(donnees, "add", "-A")
-        _verifier_ampleur(donnees, maximum)
-        if not _ok(donnees, "diff", "--cached", "--quiet"):
-            if presence.rafraichir(donnees, poste):  # signe de vie, dans un envoi qui a lieu de toute façon
-                _git(donnees, "add", "-A")
-            _git(donnees, "-c", f"user.name={auteur}", "-c", "user.email=omnipotent@localhost",
-                 "commit", "-q", "-m", message)
-            if _lire_repere(base)[0] == avant:
-                # la base correspond exactement à cette nouvelle version : rien à relire de ce côté
-                _ecrire_repere(donnees, base)
+    enregistrer_localement(donnees, base, auteur, message, progres, poste, maximum)
     for essai in range(2):
         recupere = recuperer(donnees, base, progres)
         if not _en_avance(donnees) or not _a_une_origine(donnees):

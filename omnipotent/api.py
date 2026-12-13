@@ -19,7 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
-from omnipotent import calendriers, fichiers, modeles, presence, vues
+from omnipotent import calendriers, copies, fichiers, modeles, presence, vues
 from omnipotent import edition as ed
 from omnipotent.base import ouvrir
 from omnipotent.essai import ErreurEssai, Essais, info_essai
@@ -135,6 +135,10 @@ class Envoi(BaseModel):
     message: str
 
 
+class DemandeRestauration(BaseModel):
+    nom: str
+
+
 class DemandeEssai(BaseModel):
     numero: int
     titre: str = ""
@@ -205,7 +209,8 @@ class Travail:
 def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str = "Kothor",
               recuperer_au_demarrage: bool = False, arreter=None, sauvegarde_auto: float | None = None,
               poste: str | None = None, surveillance: float = 120, essais: Essais | None = None,
-              fichiers_lecture: list[Path] = ()) -> FastAPI:
+              fichiers_lecture: list[Path] = (), dossier_copies: str | Path | None = None,
+              copie_quotidienne: bool = False) -> FastAPI:
     """``recuperer_au_demarrage`` : lance la récupération dès l'ouverture (l'interface affiche l'avancement).
     ``arreter`` : fonction qui arrête le serveur (bouton « Quitter »).
     ``sauvegarde_auto`` : toutes les N secondes, synchronise s'il y a des changements pas encore envoyés.
@@ -213,7 +218,9 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
     en quittant ; toutes les ``surveillance`` secondes, regarde si un autre poste travaille (cloud).
     ``essais`` : permet d'essayer la version d'une PR sur une copie de la base (bouton « Essayer une PR »).
     ``fichiers_lecture`` : autres dossiers où lire les fichiers joints (une version d'essai lit ceux des
-    vraies données, sans jamais y écrire)."""
+    vraies données, sans jamais y écrire).
+    ``dossier_copies`` : où ranger les copies de sauvegarde datées (par défaut ``omnipotent-copies``, à côté
+    des données) ; ``copie_quotidienne`` : en faire une par jour, après la récupération de l'ouverture."""
     base = Path(base)
     # fichiers joints (images…) : avec les données, pour qu'ils voyagent avec la synchronisation
     dossier_fichiers = (Path(donnees) if donnees is not None else base.parent) / fichiers.DOSSIER
@@ -286,6 +293,40 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
 
     if sauvegarde_auto and donnees is not None:
         threading.Thread(target=sauvegarder_regulierement, daemon=True).start()
+
+    # copies de sauvegarde datées ---------------------------------------------------------------------
+    if donnees is not None and dossier_copies is None:
+        dossier_copies = copies.dossier_par_defaut(donnees)
+    app.state.copie = {"en_cours": False, "erreur": "", "derniere": None}
+
+    def faire_copie(raison: str = "à la demande", quotidienne: bool = False) -> dict | None:
+        """Copie en arrière-plan de l'interface : le verrou n'est tenu que pour enregistrer les changements."""
+        app.state.copie = {**app.state.copie, "en_cours": True, "erreur": ""}
+        try:
+            if quotidienne:
+                c = copies.copie_du_jour(donnees, base, dossier_copies, auteur, verrou=travail.ecriture)
+            else:
+                c = copies.faire_copie(donnees, base, dossier_copies, raison, auteur, verrou=travail.ecriture)
+                copies.nettoyer(dossier_copies)
+            if c is not None:
+                app.state.copie["derniere"] = c
+            return c
+        except Exception as e:  # noqa: BLE001 — affiché sur la page des copies, détail dans omnipotent.log
+            traceback.print_exception(e)
+            app.state.copie["erreur"] = str(e)
+            return None
+        finally:
+            app.state.copie["en_cours"] = False
+
+    def copier_chaque_jour():
+        time.sleep(1)
+        while travail.etat["en_cours"]:  # après la récupération de l'ouverture
+            time.sleep(2)
+        if base.exists():
+            faire_copie(quotidienne=True)
+
+    if copie_quotidienne and donnees is not None:
+        threading.Thread(target=copier_chaque_jour, daemon=True).start()
 
     def ecrire(operation):
         """Fait une modification, en attendant au besoin la fin d'une synchronisation."""
@@ -553,6 +594,48 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
             raise HTTPException(400, "une synchronisation est en cours : attendre qu'elle se termine")
         with travail.ecriture:
             return {"envoye": envoyer(donnees, base, d.message.strip(), auteur, poste)}
+
+    # copies de sauvegarde ------------------------------------------------------------------------
+    def dossier_copies_():
+        if donnees is None:
+            raise HTTPException(400, "pas de copies de sauvegarde ici (version d'essai, ou pas de dossier de données)")
+        return dossier_copies
+
+    @app.get("/api/copies")
+    def lister_copies():
+        dossier = dossier_copies_()
+        return {"dossier": str(Path(dossier).resolve()), "copies": copies.lister(dossier), **app.state.copie,
+                "garder": {"jours": copies.JOURS, "semaines": copies.SEMAINES}}
+
+    @app.post("/api/copies")
+    def nouvelle_copie():
+        dossier_copies_()
+        if app.state.copie["en_cours"]:
+            raise HTTPException(400, "une copie est déjà en cours : attendre qu'elle se termine")
+        app.state.copie["en_cours"] = True  # tout de suite, pour la page qui suit l'avancement
+        threading.Thread(target=faire_copie, daemon=True).start()
+        return {"lance": True}
+
+    @app.post("/api/copies/restaurer")
+    def restaurer_copie(d: DemandeRestauration):
+        dossier = dossier_copies_()
+        if app.state.copie["en_cours"]:
+            raise HTTPException(400, "une copie est en cours : attendre qu'elle se termine")
+        if not copies.NOM.match(d.nom) or not (Path(dossier) / d.nom).is_file():
+            raise HTTPException(400, f"copie introuvable : {d.nom}")
+
+        def restaurer_puis_envoyer(progres):
+            r = copies.restaurer(donnees, base, dossier, d.nom, auteur, progres=progres)
+            r["recupere"] = True  # la base a changé : l'interface recharge la page
+            try:
+                r["envoi"] = synchroniser(donnees, base, auteur, progres=progres, poste=poste)
+            except ErreurSynchro as e:  # restauré ici ; l'envoi se refera à la prochaine synchronisation
+                r["envoi"] = {"erreur": str(e)}
+            return r
+
+        if not travail.lancer(restaurer_puis_envoyer):
+            raise HTTPException(400, "une synchronisation est en cours : réessayer dans un instant")
+        return {"lance": True}
 
     # essayer une PR ------------------------------------------------------------------------------
     def essais_():

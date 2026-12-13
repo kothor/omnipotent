@@ -19,6 +19,9 @@ Exemples :
     python -m omnipotent lier <id> "Membres" <id>
 Après des modifications : « envoyer "message" » pour les partager.
 
+Copies de sauvegarde datées (dossier omnipotent-copies, à côté des données ; une par jour à l'ouverture
+de l'interface) : copie, copies (liste), restaurer-copie <nom>.
+
 Présence (Claude, avant de modifier depuis le cloud) :
     python -m omnipotent presence                       qui travaille en ce moment, et où
     python -m omnipotent presence poser                 « Claude travaille dans le cloud » (vu sur le PC)
@@ -92,12 +95,19 @@ def main(argv: list[str] | None = None) -> int:
     pas = sous.add_parser("pastille", help="voir ou changer la pastille d'un univers (couleur, symbole)")
     pas.add_argument("univers", nargs="?", help="sans univers : liste les pastilles")
     pas.add_argument("pastille", nargs="?", help="« 🟣 », « #c0392b », « #c0392b ☭ » ; vide (\"\") : celle par défaut")
+    cop = sous.add_parser("copie", help="faire une copie de sauvegarde datée des données (dossier omnipotent-copies)")
+    cop.add_argument("--raison", default="à la demande")
+    lis = sous.add_parser("copies", help="lister les copies de sauvegarde datées")
+    res = sous.add_parser("restaurer-copie", help="remettre les données dans l'état d'une copie de sauvegarde")
+    res.add_argument("nom", help="nom du fichier de la copie (voir « copies »), ex. copie-2026-12-13_175502.zip")
+    for c in (cop, lis, res):
+        c.add_argument("--dossier", help="dossier des copies (par défaut : omnipotent-copies, à côté des données)")
     rac = sous.add_parser("raccourci", help="Windows : raccourci « omnipotent » avec le logo")
     rac.add_argument("--sans-bureau", action="store_true", help="seulement dans le dossier d'omnipotent")
     _commandes_edition(sous)
     a = p.parse_args(argv)
     try:
-        if a.commande in MODIFIENT | {"envoyer", "synchroniser"}:
+        if a.commande in MODIFIENT | {"envoyer", "synchroniser", "restaurer-copie"}:
             _avertir_si_occupe(a)
         if a.commande == "presence":
             return _presence(a)
@@ -120,6 +130,8 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if a.commande == "pastille":
             return _pastille(a)
+        if a.commande in ("copie", "copies", "restaurer-copie"):
+            return _copies(a)
         if a.commande == "raccourci":
             from omnipotent.raccourci import ErreurRaccourci, creer_raccourcis
             try:
@@ -160,6 +172,35 @@ def main(argv: list[str] | None = None) -> int:
                                                      None if a.massif else ENVOI_MASSIF)
                   else "Aucun changement à envoyer.")
     except (ErreurSynchro, ed.ErreurEdition) as e:
+        print(e, file=sys.stderr)
+        return 1
+    return 0
+
+
+def _taille(octets: int) -> str:
+    return f"{octets / 1e6:.0f} Mo" if octets >= 1e6 else f"{octets / 1e3:.0f} ko"
+
+
+def _copies(a) -> int:
+    from omnipotent import copies
+    dossier = Path(a.dossier) if a.dossier else copies.dossier_par_defaut(a.donnees)
+    try:
+        if a.commande == "copie":
+            c = copies.faire_copie(a.donnees, a.base, dossier, a.raison)
+            effacees = copies.nettoyer(dossier)
+            print(f"Copie faite : {dossier / c['nom']} ({c['fiches']} fiches, {_taille(c['taille'])})"
+                  + (f" ; {len(effacees)} ancienne(s) effacée(s)" if effacees else ""))
+        elif a.commande == "copies":
+            liste = copies.lister(dossier)
+            for c in liste:
+                print(f"{c['nom']}  {c['fiches'] if c['fiches'] is not None else '?'} fiches  {_taille(c['taille'])}"
+                      f"  {c['raison']}")
+            print(f"{len(liste)} copie(s) dans {dossier}")
+        else:
+            r = copies.restaurer(a.donnees, a.base, dossier, a.nom)
+            print(f"Données remises dans l'état de {a.nom} ({r['copie']['fiches']} fiches). État d'avant gardé dans "
+                  f"{r['avant']['nom']}. Pour partager la restauration : « envoyer » (ou « synchroniser »).")
+    except (copies.ErreurCopie, ErreurSynchro) as e:
         print(e, file=sys.stderr)
         return 1
     return 0
@@ -302,7 +343,7 @@ def _interface(a) -> int:
     lecture = [] if info_essai() is None else [RACINE.parent.parent.parent / "omnipotent-donnees" / "fichiers"]
     app = creer_app(a.base, donnees, a.auteur, recuperer_au_demarrage=a.recuperer, arreter=arreter,
                     sauvegarde_auto=a.sauvegarde_auto * 60 or None, poste=_poste(a), essais=essais,
-                    fichiers_lecture=lecture)
+                    fichiers_lecture=lecture, copie_quotidienne=True)
     serveur = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=a.port, log_level="warning",
                                             log_config=None))
     print(f"Interface sur {url} (bouton « Quitter » ou Ctrl+C pour arrêter)")
