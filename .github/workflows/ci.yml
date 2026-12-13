@@ -63,10 +63,11 @@ jobs:
       - run: pip install -e ".[dev]"
       - name: Contrôle du style (ruff)
         run: ruff check .
-      - name: Tests (pytest)
+      - name: Tests (pytest, en parallèle)
+        # -n auto : un processus de test par cœur de la machine (pytest-xdist) ; --durations : les plus lents
         run: |
           set -o pipefail
-          pytest -v -rA --color=yes | tee pytest.log
+          pytest -n auto -rA --durations=15 --color=yes | tee pytest.log
       - name: Résumé des tests
         if: always()
         run: |
@@ -77,8 +78,8 @@ jobs:
             echo
             echo "| Test | Résultat |"
             echo "|---|---|"
-            sed -E 's/\x1b\[[0-9;]*m//g' pytest.log | grep -E "^tests/.*(PASSED|FAILED|ERROR)" \
-              | sed -E 's/ +\[ *[0-9]+%\]//; s/^(.*) (PASSED|FAILED|ERROR)$/| `\1` | \2 |/'
+            sed -E 's/\x1b\[[0-9;]*m//g' pytest.log | grep -E "^(PASSED|FAILED|ERROR) " \
+              | sed -E 's/^([A-Z]+) ([^ ]+).*$/| `\2` | \1 |/'
           } >> "$GITHUB_STEP_SUMMARY"
   interface:
     # l'interface construite (omnipotent/statique) n'est plus committée par les PR : l'action « Après fusion »

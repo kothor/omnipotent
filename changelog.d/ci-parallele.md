@@ -1,0 +1,1 @@
+- Tests en parallèle (demandé par Kothor) : la vérification automatique de GitHub lance les tests sur tous les cœurs de la machine à la fois ; une PR qui touche aux fichiers est vérifiée bien plus vite, sans rien vérifier de moins.
