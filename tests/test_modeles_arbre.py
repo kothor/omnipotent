@@ -220,3 +220,25 @@ def test_blocs_par_regle_sans_les_proprietes_inutiles():
     assert fac == ["univers", "A1/Histoire", "A2/Factions"]  # même nom : la base précise
     assert caches == {"obligatoire": 0, "facultatif": 1, "interdit": 1}
     assert ajout == ["interdit-vide"] and "jamais" in avec_ajout
+
+
+def test_un_sous_modele_ne_peut_que_durcir_une_regle_heritee(cx):
+    """Une naissance est un événement : ce qu'Événement exige ou interdit vaut pour elle. Elle peut exiger ce
+    qu'Événement laisse facultatif, pas l'inverse. Un parent qui durcit efface la règle contraire du
+    sous-modèle ; un modèle rangé sous un parent plus strict en prend les règles."""
+    e = ed.Edition(cx, "Kothor")
+    e.creer_modele("Naissance", "Événement")
+    e.regler_liens("Naissance", {"champ:fin": "interdit", "axe:sorte": "obligatoire"})  # durcir : oui
+    e.regler_liens("Événement", {"champ:début": "obligatoire"})
+    with pytest.raises(ed.ErreurEdition, match="ne peut pas l'assouplir"):
+        e.regler_liens("Naissance", {"champ:début": "facultatif"})
+    debut = _prop(modeles.modele(cx, "Naissance"), "champ:début")
+    assert (debut["regle"], debut["imposee"]) == ("obligatoire", "obligatoire")
+    assert _prop(modeles.modele(cx, "Naissance"), "champ:fin")["imposee"] is None
+    e.regler_liens("Événement", {"champ:fin": "obligatoire"})  # le parent durcit dans l'autre sens
+    assert modeles.regle(cx, "Naissance", "champ:fin") == "obligatoire"
+    assert "règle « champ fin » : héritée" in ed.historique(cx, "type:Naissance")[0]["resume"]
+    e.creer_modele("Libre")
+    e.regler_liens("Libre", {"axe:sorte": "interdit"})
+    e.deplacer_modele("Libre", "Naissance")  # sous Naissance, la sorte est obligatoire
+    assert modeles.regle(cx, "Libre", "axe:sorte") == "obligatoire"

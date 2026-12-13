@@ -265,6 +265,30 @@ def _totaux(cx: sqlite3.Connection, types_ids: list[str]) -> dict[str, int]:
         types_ids)}
 
 
+def imposee(types, propres, tid: str, k: tuple) -> tuple[str, str] | None:
+    """(règle, modèle qui la pose) quand le parent de ``tid`` rend cette propriété obligatoire ou interdite :
+    un sous-modèle ne peut que durcir une règle héritée (une naissance est un événement : ce qu'Événement
+    exige ou interdit vaut pour elle), pas l'assouplir. None : le sous-modèle choisit librement."""
+    parent = types[tid]["parent"]
+    if not parent:
+        return None
+    regle_, ou = _effective(types, propres, parent, k)
+    return (regle_, ou) if regle_ != PAR_DEFAUT and ou else None
+
+
+def regles_en_conflit(cx: sqlite3.Connection, tid: str) -> list[tuple[str, tuple]]:
+    """Règles posées sur ``tid`` ou ses sous-modèles qui contredisent une règle imposée par un parent :
+    [(modèle, clé)], à retirer après qu'un parent a durci une règle ou qu'un modèle a été rangé ailleurs."""
+    types, propres = _types(cx), _regles_propres(cx)
+    res = []
+    for t in _descendance(types, tid):  # les parents d'abord : un conflit retiré en haut ne change pas le bas
+        for k, regle_ in propres.get(t, {}).items():
+            imp = imposee(types, propres, t, k)
+            if imp and imp[0] != regle_:
+                res.append((t, k))
+    return res
+
+
 def _juger(types, propres, tid: str, famille: list[str], k: tuple, compte, totaux: dict[str, int]) -> dict:
     """Règle d'une propriété pour ce type, d'où elle vient, et combien de fiches du type (sous-types compris)
     l'ont et sont en défaut. ``compte(t)`` : nombre de fiches du type ``t`` (lui seul) qui l'ont."""
@@ -282,6 +306,7 @@ def _juger(types, propres, tid: str, famille: list[str], k: tuple, compte, totau
     return {"regle": regle_, "propre": propres.get(tid, {}).get(k),
             "herite_de": types[ou]["code"] if ou and ou != tid else None,
             "heritee": heritee, "heritee_de": types[heritee_de]["code"] if heritee_de else None,
+            "imposee": heritee if parent and heritee != PAR_DEFAUT and heritee_de else None,
             "fiches": n_ont, "sans": sum(totaux.values()) - n_ont, "defauts": defauts}
 
 

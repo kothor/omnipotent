@@ -50,6 +50,7 @@
 
   function origine(p) {
     if (p.propre) return m.parent ? `réglé ici (le parent dit : ${p.heritee})` : "réglé ici";
+    if (p.imposee) return `🔒 imposé par ${nomType(p.heritee_de)}`;
     return p.herite_de ? `hérité de ${nomType(p.herite_de)}` : "aucune règle posée";
   }
   const nomType = (code) => {
@@ -91,10 +92,11 @@
             <span class="origine">{origine(p)}</span>
             <span class="choix">
               {#each CHOIX as c (c)}
-                <button class:actif={p.regle === c} disabled={envoi || p.regle === c}
+                <button class:actif={p.regle === c} disabled={envoi || p.regle === c || (p.imposee && c !== p.imposee)}
+                        title={p.imposee && c !== p.imposee ? `Imposé par « ${nomType(p.heritee_de)} » : un sous-modèle ne peut pas l'assouplir` : ""}
                         onclick={() => regler(p, c)}>{BOUTONS[c]}</button>
               {/each}
-              {#if p.propre && m.parent}
+              {#if p.propre && m.parent && !p.imposee}
                 <button class="lien" disabled={envoi} onclick={() => regler(p, null)}
                         title={`Revenir à la règle de « ${nomType(m.parent)} » (${p.heritee})`}>↺ comme le parent</button>
               {/if}

@@ -1579,25 +1579,47 @@ class Edition:
                     a_poser[modeles.lire_cle(self.cx, lien)] = regle
             except modeles.ErreurModele as e:
                 raise ErreurEdition(str(e)) from None
+            types, propres = modeles._types(self.cx), modeles._regles_propres(self.cx)
+            for lien, regle in regles.items():
+                imp = modeles.imposee(types, propres, tid, modeles.lire_cle(self.cx, lien))
+                if regle is not None and imp and regle != imp[0]:
+                    raise ErreurEdition(
+                        f"« {modeles.libelle_lien(self.cx, lien)} » est {imp[0]} pour « {types[imp[1]]['code']} » : "
+                        f"un sous-modèle ne peut pas l'assouplir (à changer sur « {types[imp[1]]['code']} »)")
             avant = self._etat(tid)
-            for (tr, sens), regle in a_poser.items():
-                if tr.startswith("#"):  # classement (« #axe », code) ou champ (« #champ », code)
-                    self.cx.execute("DELETE FROM regle_propriete WHERE type_id=? AND nature=? AND code=?",
-                                    (tid, tr[1:], sens))
-                    if regle is not None:
-                        self.cx.execute("INSERT INTO regle_propriete (type_id, nature, code, regle) VALUES (?,?,?,?)",
-                                        (tid, tr[1:], sens, regle))
-                    continue
-                self.cx.execute("DELETE FROM regle_lien WHERE type_id=? AND type_relation_id=? AND sens=?",
-                                (tid, tr, sens))
-                if regle is not None:
-                    self.cx.execute("INSERT INTO regle_lien (type_id, type_relation_id, sens, regle) VALUES (?,?,?,?)",
-                                    (tid, tr, sens, regle))
+            for k, regle in a_poser.items():
+                self._ecrire_regle(tid, k, regle)
             apres = self._etat(tid)
             if apres != avant:
                 self._historiser(tid, "modification", avant, apres)
+            self._retirer_conflits(tid)
             return tid
         return self._transaction(faire)
+
+    def _ecrire_regle(self, tid: str, k: tuple, regle: str | None) -> None:
+        tr, sens = k
+        if tr.startswith("#"):  # classement (« #axe », code) ou champ (« #champ », code)
+            self.cx.execute("DELETE FROM regle_propriete WHERE type_id=? AND nature=? AND code=?", (tid, tr[1:], sens))
+            if regle is not None:
+                self.cx.execute("INSERT INTO regle_propriete (type_id, nature, code, regle) VALUES (?,?,?,?)",
+                                (tid, tr[1:], sens, regle))
+            return
+        self.cx.execute("DELETE FROM regle_lien WHERE type_id=? AND type_relation_id=? AND sens=?", (tid, tr, sens))
+        if regle is not None:
+            self.cx.execute("INSERT INTO regle_lien (type_id, type_relation_id, sens, regle) VALUES (?,?,?,?)",
+                            (tid, tr, sens, regle))
+
+    def _retirer_conflits(self, tid: str) -> None:
+        """Retire, sur ``tid`` et ses sous-modèles, les règles qu'un parent rend impossibles (il a durci la
+        règle, ou le modèle a été rangé ailleurs) : le sous-modèle reprend la règle imposée."""
+        par_modele: dict[str, list[tuple]] = {}
+        for t, k in modeles.regles_en_conflit(self.cx, tid):
+            par_modele.setdefault(t, []).append(k)
+        for t, cles in par_modele.items():
+            avant = self._etat(t)
+            for k in cles:
+                self._ecrire_regle(t, k, None)
+            self._historiser(t, "modification", avant, self._etat(t))
 
     def creer_modele(self, nom: str, parent: str | None = None, note: str | None = None) -> str:
         """Nouveau modèle (un type de fiche), sous ``parent`` s'il est donné : il en hérite toutes les règles.
@@ -1636,6 +1658,7 @@ class Edition:
             if apres == avant:
                 raise ErreurEdition("rien à modifier")
             self._historiser(tid, "modification", avant, apres)
+            self._retirer_conflits(tid)  # rangé sous un modèle plus strict : il en prend les règles imposées
             return tid
         return self._transaction(faire)
 
