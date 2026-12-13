@@ -58,39 +58,39 @@ def test_categories_rangees_par_axe_de_leur_racine(cx):
 
 
 def test_naissance_et_mort_par_date_et_lieu(cx):
-    f = ed.fiche(cx, ed.resoudre(cx, "Nestor Makhno"))
+    f = ed.fiche(cx, ed.resoudre(cx, "Talike Panipo"))
     naissance, mort = f["relations"]["Naissance"], f["relations"]["Mort"]
     assert naissance["role"] == "debut" and mort["role"] == "fin"
     assert naissance["objets"][0]["date"] == "1888-11-07"
-    assert [x["nom"] for x in naissance["objets"][0]["lieux"]] == ["Europe de l’est"]
-    assert [x["nom"] for x in mort["objets"][0]["lieux"]] == ["Europe de l’ouest"]
+    assert [x["nom"] for x in naissance["objets"][0]["lieux"]] == ["Peroro de l’est"]
+    assert [x["nom"] for x in mort["objets"][0]["lieux"]] == ["Peroro de l’gukiv"]
     # le lieu de naissance n'est plus répété à part : il est avec la naissance
     assert "Lieu de naissance" not in f["relations"] and "Lieu de mort" not in f["relations"]
     assert f["periode"] == {"debut": "1888-11-07", "fin": "1934", "propre": False}
 
 
 def test_dates_d_un_evenement_en_tete(cx):
-    f = ed.fiche(cx, ed.resoudre(cx, "Mort de Nestor Makhno"))
+    f = ed.fiche(cx, ed.resoudre(cx, "Mort de Talike Panipo"))
     assert f["periode"] == {"debut": "1934", "fin": None, "propre": True}
 
 
 def test_filtre_par_univers(cx):
     organiser(cx, CONFIG)
-    makhno, irak = ed.resoudre(cx, "Nestor Makhno"), ed.resoudre(cx, "Komoutch")
-    cx.execute("INSERT INTO classement (objet_id, terme_id) VALUES (?, 'terme:categories-notion:Thanarchy')", (makhno,))
+    perso, faction = ed.resoudre(cx, "Talike Panipo"), ed.resoudre(cx, "Lidipage")
+    cx.execute("INSERT INTO classement (objet_id, terme_id) VALUES (?, 'terme:categories-notion:Thanarchy')", (perso,))
     cx.execute("INSERT INTO classement (objet_id, terme_id) VALUES (?, 'terme:categories-notion:Univers réels')",
-               (makhno,))
+               (perso,))
     cx.execute("INSERT INTO classement (objet_id, terme_id) VALUES (?, 'terme:categories-notion:Univers réels')",
-               (irak,))
+               (faction,))
     # la fiche montre l'univers le plus précis
-    assert ed.fiche(cx, makhno)["univers"] == ["Thanarchy"]
+    assert ed.fiche(cx, perso)["univers"] == ["Thanarchy"]
     # « Univers réels » comprend ses sous-univers ; « Thanarchy » seulement les siennes
     comptes = {t["code"]: t["objets"] for t in ed.lister_types(cx, "Univers réels")}
     assert comptes["Personnage"] == 1 and comptes["Faction"] == 1
     assert {t["code"]: t["objets"] for t in ed.lister_types(cx, "Thanarchy")}.get("Faction", 0) == 0
-    assert [x["nom"] for x in vues.tableau(cx, "Personnage", univers="Thanarchy")["lignes"]] == ["Nestor Makhno"]
-    assert ed.chercher(cx, "Makhno", univers="Thanarchy")[0]["nom"] == "Nestor Makhno"
-    assert not [r for r in ed.chercher(cx, "Komoutch", univers="Thanarchy")]
+    assert [x["nom"] for x in vues.tableau(cx, "Personnage", univers="Thanarchy")["lignes"]] == ["Talike Panipo"]
+    assert ed.chercher(cx, "Panipo", univers="Thanarchy")[0]["nom"] == "Talike Panipo"
+    assert not [r for r in ed.chercher(cx, "Lidipage", univers="Thanarchy")]
     assert vues.tableau(cx, "Personnage", univers=ed.SANS_UNIVERS)["total"] == 0
     assert vues.tableau(cx, "Événement", univers=ed.SANS_UNIVERS)["total"] == vues.tableau(cx, "Événement")["total"]
     # filtre de vue « a le terme » : sous-termes compris
@@ -117,16 +117,16 @@ def test_api_univers(tmp_path):
 
 def test_fiches_liees_en_chronologie(cx):
     """Les fiches liées datées viennent dans l'ordre chronologique, avec leur date."""
-    f = ed.fiche(cx, ed.resoudre(cx, "Territoire russe européen"))
+    f = ed.fiche(cx, ed.resoudre(cx, "Territoire rosum perafuca"))
     g = f["relations_entrantes"]["Événements"]
     dates = [x.get("date") for x in g["objets"]]
     assert dates[:4] == ["1917-11-07", "1918-01-09", "1918-05-14", "1918-06-08"]
-    assert g["objets"][0]["nom"] == "Guerre civile russe"
+    assert g["objets"][0]["nom"] == "Guerre dozoni rosum"
 
 
 def test_lien_deja_affiche_pas_repete_en_entrant(cx):
-    """Makhno → Mort → « Mort de Makhno », qui le lie en retour (Personnages) : affiché une seule fois."""
-    f = ed.fiche(cx, ed.resoudre(cx, "Nestor Makhno"))
+    """Panipo → Mort → « Mort de Talike Panipo », qui le lie en retour (Personnages) : affiché une seule fois."""
+    f = ed.fiche(cx, ed.resoudre(cx, "Talike Panipo"))
     sortants = {x["id"] for g in f["relations"].values() for x in g["objets"]}
     entrants = {x["id"] for g in f["relations_entrantes"].values() for x in g["objets"]}
     assert not sortants & entrants
