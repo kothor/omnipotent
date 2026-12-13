@@ -6,6 +6,7 @@
   import Fiche from "./Fiche.svelte";
   import Nouveau from "./Nouveau.svelte";
   import Modeles from "./Modeles.svelte";
+  import { enfantsParParent, racines } from "./types.js";
   import Essais from "./Essais.svelte";
   import Copies from "./Copies.svelte";
   import Pastille from "./Pastille.svelte";
@@ -89,14 +90,18 @@
     if (etat.travail?.en_cours) suivre();
   }, 15000);
 
-  // arbre des types : racines, puis sous-types ; total = objets du type et de ses sous-types
+  // arbre des types : racines, puis sous-types ; total = objets du type et de ses sous-types. Les éléments
+  // spéciaux (Calendrier, Ligne temporelle, Source) sont à part, sous les univers, même ordre que « Modèles »
   let arbre = $derived.by(() => {
-    const enfants = {};
-    for (const t of types) (enfants[t.parent ?? ""] ??= []).push(t);
+    const enfants = enfantsParParent(types);
     const total = (t) => t.objets + (enfants[t.code] ?? []).reduce((s, e) => s + total(e), 0);
-    return (enfants[""] ?? []).map((t) => ({ ...t, total: total(t), enfants: enfants[t.code] ?? [] }))
-      .filter((t) => t.total > 0 && t.code !== "Type")
-      .sort((a, b) => a.code.localeCompare(b.code, "fr"));
+    const avecTotal = (t) => ({ ...t, total: total(t), enfants: enfants[t.code] ?? [] });
+    const { ordinaires, speciaux } = racines(types);
+    return {
+      ordinaires: ordinaires.map(avecTotal).filter((t) => t.total > 0),
+      // « Type » (la fiche de chaque modèle) n'est montré que dans « Modèles » ; un spécial vide reste visible
+      speciaux: speciaux.map(avecTotal).filter((t) => t.code !== "Type"),
+    };
   });
 
   $effect(() => {
@@ -160,7 +165,7 @@
   <aside>
     <a class="logo" href="#/"><img src="/logo.svg" alt="" />omnipotent</a>
     <nav>
-      {#each arbre as t (t.code)}
+      {#snippet ligneType(t)}
         <div class="type">
           {#if t.enfants.length}
             <button class="pli" onclick={() => (ouverts[t.code] = !ouverts[t.code])}>{ouverts[t.code] ? "▾" : "▸"}</button>
@@ -177,7 +182,10 @@
             </div>
           {/each}
         {/if}
-      {/each}
+      {/snippet}
+      {#each arbre.ordinaires as t (t.code)}{@render ligneType(t)}{/each}
+      <!-- éléments spéciaux : ils décrivent le monde sans en être des fiches ; même ordre que dans « Modèles » -->
+      <div class="speciaux" title="Univers, calendriers, lignes temporelles, sources : ils servent à décrire le monde">Éléments spéciaux</div>
       <!-- les univers, comme les types : chacun ouvre la liste de ses fiches (tous types, sous-univers compris) -->
       {#if listeUnivers.length}
         <div class="type">
@@ -194,6 +202,8 @@
           {/each}
         {/if}
       {/if}
+      {#each arbre.speciaux as t (t.code)}{@render ligneType(t)}{/each}
+      <div class="separateur"></div>
       <div class="type">
         <span class="pli"></span>
         <a href="#/modeles" class:actif={route.page === "modeles" || route.page === "modele"}>⚙ Modèles</a>

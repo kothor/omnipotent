@@ -4,6 +4,7 @@
   // un autre en le glissant dessus (ou sur « Racine »).
   import { api } from "./api.js";
   import Modele from "./Modele.svelte";
+  import { enfantsParParent, racines } from "./types.js";
 
   let { types = [], choisi = null, version = 0 } = $props();
   let ouverts = $state({});      // {code: true} branches dépliées
@@ -14,12 +15,7 @@
   let glisse = $state(null);     // code du modèle qu'on déplace
   let survol = $state(null);     // code de la ligne survolée pendant le glisser ("" : racine)
 
-  const enfants = $derived.by(() => {
-    const e = {};
-    for (const t of types) (e[t.parent ?? ""] ??= []).push(t);
-    for (const k in e) e[k].sort((a, b) => (a.libelle ?? a.code).localeCompare(b.libelle ?? b.code, "fr"));
-    return e;
-  });
+  const enfants = $derived(enfantsParParent(types));
   const parCode = $derived(Object.fromEntries(types.map((t) => [t.code, t])));
   // l'adresse peut donner le nom affiché (« #/modele/Histoire ») au lieu du code (« Événement »)
   const code = $derived(parCode[choisi] ? choisi : types.find((t) => t.libelle === choisi)?.code ?? choisi);
@@ -43,16 +39,21 @@
     return res;
   });
 
+  // deux arbres, rangés comme la barre de gauche : les modèles ordinaires, puis les éléments spéciaux
   const lignes = $derived.by(() => {
-    const res = [];
-    const parcourir = (parent, profondeur) => {
-      for (const t of enfants[parent] ?? []) {
-        res.push({ ...t, profondeur, branche: !!enfants[t.code]?.length });
-        if (ouverts[t.code]) parcourir(t.code, profondeur + 1);
-      }
+    const deplier = (liste) => {
+      const res = [];
+      const parcourir = (ts, profondeur) => {
+        for (const t of ts) {
+          res.push({ ...t, profondeur, branche: !!enfants[t.code]?.length });
+          if (ouverts[t.code]) parcourir(enfants[t.code] ?? [], profondeur + 1);
+        }
+      };
+      parcourir(liste, 0);
+      return res;
     };
-    parcourir("", 0);
-    return res;
+    const { ordinaires, speciaux } = racines(types);
+    return { ordinaires: deplier(ordinaires), speciaux: deplier(speciaux) };
   });
 
   const lien = (code) => "#/modele/" + encodeURIComponent(code);
@@ -99,6 +100,34 @@
   const nomDe = (code) => parCode[code]?.libelle ?? code;
 </script>
 
+<!-- une ligne de l'arbre (modèles ordinaires et éléments spéciaux) -->
+{#snippet noeud(t)}
+  <li class="noeud" class:choisi={t.code === code} class:survol={survol === t.code}
+      style={`padding-left: ${4 + t.profondeur * 16}px`}
+      draggable="true"
+      ondragstart={(e) => { glisse = t.code; e.dataTransfer.effectAllowed = "move"; }}
+      ondragend={() => { glisse = null; survol = null; }}
+      ondragover={(e) => { if (accepte(t.code)) { e.preventDefault(); survol = t.code; } }}
+      ondragleave={() => { if (survol === t.code) survol = null; }}
+      ondrop={(e) => { e.preventDefault(); deposer(t.code); }}>
+    {#if t.branche}
+      <button class="pli" onclick={() => (ouverts[t.code] = !ouverts[t.code])}
+              title={ouverts[t.code] ? "Replier" : "Déplier"}>{ouverts[t.code] ? "▾" : "▸"}</button>
+    {:else}<span class="pli"></span>{/if}
+    <a href={lien(t.code)}>{t.libelle ?? t.code}</a>
+    <span class="discret" title={t.branche ? `${t.objets} directement dans ce modèle, le reste dans ses sous-modèles` : ""}>{totaux[t.code]}</span>
+    <button class="plus" onclick={() => commencerCreation(t.code)} title={`Créer un sous-modèle de « ${t.libelle ?? t.code} »`}>+</button>
+  </li>
+  {#if creationSous === t.code}
+    <li style={`padding-left: ${20 + (t.profondeur + 1) * 16}px`}>
+      <!-- svelte-ignore a11y_autofocus -->
+      <input class="nouveau-modele" placeholder="Nom du sous-modèle" bind:value={nom} autofocus
+             onkeydown={(e) => { if (e.key === "Enter") creer(); if (e.key === "Escape") creationSous = null; }}
+             onblur={() => { if (!nom.trim()) creationSous = null; }} />
+    </li>
+  {/if}
+{/snippet}
+
 <div class="ecran-modeles">
   <nav class="arbre-modeles">
     <h1>Modèles</h1>
@@ -107,32 +136,7 @@
     {#if erreur}<p class="erreur">{erreur}</p>{/if}
     {#if message}<p class="ok">{message}</p>{/if}
     <ul>
-      {#each lignes as t (t.code)}
-        <li class="noeud" class:choisi={t.code === code} class:survol={survol === t.code}
-            style={`padding-left: ${4 + t.profondeur * 16}px`}
-            draggable="true"
-            ondragstart={(e) => { glisse = t.code; e.dataTransfer.effectAllowed = "move"; }}
-            ondragend={() => { glisse = null; survol = null; }}
-            ondragover={(e) => { if (accepte(t.code)) { e.preventDefault(); survol = t.code; } }}
-            ondragleave={() => { if (survol === t.code) survol = null; }}
-            ondrop={(e) => { e.preventDefault(); deposer(t.code); }}>
-          {#if t.branche}
-            <button class="pli" onclick={() => (ouverts[t.code] = !ouverts[t.code])}
-                    title={ouverts[t.code] ? "Replier" : "Déplier"}>{ouverts[t.code] ? "▾" : "▸"}</button>
-          {:else}<span class="pli"></span>{/if}
-          <a href={lien(t.code)}>{t.libelle ?? t.code}</a>
-          <span class="discret" title={t.branche ? `${t.objets} directement dans ce modèle, le reste dans ses sous-modèles` : ""}>{totaux[t.code]}</span>
-          <button class="plus" onclick={() => commencerCreation(t.code)} title={`Créer un sous-modèle de « ${t.libelle ?? t.code} »`}>+</button>
-        </li>
-        {#if creationSous === t.code}
-          <li style={`padding-left: ${20 + (t.profondeur + 1) * 16}px`}>
-            <!-- svelte-ignore a11y_autofocus -->
-            <input class="nouveau-modele" placeholder="Nom du sous-modèle" bind:value={nom} autofocus
-                   onkeydown={(e) => { if (e.key === "Enter") creer(); if (e.key === "Escape") creationSous = null; }}
-                   onblur={() => { if (!nom.trim()) creationSous = null; }} />
-          </li>
-        {/if}
-      {/each}
+      {#each lignes.ordinaires as t (t.code)}{@render noeud(t)}{/each}
       {#if creationSous === ""}
         <li>
           <!-- svelte-ignore a11y_autofocus -->
@@ -148,6 +152,13 @@
          ondrop={(e) => { e.preventDefault(); deposer(""); }} role="list">
       {#if glisse}Déposer ici : modèle racine{:else}<button class="lien" onclick={() => commencerCreation("")}>+ Nouveau modèle racine</button>{/if}
     </div>
+    {#if lignes.speciaux.length}
+      <!-- même ordre que la barre de gauche ; « Type » = la fiche de chaque modèle (son nom, son historique) -->
+      <h2 class="speciaux" title="Ils servent à décrire le monde sans en être des fiches">Éléments spéciaux</h2>
+      <ul>
+        {#each lignes.speciaux as t (t.code)}{@render noeud(t)}{/each}
+      </ul>
+    {/if}
   </nav>
 
   <section class="detail-modele">

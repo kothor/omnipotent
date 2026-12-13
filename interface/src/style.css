@@ -250,3 +250,9 @@ ul.arbre-modeles { list-style: none; padding: 0; line-height: 1.7; }
 .detail-modele .aide-glisser { margin: 4px 0 0; font-size: 0.85em; }
 .ajout-propriete { margin: 12px 0 30px; }
 .ajout-propriete input { min-width: 320px; }
+/* éléments spéciaux (Univers, Calendrier, Ligne temporelle, Source…) : à part, sous les modèles ordinaires */
+aside .speciaux, .arbre-modeles h2.speciaux {
+  margin: 14px 0 4px; padding-top: 8px; border-top: 1px solid var(--bord);
+  font-size: 0.75em; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--discret);
+}
+aside .separateur { margin: 8px 0 6px; border-top: 1px solid var(--bord); }
