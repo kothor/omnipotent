@@ -1316,6 +1316,70 @@ class Edition:
             return s
         return self._transaction(faire)
 
+    def retyper(self, source_ref: str, ancien_ref: str, cible_ref: str, nouveau_ref: str) -> list[str]:
+        """Change le type d'un lien existant, en gardant ses dates et ses sources. ``nouveau_ref`` précédé de
+        « ~ » (ou donné par son libellé inverse) : le lien est aussi retourné (la cible devient la source).
+        Ex. ``retyper("France (3e)", "Membre de", "Empire colonial français", "Empire colonial")``.
+        Renvoie les fiches changées (celles qui portaient ou portent désormais le lien)."""
+        def faire() -> list[str]:
+            s, c = resoudre(self.cx, source_ref), resoudre(self.cx, cible_ref)
+            ancien, inv_a = self._type_relation(ancien_ref, s)
+            nouveau, inv_n = self._type_relation(nouveau_ref, s)
+            for tr in (ancien, nouveau):
+                self._pas_calcule(tr)
+            vs, vc = (c, s) if inv_a else (s, c)
+            r = self.cx.execute("SELECT id FROM relation WHERE type_relation_id=? AND source_id=? AND cible_id=?",
+                                (ancien, vs, vc)).fetchone()
+            if not r:
+                raise ErreurEdition("ce lien n'existe pas")
+            ns, nc = (c, s) if inv_n else (s, c)
+            if self.cx.execute("SELECT symetrique FROM type_relation WHERE id=?", (nouveau,)).fetchone()[0]:
+                ns, nc = min(ns, nc), max(ns, nc)
+            if (ns, nc, nouveau) == (vs, vc, ancien):
+                raise ErreurEdition("rien à changer")
+            if self.cx.execute("SELECT 1 FROM relation WHERE type_relation_id=? AND source_id=? AND cible_id=?",
+                               (nouveau, ns, nc)).fetchone():
+                raise ErreurEdition("ce lien existe déjà avec le nouveau type : retirer plutôt l'ancien (delier)")
+            touchees = list(dict.fromkeys([vs, ns]))
+            avant = {o: self._etat(o) for o in touchees}
+            ordre = self.cx.execute("SELECT coalesce(max(ordre), -1) + 1 FROM relation WHERE source_id=? "
+                                    "AND type_relation_id=?", (ns, nouveau)).fetchone()[0]
+            self.cx.execute("UPDATE relation SET type_relation_id=?, source_id=?, cible_id=?, ordre=? WHERE id=?",
+                            (nouveau, ns, nc, ordre, r[0]))
+            self._pas_reciproque(nouveau, ns, nc)
+            for o in touchees:
+                self._recalculer(calculs.concernes(self.cx, o, ancien), deja_historisee=o)
+                self._recalculer(calculs.concernes(self.cx, o, nouveau), deja_historisee=o)
+                self._historiser(o, "modification", avant[o], self._etat(o))
+            return touchees
+        return self._transaction(faire)
+
+    def creer_type_relation(self, code: str, libelle: str, inverse: str | None = None, symetrique: bool = False,
+                            sans_reciproque: bool = False) -> str:
+        """Nouveau type de lien, rangé dans le catalogue (catalogues/type_relation.jsonl). ``inverse`` : son nom
+        vu depuis la cible (« Membre de » pour « Membres ») ; un lien symétrique n'en a pas."""
+        def faire() -> str:
+            code_, libelle_ = code.strip(), libelle.strip()
+            inverse_ = (inverse or "").strip() or None
+            if not code_ or not libelle_:
+                raise ErreurEdition("le code et le libellé sont obligatoires")
+            if code_.startswith(INVERSE):
+                raise ErreurEdition(f"un code ne commence pas par « {INVERSE} »")
+            if symetrique and (inverse_ or sans_reciproque):
+                raise ErreurEdition("un lien symétrique n'a ni libellé inverse ni sens unique")
+            if self.cx.execute("SELECT 1 FROM type_relation WHERE code = ? COLLATE NOCASE", (code_,)).fetchone():
+                raise ErreurEdition(f"le type de lien « {code_} » existe déjà")
+            for nom in filter(None, (libelle_, inverse_)):
+                if self.cx.execute("SELECT 1 FROM type_relation WHERE code = ?1 COLLATE NOCASE OR libelle = ?1 "
+                                   "COLLATE NOCASE OR libelle_inverse = ?1 COLLATE NOCASE", (nom,)).fetchone():
+                    raise ErreurEdition(f"« {nom} » nomme déjà un autre type de lien : choisir un autre nom")
+            tid = "rel:" + code_
+            self.cx.execute("INSERT INTO type_relation (id, code, libelle, libelle_inverse, symetrique, "
+                            "sans_reciproque) VALUES (?,?,?,?,?,?)",
+                            (tid, code_, libelle_, inverse_, int(symetrique), int(sans_reciproque)))
+            return tid
+        return self._transaction(faire)
+
     def supprimer(self, ref: str) -> str:
         """Met la fiche à la corbeille : masquée partout, mais gardée (liens et historique compris)."""
         def faire() -> str:
