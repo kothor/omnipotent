@@ -156,3 +156,29 @@ def test_interface_propose_la_colonne_et_le_filtre():
     assert 'divergence: [["egal", "est"]]' in src
     assert "<option>oui</option><option>non</option><option>sans date</option>" in src
     assert 'c.sorte === "divergence"' in src
+
+
+# -- l'univers Thanarchy reçoit ce qui existait à la divergence (sans tag) ------------------------------
+
+def test_univers_thanarchy_montre_les_fiches_existantes_a_la_divergence(cx):
+    noms = {li["nom"] for li in vues.tableau(cx, "*", univers="Thanarchy", limite=500)["lignes"]}
+    assert {"Faction toujours là", "Faction finie en 2015", "Période ouverte (1980–)"} <= noms
+    assert not noms & {"Talike Panipo", "Faction sans date", "Élection de 1981", "Faction hors univers réels"}
+    # même chose avec le filtre « Univers (noms) est dans l'univers Thanarchy », et son contraire
+    filtre = {"sorte": "univers", "op": "a", "valeur": "Thanarchy"}
+    assert {li["nom"] for li in vues.tableau(cx, "*", filtres=[filtre], limite=500)["lignes"]} == noms
+    contraire = vues.tableau(cx, "Faction", filtres=[{**filtre, "op": "na_pas"}], limite=500)
+    assert "Faction sans date" in {li["nom"] for li in contraire["lignes"]}
+    assert "Faction toujours là" not in {li["nom"] for li in contraire["lignes"]}
+
+
+def test_compte_de_l_univers_et_des_types(cx):
+    univers = {u["libelle"]: u for u in ed.lister_univers(cx)}
+    assert univers["Thanarchy"]["total"] == 3  # aucune fiche classée Thanarchy : les 3 « oui » reçues
+    assert univers["Thanarchy"]["fiches"] == 0
+    types = {t["code"]: t["objets"] for t in ed.lister_types(cx, "Thanarchy")}
+    assert types["Faction"] == 2 and types["Période"] == 1
+
+
+def test_recherche_dans_l_univers_thanarchy(cx):
+    assert [r["nom"] for r in ed.chercher(cx, "Faction toujours", univers="Thanarchy")] == ["Faction toujours là"]

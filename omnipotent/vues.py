@@ -110,6 +110,9 @@ def _divergence(cx, code: str, memo: dict) -> dict[str, str]:
 def _condition(cx, types: list[str], f: dict, memo: dict | None = None) -> tuple[str, list]:
     """Condition SQL (sur l'objet « o ») d'un filtre."""
     sorte, op, valeur = f.get("sorte"), f.get("op", "contient"), f.get("valeur") or ""
+    if sorte == "univers" and op in ("a", "na_pas") and valeur:  # comme la barre de gauche (lignes temporelles)
+        cond, p = ed.condition_univers(cx, valeur)
+        return (("NOT " + cond) if op == "na_pas" else cond, p)
     if sorte == "univers":  # les univers sont les termes d'un axe
         sorte, f = "axe", {**f, "code": AXE_UNIVERS}
     like = "%" + valeur.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"

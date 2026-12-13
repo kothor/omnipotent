@@ -36,13 +36,13 @@ def lignes(cx: sqlite3.Connection) -> list[dict]:
     giga, reste, precision}. Le libellé est celui du terme d'univers de la ligne."""
     res = []
     for r in cx.execute(
-            "SELECT t.libelle, p.libelle, p.id, l.divergence_giga, l.divergence_reste, l.divergence_precision "
+            "SELECT t.libelle, p.libelle, p.id, l.divergence_giga, l.divergence_reste, l.divergence_precision, t.id "
             "FROM ligne_temporelle l JOIN terme t ON t.objet_id = l.objet_id JOIN axe a ON a.id = t.axe_id "
             "JOIN terme p ON p.objet_id = l.parente_id AND p.axe_id = a.id "
             "WHERE a.code = ? AND l.parente_id IS NOT NULL ORDER BY t.libelle", (AXE_UNIVERS,)):
         date = formater_date(r[3], r[4], r[5]) if r[3] is not None else None
         res.append({"libelle": r[0], "parente": r[1], "terme_parent": r[2], "date": date,
-                    "giga": r[3], "reste": r[4], "precision": r[5]})
+                    "giga": r[3], "reste": r[4], "precision": r[5], "terme": r[6]})
     return res
 
 
@@ -135,6 +135,21 @@ def etats(cx: sqlite3.Connection, libelle: str) -> dict[str, str]:
         else:
             res[o] = OUI if debut[0] < d_fin else NON
     return res
+
+
+def heritees(cx: sqlite3.Connection, termes: list[str], memo: dict | None = None) -> list[str]:
+    """Fiches que des univers (identifiants de termes, sous-univers compris) reçoivent de leur ligne parente :
+    pour chaque ligne temporelle parmi eux dont la date de divergence est connue, les fiches qui existaient à
+    cette date (« oui »). Ainsi l'univers Thanarchy montre ce qui existait le 11/01/2015 sans tag.
+    ``memo`` : calcul gardé d'un appel à l'autre (une page qui compte plusieurs univers)."""
+    memo = {} if memo is None else memo
+    res: set[str] = set()
+    for li in lignes(cx):
+        if li["terme"] in termes and li["giga"] is not None:
+            if li["libelle"] not in memo:
+                memo[li["libelle"]] = [o for o, v in etats(cx, li["libelle"]).items() if v == OUI]
+            res.update(memo[li["libelle"]])
+    return sorted(res)
 
 
 def comparer_au_tag(cx: sqlite3.Connection, libelle: str) -> dict:
