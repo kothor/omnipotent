@@ -315,7 +315,7 @@ def _interface(a) -> int:
 COMMANDES_EDITION = {"chercher", "lire", "types", "champs", "types-relation", "termes", "historique",
                      "creer", "modifier", "lier", "delier", "supprimer", "restaurer", "corbeille",
                      "calendriers", "calendrier", "date", "recalculer", "reciproques", "titrer-sources", "joindre",
-                     "detacher"}
+                     "detacher", "modele"}
 
 
 def _commandes_edition(sous) -> None:
@@ -393,6 +393,15 @@ def _commandes_edition(sous) -> None:
     c = ajouter("titrer-sources", "sources web nommées par leur adresse : titre lisible déduit de l'adresse")
     c.add_argument("--appliquer", action="store_true", help="renommer (sinon : seulement montrer)")
     c.add_argument("--auteur", default="Claude")
+    c = ajouter("modele", "modèle d'un type : liens obligatoires, facultatifs, interdits, et fiches en défaut")
+    c.add_argument("type", nargs="?", help="code du type (Faction, Archipel…)")
+    c.add_argument("--regle", action="append", default=[], metavar="LIEN=REGLE",
+                   help="poser une règle : obligatoire, facultatif, interdit ou herite ; « ~code » = lien entrant")
+    c.add_argument("--deduire", action="store_true",
+                   help="règles de départ déduites des fiches (types racines sans règle) ; --appliquer pour les poser")
+    c.add_argument("--appliquer", action="store_true")
+    c.add_argument("--tout", action="store_true", help="montrer aussi les liens jamais utilisés")
+    c.add_argument("--auteur", default="Claude")
     ajouter("calendriers", "calendriers déclarés et univers qui les utilisent")
     c = ajouter("calendrier", "créer ou modifier un calendrier, le donner à des univers")
     c.add_argument("nom")
@@ -422,6 +431,40 @@ def _champs(a) -> dict[str, str]:
         code, valeur = x.split("=", 1)
         res[code.strip()] = valeur.strip()
     return res
+
+
+def _modele(cx, a) -> tuple[object, str]:
+    from omnipotent import modeles
+
+    if a.deduire:
+        sortie = ed.Edition(cx, a.auteur).deduire_regles(a.appliquer)
+        lignes = [f"{t} : {sum(r == 'facultatif' for r in regles.values())} liens facultatifs, "
+                  f"{sum(r == 'interdit' for r in regles.values())} interdits" for t, regles in sortie.items()]
+        fin = "règles posées." if a.appliquer else "rien n'est posé (relancer avec --appliquer)."
+        return sortie, "\n".join(lignes + [f"{len(sortie)} types racines : {fin}"])
+    if not a.type:
+        raise ed.ErreurEdition("préciser le type (ou --deduire)")
+    if a.regle:
+        regles = {}
+        for x in a.regle:
+            if "=" not in x:
+                raise ed.ErreurEdition(f"--regle attend LIEN=REGLE, reçu « {x} »")
+            lien, regle = (y.strip() for y in x.rsplit("=", 1))
+            regles[lien] = None if regle in ("herite", "hérité", "héritée") else regle
+        ed.Edition(cx, a.auteur).regler_liens(a.type, regles)
+    try:
+        m = modeles.modele(cx, a.type)
+    except modeles.ErreurModele as e:
+        raise ed.ErreurEdition(str(e)) from None
+    lignes = [f"Modèle de {m['type']}" + (f" (hérite de {m['parent']})" if m["parent"] else "")
+              + f" : {m['fiches']} fiches, {m['regles_en_defaut']} règles non respectées ({m['defauts']} défauts)"]
+    for x in m["liens"]:
+        if not (a.tout or x["fiches"] or x["propre"] or x["regle"] != "facultatif"):
+            continue
+        origine = "posée ici" if x["propre"] else f"héritée de {x['herite_de']}" if x["herite_de"] else "par défaut"
+        lignes.append(f"{x['lien']} « {x['libelle']} » : {x['regle']} ({origine}) — {x['fiches']} fiches"
+                      + (f", {x['defauts']} EN DÉFAUT" if x["defauts"] else ""))
+    return m, "\n".join(lignes)
 
 
 def _edition(a) -> int:
@@ -474,6 +517,8 @@ def _edition(a) -> int:
             raise ed.ErreurEdition(str(e)) from None
         sortie = [{"calendrier": c.nom, "texte": c.afficher(secondes, precision)} for c in liste]
         texte = "\n".join(f"{x['calendrier']} : {x['texte']}" for x in sortie)
+    elif a.commande == "modele":
+        sortie, texte = _modele(cx, a)
     elif a.commande == "historique":
         sortie = ed.historique(cx, ed.resoudre(cx, a.objet), a.limite)
         texte = "\n".join(f"{h['le']} {h['auteur']} : {h['resume']}" for h in sortie)
