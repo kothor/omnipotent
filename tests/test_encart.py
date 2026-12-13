@@ -35,7 +35,7 @@ def test_encart_personnage(cx):
     lignes = _lignes(ed.fiche(cx, ed.resoudre(cx, "Talike Panipo")))
     assert lignes["Naissance"][0].startswith("1888-11-07")
     assert lignes["Mort"][0].startswith("1934")
-    assert lignes["Âge à la mort"] == ["46 ans"]
+    assert lignes["Âge à la mort"] == ["45 ou 46 ans"]  # mort connue à l'année seulement
     assert "Redopulil" in lignes["Culture"] and lignes["Espèce"] == ["Kogika"]
 
 
@@ -63,3 +63,28 @@ def test_fiche_sans_encart_et_historique_sans_encart(cx):
 def test_interface_encart():
     js = "".join(p.read_text(encoding="utf-8") for p in (ICI.parent / "omnipotent" / "statique" / "assets").glob("*.js"))
     assert "encart-titre" in js
+
+
+@pytest.mark.parametrize("debut, fin, attendu", [
+    ("1888-11-07", "1934-07-25", "45 ans"),  # Makhno : anniversaire pas encore passé
+    ("1888-11-07", "1934-11-07", "46 ans"),  # le jour de l'anniversaire
+    ("1888-11-07", "1934-12", "46 ans"),  # mois connu, différent : tranché
+    ("1888-11-07", "1934-11", "45 ou 46 ans"),  # même mois, jour inconnu
+    ("1888", "1934-07-25", "45 ou 46 ans"),
+    ("-100-07-12", "-44-03-15", "55 ans"),  # avant notre ère
+    ("2000-05-01", "2000-08-01", "moins d'un an"),
+])
+def test_age_tient_compte_du_mois_et_du_jour(debut, fin, attendu):
+    assert ed.texte_duree(ed.duree_en_annees(debut, fin)) == attendu
+
+
+def test_age_dates_inversees_ou_absentes():
+    assert ed.duree_en_annees("1934", "1888") is None
+    assert ed.duree_en_annees(None, "1934") is None
+
+
+def test_encart_age_a_la_mort_date_complete(cx):
+    o = ed.resoudre(cx, "Talike Panipo")
+    mort = next(r for r in ed.fiche(cx, o)["relations"]["Mort"]["objets"])
+    ed.Edition(cx, "test").modifier(mort["id"], champs={"début": "1934-07-25"})
+    assert _lignes(ed.fiche(cx, o))["Âge à la mort"] == ["45 ans"]
