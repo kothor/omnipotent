@@ -31,6 +31,7 @@ aside { background: var(--panneau); border-right: 1px solid var(--bord); padding
 .type a { flex: 1; color: var(--texte); }
 .type a.actif { color: var(--accent); font-weight: 600; }
 .type.sous { padding-left: 16px; }
+.titre-univers { color: var(--texte); }
 .pli { width: 18px; padding: 0; border: none; background: none; color: var(--discret); }
 .principal-zone { min-width: 0; }
 .barre { display: flex; gap: 8px; align-items: center; padding: 10px 20px; border-bottom: 1px solid var(--bord); flex-wrap: wrap; position: sticky; top: 0; background: var(--fond); z-index: 5; }

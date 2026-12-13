@@ -9,7 +9,9 @@
   import { univers } from "./univers.svelte.js";
   import Pastille from "./Pastille.svelte";
 
-  let { type } = $props();
+  // dansUnivers : liste d'un univers (barre de gauche), toutes les fiches de cet univers, tous types confondus
+  let { type, dansUnivers = "" } = $props();
+  const tousTypes = $derived(type === "*");
 
   const cle = (c) => `${c.sorte}|${c.code ?? ""}|${c.sorte === "lien" ? (c.sens ?? "sortant") : ""}`;
   const triable = (c) => !c || ["champ", "etat", "type"].includes(c.sorte);
@@ -38,12 +40,12 @@
   let minuteur, minuteurSauvegarde;
 
   const libelle = (c) => dispo.find((d) => cle(d) === cle(c))?.libelle ?? c.code ?? c.sorte;
-  const memoire = () => `omnipotent:vue:${type}`;
+  const memoire = () => `omnipotent:vue:${type}${dansUnivers ? ":" + dansUnivers : ""}`;
 
   async function charger() {
     try {
       page = await api.tableau({ type, colonnes: def.colonnes, tri: def.tri, filtres: def.filtres.filter((f) => sansValeur(f.op) || (f.valeur ?? "").trim()),
-                                 recherche, decalage, limite: 100, univers: univers.choix, brouillons: active === BROUILLONS });
+                                 recherche, decalage, limite: 100, univers: dansUnivers || univers.choix, brouillons: active === BROUILLONS });
       if (def.colonnes === null) def.colonnes = page.colonnes;  // colonnes de départ, calculées par le serveur
       erreur = "";
     } catch (e) { erreur = e.message; }
@@ -199,7 +201,7 @@
     <button class:actif={active === BROUILLONS} onclick={() => choisir(BROUILLONS)}
             title="Les fiches à l'état « brouillon », masquées des autres vues">Mes brouillons ({page.brouillons})</button>
   {/if}
-  <button class="lien" title="Nouvelle vue (reprend les colonnes, le tri et les filtres affichés)" onclick={() => { panneau = panneau === "nouvelle" ? "" : "nouvelle"; nomVue = ""; }}>+ Vue</button>
+  {#if !tousTypes}<button class="lien" title="Nouvelle vue (reprend les colonnes, le tri et les filtres affichés)" onclick={() => { panneau = panneau === "nouvelle" ? "" : "nouvelle"; nomVue = ""; }}>+ Vue</button>{/if}
 </div>
 
 <div class="outils">
@@ -210,10 +212,10 @@
   {#if active && active !== BROUILLONS}
     <button class="lien" onclick={() => { panneau = "renommer"; nomVue = vues.find((v) => v.id === active)?.nom ?? ""; }}>Renommer la vue</button>
     <button class="lien" onclick={supprimerVue} title="Mettre la vue à la corbeille (restaurable)">Supprimer la vue</button>
-  {:else if modifiee}
+  {:else if modifiee && !tousTypes}
     <button class="lien" onclick={() => { panneau = "nouvelle"; nomVue = ""; }}>Enregistrer comme vue…</button>
   {/if}
-  <button onclick={() => aller("nouveau", type)}>+ Nouvelle fiche</button>
+  {#if !tousTypes}<button onclick={() => aller("nouveau", type)}>+ Nouvelle fiche</button>{/if}
 </div>
 
 {#if panneau === "nouvelle" || panneau === "renommer"}

@@ -171,7 +171,8 @@ def poser_pastille(cx: sqlite3.Connection, univers: str, pastille: str | None) -
 
 
 def lister_univers(cx: sqlite3.Connection) -> list[dict]:
-    """Les univers en arbre (ordre d'affichage, avec leur profondeur), leur pastille et le nombre de fiches."""
+    """Les univers en arbre (ordre d'affichage, avec leur profondeur), leur pastille, le nombre de fiches
+    classées dans chacun (``fiches``) et avec ses sous-univers (``total``)."""
     pastilles = pastilles_univers(cx)
     termes = cx.execute("SELECT t.id, t.libelle, t.parent_id, (SELECT count(*) FROM classement c JOIN objet o "
                         "ON o.id = c.objet_id WHERE c.terme_id = t.id AND o.supprime_le IS NULL) FROM terme t "
@@ -183,7 +184,12 @@ def lister_univers(cx: sqlite3.Connection) -> list[dict]:
 
     def parcourir(parent, profondeur):
         for t in enfants.get(parent, []):
-            res.append({"libelle": t[1], "profondeur": profondeur, "fiches": t[3], "pastille": pastilles.get(t[1])})
+            ids = descendants(cx, t[0])
+            total = cx.execute(  # fiches de l'univers et de ses sous-univers, chacune une fois
+                f"SELECT count(DISTINCT c.objet_id) FROM classement c JOIN objet o ON o.id = c.objet_id "
+                f"WHERE o.supprime_le IS NULL AND c.terme_id IN ({','.join('?' * len(ids))})", ids).fetchone()[0]
+            res.append({"libelle": t[1], "profondeur": profondeur, "fiches": t[3], "total": total,
+                        "pastille": pastilles.get(t[1])})
             parcourir(t[0], profondeur + 1)
     parcourir(None, 0)
     return res
@@ -563,8 +569,10 @@ def fiche(cx: sqlite3.Connection, o: str, limite_relations: int | None = 50, ent
     # dates de la fiche : les siennes (événement), sinon celles de ses événements de début et de fin
     periode = {"debut": _date_champ(cx, o, "début"), "fin": _date_champ(cx, o, "fin")}
     periode["propre"] = bool(periode["debut"] or periode["fin"])  # dates de l'événement lui-même
+    # sinon celles de ses événements de début et de fin ; jamais en plus de ses propres dates : un événement
+    # daté qui clôt une période (« Fin de période : … (1867–1917) ») ne prend pas la date de cette période
     for role in ("debut", "fin"):
-        if not periode[role]:
+        if not periode["propre"] and not periode[role]:
             evenement = next((g for g in sortantes.values() if g.get("role") == role), None)
             periode[role] = next((x["date"] for x in evenement["objets"] if x.get("date")), None) if evenement else None
     # univers de la fiche : les plus précis (« Divergence : Thanarchy » plutôt que « Univers réels »)
