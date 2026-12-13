@@ -1,6 +1,7 @@
 # Journal des changements
 
 ## v0.0.2 (en cours)
+- Univers dans la barre de gauche (demandé par Kothor) : le sélecteur d'univers disparaît ; les univers apparaissent à gauche comme les types, en arbre, avec leur nombre de fiches. Un clic ouvre la liste de toutes les fiches de cet univers (tous types, sous-univers compris).
 - Âge à la mort exact (demandé par Kothor) : l'âge tient compte du mois et du jour (Makhno : 45 ans, et non plus 46) ; quand une des dates n'est connue qu'à l'année, l'encart dit « 44 ou 45 ans ».
 - Consigne « À tester » (demandé par Kothor) : les étapes nomment des fiches de la vraie base, pas les noms inventés de l'échantillon des tests.
 - Étapes « À tester » cliquables (demandé par Kothor) : dans une version d'essai, les actions écrites dans les étapes de « À tester » entre accents graves (`ouvrir: Nom de fiche`, `liste: Type`, `chercher: texte`, `cliquer: Texte du bouton`, `filtrer: Colonne = valeur`, `page: #/adresse`) s'affichent comme des liens, à leur place dans la phrase : un clic sur le lien fait l'action (ouvre la fiche, la liste, applique le filtre…). Les étapes à vérifier à l'œil restent du texte. Les PR écrivent leurs étapes dans ce format (consigne dans `CLAUDE.md`).
