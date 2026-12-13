@@ -14,7 +14,8 @@ tout est fait pour que deux PR menées en parallèle ne se gênent pas.
   le résultat attendu : elle s'affiche dans le bandeau de « Essayer une PR », donc garder ce titre exact),
   résultat des tests, **« ## Texte proposé pour la fusion »**.
 - Avant d'annoncer la PR à Kothor : la remettre à jour sur main (`git merge origin/main`), attendre la CI verte
-  (Linux, Windows, interface), puis lui expliquer simplement : ouvrir le lien, bouton vert « Merge pull
+  (Linux, interface ; Windows seulement si la PR touche au lanceur, à la synchro ou aux scripts, voir
+  `outils/ci_windows.py`), puis lui expliquer simplement : ouvrir le lien, bouton vert « Merge pull
   request », puis « Confirm merge » ; et la rubrique « À tester ».
 
 ## Fichiers à ne pas modifier dans une PR (conflits)
