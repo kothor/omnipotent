@@ -185,3 +185,11 @@ aside.encart .defile-compte { display: block; font-size: 12px; }
 .bandeau-essai .a-tester code { background: #f3e5c4; padding: 0 3px; border-radius: 3px; }
 
 .saisie-date { display: flex; gap: 6px; } .saisie-date input { flex: 1; }
+
+/* mode Modifier : ce qui attend « Enregistrer » */
+.a-retirer { text-decoration: line-through; opacity: 0.55; }
+.puce.a-ajouter { border-style: dashed; border-color: var(--accent, #2a6); }
+.a-ajouter-liste { margin: 4px 0; font-size: 13px; }
+.barre-edition { position: sticky; bottom: 0; z-index: 5; display: flex; gap: 8px; align-items: center; justify-content: flex-end;
+  flex-wrap: wrap; padding: 8px 12px; margin-top: 12px; background: var(--fond, #fff); border-top: 1px solid var(--bord); }
+.barre-edition .discret { margin-right: auto; }
