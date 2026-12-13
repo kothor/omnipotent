@@ -1,1 +1,0 @@
-- Tests en parallèle (demandé par Kothor) : la vérification automatique de GitHub lance les tests sur tous les cœurs à la fois et répartit Windows sur 3 machines ; une PR qui touche aux fichiers est vérifiée en 2 à 3 minutes au lieu d'une dizaine, sans rien vérifier de moins.
