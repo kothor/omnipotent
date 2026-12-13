@@ -13,6 +13,12 @@ tout est fait pour que deux PR menées en parallèle ne se gênent pas.
 - Description de la PR : ce que ça fait, **« ## À tester »** (liste numérotée de gestes concrets sur le PC, avec
   le résultat attendu : elle s'affiche dans le bandeau de « Essayer une PR », donc garder ce titre exact),
   résultat des tests, **« ## Texte proposé pour la fusion »**.
+- Dans « À tester », **finir chaque étape faisable par l'action qui la fait**, entre accents graves : la
+  version d'essai affiche un bouton ▶ par étape, des flèches ◀ ▶ et « Tout faire ». Actions :
+  `ouvrir: Nom exact de la fiche` · `liste: Type` · `chercher: texte` · `cliquer: Texte du bouton ou du lien`
+  · `filtrer: Colonne = valeur` (dans une liste ouverte ; `Nom` = la recherche) · `page: #/adresse`.
+  Exemple : « 1. Ouvrir la fiche : l'encart est en haut à droite. `ouvrir: Nestor Makhno` ». Une étape à
+  regarder ou à faire à la main n'a pas d'action. Une action par étape.
 - Avant d'annoncer la PR à Kothor : la remettre à jour sur main (`git merge origin/main`), attendre la CI verte
   (Linux, Windows, interface), puis lui expliquer simplement : ouvrir le lien, bouton vert « Merge pull
   request », puis « Confirm merge » ; et la rubrique « À tester ».

@@ -127,6 +127,17 @@
     const c = dispo.find((d) => d.sorte === "champ") ?? dispo[0];
     def.filtres.push({ sorte: c.sorte, code: c.code, sens: c.sens, op: OPERATEURS[c.sorte][0][0], valeur: "" });
   }
+  // « À tester » d'une version d'essai : `filtrer: Colonne = valeur` (voir etapes.js)
+  function filtrerDepuisEssai(e) {
+    const voulu = e.detail.colonne.trim().toLocaleLowerCase("fr");
+    if (voulu === "nom") { recherche = e.detail.valeur; e.detail.trouve = true; rechercher(); return; }
+    const c = dispo.find((d) => (d.libelle ?? d.code ?? "").toLocaleLowerCase("fr") === voulu);
+    if (!c) return;
+    def.filtres.push({ sorte: c.sorte, code: c.code, sens: c.sens, op: OPERATEURS[c.sorte][0][0], valeur: e.detail.valeur });
+    panneau = "filtres"; e.detail.trouve = true; changer();
+  }
+  $effect(() => { window.addEventListener("omnipotent:filtrer", filtrerDepuisEssai);
+                  return () => window.removeEventListener("omnipotent:filtrer", filtrerDepuisEssai); });
   function colonneDuFiltre(f, k) {
     const c = dispo.find((d) => cle(d) === k);
     Object.assign(f, { sorte: c.sorte, code: c.code, sens: c.sens, op: OPERATEURS[c.sorte][0][0], valeur: "" });

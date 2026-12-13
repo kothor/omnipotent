@@ -204,6 +204,36 @@ def section_a_tester(texte: str | None) -> str:
     return "\n".join(lignes[debut:]).strip() if debut is not None else ""
 
 
+VERBES = ("ouvrir", "liste", "chercher", "cliquer", "filtrer", "page")
+_ACTION = re.compile(r"\s*`\s*(" + "|".join(VERBES) + r")\s*:\s*([^`]*?)\s*`\s*\.?\s*$", re.IGNORECASE)
+_ETAPE = re.compile(r"^\s{0,3}(?:[-*]|\d+[.)])\s+(.*)$")
+
+
+def etapes(section: str) -> list[dict]:
+    """Les étapes (éléments de liste) d'une rubrique « À tester », avec l'action écrite en fin d'étape :
+    « Ouvrir la fiche : l'encart est à droite. `ouvrir: Nestor Makhno` » →
+    {"texte": "Ouvrir la fiche : l'encart est à droite.", "action": {"verbe": "ouvrir", "argument": "Nestor Makhno"}}.
+    Une étape sans action garde ``action`` à None (à faire à la main)."""
+    res = []
+    for ligne in (section or "").split("\n"):
+        m = _ETAPE.match(ligne)
+        if not m:
+            if res and ligne.startswith("   ") and ligne.strip():  # suite de l'étape précédente
+                res[-1]["texte"] += " " + ligne.strip()
+            continue
+        texte, action = m.group(1).strip(), None
+        if a := _ACTION.search(texte):
+            texte = texte[:a.start()].rstrip()
+            action = {"verbe": a.group(1).lower(), "argument": a.group(2)}
+        res.append({"texte": texte, "action": action})
+    # suite ajoutée après coup : l'action peut aussi être en fin de la ligne de suite
+    for e in res:
+        if e["action"] is None and (a := _ACTION.search(e["texte"])):
+            e["texte"], e["action"] = e["texte"][:a.start()].rstrip(), {"verbe": a.group(1).lower(),
+                                                                         "argument": a.group(2)}
+    return res
+
+
 def a_tester(code: Path, numero: int, api=None) -> list[dict]:
     """Rubriques « À tester » de la PR : sa description, puis ses commentaires qui en ont une
     (du plus ancien au plus récent). Liste vide si GitHub ne répond pas."""
@@ -216,13 +246,14 @@ def a_tester(code: Path, numero: int, api=None) -> list[dict]:
         pr = api(f"/repos/{depot[0]}/{depot[1]}/pulls/{numero}", j)
         res = []
         if t := section_a_tester(pr.get("body")):
-            res.append({"source": "Description de la PR", "texte": t})
+            res.append({"source": "Description de la PR", "texte": t, "etapes": etapes(t)})
         for c in api(f"/repos/{depot[0]}/{depot[1]}/issues/{numero}/comments?per_page=100", j):
             if ((c.get("user") or {}).get("login") or "").lower() not in AUTEURS_DE_CONFIANCE:
                 continue  # dépôt public : un commentaire d'inconnu n'est pas affiché
             if t := section_a_tester(c.get("body")):
                 qui = (c.get("user") or {}).get("login", "?")
-                res.append({"source": f"Commentaire de {qui} ({(c.get('created_at') or '')[:10]})", "texte": t})
+                res.append({"source": f"Commentaire de {qui} ({(c.get('created_at') or '')[:10]})", "texte": t,
+                            "etapes": etapes(t)})
         return res
     except (ErreurEssai, urllib.error.URLError, OSError, ValueError, KeyError, TypeError, AttributeError):
         return []
