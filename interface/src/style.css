@@ -176,13 +176,8 @@ aside.encart .defile-compte { display: block; font-size: 12px; }
 .bandeau-essai .a-tester summary { font-weight: 600; cursor: pointer; }
 .bandeau-essai .a-tester .source { font-size: .85em; opacity: .75; margin-top: 6px; }
 .bandeau-essai .a-tester p, .bandeau-essai .a-tester ol, .bandeau-essai .a-tester ul { margin: 4px 0; }
+.bandeau-essai .a-tester ol.etapes { margin: 4px 0; padding-left: 22px; }
+.bandeau-essai .a-tester a.action { color: #1d5fb4; text-decoration: underline; cursor: pointer; }
+.bandeau-essai .a-tester a.action.jouee { background: #f3dfb0; border-radius: 3px; }
+.bandeau-essai .a-tester .echec { color: #a8322d; font-size: .9em; margin-top: 4px; }
 .bandeau-essai .a-tester code { background: #f3e5c4; padding: 0 3px; border-radius: 3px; }
-.bandeau-essai .a-tester .commandes { display: flex; gap: 6px; align-items: center; margin: 6px 0; }
-.bandeau-essai .a-tester ol.etapes { list-style: none; padding: 0; margin: 4px 0; }
-.bandeau-essai .a-tester ol.etapes li { display: flex; gap: 8px; align-items: baseline; padding: 2px 4px; border-radius: 6px; }
-.bandeau-essai .a-tester ol.etapes li.courante { background: #f3dfb0; }
-.bandeau-essai .a-tester ol.etapes li .texte p { margin: 0; }
-.bandeau-essai .a-tester .faire { padding: 0 7px; min-width: 26px; text-align: center; white-space: nowrap; }
-.bandeau-essai .a-tester .faire.main { opacity: .6; }
-.bandeau-essai .a-tester .resultat { font-size: .9em; color: #2f7a3b; white-space: nowrap; }
-.bandeau-essai .a-tester .resultat.echec { color: #a8322d; white-space: normal; }
