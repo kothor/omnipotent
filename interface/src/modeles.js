@@ -29,6 +29,7 @@ export function lignesVisibles(liens, { filtre = "", tout = false, changements =
 // interdictions sans fiche ne sont que comptées (il y en a souvent une centaine).
 export function montree(p, ajoutees = []) {
   if (p.fiches > 0 || p.defauts > 0 || p.regle === "obligatoire" || ajoutees.includes(p.lien)) return true;
+  if (p.maximum_propre && p.regle !== "interdit") return true;  // une limite « au plus N » posée ici
   return !!p.propre && p.regle !== "interdit";  // une interdiction sans fiche n'est que comptée
 }
 
@@ -66,6 +67,21 @@ export function aAjouter(liens, ajoutees = [], texte = "") {
 export function deposable(p, regle) {
   return !!p && p.regle !== regle && (!p.imposee || p.imposee === regle);
 }
+
+// Colonne « Au plus » : ce qui est tapé → limite à envoyer (null : plus de limite propre). Refuse ce qui n'est
+// pas un entier d'au moins 1, et ce qui dépasse la limite imposée par le parent (un sous-modèle peut seulement
+// la baisser) : { limite } ou { erreur }.
+export function lireLimite(texte, impose = null) {
+  const t = String(texte ?? "").trim();
+  if (!t) return { limite: null };
+  if (!/^\d+$/.test(t) || Number(t) < 1) return { erreur: "Un nombre entier, 1 ou plus (pour aucune : l'interdire)." };
+  const n = Number(t);
+  if (impose && n > impose) return { erreur: `Au plus ${impose} imposé par le modèle parent : on peut seulement baisser.` };
+  return { limite: n };
+}
+
+// Ce que la colonne « Au plus » affiche en gris quand le modèle n'a pas de limite à lui : celle qui s'applique.
+export const limiteGrise = (p) => (p.maximum ? String(p.maximum) : "∞");
 
 // Encart du modèle : liste ordonnée de lignes {cle, libelle} (cle = clé de propriété, comme ``p.lien``).
 export const dansEncart = (lignes, cle) => lignes.findIndex((l) => l.cle === cle);

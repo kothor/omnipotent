@@ -7,7 +7,7 @@
   // les lignes) ; ce qui n'y est pas va dans le corps de la page. Un sous-modèle prend l'encart de son parent
   // tant qu'on ne change pas le sien.
   import { api } from "./api.js";
-  import { CHOIX, blocs, aAjouter, deposable, dansEncart, basculerEncart, deplacerEncart, lignesAEnvoyer } from "./modeles.js";
+  import { CHOIX, blocs, aAjouter, deposable, dansEncart, basculerEncart, deplacerEncart, lignesAEnvoyer, lireLimite, limiteGrise } from "./modeles.js";
 
   let { type } = $props();
   let m = $state(null);
@@ -22,6 +22,7 @@
   let glisseEncart = $state(-1); // ligne de l'encart qu'on fait glisser (son rang)
   let cibleEncart = $state(-1);  // rang où elle irait
   let renomme = $state(-1);      // ligne de l'encart dont on change le libellé
+  let saisie = $state(null);     // propriété dont on tape la limite « au plus » (sa ligne ne se glisse plus)
 
   async function charger() {
     erreur = "";
@@ -53,6 +54,26 @@
       window.dispatchEvent(new Event("omnipotent:change"));
     } catch (e) { erreur = e.message; }
     envoi = false;
+  }
+
+  // Colonne « Au plus » : combien de fois une fiche peut avoir la propriété (vide : pas de limite propre).
+  async function limiter(p, champ) {
+    const lu = lireLimite(champ.value, p.maximum_impose);
+    if (lu.erreur) { erreur = `« ${p.libelle} » : ${lu.erreur}`; champ.value = p.maximum_propre ?? ""; return; }
+    if (lu.limite === (p.maximum_propre ?? null)) return;
+    envoi = true; erreur = "";
+    try {
+      m = await api.limiterModele(type, { [p.lien]: lu.limite });
+      ouverts = {};
+      window.dispatchEvent(new Event("omnipotent:change"));
+    } catch (e) { erreur = e.message; champ.value = p.maximum_propre ?? ""; }
+    envoi = false;
+  }
+  function titreLimite(p) {
+    const base = "Au plus combien de fois une fiche peut l'avoir (vide : pas de limite). Refusé à l'enregistrement au-delà.";
+    if (p.maximum_impose) return `Au plus ${p.maximum_impose} imposé par « ${nomType(p.maximum_impose_de)} » : on peut seulement baisser. ${base}`;
+    if (p.maximum_de) return `Au plus ${p.maximum} : vient de « ${nomType(p.maximum_de)} ». ${base}`;
+    return base;
   }
 
   async function reglerEncart(lignes) {
@@ -166,13 +187,13 @@
              role="list">
       <h3>{TITRES[regle]} <span class="discret">{AIDES[regle]}</span></h3>
       {#if visibles.length}
-        <div class="ligne-propriete entete discret"><span>Propriété</span><span>{m.parent ? "Origine" : ""}</span><span class="nombre">Fiches</span><span class="case-encart" title="Cocher pour mettre la propriété dans l'encart des fiches">Encart</span><span></span></div>
+        <div class="ligne-propriete entete discret"><span>Propriété</span><span>{m.parent ? "Origine" : ""}</span><span class="nombre">Fiches</span><span class="au-plus" title="Au plus combien de fois une fiche peut avoir la propriété">{regle === "interdit" ? "" : "Au plus"}</span><span class="case-encart" title="Cocher pour mettre la propriété dans l'encart des fiches">Encart</span><span></span></div>
       {:else if !groupes.caches[regle]}
         <p class="discret vide">Aucune. Glisser une ligne ici.</p>
       {/if}
       {#each visibles as p (p.lien)}
         <div class="ligne-propriete" class:heritee={!!m.parent && !p.propre} class:glissee={glisse?.lien === p.lien}
-             draggable={!envoi} role="listitem"
+             draggable={!envoi && saisie !== p.lien} role="listitem"
              title={p.imposee ? `Imposé par « ${nomType(p.heritee_de)} » : ne peut aller que vers un bloc plus strict` : "Glisser vers un autre bloc"}
              ondragstart={(e) => { glisse = p; e.dataTransfer.effectAllowed = "move"; }}
              ondragend={() => { glisse = null; survol = null; }}>
@@ -184,6 +205,16 @@
             {/if}
           </span>
           <span class="nombre">{nombre(p.fiches)}</span>
+          <span class="au-plus">
+            {#if regle !== "interdit"}
+              <input type="number" min="1" max={p.maximum_impose ?? undefined} step="1" inputmode="numeric"
+                     class:propre={!!p.maximum_propre} value={p.maximum_propre ?? ""} placeholder={limiteGrise(p)}
+                     disabled={envoi} title={titreLimite(p)} aria-label={`Au plus, pour ${p.libelle}`}
+                     onfocus={() => (saisie = p.lien)} onblur={() => (saisie = null)}
+                     onkeydown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") { e.currentTarget.value = p.maximum_propre ?? ""; e.currentTarget.blur(); } }}
+                     onchange={(e) => limiter(p, e.currentTarget)} />{#if p.maximum_impose}<span class="verrou" title={titreLimite(p)}>🔒</span>{/if}
+            {/if}
+          </span>
           <span class="case-encart">
             <input type="checkbox" checked={dansEncart(encart, p.lien) >= 0 || couvert(p)}
                    disabled={envoi || couvert(p) || (p.regle === "interdit" && dansEncart(encart, p.lien) < 0)}
@@ -201,7 +232,7 @@
               {:else}
                 <ul class="resultats">
                   {#each ouverts[p.lien].fiches as f (f.id)}
-                    <li><a href={"#/objet/" + f.id}>{f.nom}</a> <span class="discret">{f.regle === "interdit" ? "l'a" : "ne l'a pas"}</span></li>
+                    <li><a href={"#/objet/" + f.id}>{f.nom}</a> <span class="discret">{f.regle === "trop" ? `en a ${f.nombre} (au plus ${f.maximum})` : f.regle === "interdit" ? "l'a" : "ne l'a pas"}</span></li>
                   {/each}
                 </ul>
                 {#if ouverts[p.lien].total > ouverts[p.lien].fiches.length}

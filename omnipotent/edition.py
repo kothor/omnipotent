@@ -1000,6 +1000,12 @@ def resumer_changement(cx: sqlite3.Connection, action: str, avant: str | dict | 
         if reg_a.get(lien) != reg_b.get(lien):
             res.append(f"règle « {modeles.libelle_lien(cx, lien)} » : "
                        f"{reg_b.get(lien) or 'héritée'}" + (f" (avant : {reg_a[lien]})" if lien in reg_a else ""))
+    lim_a, lim_b = a.get("limites", {}), b.get("limites", {})
+    for cle in sorted(set(lim_a) | set(lim_b)):
+        if lim_a.get(cle) != lim_b.get(cle):
+            res.append(f"« {modeles.libelle_lien(cx, cle)} » : "
+                       + (f"au plus {lim_b[cle]}" if cle in lim_b else "plus de limite propre")
+                       + (f" (avant : au plus {lim_a[cle]})" if cle in lim_a else ""))
     if a.get("encart") != b.get("encart"):
         res.append("encart : " + (", ".join(lib or cle for cle, lib in b["encart"]) or "vide")
                    if "encart" in b else "encart : celui du modèle parent")
@@ -1056,6 +1062,9 @@ class Edition:
         regles = modeles.regles_propres(self.cx, o)  # fiche d'un type : les règles de son modèle
         if regles:
             etat["regles_liens"] = regles
+        limites = modeles.limites_propres(self.cx, o)  # fiche d'un type : les limites « au plus N » de son modèle
+        if limites:
+            etat["limites"] = limites
         parent = self.cx.execute("SELECT p.code FROM type t JOIN type p ON p.objet_id = t.parent_id "
                                  "WHERE t.objet_id = ?", (o,)).fetchone()
         if parent:  # fiche d'un sous-modèle : le modèle dont il hérite
@@ -1164,16 +1173,20 @@ class Edition:
         return self.cx.execute("SELECT * FROM champ WHERE id=?", (cid,)).fetchone()
 
     def _verifier_classement(self, o: str, terme: str) -> None:
-        """Refuse un classement dans un axe que le modèle du type de la fiche interdit."""
+        """Refuse un classement dans un axe que le modèle du type de la fiche interdit, ou qui dépasserait sa
+        limite « au plus N » (nombre de termes de l'axe)."""
         axe = self.cx.execute("SELECT a.code FROM terme t JOIN axe a ON a.id = t.axe_id WHERE t.id=?",
                               (terme,)).fetchone()[0]
         modeles.verifier_propriete(self.cx, o, modeles.AXE + axe)
+        deja = self.cx.execute("SELECT 1 FROM classement WHERE objet_id=? AND terme_id=?", (o, terme)).fetchone()
+        modeles.verifier_nombre(self.cx, o, ("#axe", axe), 0 if deja else 1)
 
     def _poser_valeur(self, o: str, code: str, valeur: str, creer: bool) -> None:
         champ = self._champ(o, code, creer, valeur)
         modeles.verifier_propriete(self.cx, o, modeles.CHAMP + champ["code"])
         self.cx.execute("DELETE FROM valeur WHERE objet_id=? AND champ_id=? AND debut_giga IS NULL "
                         "AND fin_giga IS NULL AND selon_id IS NULL", (o, champ["id"]))
+        modeles.verifier_nombre(self.cx, o, ("#champ", champ["code"]))  # limite « au plus N » (valeurs datées…)
         if champ["nature"] == "date":  # « 1917-11-07 », ou dans un calendrier : « Julien:1917-10-25 »
             try:
                 secondes, precision = calendriers.lire_date(self.cx, valeur)
@@ -1389,6 +1402,8 @@ class Edition:
             self._pas_reciproque(tr, s, c)
             try:
                 modeles.verifier_lien(self.cx, tr, s, c)
+                modeles.verifier_nombre(self.cx, s, (tr, "sortant"))  # limite « au plus N » des deux côtés
+                modeles.verifier_nombre(self.cx, c, (tr, "sortant" if sym else "entrant"))
             except modeles.ErreurModele as e:
                 raise ErreurEdition(str(e)) from None
             avant = self._etat(s)
@@ -1606,6 +1621,49 @@ class Edition:
             return tid
         return self._transaction(faire)
 
+    def limiter(self, type_code: str, limites: dict[str, int | None]) -> str:
+        """Limites « au plus N » du modèle d'un type : {propriété: N, ou None pour ne plus en avoir de propre}.
+        Clés comme pour les règles (« code », « ~code », « axe:code », « champ:code »). Un sous-modèle peut
+        seulement baisser la limite de son parent ; les limites des sous-modèles devenues inutiles sont retirées.
+        Une ligne d'historique sur la fiche du modèle."""
+        def faire() -> str:
+            try:
+                tid = modeles._type_id(self.cx, type_code)
+                types, actuelles = modeles._types(self.cx), modeles._limites_propres(self.cx)
+                a_poser = {}
+                for cle, n in limites.items():
+                    k = modeles.lire_cle(self.cx, cle)
+                    if n is not None:
+                        if isinstance(n, bool) or not isinstance(n, int) or n < 1:
+                            raise ErreurEdition(f"« {modeles.libelle_lien(self.cx, cle)} » : la limite est un "
+                                                f"nombre entier, 1 ou plus (reçu « {n} » ; 0 = interdire)")
+                        cap, ou = modeles.limite_imposee(types, actuelles, tid, k)
+                        if cap is not None and n > cap:
+                            raise ErreurEdition(
+                                f"« {modeles.libelle_lien(self.cx, cle)} » : au plus {cap} pour « {types[ou]['code']} »"
+                                f" : un sous-modèle peut seulement baisser cette limite (à changer sur "
+                                f"« {types[ou]['code']} »)")
+                    a_poser[k] = n
+            except modeles.ErreurModele as e:
+                raise ErreurEdition(str(e)) from None
+            avant = self._etat(tid)
+            for k, n in a_poser.items():
+                self._ecrire_limite(tid, k, n)
+            apres = self._etat(tid)
+            if apres != avant:
+                self._historiser(tid, "modification", avant, apres)
+            self._retirer_conflits(tid)
+            return tid
+        return self._transaction(faire)
+
+    def _ecrire_limite(self, tid: str, k: tuple, n: int | None) -> None:
+        nature, code, sens = modeles._ligne_limite(k)
+        self.cx.execute("DELETE FROM limite_propriete WHERE type_id=? AND nature=? AND code=? AND sens=?",
+                        (tid, nature, code, sens))
+        if n is not None:
+            self.cx.execute("INSERT INTO limite_propriete (type_id, nature, code, sens, maximum) VALUES (?,?,?,?,?)",
+                            (tid, nature, code, sens, n))
+
     def regler_encart(self, type_code: str, lignes: list | None) -> str:
         """L'encart d'un modèle : les propriétés qui vont dans l'encart de ses fiches, dans l'ordre (clés comme
         pour les règles, ou {cle, libelle}). None : le modèle reprend l'encart de son parent. Une ligne
@@ -1647,11 +1705,16 @@ class Edition:
         règle, ou le modèle a été rangé ailleurs) : le sous-modèle reprend la règle imposée."""
         par_modele: dict[str, list[tuple]] = {}
         for t, k in modeles.regles_en_conflit(self.cx, tid):
-            par_modele.setdefault(t, []).append(k)
+            par_modele.setdefault(t, []).append(("regle", k))
+        for t, k in modeles.limites_en_conflit(self.cx, tid):  # limite qui ne baisse plus celle d'un parent
+            par_modele.setdefault(t, []).append(("limite", k))
         for t, cles in par_modele.items():
             avant = self._etat(t)
-            for k in cles:
-                self._ecrire_regle(t, k, None)
+            for quoi, k in cles:
+                if quoi == "regle":
+                    self._ecrire_regle(t, k, None)
+                else:
+                    self._ecrire_limite(t, k, None)
             self._historiser(t, "modification", avant, self._etat(t))
 
     def creer_modele(self, nom: str, parent: str | None = None, note: str | None = None) -> str:
@@ -1859,6 +1922,12 @@ class Edition:
                                 "type_relation_id=? AND sens='entrant'", (t, tr))
                 self.cx.execute("DELETE FROM regle_lien WHERE type_id=? AND type_relation_id=? AND sens='entrant'",
                                 (t, tr))
+            for t in [x[0] for x in self.cx.execute(  # de même pour les limites « au plus N »
+                    "SELECT type_id FROM limite_propriete WHERE nature='lien' AND code=? AND sens='entrant'", (tr,))]:
+                self.cx.execute("UPDATE OR IGNORE limite_propriete SET sens='sortant' WHERE type_id=? AND "
+                                "nature='lien' AND code=? AND sens='entrant'", (t, tr))
+                self.cx.execute("DELETE FROM limite_propriete WHERE type_id=? AND nature='lien' AND code=? "
+                                "AND sens='entrant'", (t, tr))
             for o, etat in avant.items():
                 apres = self._etat(o)
                 if apres != etat:
