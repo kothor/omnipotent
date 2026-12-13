@@ -14,12 +14,16 @@ formules) est dans ``CONFIG`` : c'est de la configuration d'import, pas une règ
 """
 
 import json
+import posixpath
 import re
 import sqlite3
 import uuid
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
+from pathlib import Path
+from urllib.parse import unquote
 
+from omnipotent import fichiers
 from omnipotent.notion.export import Export, Page
 from omnipotent.notion.liens import extraire_ids
 from omnipotent.notion.sources import extraire_sources, liens_au_fil
@@ -224,6 +228,7 @@ class Rapport:
     preserves: list = field(default_factory=list)
     sources: int = 0
     sources_retirees: int = 0
+    images: int = 0  # images de l'export jointes aux fiches (hors du résumé : instantané des tests)
 
     def markdown(self) -> str:
         r = self.resume()
@@ -234,6 +239,7 @@ class Rapport:
         lignes += [f"- {b} « {c} » : {n}" for (b, c), n in self.liens_non_resolus.most_common()]
         lignes += ["", f"## Écarts entre les deux sens d'une paire ({len(self.ecarts_inverses)})", ""]
         lignes += [f"- {a[0]} « {a[1]} » : {s} → {c}" for a, _b, s, c in self.ecarts_inverses[:500]]
+        lignes += ["", f"Images jointes aux fiches : {self.images}"]
         if self.preserves:
             lignes += ["", "## Objets modifiés dans l'appli, non réimportés", ""]
             lignes += [f"- {n}" for n in self.preserves]
@@ -249,8 +255,12 @@ class Rapport:
 
 
 class Importeur:
-    def __init__(self, cx: sqlite3.Connection, export: Export, date_export: str = "2026-12-12"):
+    def __init__(self, cx: sqlite3.Connection, export: Export, date_export: str = "2026-12-12",
+                 dossier_fichiers: str | Path | None = None):
+        """``dossier_fichiers`` : où ranger les images de l'export (le dossier « fichiers » des données) ;
+        sans lui, les images restent de simples liens dans la note, comme avant."""
         self.cx, self.export, self.date_export = cx, export, date_export
+        self.dossier_fichiers = Path(dossier_fichiers) if dossier_fichiers is not None else None
         self.rapport = Rapport()
 
     # -- amorçage des catalogues ------------------------------------------------------------------
@@ -354,7 +364,7 @@ class Importeur:
         return resultat
 
     def _purger(self, o: str) -> None:
-        for table in ("nom", "valeur", "classement", "note"):
+        for table in ("nom", "valeur", "classement", "note", "piece_jointe"):
             self.cx.execute(f"DELETE FROM {table} WHERE objet_id=?", (o,))
         self.cx.execute("DELETE FROM relation WHERE source_id=?", (o,))
         self.cx.execute("DELETE FROM citation WHERE cible_table='objet' AND cible_id=?", (o,))
@@ -382,6 +392,7 @@ class Importeur:
         cx.execute("INSERT INTO nom (objet_id, texte) VALUES (?,?)", (o, p.titre or "(sans titre)"))
         note = "\n\n".join(x for x in (p.proprietes.get(CONFIG["notes"], "").strip(), p.corps) if x)
         note = self._sources(o, note)
+        note = self._images(o, p, note)
         if note:
             cx.execute("INSERT INTO note (objet_id, markdown) VALUES (?,?)", (o, note))
         cx.execute("INSERT INTO citation (source_id, cible_table, cible_id, localisation, role) "
@@ -471,6 +482,37 @@ class Importeur:
             self.cx.execute(
                 "INSERT INTO citation (source_id, cible_table, cible_id, localisation, commentaire, rang) "
                 "VALUES (?, 'objet', ?, ?, 'cité dans la note', ?)", (self._source_web(url, titre), o, url, rang))
+        return note
+
+    def _images(self, o: str, p: Page, note: str) -> str:
+        """Images de la note (« ![Capture.png](Page/Capture.png) », fichier de l'export) : rangées avec les
+        données et jointes à la fiche, où elles s'affichent dans l'encart ; leur ligne quitte la note."""
+        if self.dossier_fichiers is None or "![" not in note:
+            return note
+        dossier = posixpath.dirname(p.chemin)
+        jointes = 0
+
+        def joindre(m: re.Match) -> str:
+            nonlocal jointes
+            cible = unquote(m.group(2))
+            if re.match(r"[a-z]+:", cible):  # adresse web : laissée telle quelle
+                return m.group(0)
+            nom = posixpath.normpath(posixpath.join(dossier, cible))
+            try:
+                contenu = self.export.lire_octets(nom)
+                chemin = fichiers.ranger(self.dossier_fichiers, contenu, nom)
+            except (KeyError, fichiers.ErreurFichier):
+                return m.group(0)
+            if not self.cx.execute("SELECT 1 FROM piece_jointe WHERE objet_id=? AND chemin=?", (o, chemin)).fetchone():
+                legende = re.sub(r"\.[A-Za-z0-9]{1,5}$", "", m.group(1).strip()) or None
+                self.cx.execute("INSERT INTO piece_jointe (objet_id, chemin, type_mime, legende) VALUES (?,?,?,?)",
+                                (o, chemin, fichiers.type_mime(nom), legende))
+                self.rapport.images += 1
+            jointes += 1
+            return ""
+        note = IMAGE_NOTE.sub(joindre, note)
+        if jointes:  # lignes laissées vides (images en retrait sous une puce) : une seule ligne vide
+            note = re.sub(r"\n{3,}", "\n\n", re.sub(r"^[ \t]+$", "", note, flags=re.MULTILINE)).strip()
         return note
 
     def _sources_orphelines(self) -> None:
@@ -582,6 +624,9 @@ def _nombre(texte: str) -> float | None:
         return float(t)
     except ValueError:
         return None
+
+
+IMAGE_NOTE = re.compile(r"^[ \t]*!\[([^\]\n]*)\]\(([^)\s]+)\)[ \t]*$", re.MULTILINE)
 
 
 def importer(cx: sqlite3.Connection, export: Export, **kw) -> Rapport:
