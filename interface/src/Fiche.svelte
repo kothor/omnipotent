@@ -30,6 +30,8 @@
     && !(cache.sorte.has("univers") && c.axe_code === "univers")) : []);
   let sortantesPage = $derived(f ? Object.entries(f.relations).filter(([, g]) => edition || (!g.role && !cache.lien.has(g.type_relation))) : []);
   let entrantesPage = $derived(f ? Object.entries(f.relations_entrantes).filter(([, g]) => !cache.inverse.has(g.type_relation)) : []);
+  // images jointes : affichées dans l'encart (gérées dans « Images » en mode Modifier)
+  let images = $derived(f ? (f.fichiers ?? []).filter((x) => x.image) : []);
   let erreur = $state("");
   let message = $state("");
   let edition = $state(false);
@@ -288,9 +290,16 @@
   {/if}
 
   <!-- encart, comme l'infobox de Wikipédia : l'essentiel, selon le type (défini dans le catalogue des types) -->
-  {#if f.encart?.length && !edition}
+  {#if (f.encart?.length || images.length) && !edition}
     <aside class="encart">
       <div class="encart-titre">{f.noms[0]?.texte}</div>
+      <!-- images jointes, en haut de l'encart comme sur Wikipédia ; un clic l'ouvre en grand -->
+      {#each images as x (x.chemin)}
+        <figure class="encart-image">
+          <a href={x.url} target="_blank" rel="noopener" title="Ouvrir en grand"><img src={x.url} alt={x.legende ?? ""} /></a>
+          {#if x.legende}<figcaption>{x.legende}</figcaption>{/if}
+        </figure>
+      {/each}
       <dl>
         {#each f.encart as e}
           <!-- une longue liste défile dans l'encart au lieu d'être coupée -->

@@ -1,14 +1,13 @@
 <script>
-  // Images jointes à une fiche (cartes, captures…) : rangées avec les données, elles voyagent avec la
-  // synchronisation. Celles que la note affiche déjà (« ![légende](fichier:…) ») ne sont pas répétées ici.
-  // En mode Modifier, comme le reste du formulaire : une image ajoutée ou retirée ne l'est qu'à
-  // « Enregistrer » (« Annuler » n'ajoute rien). Seules les images sont acceptées.
+  // Images jointes à une fiche (cartes, captures, icônes…) : rangées avec les données, elles voyagent avec la
+  // synchronisation. Hors édition, elles s'affichent dans l'encart (Fiche.svelte) ; ici, on les gère en mode
+  // Modifier, comme le reste du formulaire : une image ajoutée ou retirée ne l'est qu'à « Enregistrer »
+  // (« Annuler » n'ajoute rien). Seules les images sont acceptées.
   let { f, edition = false, form } = $props();
-  const FORMATS = ".png,.jpg,.jpeg,.gif,.webp,.bmp,.avif";
+  const FORMATS = ".png,.jpg,.jpeg,.gif,.webp,.bmp,.avif,.ico";
   let erreur = $state("");
   let envoi = $state(false);
-  let copie = $state("");
-  const actuels = $derived(edition ? f.fichiers ?? [] : (f.fichiers ?? []).filter((x) => !x.dans_la_note));
+  const actuels = $derived(edition ? f.fichiers ?? [] : []);
   const ajoutes = $derived(edition ? form?.aJoindre ?? [] : []);
   const retire = (x) => edition && form?.aDetacher?.includes(x.chemin);
 
@@ -33,14 +32,9 @@
     if (i >= 0) form.aDetacher.splice(i, 1); else form.aDetacher.push(x.chemin);  // second clic : on la garde
   }
   const retirerAjout = (x) => form.aJoindre.splice(form.aJoindre.indexOf(x), 1);
-  async function copier(x) {
-    const texte = `![${x.legende ?? ""}](fichier:${x.chemin})`;
-    try { await navigator.clipboard.writeText(texte); copie = x.chemin; erreur = ""; }
-    catch { copie = ""; erreur = `Texte à coller dans la note : ${texte}`; }
-  }
 </script>
 
-{#if actuels.length || edition}
+{#if edition}
   <section class="fichiers">
     <h3>Images</h3>
     {#if actuels.length || ajoutes.length}
@@ -51,8 +45,6 @@
             <figcaption>{x.legende ?? ""}
               {#if edition}
                 <span class="actions">
-                  {#if x.dans_la_note}<span class="discret">(dans la note)</span>{:else}
-                    <button type="button" onclick={() => copier(x)} title="Pour l'afficher à un endroit précis de la note">{copie === x.chemin ? "Copié" : "Copier pour la note"}</button>{/if}
                   <button type="button" onclick={() => retirer(x)}>{retire(x) ? "Garder" : "Retirer"}</button>
                 </span>
                 {#if retire(x)}<span class="discret">retirée à l'enregistrement</span>{/if}
@@ -74,7 +66,7 @@
       <label class="ajout">{envoi ? "Envoi…" : "Ajouter une image"}
         <input type="file" multiple accept={FORMATS} onchange={ajouter} disabled={envoi} />
       </label>
-      <span class="discret">png, jpg, gif, webp, bmp, avif ; 20 Mo au plus. Jointe à « Enregistrer », elle part avec la synchronisation.</span>
+      <span class="discret">png, jpg, gif, webp, bmp, avif, ico ; 20 Mo au plus. Jointe à « Enregistrer », elle s'affiche dans l'encart et part avec la synchronisation.</span>
     {/if}
     {#if erreur}<p class="erreur">{erreur}</p>{/if}
   </section>
@@ -92,6 +84,8 @@
   .actions { display: inline-flex; gap: 4px; margin-left: 4px; }
   .ajout { display: inline-block; cursor: pointer; text-decoration: underline; margin-right: 8px; }
   .ajout input { display: none; }
-  /* images de la note (« ![légende](fichier:…) ») : à la largeur de la page au plus */
-  :global(.note img) { max-width: 100%; height: auto; }
+  /* dans l'encart (Fiche.svelte), sur toute sa largeur */
+  :global(.encart-image) { margin: 0 0 8px; text-align: center; }
+  :global(.encart-image img) { max-width: 100%; max-height: 360px; border-radius: 4px; }
+  :global(.encart-image figcaption) { font-size: 12px; color: var(--discret); }
 </style>

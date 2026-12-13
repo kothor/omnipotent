@@ -171,7 +171,10 @@ def test_interface_affiche_les_fichiers_joints():
     fiche = (RACINE / "interface" / "src" / "Fiche.svelte").read_text(encoding="utf-8")
     assert "<Fichiers {f} {edition}" in fiche
     composant = (RACINE / "interface" / "src" / "Fichiers.svelte").read_text(encoding="utf-8")
-    assert "dans_la_note" in composant and "aJoindre" in composant and "aDetacher" in composant
+    assert "aJoindre" in composant and "aDetacher" in composant
+    # hors édition, les images sont dans l'encart (même pour une fiche dont le type n'a pas d'encart)
+    assert "(f.encart?.length || images.length) && !edition" in fiche and 'class="encart-image"' in fiche
+    assert "Copier pour la note" not in composant
     assert 'accept={FORMATS}' in composant
     assert "d.joindre" in fiche and "d.detacher" in fiche  # envoyés par « Enregistrer », pas avant
 
@@ -184,6 +187,10 @@ def test_seules_les_images_sont_acceptees(tmp_path):
     assert not any(tmp_path.rglob("*"))
     jpg = b"\xff\xd8\xff\xe0" + b"\x00" * 20
     assert fichiers.ranger(tmp_path, jpg, "photo.JPG").endswith(".jpg")
+    ico = b"\x00\x00\x01\x00\x01\x00" + b"\x00" * 20
+    assert fichiers.ranger(tmp_path, ico, "logo.ico").endswith(".ico")
+    with pytest.raises(fichiers.ErreurFichier):
+        fichiers.ranger(tmp_path, PNG, "faux.ico")
 
 
 def test_annuler_n_ajoute_rien_enregistrer_joint(client):

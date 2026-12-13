@@ -19,7 +19,7 @@ DOSSIER = "fichiers"
 ATTENTE = "fichiers-en-attente"  # à côté de la base : envoyés mais pas encore enregistrés (mode Modifier)
 # seulement des images (choix de Kothor) ; pas de SVG, qui peut contenir du code
 IMAGES = {".png": b"\x89PNG\r\n\x1a\n", ".jpg": b"\xff\xd8\xff", ".jpeg": b"\xff\xd8\xff", ".gif": b"GIF8",
-          ".webp": b"RIFF", ".bmp": b"BM", ".avif": None}
+          ".webp": b"RIFF", ".bmp": b"BM", ".avif": None, ".ico": b"\x00\x00\x01\x00"}
 TAILLE_MAX = 20 * 1024 * 1024  # GitHub refuse au-delà de 100 Mo et avertit dès 50 Mo : on reste bien en dessous
 CHEMIN = re.compile(r"^[0-9a-f]{2}/[0-9a-f]{20,64}(\.[a-z0-9]{1,8})?$")
 SCHEMA = "fichier:"

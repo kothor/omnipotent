@@ -507,7 +507,7 @@ def _edition(a) -> int:
             except fichiers.ErreurFichier as err:
                 raise ed.ErreurEdition(str(err)) from None
             o = e.joindre(a.objet, chemin, source.name, a.legende)
-            texte = (f"Fichier joint : fichier:{chemin} (dans une note : ![légende](fichier:{chemin}))")
+            texte = f"Image jointe (affichée dans l'encart) : fichier:{chemin}"
         elif a.commande == "detacher":
             o = e.detacher(a.objet, a.chemin.removeprefix("fichier:"))
             texte = f"Fichier retiré (sur {o})"
