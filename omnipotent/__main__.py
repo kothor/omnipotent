@@ -308,7 +308,7 @@ def _interface(a) -> int:
 
 COMMANDES_EDITION = {"chercher", "lire", "types", "champs", "types-relation", "termes", "historique",
                      "creer", "modifier", "lier", "delier", "supprimer", "restaurer", "corbeille",
-                     "calendriers", "calendrier", "date", "recalculer"}
+                     "calendriers", "calendrier", "date", "recalculer", "titrer-sources"}
 
 
 def _commandes_edition(sous) -> None:
@@ -373,6 +373,9 @@ def _commandes_edition(sous) -> None:
     ajouter("corbeille", "fiches supprimées")
     ajouter("recalculer", "recalculer les liens calculés (lieu de naissance, lieu de mort…)").add_argument(
         "--auteur", default="Claude")
+    c = ajouter("titrer-sources", "sources web nommées par leur adresse : titre lisible déduit de l'adresse")
+    c.add_argument("--appliquer", action="store_true", help="renommer (sinon : seulement montrer)")
+    c.add_argument("--auteur", default="Claude")
     ajouter("calendriers", "calendriers déclarés et univers qui les utilisent")
     c = ajouter("calendrier", "créer ou modifier un calendrier, le donner à des univers")
     c.add_argument("nom")
@@ -465,6 +468,15 @@ def _edition(a) -> int:
                            classer=a.classer, declasser=a.declasser, etat=a.etat, type_code=a.nouveau_type,
                            sources=a.sources, extrait=a.extrait, creer_champ=a.creer_champ)
             texte = f"Modifié : {o}"
+        elif a.commande == "titrer-sources":
+            sortie = e.titrer_sources(a.appliquer)
+            lignes = [f"{r['avant']}  →  {r['apres']}" for r in sortie[:30]]
+            if len(sortie) > 30:
+                lignes.append(f"… et {len(sortie) - 30} autres")
+            verbe = "renommées" if a.appliquer else "à renommer (relancer avec --appliquer)"
+            texte = "\n".join(lignes + [f"{len(sortie)} sources {verbe}."])
+            print(json.dumps(sortie, ensure_ascii=False, indent=1) if a.json else texte)
+            return 0
         elif a.commande == "supprimer":
             o = e.supprimer(a.objet)
             texte = f"Mis à la corbeille : {o} (« restaurer » pour annuler)"
