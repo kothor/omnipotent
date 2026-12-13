@@ -7,7 +7,8 @@ main ; ici, on le calcule :
 - la fiche est classée dans l'univers parent (« Univers réels ») ;
 - son début (date propre, sinon celle de son événement d'apparition, de naissance…) est au plus tard ce jour-là ;
 - sa fin (date propre, sinon celle de sa disparition, de sa mort…) est au plus tôt ce jour-là. Sans fin, elle
-  existe toujours, sauf un événement ponctuel (CONFIG["types_ponctuels"]) : il ne dure que sa date.
+  existe toujours, sauf un événement ponctuel (CONFIG["types_ponctuels"], moins CONFIG["types_durables"]) : il ne dure que sa
+  date.
 
 Une date imprécise couvre toute sa période (« 2015 » va du 1er janvier au 31 décembre) : il suffit qu'elle
 touche le jour de la divergence. Réponse : « oui », « non », ou « sans date » quand le début manque (et que la
@@ -77,12 +78,14 @@ def periode(secondes: int, precision: str | None) -> tuple[int, int]:
 def _types_ponctuels(cx: sqlite3.Connection) -> set[str]:
     from omnipotent.notion.importer import CONFIG
 
-    res: set[str] = set()
-    for code in CONFIG.get("types_ponctuels", ()):
-        r = cx.execute("SELECT objet_id FROM type WHERE code = ?", (code,)).fetchone()
-        if r:
-            res.update(ed._sous_types(cx, r[0]))
-    return res
+    def arbre(codes) -> set[str]:
+        res: set[str] = set()
+        for code in codes:
+            r = cx.execute("SELECT objet_id FROM type WHERE code = ?", (code,)).fetchone()
+            if r:
+                res.update(ed._sous_types(cx, r[0]))
+        return res
+    return arbre(CONFIG.get("types_ponctuels", ())) - arbre(CONFIG.get("types_durables", ()))
 
 
 def bornes(cx: sqlite3.Connection) -> dict[str, tuple]:

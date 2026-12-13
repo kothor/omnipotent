@@ -204,4 +204,8 @@ table.modele tr:hover td { cursor: default; }
 table.modele tr.change td { background: var(--accent-clair); }
 table.modele button.alerte { color: var(--erreur); }
 table.modele tr.fiches-defaut td { background: var(--panneau); }
+table.modele .nature { display: inline-block; min-width: 6.5em; font-size: 0.75em; padding: 0 0.4em; margin-right: 0.4em;
+  border-radius: 3px; background: var(--panneau); color: var(--discret, #777); text-align: center; }
+table.modele .nature.classement { background: #e8f0fe; color: #1a56c4; }
+table.modele .nature.champ { background: #eef7ee; color: #2d7a2d; }
 ul.arbre-modeles { list-style: none; padding: 0; line-height: 1.7; }

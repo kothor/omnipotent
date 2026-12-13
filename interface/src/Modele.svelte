@@ -1,11 +1,16 @@
 <script>
-  // Modèle d'un type : pour chaque lien (dans les deux sens), obligatoire / facultatif / interdit, ou hérité du
-  // type parent (un archipel est un lieu). Une règle que des fiches ne respectent pas est signalée, avec la liste
-  // des fiches en défaut. Les changements attendent « Enregistrer » (une ligne d'historique sur la fiche du type).
+  // Un modèle (un type de fiche, rangé en arbre) : pour chaque propriété (classement dans un axe, champ, lien
+  // dans un sens ou l'autre), obligatoire / facultatif / interdit, ou hérité du modèle parent (un archipel est
+  // un lieu). Une règle que des fiches ne respectent pas est signalée, avec la liste des fiches en défaut. Les
+  // changements attendent « Enregistrer » (une ligne d'historique sur la fiche du modèle). On peut aussi créer
+  // un sous-modèle et ranger le modèle sous un autre.
   import { api } from "./api.js";
-  import { lignesVisibles, CHOIX } from "./modeles.js";
+  import { lignesVisibles, CHOIX, NATURES } from "./modeles.js";
 
-  let { type } = $props();
+  let { type, types = [] } = $props();
+  let nature = $state("");        // « classement », « champ », « lien » ou tout
+  let nouveau = $state("");       // nom du sous-modèle à créer
+  let rangement = $state(null);   // modèle parent choisi (null : rien de changé ; "" : racine)
   let m = $state(null);
   let erreur = $state("");
   let message = $state("");
@@ -23,7 +28,40 @@
 
   const regleChoisie = (l) => (l.lien in changements ? changements[l.lien] : l.propre) ?? "";
   const nbChangements = $derived(Object.keys(changements).length);
-  const visibles = $derived(m ? lignesVisibles(m.liens, { filtre, tout, changements }) : { lignes: [], caches: 0 });
+  const visibles = $derived(m ? lignesVisibles(m.liens, { filtre, tout, changements, nature }) : { lignes: [], caches: 0 });
+  // modèles sous lesquels on peut ranger celui-ci : pas lui-même ni ses sous-modèles
+  const parentsPossibles = $derived.by(() => {
+    if (!m) return [];
+    const exclus = new Set([m.type]);
+    let ajout = true;
+    while (ajout) {
+      ajout = false;
+      for (const t of types) if (t.parent && exclus.has(t.parent) && !exclus.has(t.code)) { exclus.add(t.code); ajout = true; }
+    }
+    return types.filter((t) => !exclus.has(t.code)).sort((a, b) => (a.libelle ?? a.code).localeCompare(b.libelle ?? b.code, "fr"));
+  });
+
+  async function creerSousModele() {
+    const nom = nouveau.trim();
+    if (!nom) return;
+    erreur = ""; message = "";
+    try {
+      await api.nouveauModele(nom, m.type);
+      nouveau = "";
+      window.dispatchEvent(new Event("omnipotent:change"));
+      location.hash = "#/modele/" + encodeURIComponent(nom.split(/\s+/).join(" "));
+    } catch (e) { erreur = e.message; }
+  }
+
+  async function ranger() {
+    erreur = ""; message = "";
+    try {
+      m = await api.rangerModele(m.type, rangement || null);
+      message = rangement ? `Rangé sous « ${rangement} ».` : "Rangé à la racine.";
+      rangement = null;
+      window.dispatchEvent(new Event("omnipotent:change"));
+    } catch (e) { erreur = e.message; }
+  }
 
   function choisir(l, valeur) {
     const v = valeur || null;
@@ -45,7 +83,7 @@
 
   // listes dépliées sous une ligne : « avec » (fiches qui ont le lien), « sans », « defaut » (en défaut)
   const cle = (l, quoi) => l.lien + "|" + quoi;
-  const TITRES = { avec: "Fiches qui ont ce lien", sans: "Fiches qui n'ont pas ce lien", defaut: "Fiches en défaut" };
+  const TITRES = { avec: "Fiches qui l'ont", sans: "Fiches qui ne l'ont pas", defaut: "Fiches en défaut" };
   async function basculer(l, quoi) {
     const k = cle(l, quoi);
     if (ouverts[k]) { delete ouverts[k]; return; }
@@ -62,33 +100,55 @@
 {#if m}
   <h1>Modèle : {m.libelle ?? m.type} <span class="discret">{m.fiches} fiches</span></h1>
   <p class="discret">
-    {#if m.parent}Sous-type de <a href={"#/modele/" + encodeURIComponent(m.parent)}>{m.parent}</a> : il en hérite les règles,
-      sauf celles réglées ici.{:else}Type principal : ses sous-types héritent de ses règles.{/if}
-    {#if m.sous_types.length}Sous-types :
+    {#if m.parent}Sous-modèle de <a href={"#/modele/" + encodeURIComponent(m.parent)}>{m.parent}</a> : il en hérite les règles,
+      sauf celles réglées ici.{:else}Modèle racine : ses sous-modèles héritent de ses règles.{/if}
+    {#if m.sous_types.length}Sous-modèles :
       {#each m.sous_types as s, i}{i ? ", " : ""}<a href={"#/modele/" + encodeURIComponent(s)}>{s}</a>{/each}.{/if}
     <a href={"#/type/" + encodeURIComponent(m.type)}>Voir les fiches</a> · <a href="#/modeles">Tous les modèles</a>
   </p>
   {#if m.regles_en_defaut}
     <p class="erreur alerte-modele">⚠ {m.regles_en_defaut} règle{m.regles_en_defaut > 1 ? "s" : ""} non respectée{m.regles_en_defaut > 1 ? "s" : ""} par des fiches existantes ({m.defauts} défaut{m.defauts > 1 ? "s" : ""}) : voir la colonne « En défaut ».</p>
   {:else}
-    <p class="ok">✓ Toutes les fiches de ce type respectent son modèle.</p>
+    <p class="ok">✓ Toutes les fiches de ce modèle le respectent.</p>
   {/if}
   {#if message}<p class="ok">{message}</p>{/if}
 
+  <div class="outils arbre-outils">
+    <input placeholder="Nouveau sous-modèle…" bind:value={nouveau}
+           onkeydown={(e) => { if (e.key === "Enter") creerSousModele(); }} />
+    <button onclick={creerSousModele} disabled={!nouveau.trim()}>＋ Créer le sous-modèle</button>
+    <label>Ranger sous
+      <select value={rangement ?? (m.parent ?? "")} onchange={(e) => (rangement = e.target.value)}>
+        <option value="">(racine)</option>
+        {#each parentsPossibles as t (t.code)}<option value={t.code}>{t.libelle ?? t.code}</option>{/each}
+      </select>
+    </label>
+    {#if rangement !== null && rangement !== (m.parent ?? "")}<button onclick={ranger}>Ranger</button>{/if}
+  </div>
+
   <div class="outils">
-    <input placeholder="Filtrer les liens…" bind:value={filtre} />
-    <label><input type="checkbox" bind:checked={tout} /> Montrer aussi les liens jamais utilisés{visibles.caches ? ` (${visibles.caches} cachés)` : ""}</label>
+    <select bind:value={nature}>
+      <option value="">Toutes les propriétés</option>
+      <option value="classement">Classements</option>
+      <option value="champ">Champs</option>
+      <option value="lien">Liens</option>
+    </select>
+    <input placeholder="Filtrer les propriétés…" bind:value={filtre} />
+    <label><input type="checkbox" bind:checked={tout} /> Montrer aussi les propriétés jamais utilisées{visibles.caches ? ` (${visibles.caches} cachées)` : ""}</label>
   </div>
 
   <table class="liste modele">
-    <thead><tr><th>Lien</th><th>Règle</th><th>Fiches qui l'ont</th><th>Qui ne l'ont pas</th><th>En défaut</th></tr></thead>
+    <thead><tr><th>Propriété</th><th>Règle</th><th>Fiches qui l'ont</th><th>Qui ne l'ont pas</th><th>En défaut</th></tr></thead>
     <tbody>
       {#each visibles.lignes as l (l.lien)}
         <tr class:change={l.lien in changements} class:defaut={l.defauts}>
           <td>
+            <span class={"nature " + (l.nature ?? "lien")}>{NATURES[l.nature ?? "lien"]}</span>
             {l.libelle}
-            <span class="discret" title={l.sens === "entrant" ? "Lien posé par l'autre fiche vers celle-ci" : "Lien posé par la fiche"}>
-              {l.sens === "entrant" ? "← " : ""}{l.code}{l.calcule ? " · calculé" : ""}</span>
+            {#if (l.nature ?? "lien") === "lien"}
+              <span class="discret" title={l.sens === "entrant" ? "Lien posé par l'autre fiche vers celle-ci" : "Lien posé par la fiche"}>
+                {l.sens === "entrant" ? "← " : ""}{l.code}{l.calcule ? " · calculé" : ""}</span>
+            {:else if l.valeur}<span class="discret">{l.valeur}</span>{/if}
           </td>
           <td>
             <select value={regleChoisie(l)} onchange={(e) => choisir(l, e.target.value)}>
@@ -114,7 +174,7 @@
               <ul class="resultats">
                 {#each o.fiches as f (f.id)}
                   <li><a href={"#/objet/" + f.id}>{f.nom}</a> <span class="discret">{f.type}{quoi === "defaut"
-                    ? " · " + (f.regle === "interdit" ? "a ce lien, interdit" : "n'a pas ce lien, obligatoire") : ""}</span></li>
+                    ? " · " + (f.regle === "interdit" ? "l'a, interdit" : "ne l'a pas, obligatoire") : ""}</span></li>
                 {/each}
               </ul>
               {#if o.total > o.fiches.length}<p class="discret">… et {nombre(o.total - o.fiches.length)} autres.</p>{/if}
@@ -124,7 +184,7 @@
       {/each}
     </tbody>
   </table>
-  {#if !visibles.lignes.length}<p class="discret">Aucun lien à montrer.</p>{/if}
+  {#if !visibles.lignes.length}<p class="discret">Aucune propriété à montrer.</p>{/if}
 
   {#if nbChangements}
     <div class="barre-edition">

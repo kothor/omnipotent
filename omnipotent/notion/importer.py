@@ -207,7 +207,11 @@ CONFIG = {
     "libelles_types": {"Événement": "Histoire"},
     # types dont une fiche sans date de fin ne dure que sa date (voir omnipotent/divergence.py) ; les autres
     # (périodes, factions, personnages…) existent toujours tant qu'aucune fin n'est connue
-    "types_ponctuels": ["Événement ponctuel", "Événement imprécis"],  # nom affiché (listes, fiches), comme la base Notion
+    # (tout l'arbre d'Événement, sauf les modèles de « types_durables » et leurs sous-modèles : une naissance,
+    # une mort… sans date de fin ne dure que sa date ; une période, un événement prolongé durent)
+    "types_ponctuels": ["Événement"],
+    "types_durables": ["Événement prolongé", "Période", "Période nationale", "Période régionale", "Age", "Monde",
+                       "PGI", "PGS"],  # nom affiché (listes, fiches), comme la base Notion
     "pastilles_univers": {
         "Thanarchy": "🟣", "Divergence : Thanarchy": "#9b59b6 ⇄",
         "Eternal Crisis": "🔴", "Divergence : Eternal Crisis": "#dd2e44 ⇄",

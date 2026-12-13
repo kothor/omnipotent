@@ -197,7 +197,7 @@
       {/if}
       <div class="type">
         <span class="pli"></span>
-        <a href="#/modeles" class:actif={route.page === "modeles" || route.page === "modele"}>⚙ Modèles des types</a>
+        <a href="#/modeles" class:actif={route.page === "modeles" || route.page === "modele"}>⚙ Modèles</a>
       </div>
       {#if etat?.synchro && !etat?.essai}
         <div class="type">
@@ -286,7 +286,7 @@
       {:else if route.page === "objet" && route.param}
         {#key `${version}|${calendrier.choix}`}<Fiche id={route.param} />{/key}
       {:else if route.page === "modele" && route.param}
-        {#key `${version}|${route.param}`}<Modele type={route.param} />{/key}
+        {#key `${version}|${route.param}`}<Modele type={route.param} {types} />{/key}
       {:else if route.page === "modeles"}
         <Modeles {types} />
       {:else if route.page === "nouveau"}

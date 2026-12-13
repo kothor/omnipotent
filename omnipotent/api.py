@@ -56,7 +56,16 @@ def version_code() -> str:
 
 
 class Regles(BaseModel):
-    regles: dict[str, str | None]  # {lien (« code » ou « ~code »): règle, ou None = héritée}
+    regles: dict[str, str | None]  # {propriété (« code », « ~code », « axe:code », « champ:code »): règle, ou None}
+
+
+class NouveauModele(BaseModel):
+    nom: str
+    parent: str | None = None
+
+
+class ParentModele(BaseModel):
+    parent: str | None = None  # None : modèle racine
 
 
 class Creation(BaseModel):
@@ -447,6 +456,16 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
     @app.post("/api/modeles/{code}/regles")
     def regler(code: str, d: Regles):
         ecrire(lambda e: e.regler_liens(code, d.regles))
+        return modele(code)
+
+    @app.post("/api/modeles")
+    def nouveau_modele(d: NouveauModele):
+        ecrire(lambda e: e.creer_modele(d.nom, d.parent or None))
+        return modele(" ".join(d.nom.split()))
+
+    @app.post("/api/modeles/{code}/parent")
+    def ranger_modele(code: str, d: ParentModele):
+        ecrire(lambda e: e.deplacer_modele(code, d.parent or None))
         return modele(code)
 
     @app.get("/api/types-relation")
