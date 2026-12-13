@@ -5,6 +5,8 @@
   import Liste from "./Liste.svelte";
   import Fiche from "./Fiche.svelte";
   import Nouveau from "./Nouveau.svelte";
+  import Modele from "./Modele.svelte";
+  import Modeles from "./Modeles.svelte";
   import Essais from "./Essais.svelte";
   import Pastille from "./Pastille.svelte";
   import ATester from "./ATester.svelte";
@@ -190,6 +192,10 @@
           {/each}
         {/if}
       {/if}
+      <div class="type">
+        <span class="pli"></span>
+        <a href="#/modeles" class:actif={route.page === "modeles" || route.page === "modele"}>⚙ Modèles des types</a>
+      </div>
       {#if corbeille.length}
         <div class="type corbeille-lien">
           <span class="pli"></span>
@@ -270,6 +276,10 @@
         {#key `${version}|${calendrier.choix}|${route.param}`}<Liste type="*" dansUnivers={route.param} />{/key}
       {:else if route.page === "objet" && route.param}
         {#key `${version}|${calendrier.choix}`}<Fiche id={route.param} />{/key}
+      {:else if route.page === "modele" && route.param}
+        {#key `${version}|${route.param}`}<Modele type={route.param} />{/key}
+      {:else if route.page === "modeles"}
+        <Modeles {types} />
       {:else if route.page === "nouveau"}
         <Nouveau type={route.param} {types} />
       {:else if route.page === "corbeille"}

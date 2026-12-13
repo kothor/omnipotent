@@ -22,7 +22,8 @@ from pathlib import Path
 
 from omnipotent.base import ouvrir
 
-CATALOGUES = ["type", "champ", "axe", "terme", "synonyme", "axe_type", "type_relation", "type_relation_admis"]
+CATALOGUES = ["type", "champ", "axe", "terme", "synonyme", "axe_type", "type_relation", "type_relation_admis",
+              "regle_lien"]
 
 # tables rattachées à un objet : (table, colonne qui désigne l'objet propriétaire)
 ENFANTS = [
@@ -82,6 +83,8 @@ def ecrire(cx: sqlite3.Connection, dossier: str | Path, seulement: set[str] | No
 
     for table in CATALOGUES:
         cols = [r[1] for r in cx.execute(f"PRAGMA table_info({table})")]
+        if not cols:  # table pas encore créée (base d'une version plus ancienne) : rien à écrire
+            continue
         lignes = _lignes(cx, f"SELECT * FROM {table} ORDER BY {', '.join(cols)}")
         _ecrire_si_change(dossier / "catalogues" / f"{table}.jsonl", "".join(_json(x) + "\n" for x in lignes))
 
