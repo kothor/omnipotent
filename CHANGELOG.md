@@ -1,6 +1,7 @@
 # Journal des changements
 
 ## v0.0.2 (en cours)
+- Consigne « À tester » (demandé par Kothor) : les étapes nomment des fiches de la vraie base, pas les noms inventés de l'échantillon des tests.
 - Étapes « À tester » cliquables (demandé par Kothor) : dans une version d'essai, les actions écrites dans les étapes de « À tester » entre accents graves (`ouvrir: Nom de fiche`, `liste: Type`, `chercher: texte`, `cliquer: Texte du bouton`, `filtrer: Colonne = valeur`, `page: #/adresse`) s'affichent comme des liens, à leur place dans la phrase : un clic sur le lien fait l'action (ouvre la fiche, la liste, applique le filtre…). Les étapes à vérifier à l'œil restent du texte. Les PR écrivent leurs étapes dans ce format (consigne dans `CLAUDE.md`).
 - Garde-fou d'envoi (demandé par Kothor) : depuis la ligne de commande (le cloud), un envoi qui modifierait plus de 500 fiches s'arrête sans rien envoyer ni perdre, et explique pourquoi ; `--massif` pour le confirmer. Évite les relectures complètes imprévues sur le PC.
 - La liste « Événement » s'appelle « Histoire » (demandé par Kothor) : comme la base Notion, dans la barre de gauche, en titre de la liste, sur les fiches et dans « Nouvelle fiche ». Le nom reste modifiable depuis la fiche du type.
