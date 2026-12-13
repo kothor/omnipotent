@@ -430,15 +430,13 @@
        dans les deux sens : un lien arrivant d'une autre fiche se retire aussi d'ici en mode Modifier -->
   {#if classementsPage.length || sortantesPage.length || entrantesPage.length || edition}
     <h2>Liens et classements</h2>
-    {#if classementsPage.length || edition}
-      <dl class="champs">
-        {#each Object.entries(Object.groupBy(edition ? f.classements_detail : classementsPage, (c) => c.axe)) as [axe, liste]}
-          <dt>{axe}</dt>
-          <dd>{#each liste as c}{@const retire = edition && form.aDeclasser?.includes(c.ref.replace(" (calculé)", ""))}<span class="puce" class:a-retirer={retire} title={c.calcule ? "calculé automatiquement" : ""}>{c.terme}{#if c.calcule}<span class="discret">{" "}(calculé)</span>{/if}{#if edition}{@render croix(retire, () => declasser(c.ref))}{/if}</span>{/each}</dd>
-        {/each}
-      </dl>
-    {/if}
+    <!-- classements et liens présentés de la même façon : « Axe : terme, terme » comme « Lien : fiche, fiche » -->
     <ul class="relations">
+      {#each Object.entries(Object.groupBy(edition ? f.classements_detail : classementsPage, (c) => c.axe)) as [axe, liste]}
+        <li class="classement"><strong>{axe}</strong> :
+          {#each liste as c, i}{@const retire = edition && form.aDeclasser?.includes(c.ref.replace(" (calculé)", ""))}{#if i}{", "}{/if}<span class:a-retirer={retire} title={c.calcule ? "calculé automatiquement" : "classement"}>{c.terme}{#if c.calcule}<span class="discret">{" "}(calculé)</span>{/if}</span>{#if edition}{@render croix(retire, () => declasser(c.ref))}{/if}{/each}
+        </li>
+      {/each}
       {#each sortantesPage as [libelle, g]}
         <li><strong>{libelle}</strong> :
           {@render liens(g, edition, "")}
