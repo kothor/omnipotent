@@ -395,3 +395,11 @@ def test_a_tester_donne_les_etapes(depots, monkeypatch):
     monkeypatch.setattr(es, "jeton", lambda code: None)
     r = es.a_tester(depots, 7, faux_github)
     assert all("etapes" in x for x in r) and r[0]["etapes"][0]["texte"] == r[0]["texte"].removeprefix("1. ")
+
+
+def test_etapes_recalculees_si_la_version_qui_lance_l_essai_est_plus_ancienne(monkeypatch):
+    # sur le PC, c'est la version de main (sans les étapes) qui lit « À tester » et lance l'essai
+    monkeypatch.setenv(es.VARIABLE, json.dumps({"numero": 44, "titre": "T", "retour": "http://x/", "a_tester": [
+        {"source": "Description de la PR", "texte": "1. Ouvrir la fiche. `ouvrir: Talike Panipo`"}]}))
+    r = es.info_essai()["a_tester"][0]
+    assert r["etapes"] == [{"texte": "Ouvrir la fiche.", "action": {"verbe": "ouvrir", "argument": "Talike Panipo"}}]

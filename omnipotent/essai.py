@@ -47,7 +47,14 @@ def info_essai() -> dict | None:
         d = json.loads(texte)
     except ValueError:
         return None
-    return d if isinstance(d, dict) else None
+    if not isinstance(d, dict):
+        return None
+    # la rubrique « À tester » est lue par la version qui lance l'essai (souvent plus ancienne) : les étapes
+    # sont recalculées ici, avec le code de la PR essayée, si elle ne les a pas données
+    for r in d.get("a_tester") or []:
+        if isinstance(r, dict) and "etapes" not in r:
+            r["etapes"] = etapes(r.get("texte") or "")
+    return d
 
 
 def _git(code: Path, *args: str, entree: str | None = None, timeout: float = 120) -> str:
