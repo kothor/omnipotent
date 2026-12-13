@@ -115,6 +115,10 @@ def condition_univers(cx: sqlite3.Connection, univers: str | None, alias: str = 
     ids = descendants(cx, terme[0])
     sql = (f"EXISTS (SELECT 1 FROM classement c WHERE c.objet_id = {alias}.id AND c.terme_id IN "
            f"({','.join('?' * len(ids))}))")
+    from omnipotent.divergence import heritees
+    recues = heritees(cx, ids)  # ce qui existait à la divergence d'une ligne de cet univers (Thanarchy)
+    if recues:
+        return f"({sql} OR {alias}.id IN (SELECT value FROM json_each(?)))", [*ids, json.dumps(recues)]
     return sql, ids
 
 
@@ -184,7 +188,9 @@ def poser_pastille(cx: sqlite3.Connection, univers: str, pastille: str | None) -
 def lister_univers(cx: sqlite3.Connection) -> list[dict]:
     """Les univers en arbre (ordre d'affichage, avec leur profondeur), leur pastille, le nombre de fiches
     classées dans chacun (``fiches``) et avec ses sous-univers (``total``)."""
+    from omnipotent.divergence import heritees
     pastilles = pastilles_univers(cx)
+    memo: dict = {}
     termes = cx.execute("SELECT t.id, t.libelle, t.parent_id, (SELECT count(*) FROM classement c JOIN objet o "
                         "ON o.id = c.objet_id WHERE c.terme_id = t.id AND o.supprime_le IS NULL) FROM terme t "
                         "JOIN axe a ON a.id = t.axe_id WHERE a.code = ? ORDER BY t.libelle", (AXE_UNIVERS,)).fetchall()
@@ -196,9 +202,12 @@ def lister_univers(cx: sqlite3.Connection) -> list[dict]:
     def parcourir(parent, profondeur):
         for t in enfants.get(parent, []):
             ids = descendants(cx, t[0])
-            total = cx.execute(  # fiches de l'univers et de ses sous-univers, chacune une fois
-                f"SELECT count(DISTINCT c.objet_id) FROM classement c JOIN objet o ON o.id = c.objet_id "
-                f"WHERE o.supprime_le IS NULL AND c.terme_id IN ({','.join('?' * len(ids))})", ids).fetchone()[0]
+            # fiches de l'univers et de ses sous-univers, chacune une fois, plus celles qu'une de ses lignes
+            # temporelles reçoit de sa parente (existantes à la divergence)
+            total = cx.execute(
+                f"SELECT count(*) FROM (SELECT c.objet_id FROM classement c JOIN objet o ON o.id = c.objet_id "
+                f"WHERE o.supprime_le IS NULL AND c.terme_id IN ({','.join('?' * len(ids))}) "
+                "UNION SELECT value FROM json_each(?))", [*ids, json.dumps(heritees(cx, ids, memo))]).fetchone()[0]
             res.append({"libelle": t[1], "profondeur": profondeur, "fiches": t[3], "total": total,
                         "pastille": pastilles.get(t[1])})
             parcourir(t[0], profondeur + 1)
