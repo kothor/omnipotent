@@ -81,6 +81,14 @@ class Export:
         z, info = source
         return z.read(info).decode("utf-8")
 
+    def lire_octets(self, nom: str) -> bytes:
+        """Un fichier de l'export tel quel (une image) ; KeyError s'il n'y est pas."""
+        source = self._fichiers[nom]
+        if isinstance(source, Path):
+            return source.read_bytes()
+        z, info = source
+        return z.read(info)
+
     def noms(self) -> list[str]:
         return list(self._fichiers)
 

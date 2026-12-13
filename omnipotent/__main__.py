@@ -132,11 +132,12 @@ def main(argv: list[str] | None = None) -> int:
         if a.commande == "importer":
             from omnipotent.notion.export import Export
             from omnipotent.notion.importer import importer
-            r = importer(ouvrir(a.base), Export(*a.export))
+            # les images de l'export sont rangées avec les données (dossier « fichiers »), qui les synchronise
+            r = importer(ouvrir(a.base), Export(*a.export), dossier_fichiers=Path(a.donnees) / "fichiers")
             # la base ne correspond plus à une version des données : le prochain envoi réécrira tout
             Path(a.base + ".version").unlink(missing_ok=True)
             Path(a.rapport).write_text(r.markdown(), encoding="utf-8")
-            print(r.resume(), f"— rapport : {a.rapport}")
+            print(r.resume(), f"— images : {r.images} — rapport : {a.rapport}")
         elif a.commande == "comparer":
             from omnipotent.notion.comparer import comparer
             from omnipotent.notion.export import Export
