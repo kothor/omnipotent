@@ -17,8 +17,8 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
+from omnipotent import calendriers, presence, vues
 from omnipotent import edition as ed
-from omnipotent import presence, vues
 from omnipotent.base import ouvrir
 from omnipotent.essai import ErreurEssai, Essais, info_essai
 from omnipotent.synchro import (
@@ -306,6 +306,10 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
     @app.get("/api/types")
     def types(univers: str | None = None):
         return ed.lister_types(cx(), univers or None)
+
+    @app.get("/api/calendriers")
+    def calendriers_():
+        return calendriers.lister(cx())
 
     @app.get("/api/univers")
     def univers():

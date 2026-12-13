@@ -9,6 +9,7 @@
   import Pastille from "./Pastille.svelte";
   import ATester from "./ATester.svelte";
   import { univers, choisirUnivers } from "./univers.svelte.js";
+  import { calendrier, chargerCalendriers, choisirCalendrier } from "./calendrier.svelte.js";
 
   let etat = $state(null);
   let types = $state([]);
@@ -41,6 +42,7 @@
     })
       .catch((e) => (synchro.erreur = "Fermeture de l'essai : " + e.message));
   }
+  chargerCalendriers();
   let codeServeur = null;  // empreinte du code du serveur : si elle change (mise à jour), on recharge
 
   async function chargerTypes() {
@@ -72,6 +74,7 @@
       }
       await chargerTypes();
       chargerUnivers();
+      await chargerCalendriers();  // un calendrier déclaré ou modifié ailleurs
     } finally { suivi = false; demarrage = false; }
   }
   suivre();
@@ -202,6 +205,15 @@
       <Recherche placeholder="Chercher une fiche… (Entrée : tous les résultats)" autofocus parUnivers
                  onchoisir={(r) => aller("objet", r.id)} onvalider={(t) => aller("chercher", t)} />
       <button onclick={() => aller("nouveau")}>+ Nouvelle fiche</button>
+      {#if calendrier.liste.length}
+        <label class="calendrier-actif" title="Toutes les dates s'affichent dans ce calendrier (les données ne changent pas)">
+          Calendrier
+          <select value={calendrier.choix} onchange={(e) => choisirCalendrier(e.target.value)}>
+            {#if !calendrier.liste.some((c) => /^gr[ée]gorien$/i.test(c.nom))}<option>Grégorien</option>{/if}
+            {#each calendrier.liste as c (c.id)}<option>{c.nom}</option>{/each}
+          </select>
+        </label>
+      {/if}
       {#if etat?.synchro}
         <div class="synchro">
           <button onclick={synchroniser} disabled={etat.travail?.en_cours}
@@ -253,11 +265,11 @@
       {:else if etat && !etat.base_presente}
         <p class="info">La base n'existe pas encore : cliquer sur « Synchroniser » pour la construire à partir des données.</p>
       {:else if route.page === "type" && route.param}
-        {#key version}<Liste type={route.param} />{/key}
+        {#key `${version}|${calendrier.choix}`}<Liste type={route.param} />{/key}
       {:else if route.page === "univers" && route.param}
-        {#key `${version}|${route.param}`}<Liste type="*" dansUnivers={route.param} />{/key}
+        {#key `${version}|${calendrier.choix}|${route.param}`}<Liste type="*" dansUnivers={route.param} />{/key}
       {:else if route.page === "objet" && route.param}
-        {#key version}<Fiche id={route.param} />{/key}
+        {#key `${version}|${calendrier.choix}`}<Fiche id={route.param} />{/key}
       {:else if route.page === "nouveau"}
         <Nouveau type={route.param} {types} />
       {:else if route.page === "corbeille"}
