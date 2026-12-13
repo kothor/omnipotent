@@ -53,7 +53,8 @@ def test_categories_rangees_par_axe_de_leur_racine(cx):
                         "WHERE t.libelle='Thanarchy'").fetchone()[0]
     assert parent == "Univers réels"
     assert not cx.execute("SELECT 1 FROM axe WHERE code='categories-notion'").fetchone()
-    assert organiser(cx, CONFIG) == {"axes": {}, "roles": 0, "libelles": 0, "encarts": 0}  # déjà rangé : rien ne change
+    assert organiser(cx, CONFIG) == {"axes": {}, "roles": 0, "libelles": 0, "encarts": 0,
+                                   "pastilles": 0}  # déjà rangé : rien ne change
 
 
 def test_naissance_et_mort_par_date_et_lieu(cx):
