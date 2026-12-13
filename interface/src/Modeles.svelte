@@ -21,11 +21,26 @@
     return e;
   });
   const parCode = $derived(Object.fromEntries(types.map((t) => [t.code, t])));
+  // l'adresse peut donner le nom affiché (« #/modele/Histoire ») au lieu du code (« Événement »)
+  const code = $derived(parCode[choisi] ? choisi : types.find((t) => t.libelle === choisi)?.code ?? choisi);
 
   // le modèle choisi et ses parents sont dépliés
   $effect(() => {
-    let c = choisi;
+    let c = code;
     while (c && parCode[c]) { const p = parCode[c].parent; if (p) ouverts[p] = true; c = p; }
+  });
+
+  // total d'un modèle : ses fiches et celles de tous ses sous-modèles (comme la barre de gauche)
+  const totaux = $derived.by(() => {
+    const res = {};
+    const compter = (code) => {
+      if (code in res) return res[code];
+      res[code] = parCode[code]?.objets ?? 0;  // garde contre une boucle
+      res[code] += (enfants[code] ?? []).reduce((n, t) => n + compter(t.code), 0);
+      return res[code];
+    };
+    for (const t of types) compter(t.code);
+    return res;
   });
 
   const lignes = $derived.by(() => {
@@ -93,7 +108,7 @@
     {#if message}<p class="ok">{message}</p>{/if}
     <ul>
       {#each lignes as t (t.code)}
-        <li class="noeud" class:choisi={t.code === choisi} class:survol={survol === t.code}
+        <li class="noeud" class:choisi={t.code === code} class:survol={survol === t.code}
             style={`padding-left: ${4 + t.profondeur * 16}px`}
             draggable="true"
             ondragstart={(e) => { glisse = t.code; e.dataTransfer.effectAllowed = "move"; }}
@@ -106,7 +121,7 @@
                     title={ouverts[t.code] ? "Replier" : "Déplier"}>{ouverts[t.code] ? "▾" : "▸"}</button>
           {:else}<span class="pli"></span>{/if}
           <a href={lien(t.code)}>{t.libelle ?? t.code}</a>
-          <span class="discret">{t.objets}</span>
+          <span class="discret" title={t.branche ? `${t.objets} directement dans ce modèle, le reste dans ses sous-modèles` : ""}>{totaux[t.code]}</span>
           <button class="plus" onclick={() => commencerCreation(t.code)} title={`Créer un sous-modèle de « ${t.libelle ?? t.code} »`}>+</button>
         </li>
         {#if creationSous === t.code}

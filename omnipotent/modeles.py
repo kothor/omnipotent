@@ -35,9 +35,13 @@ def _types(cx: sqlite3.Connection) -> dict[str, dict]:
 
 def _type_id(cx: sqlite3.Connection, code: str) -> str:
     r = cx.execute("SELECT objet_id FROM type WHERE code = ? COLLATE NOCASE", (code.strip(),)).fetchone()
-    if not r:
-        raise ErreurModele(f"type inconnu : « {code} »")
-    return r[0]
+    if r:
+        return r[0]
+    from omnipotent.edition import libelles_types  # le nom affiché (« Histoire » pour Événement) marche aussi
+    for c, libelle in libelles_types(cx).items():
+        if libelle.casefold() == code.strip().casefold():
+            return _type_id(cx, c)
+    raise ErreurModele(f"type inconnu : « {code} »")
 
 
 def _ascendance(types: dict[str, dict], tid: str) -> list[str]:
