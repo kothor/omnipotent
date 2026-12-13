@@ -382,7 +382,7 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
 
     @app.get("/api/objets/{ref}/types-relation")
     def types_relation(ref: str):
-        return [t for t in ed.lister_types_relation(cx(), ref, entrants=True) if t["usages"]]
+        return ed.types_relation_proposes(cx(), ref)  # selon le modèle du type de la fiche
 
     @app.get("/api/modeles/{code}")
     def modele(code: str):
