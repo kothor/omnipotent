@@ -549,6 +549,7 @@ def fiche(cx: sqlite3.Connection, o: str, limite_relations: int | None = 50, ent
                                       "AND ligne_id=? ORDER BY id DESC LIMIT 5", (o,))]
     resultat = {
         "id": o, "notion_id": obj["notion_id"], "type": type_de(cx, o), "_type_id": obj["type_id"],
+        "type_libelle": libelles_types(cx).get(type_de(cx, o), type_de(cx, o)),
         "noms": [{"texte": r[0], "sorte": r[1]} for r in cx.execute(
             "SELECT texte, sorte FROM nom WHERE objet_id=? ORDER BY sorte != 'principal', id", (o,))],
         "etat_redaction": obj["etat_redaction"], "statut_canonique": obj["statut_canonique"],
@@ -601,12 +602,28 @@ def fiche_en_texte(f: dict) -> str:
     return "\n".join(lignes)
 
 
+def libelles_types(cx: sqlite3.Connection) -> dict[str, str]:
+    """{code du type: nom affiché}. Le nom de la fiche du type s'il a été changé (« Modifier » sur la fiche
+    du type), sinon celui de CONFIG["libelles_types"] (ex. « Événement » s'affiche « Histoire », comme la
+    base Notion), sinon le code."""
+    from omnipotent.notion.importer import CONFIG
+    defaut = CONFIG.get("libelles_types", {})
+    res = {}
+    for code, nom in cx.execute("SELECT t.code, (SELECT texte FROM nom WHERE objet_id = t.objet_id "
+                                "ORDER BY sorte != 'principal', id LIMIT 1) FROM type t"):
+        res[code] = nom if nom and nom != code else defaut.get(code, code)
+    return res
+
+
 def lister_types(cx: sqlite3.Connection, univers: str | None = None) -> list[dict]:
     cond, p = condition_univers(cx, univers)
     comptes = dict(cx.execute(f"SELECT type_id, count(*) FROM objet o WHERE supprime_le IS NULL AND {cond} "
                               "GROUP BY type_id", p).fetchall())
-    return [{"code": r[0], "parent": r[1], "objets": comptes.get(r[2], 0)} for r in cx.execute(
-        "SELECT t.code, p.code, t.objet_id FROM type t LEFT JOIN type p ON p.objet_id = t.parent_id ORDER BY t.code")]
+    libelles = libelles_types(cx)
+    types = [{"code": r[0], "libelle": libelles.get(r[0], r[0]), "parent": r[1], "objets": comptes.get(r[2], 0)}
+             for r in cx.execute("SELECT t.code, p.code, t.objet_id FROM type t LEFT JOIN type p "
+                                 "ON p.objet_id = t.parent_id")]
+    return sorted(types, key=lambda t: t["libelle"].casefold())  # dans l'ordre des noms affichés
 
 
 def lister_champs(cx: sqlite3.Connection, type_code: str) -> list[dict]:

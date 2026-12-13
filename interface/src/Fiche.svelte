@@ -173,7 +173,7 @@
   <header class="entete-fiche">
     <h1 class="titre-fiche">{#each f.univers ?? [] as u}<Pastille univers={u} pastille={f.pastilles?.[u]} />{/each}{f.noms[0]?.texte ?? f.id}</h1>
     <div class="meta">
-      <span class="badge">{f.type}</span>
+      <span class="badge">{f.type_libelle ?? f.type}</span>
       <span class="badge etat-{f.etat_redaction.replace(' ', '-')}">{f.etat_redaction}</span>
       {#if f.statut_canonique !== "réel"}<span class="badge">{f.statut_canonique}</span>{/if}
       <span class="discret">modifiée le {horodatage(f.modifie_le)}</span>

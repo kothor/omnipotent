@@ -25,7 +25,7 @@
   <label>Type
     <select bind:value={d.type} required>
       <option value="">Choisir…</option>
-      {#each types as t}<option value={t.code}>{t.code}</option>{/each}
+      {#each types as t}<option value={t.code}>{t.libelle ?? t.code}</option>{/each}
     </select>
   </label>
   <label>Nom <input bind:value={d.nom} required /></label>
