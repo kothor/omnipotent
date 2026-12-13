@@ -190,7 +190,7 @@
   {:else}{v}{/if}
 {/snippet}
 
-<h1>{type} <span class="discret">{page.total} fiches</span></h1>
+<h1>{page.libelle ?? type} <span class="discret">{page.total} fiches</span></h1>
 
 <div class="onglets">
   <button class:actif={active === ""} onclick={() => choisir("")}>Toutes</button>
