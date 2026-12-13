@@ -1,6 +1,7 @@
 # Journal des changements
 
 ## v0.0.2 (en cours)
+- Un seul « Enregistrer » pour tout (demandé par Kothor) : en mode Modifier, les liens, classements et autres noms ajoutés ou retirés attendent « Enregistrer », comme le nom, la note et les champs. Ce qui est retiré est barré, ce qui est ajouté apparaît en « À ajouter », une barre en bas de l'écran résume ce qui reste à enregistrer, et « Annuler » oublie tout. Un enregistrement = une seule ligne d'historique.
 - Lieux de naissance et de mort recalculés tout seuls (demandé par Kothor) : comme dans Notion, le lieu de naissance (ou de mort) d'un personnage est désormais la géographie de son événement de naissance (ou de mort). Changer la géographie de « Mort de … » change le lieu de mort du personnage, avec une ligne dans son historique ; ce lien ne se saisit plus à la main. Le calcul est déclaré dans le catalogue des liens (tout lien peut devenir calculé), et `python -m omnipotent recalculer` remet toute la base d'accord.
 - Recherche plus efficace (demandé par Kothor) : la grande barre de recherche trouve les fiches dès le début d'un mot (« révolution bolch » propose déjà « Révolution bolchevique »), et montre d'abord les fiches dont le nom correspond, les pages web (sources) passant en dernier au lieu de remplir la liste.
 - Vérifications GitHub plus rapides (demandé par Kothor) : les tests sous Windows ne tournent plus que pour les PR qui touchent au lanceur, à la synchronisation, aux fichiers ou aux scripts, et toujours sur main après une fusion ; l'interface reste construite pour « Essayer une PR ».
