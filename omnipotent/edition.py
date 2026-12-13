@@ -320,9 +320,40 @@ def note_affichee(cx: sqlite3.Connection, markdown: str) -> str:
     return "".join(sortie) + markdown[pos:]
 
 
-def _annees(date: str | None) -> int | None:
-    m = re.match(r"^(-?\d+)", date or "")
-    return int(m.group(1)) if m else None
+def _date_parts(date: str | None) -> tuple[int, int | None, int | None] | None:
+    m = re.match(r"^(-?\d+)(?:-(\d\d)(?:-(\d\d))?)?", date or "")
+    if not m:
+        return None
+    return int(m.group(1)), int(m.group(2)) if m.group(2) else None, int(m.group(3)) if m.group(3) else None
+
+
+def duree_en_annees(debut: str | None, fin: str | None) -> tuple[int, int] | None:
+    """Années révolues entre deux dates (un âge) : (au moins, au plus).
+
+    Les deux nombres sont égaux quand les dates suffisent à trancher (anniversaire passé ou non) ;
+    sinon l'écart est d'un an : né le 7/11/1888 et mort en 1934 → 45 ou 46 ans.
+    """
+    a, b = _date_parts(debut), _date_parts(fin)
+    if a is None or b is None:
+        return None
+    ecart = b[0] - a[0]
+    if a[1] and b[1] and (a[1] != b[1] or (a[2] and b[2])):
+        anniversaire_passe = (b[1], b[2] or 0) >= (a[1], a[2] or 0)
+        n = ecart if anniversaire_passe else ecart - 1
+        bornes = (n, n)
+    else:
+        bornes = (ecart - 1, ecart)
+    if bornes[1] < 0:
+        return None
+    return max(0, bornes[0]), bornes[1]
+
+
+def texte_duree(bornes: tuple[int, int]) -> str:
+    bas, haut = bornes
+    if haut == 0:
+        return "moins d'un an"
+    ans = f"an{'s' if haut > 1 else ''}"
+    return f"{haut} {ans}" if bas == haut else f"{bas} ou {haut} {ans}"
 
 
 ENCART_PLAFOND = 500  # au-delà, l'encart s'arrête et la liste complète reste dans la page
@@ -389,9 +420,9 @@ def encart(cx: sqlite3.Connection, o: str, f: dict) -> list[dict]:
                 valeurs = [[{"texte": d or "?", "date": bool(d)}] + ([{"texte": fin, "date": True}] if fin else [])]
             total = len(valeurs)
         elif e.get("sorte") == "duree":
-            a, b = _annees(f["periode"].get("debut")), _annees(f["periode"].get("fin"))
-            if a is not None and b is not None and b >= a:
-                valeurs = [[{"texte": f"{b - a} an{'s' if b - a > 1 else ''}"}]]
+            bornes = duree_en_annees(f["periode"].get("debut"), f["periode"].get("fin"))
+            if bornes:
+                valeurs = [[{"texte": texte_duree(bornes)}]]
             total = len(valeurs)
         elif e.get("sorte") == "univers":
             valeurs = [[{"texte": u, "pastille": f.get("pastilles", {}).get(u)}] for u in f["univers"]]
