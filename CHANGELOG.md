@@ -1,6 +1,12 @@
 # Journal des changements
 
 ## v0.0.2 (en cours)
+- Modèles en arbre (demandé par Kothor) : un seul élément « modèle » rangé en arbre. Chaque modèle dit, pour ses
+  classements, ses champs et ses liens, s'ils sont obligatoires, facultatifs ou interdits, et ses sous-modèles en
+  héritent. On crée un sous-modèle et on range un modèle sous un autre depuis l'écran « ⚙ Modèles ». Une commande
+  range les sortes d'Histoire (Naissance, Mort…) et les formes de faction comme sous-modèles.
+  Un sous-modèle ne peut que durcir une règle héritée (rendre obligatoire ou interdit ce que le parent laisse
+  facultatif) : ce que le parent rend obligatoire ou interdit est verrouillé 🔒.
 - Copies gardées par sorte (demandé par Kothor) : on garde les 6 dernières copies quotidiennes plus une par semaine sur les 4 semaines d'avant, les 5 dernières faites à la demande et les 5 dernières faites avant une restauration (20 au plus) ; dès qu'une copie est faite, la plus ancienne de la même sorte est effacée.
 - Plafond des copies du jour (demandé par Kothor) : au plus 5 copies de sauvegarde pour le jour en cours (les plus récentes), même en cliquant souvent sur « Faire une copie maintenant » ; environ 15 copies au plus en tout.
 - Restauration rapide des copies (demandé par Kothor) : restaurer une copie de sauvegarde ne réécrit plus que les fiches qui ont changé depuis, et ne met la base à jour que pour elles : quelques secondes au lieu de plusieurs minutes.
