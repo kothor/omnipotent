@@ -72,10 +72,10 @@ def test_api_tableau_brouillons(tmp_path):
 def cx_univers(cx):
     _concepts(cx)
     organiser(cx, {**CONFIG, "pastilles_univers": {"Univers réels": "#5d6d7e", "Thanarchy": "#c0392b ☭"}})
-    makhno = ed.resoudre(cx, "Nestor Makhno")
+    panipo = ed.resoudre(cx, "Talike Panipo")
     for terme in ("Thanarchy", "Univers réels"):
         cx.execute("INSERT INTO classement (objet_id, terme_id) VALUES (?, ?)",
-                   (makhno, f"terme:categories-notion:{terme}"))
+                   (panipo, f"terme:categories-notion:{terme}"))
     return cx
 
 
@@ -118,9 +118,9 @@ def test_pastille_illisible_ou_univers_inconnu_refuses(cx_univers):
 
 def test_chaque_ligne_porte_ses_univers_avec_pastille(cx_univers):
     t = vues.tableau(cx_univers, "Personnage")
-    makhno = next(x for x in t["lignes"] if x["nom"] == "Nestor Makhno")
-    assert makhno["univers"] == [{"libelle": "Thanarchy", "pastille": "#c0392b ☭"}]  # le plus précis
-    assert all(x["univers"] == [] for x in t["lignes"] if x["nom"] != "Nestor Makhno")
+    panipo = next(x for x in t["lignes"] if x["nom"] == "Talike Panipo")
+    assert panipo["univers"] == [{"libelle": "Thanarchy", "pastille": "#c0392b ☭"}]  # le plus précis
+    assert all(x["univers"] == [] for x in t["lignes"] if x["nom"] != "Talike Panipo")
     # l'univers n'est plus une colonne par défaut (il est en pastille), mais reste disponible, une seule fois
     assert not any(c["sorte"] == "univers" for c in t["colonnes"])
     dispo = vues.colonnes_disponibles(cx_univers, "Personnage")
@@ -128,12 +128,12 @@ def test_chaque_ligne_porte_ses_univers_avec_pastille(cx_univers):
     assert not any(c["sorte"] == "axe" and c["code"] == "univers" for c in dispo)
     t = vues.tableau(cx_univers, "Personnage", colonnes=[{"sorte": "univers"}],
                      filtres=[{"sorte": "univers", "op": "a", "valeur": "Univers réels"}])
-    assert [(x["nom"], x["valeurs"]) for x in t["lignes"]] == [("Nestor Makhno", [["Thanarchy"]])]
+    assert [(x["nom"], x["valeurs"]) for x in t["lignes"]] == [("Talike Panipo", [["Thanarchy"]])]
 
 
 def test_pastille_en_tete_de_fiche_et_dans_l_encart(cx_univers):
     cx = cx_univers
-    f = ed.fiche(cx, ed.resoudre(cx, "Nestor Makhno"))
+    f = ed.fiche(cx, ed.resoudre(cx, "Talike Panipo"))
     assert f["pastilles"] == {"Thanarchy": "#c0392b ☭"}
     entree = next(x for x in f["encart"] if x["libelle"] == "Univers")
     assert entree["valeurs"] == [[{"texte": "Thanarchy", "pastille": "#c0392b ☭"}]]
