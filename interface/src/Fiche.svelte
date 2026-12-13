@@ -44,6 +44,7 @@
   let typesRelation = $state([]);
   // type de lien choisi dans la liste : un simple filtre (facultatif) des fiches proposées
   let filtreLien = $state("");
+  let avisLien = $state(""); // message affiché juste sous la zone d'ajout de lien (là où on regarde)
   const saisissables = $derived(typesRelation.filter((t) => !t.calcule));
   // types de fiches vers lesquels mène déjà le type de lien choisi (vide : pas de restriction)
   let cibles = $derived(typesCibles(saisissables, filtreLien));
@@ -93,6 +94,7 @@
       aClasser: [], aDeclasser: [], aRetirerAlias: [], aLier: [], aDelier: [],
     };
     edition = true;
+    avisLien = "";
     const [c, a, t] = await Promise.all([api.champs(f.type), api.axes(), api.typesRelation(id)]);
     champsType = c;
     // dates : saisies dans un calendrier choisi dans une liste (par défaut, le calendrier actif), au format
@@ -147,7 +149,11 @@
     d.declasser = form.aDeclasser;
     d.delier = form.aDelier.map((x) => ({ relation: x.relation, cible: x.cible }));
     const sansType = form.aLier.find((x) => !x.relation);
-    if (sansType) { erreur = `Choisir le type du lien vers « ${sansType.cible.nom} » (liste « À ajouter »).`; message = ""; return; }
+    if (sansType) {
+      avisLien = `Choisir le type du lien vers « ${sansType.cible.nom} » (liste « À ajouter »).`;
+      setTimeout(() => document.querySelector(".avis-lien")?.scrollIntoView({ block: "center", behavior: "smooth" }));
+      return;
+    }
     d.lier = form.aLier.map((x) => ({ relation: x.relation, cible: x.cible.id, sources: d.sources, extrait: d.extrait }));
     if (!enAttente.length && !d.sources.length) { edition = false; return; }  // rien de changé : on referme
     // tout part d'un bloc : si une partie est refusée, rien n'est écrit et le formulaire reste ouvert
@@ -178,8 +184,8 @@
   function lier(cible) {
     const lien = nouveauLien(saisissables, filtreLien, cible);
     const deja = Object.values(f.relations).find((g) => g.type_relation === lien.relation && g.objets.some((o) => o.id === cible.id));
-    if (deja) { erreur = `« ${cible.nom} » est déjà dans « ${libelleLien(lien.relation)} ».`; return; }
-    erreur = "";
+    if (deja) { avisLien = `« ${cible.nom} » est déjà dans « ${libelleLien(lien.relation)} » : rien d'ajouté.`; return; }
+    avisLien = "";
     if (!form.aLier.some((x) => x.cible.id === cible.id && x.relation === lien.relation)) form.aLier.push(lien);
   }
   const libelleLien = (code) => typesRelation.find((x) => x.code === code)?.libelle ?? code;
@@ -428,6 +434,7 @@
         </select>
         <Recherche placeholder="Ajouter un lien vers…" type={cibles} onchoisir={lier} />
       </div>
+      {#if avisLien}<p class="erreur avis-lien">{avisLien}</p>{/if}
     {/if}
   {/if}
 

@@ -87,3 +87,13 @@ def test_l_interface_ajoute_sans_bouton_et_filtre():
     assert "onchoisir={lier}" in fiche and "type={cibles}" in fiche  # recherche filtrée, ajout direct
     assert "Tous les types de lien" in fiche  # le type de lien n'est plus obligatoire
     assert "type-a-choisir" in fiche and "Choisir le type du lien" in fiche  # type à choisir avant Enregistrer
+
+
+def test_les_messages_de_lien_s_affichent_pres_de_la_zone_d_ajout():
+    """Kothor ne voyait pas « déjà dans Culture » : le message était tout en haut de la fiche, hors de l'écran."""
+    fiche = (SRC / "Fiche.svelte").read_text(encoding="utf-8")
+    zone = fiche.index('placeholder="Ajouter un lien vers…"')
+    avis = fiche.index('{#if avisLien}<p class="erreur avis-lien">')
+    assert 0 < avis - zone < 300  # juste sous la recherche
+    assert "avisLien = `« ${cible.nom} » est déjà dans" in fiche
+    assert "avisLien = `Choisir le type du lien" in fiche and 'querySelector(".avis-lien")?.scrollIntoView' in fiche
