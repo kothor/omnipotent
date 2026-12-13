@@ -166,7 +166,9 @@ aside.encart { float: right; width: 300px; margin: 6px 0 12px 20px; border: 1px 
 .encart-titre { font-weight: 700; text-align: center; padding-bottom: 6px; margin-bottom: 6px; border-bottom: 1px solid var(--bord); }
 aside.encart dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 10px; margin: 0; }
 aside.encart dt { color: var(--discret); }
-aside.encart dd { margin: 0; }
+aside.encart dd { margin: 0; min-width: 0; }
+aside.encart .defile { overflow-y: auto; line-height: 1.5em; padding-right: 4px; border-bottom: 1px dashed var(--bord); }
+aside.encart .defile-compte { display: block; font-size: 12px; }
 @media (max-width: 900px) { aside.encart { float: none; width: auto; margin: 8px 0; } }
 .bandeau-essai .a-tester { flex-basis: 100%; background: #fff8e8; border: 1px solid #e3c98a; border-radius: 8px; padding: 6px 12px; max-height: 40vh; overflow-y: auto; }
 .bandeau-essai .a-tester summary { font-weight: 600; cursor: pointer; }
