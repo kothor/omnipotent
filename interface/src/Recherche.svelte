@@ -1,9 +1,13 @@
 <script>
   // Champ de recherche avec suggestions. « onchoisir » reçoit l'objet choisi ({id, nom, type}).
+  // « termes » (mode Modifier) : propose aussi les termes de classement (tous les axes si "", sinon cet axe ;
+  // null : aucun) ; un terme choisi arrive avec « ref » et « terme ». « fiches » = false : termes seulement.
   import { api } from "./api.js";
+  import { fusionnerResultats } from "./liens.js";
   import { univers } from "./univers.svelte.js";
 
-  let { onchoisir, onvalider = null, placeholder = "Chercher…", type = "", autofocus = false, parUnivers = false } = $props();
+  let { onchoisir, onvalider = null, placeholder = "Chercher…", type = "", autofocus = false, parUnivers = false,
+    termes = null, fiches = true } = $props();
   let texte = $state("");
   let resultats = $state([]);
   let actif = $state(-1);
@@ -13,7 +17,14 @@
     clearTimeout(minuteur);
     if (texte.trim().length < 2) { resultats = []; return; }
     minuteur = setTimeout(async () => {
-      try { resultats = await api.chercher(texte, type, parUnivers ? univers.choix : ""); actif = -1; } catch { resultats = []; }
+      try {
+        const [t, f] = await Promise.all([
+          termes === null ? [] : api.chercherTermes(texte, termes),
+          fiches ? api.chercher(texte, type, parUnivers ? univers.choix : "") : [],
+        ]);
+        resultats = termes === null ? f.map((x) => ({ ...x, cle: x.id, quoi: x.type })) : fusionnerResultats(t, f);
+        actif = -1;
+      } catch { resultats = []; }
     }, 200);
   }
 
@@ -41,10 +52,10 @@
          onblur={() => setTimeout(() => (resultats = []), 150)} />
   {#if resultats.length}
     <ul class="suggestions">
-      {#each resultats as r, i (r.id)}
+      {#each resultats as r, i (r.cle)}
         <li class:actif={i === actif}>
           <button type="button" onmousedown={() => choisir(r)}>
-            {r.nom} <span class="discret">{r.type}</span>
+            {r.nom} <span class="discret">{r.quoi}</span>
           </button>
         </li>
       {/each}

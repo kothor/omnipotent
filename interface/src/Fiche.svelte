@@ -43,10 +43,10 @@
   let form = $state({});
   let champsType = $state([]);
   let axes = $state([]);
-  let termes = $state([]);
   let typesRelation = $state([]);
   // type de lien choisi dans la liste : un simple filtre (facultatif) des fiches proposées
-  let filtreLien = $state("");
+  let filtreLien = $state("");  // "" : tout ; "axe:<code>" : un axe de classement ; sinon un type de lien
+  const INVERSE = "~";
   let avisLien = $state(""); // message affiché juste sous la zone d'ajout de lien (là où on regarde)
   const saisissables = $derived(typesRelation.filter((t) => !t.calcule));
   // types de fiches vers lesquels mène déjà le type de lien choisi (vide : pas de restriction)
@@ -111,10 +111,7 @@
     }
     axes = a;
     typesRelation = t;  // déjà filtrés par le modèle du type (liens interdits retirés)
-    form.axe = axes[0]?.code ?? "";
-    chargerTermes();
   }
-  async function chargerTermes() { termes = form.axe ? await api.termes(form.axe) : []; }
 
   async function action(fn, ok) {
     try { await fn(); message = ok; erreur = ""; await charger(); }
@@ -170,22 +167,36 @@
   // seulement, comme le reste (un second clic sur la croix d'un élément barré le garde).
   const basculer = (liste, v) => (liste.includes(v) ? liste.splice(liste.indexOf(v), 1) : liste.push(v));
   const cleLien = (relation, cible) => `${relation}|${cible}`;
-  function classer() {
-    if (!form.terme) return;
-    const ref = `${form.axe}:${form.terme}`;
+  function classer(axe, terme) {
+    const ref = `${axe}:${terme}`;
+    if (f.classements_detail.some((c) => c.ref.replace(" (calculé)", "") === ref)) {
+      avisLien = `« ${terme} » est déjà dans « ${axes.find((a) => a.code === axe)?.libelle ?? axe} » : rien d'ajouté.`;
+      return;
+    }
+    avisLien = "";
     if (!form.aClasser.some((c) => c.ref === ref))
-      form.aClasser.push({ ref, axe: axes.find((a) => a.code === form.axe)?.libelle ?? form.axe, terme: form.terme });
-    form.terme = "";
+      form.aClasser.push({ ref, axe: axes.find((a) => a.code === axe)?.libelle ?? axe, terme });
+  }
+  // un axe choisi dans la liste : seuls ses termes sont proposés, et Entrée sur un texte en crée un nouveau
+  let axeFiltre = $derived(filtreLien.startsWith("axe:") ? filtreLien.slice(4) : "");
+  const nouveauTerme = (texte) => classer(axeFiltre, texte);
+  // un terme (ou la page d'un terme sans filtre de lien) classe la fiche ; une autre fiche est liée
+  function choisir(r) {
+    if (r.terme) classer(r.axe_code, r.terme);
+    else lier(r);
   }
   const retirerClassementAjoute = (c) => form.aClasser.splice(form.aClasser.indexOf(c), 1);
   const declasser = (ref) => basculer(form.aDeclasser, ref.replace(" (calculé)", ""));
   const retirerAlias = (t) => basculer(form.aRetirerAlias, t);
-  const delier = (g, o) => {
-    const i = form.aDelier.findIndex((x) => x.cle === cleLien(g.type_relation, o.id));
+  // « sens » : "" pour un lien de cette fiche, INVERSE (« ~ ») pour un lien qui arrive d'une autre fiche : il
+  // se retire aussi d'ici (le serveur le retire de la fiche d'où il part)
+  const delier = (g, o, sens) => {
+    const relation = sens + g.type_relation;
+    const i = form.aDelier.findIndex((x) => x.cle === cleLien(relation, o.id));
     if (i >= 0) form.aDelier.splice(i, 1);
-    else form.aDelier.push({ cle: cleLien(g.type_relation, o.id), relation: g.type_relation, cible: o.id, nom: o.nom });
+    else form.aDelier.push({ cle: cleLien(relation, o.id), relation, cible: o.id, nom: o.nom });
   };
-  const lienRetire = (g, o) => edition && form.aDelier?.some((x) => x.cle === cleLien(g.type_relation, o.id));
+  const lienRetire = (g, o, sens) => edition && form.aDelier?.some((x) => x.cle === cleLien(sens + g.type_relation, o.id));
   // déjà lié par ce type ? Le dit sous la zone d'ajout. (Un code « ~… » = lien pris dans l'autre sens :
   // il est parmi les relations entrantes.)
   function dejaLie(relation, cible) {
@@ -204,6 +215,7 @@
   // Choisir une fiche l'ajoute aussitôt à la liste « À ajouter » (type de lien : voir liens.js)
   function lier(cible) {
     const filtre = saisissables.some((t) => t.code === filtreLien) ? filtreLien : "";
+    if (!filtre && cible.classement) return classer(...cible.classement.split(/:(.*)/s).slice(0, 2));
     const lien = nouveauLien(saisissables, filtre, cible);
     if (dejaLie(lien.relation, cible)) return;
     avisLien = "";
@@ -252,7 +264,7 @@
 {/snippet}
 
 <!-- fiches liées : en chronologie (date devant le nom) dès qu'une d'elles est datée, sinon à la suite -->
-{#snippet liens(g, retirable)}
+{#snippet liens(g, retirable, sens)}
   {#if g.tableau}
     <!-- longue liste : petit tableau, avec la date et les champs que la plupart des fiches ont -->
     <table class="tableau-liens">
@@ -261,7 +273,7 @@
         {#each g.objets as o}
           <tr>
             <td class="date-lien">{#if o.date}{dateFr(o.date)}{:else if o.debut || o.fin}{o.debut ? dateFr(o.debut) : "?"} – {o.fin ? dateFr(o.fin) : ""}{:else}{o.date_nom ?? ""}{/if}</td>
-            <td><a class:a-retirer={lienRetire(g, o)} href={"#/objet/" + o.id} title={o.nom}>{o.nom_court ?? o.nom}</a>{#if retirable}{@render croix(lienRetire(g, o), () => delier(g, o))}{/if}</td>
+            <td><a class:a-retirer={lienRetire(g, o, sens)} href={"#/objet/" + o.id} title={o.nom}>{o.nom_court ?? o.nom}</a>{#if retirable}{@render croix(lienRetire(g, o, sens), () => delier(g, o, sens))}{/if}</td>
             {#each g.colonnes as c}<td class="nombre">{nombreFr(o.champs?.[c])}</td>{/each}
           </tr>
         {/each}
@@ -270,11 +282,11 @@
   {:else if g.objets.some((o) => o.date)}
     <ul class="chrono">
       {#each g.objets as o}
-        <li><span class="date-lien">{o.date ? dateFr(o.date) : "sans date"}</span><a class:a-retirer={lienRetire(g, o)} href={"#/objet/" + o.id}>{o.nom}</a>{#if retirable}{@render croix(lienRetire(g, o), () => delier(g, o))}{/if}</li>
+        <li><span class="date-lien">{o.date ? dateFr(o.date) : "sans date"}</span><a class:a-retirer={lienRetire(g, o, sens)} href={"#/objet/" + o.id}>{o.nom}</a>{#if retirable}{@render croix(lienRetire(g, o, sens), () => delier(g, o, sens))}{/if}</li>
       {/each}
     </ul>
   {:else}
-    {#each g.objets as o, i}{#if i}{", "}{/if}<a class:a-retirer={lienRetire(g, o)} href={"#/objet/" + o.id}>{o.nom}</a>{#if retirable}{@render croix(lienRetire(g, o), () => delier(g, o))}{/if}{/each}
+    {#each g.objets as o, i}{#if i}{", "}{/if}<a class:a-retirer={lienRetire(g, o, sens)} href={"#/objet/" + o.id}>{o.nom}</a>{#if retirable}{@render croix(lienRetire(g, o, sens), () => delier(g, o, sens))}{/if}{/each}
   {/if}
 {/snippet}
 
@@ -414,57 +426,54 @@
     </ul>
   {/if}
 
-  {#if classementsPage.length || edition}
-    <h2>Classements</h2>
-    <dl class="champs">
-      {#each Object.entries(Object.groupBy(edition ? f.classements_detail : classementsPage, (c) => c.axe)) as [axe, liste]}
-        <dt>{axe}</dt>
-        <dd>{#each liste as c}{@const retire = edition && form.aDeclasser?.includes(c.ref.replace(" (calculé)", ""))}<span class="puce" class:a-retirer={retire} title={c.calcule ? "calculé automatiquement" : ""}>{c.terme}{#if c.calcule}<span class="discret">{" "}(calculé)</span>{/if}{#if edition}{@render croix(retire, () => declasser(c.ref))}{/if}</span>{/each}</dd>
-      {/each}
-    </dl>
-    {#if edition}
-      {#if form.aClasser.length}
-        <p class="a-ajouter-liste">À ajouter :
-          {#each form.aClasser as c}<span class="puce a-ajouter">{c.axe} : {c.terme}<button class="x" title="Ne pas ajouter" onclick={() => retirerClassementAjoute(c)}>×</button></span>{/each}
-        </p>
-      {/if}
-      <div class="outils">
-        <select bind:value={form.axe} onchange={chargerTermes}>
-          {#each axes as a}<option value={a.code}>{a.libelle}</option>{/each}
-        </select>
-        <input list="termes" bind:value={form.terme} placeholder="Terme…" />
-        <datalist id="termes">{#each termes as t}<option value={t}></option>{/each}</datalist>
-        <button onclick={classer}>Classer</button>
-      </div>
-    {/if}
-  {/if}
-
-  {#if sortantesPage.length || edition}
-    <h2>Relations</h2>
+  <!-- une seule zone pour les classements (termes d'axes : Champ, Univers…) et les liens vers d'autres fiches,
+       dans les deux sens : un lien arrivant d'une autre fiche se retire aussi d'ici en mode Modifier -->
+  {#if classementsPage.length || sortantesPage.length || entrantesPage.length || edition}
+    <h2>Liens et classements</h2>
+    <!-- classements et liens présentés de la même façon : « Axe : terme, terme » comme « Lien : fiche, fiche » -->
     <ul class="relations">
+      {#each Object.entries(Object.groupBy(edition ? f.classements_detail : classementsPage, (c) => c.axe)) as [axe, liste]}
+        <li class="classement"><strong>{axe}</strong> :
+          {#each liste as c, i}{@const retire = edition && form.aDeclasser?.includes(c.ref.replace(" (calculé)", ""))}{#if i}{", "}{/if}<span class:a-retirer={retire} title={c.calcule ? "calculé automatiquement" : "classement"}>{c.terme}{#if c.calcule}<span class="discret">{" "}(calculé)</span>{/if}</span>{#if edition}{@render croix(retire, () => declasser(c.ref))}{/if}{/each}
+        </li>
+      {/each}
       {#each sortantesPage as [libelle, g]}
         <li><strong>{libelle}</strong> :
-          {@render liens(g, edition)}
+          {@render liens(g, edition, "")}
+          {#if g.total > g.objets.length}<button class="lien" onclick={() => { tout = true; charger(); }}>… et {g.total - g.objets.length} autres</button>{/if}
+        </li>
+      {/each}
+      {#each entrantesPage as [libelle, g]}
+        <li><strong>{libelle}</strong> :
+          {@render liens(g, edition, INVERSE)}
           {#if g.total > g.objets.length}<button class="lien" onclick={() => { tout = true; charger(); }}>… et {g.total - g.objets.length} autres</button>{/if}
         </li>
       {/each}
     </ul>
     {#if edition}
-      {#if form.aLier.length}
+      {#if form.aClasser.length || form.aLier.length}
         <p class="a-ajouter-liste">À ajouter :
-          {#each form.aLier as x}<span class="puce a-ajouter">{#if !x.aChoisir}{libelleLien(x.relation)}{:else}<select class="type-a-choisir" bind:value={x.relation} onchange={() => typeChoisi(x)} title="Type de lien à choisir avant d'enregistrer">
-              <option value="">Type de lien ?</option>
+          {#each form.aClasser as c}<span class="puce a-ajouter">{c.axe} : {c.terme}<button class="x" title="Ne pas ajouter" onclick={() => retirerClassementAjoute(c)}>×</button></span>{/each}
+          {#each form.aLier as x}<span class="puce a-ajouter">{#if x.possibles.length < 2}{libelleLien(x.relation)}{:else}<select class="type-a-choisir" class:a-choisir={!x.relation} bind:value={x.relation} onchange={() => typeChoisi(x)} title={x.relation ? "Type de lien (deviné, modifiable)" : "Plusieurs types de lien possibles : choisir avant d'enregistrer"}>
+              {#if !x.relation}<option value="">Type de lien ?</option>{/if}
               {#each x.possibles as t}<option value={t.code}>{t.libelle}</option>{/each}
             </select>{/if} : {x.cible.nom}<button class="x" title="Ne pas ajouter" onclick={() => retirerLienAjoute(x)}>×</button></span>{/each}
         </p>
       {/if}
       <div class="outils">
-        <!-- facultatif : restreint les fiches proposées ; choisir une fiche l'ajoute aussitôt à « À ajouter » -->
-        <select bind:value={filtreLien} title="Facultatif : ne proposer que les fiches que ce type de lien relie d'habitude">
-          <option value="">Tous les types de lien</option>
-          {#each saisissables as t}<option value={t.code}>{t.libelle} ({t.inverse ? "← " + t.code.slice(1) : t.code})</option>{/each}
+        <!-- facultatif : restreint ce qui est proposé ; choisir un terme ou une fiche l'ajoute aussitôt à « À ajouter » -->
+        <select bind:value={filtreLien} title="Facultatif : ne proposer qu'un axe de classement, ou les fiches que ce type de lien relie d'habitude">
+          <option value="">Tout (classements et liens)</option>
+          <optgroup label="Classements">
+            {#each axes as a}<option value={"axe:" + a.code}>{a.libelle}</option>{/each}
+          </optgroup>
+          <optgroup label="Liens">
+            {#each saisissables as t}<option value={t.code}>{t.libelle} ({t.inverse ? "← " + t.code.slice(1) : t.code})</option>{/each}
+          </optgroup>
         </select>
-        <Recherche placeholder="Ajouter un lien vers…" type={cibles} onchoisir={lier} />
+        <Recherche placeholder={axeFiltre ? "Terme (Entrée : nouveau terme)…" : "Ajouter un classement ou un lien vers…"}
+                   type={cibles} termes={filtreLien && !axeFiltre ? null : axeFiltre} fiches={!axeFiltre}
+                   onchoisir={choisir} onvalider={axeFiltre ? nouveauTerme : null} />
       </div>
       {#if avisLien}<p class="erreur avis-lien">{avisLien}</p>{/if}
     {/if}
@@ -477,18 +486,6 @@
       <button type="submit" form="form-edition" class="principal">Enregistrer</button>
       <button type="button" onclick={() => (edition = false)}>Annuler</button>
     </div>
-  {/if}
-
-  {#if entrantesPage.length}
-    <h2>Relations entrantes</h2>
-    <ul class="relations">
-      {#each entrantesPage as [libelle, g]}
-        <li><strong>{libelle}</strong> :
-          {@render liens(g, false)}
-          {#if g.total > g.objets.length}<button class="lien" onclick={() => { tout = true; charger(); }}>… et {g.total - g.objets.length} autres</button>{/if}
-        </li>
-      {/each}
-    </ul>
   {/if}
 
   {#if f.cite_par_total}
