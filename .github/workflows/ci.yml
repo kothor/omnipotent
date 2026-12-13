@@ -36,7 +36,9 @@ jobs:
           echo "$windows"
           linux='{"os": "ubuntu-latest", "python": "3.12"}'
           if [ "$windows" = "windows=true" ]; then
-            echo "matrice=[$linux, {\"os\": \"windows-latest\", \"python\": \"3.x\"}]" >> "$GITHUB_OUTPUT"
+            # Windows est le plus lent : ses tests sont répartis sur 3 machines à la fois (tests/conftest.py)
+            win='"os": "windows-latest", "python": "3.x"'
+            echo "matrice=[$linux, {$win, \"tranche\": \"1/3\"}, {$win, \"tranche\": \"2/3\"}, {$win, \"tranche\": \"3/3\"}]" >> "$GITHUB_OUTPUT"
           else
             echo "matrice=[$linux]" >> "$GITHUB_OUTPUT"
           fi
@@ -50,6 +52,8 @@ jobs:
         include: ${{ fromJSON(needs.changements.outputs.matrice) }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
+    env:
+      OMNIPOTENT_TRANCHE: ${{ matrix.tranche }}
     defaults:
       run:
         shell: bash
@@ -72,7 +76,7 @@ jobs:
         if: always()
         run: |
           {
-            echo "## Résultat des tests (${{ matrix.os }}, Python $(python --version | cut -d' ' -f2))"
+            echo "## Résultat des tests (${{ matrix.os }}, Python $(python --version | cut -d' ' -f2)${{ matrix.tranche && format(', tranche {0}', matrix.tranche) || '' }})"
             echo
             sed -E 's/\x1b\[[0-9;]*m//g' pytest.log | grep -E "^=+ .*(passed|failed|error).* =+$" | sed -E 's/=//g'
             echo
