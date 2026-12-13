@@ -287,3 +287,9 @@ ol.lignes-encart li.details-encart label { display: flex; align-items: center; g
 ol.lignes-encart li.details-encart input { accent-color: var(--accent); }
 ol.lignes-encart li.details-encart .rang { margin-left: auto; font-variant-numeric: tabular-nums; }
 ol.lignes-encart li.details-encart button { margin-top: 4px; font-size: 0.85em; }
+/* éléments spéciaux (Univers, Calendrier, Ligne temporelle, Source…) : à part, sous les modèles ordinaires */
+aside .speciaux, .arbre-modeles h2.speciaux {
+  margin: 14px 0 4px; padding-top: 8px; border-top: 1px solid var(--bord);
+  font-size: 0.75em; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--discret);
+}
+aside .separateur { margin: 8px 0 6px; border-top: 1px solid var(--bord); }
