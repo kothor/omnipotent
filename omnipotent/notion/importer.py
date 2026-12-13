@@ -25,6 +25,7 @@ from omnipotent.notion.liens import extraire_ids
 from omnipotent.notion.sources import extraire_sources, liens_au_fil
 from omnipotent.organisation import organiser
 from omnipotent.temps import date_notion
+from omnipotent.titres_web import nom_illisible, titre_depuis_url
 
 ESPACE = uuid.UUID("6f6d6e69-706f-7465-6e74-2d6e6f74696f")
 AUTEUR = "import"
@@ -444,7 +445,9 @@ class Importeur:
         sid = "source:" + str(uuid.uuid5(ESPACE, url))
         if not self.cx.execute("SELECT 1 FROM objet WHERE id=?", (sid,)).fetchone():
             self.cx.execute("INSERT INTO objet (id, type_id) VALUES (?,?)", (sid, tid("Page web")))
-            self.cx.execute("INSERT INTO nom (objet_id, texte) VALUES (?,?)", (sid, titre or url))
+            if not titre or nom_illisible(titre, url):  # lien sans texte, ou texte = l'adresse / le site
+                titre = titre_depuis_url(url)
+            self.cx.execute("INSERT INTO nom (objet_id, texte) VALUES (?,?)", (sid, titre))
             self.cx.execute("INSERT INTO valeur (objet_id, champ_id, texte) VALUES (?,?,?)",
                             (sid, self._champ(tid("Source"), "url"), url))
             self.rapport.sources += 1
