@@ -51,6 +51,9 @@ python -m omnipotent ligne "Thanarchy" --parente "Univers réels" --divergence 2
 python -m omnipotent ligne "Les Terres de l’Aube" --a-part   # ligne à part : ni mélangée ni héritée
 python -m omnipotent lignes                             # lignes déclarées
 python -m omnipotent chercher "séisme" --univers "Thanarchy"   # héritage compris (« hérité de … »)
+python -m omnipotent calendrier "Julien" --definition-fichier julien.json --pour "Univers réels"   # voir omnipotent/calendriers.py
+python -m omnipotent calendriers | date "Julien:1917-10-25"     # calendriers déclarés ; une date dans chacun
+python -m omnipotent modifier <id> --champ "début=Julien:1917-10-25"   # saisir une date dans un calendrier
 ```
 
 `--json` donne une sortie lisible par un programme. Une note longue peut venir d'un fichier (`--note-fichier`).

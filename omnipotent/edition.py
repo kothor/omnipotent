@@ -14,9 +14,10 @@ import re
 import sqlite3
 import uuid
 
+from omnipotent import calendriers
 from omnipotent import lignes as lignes_temporelles
 from omnipotent.organisation import AXE_UNIVERS
-from omnipotent.temps import analyser_date, formater_date
+from omnipotent.temps import Instant, analyser_date, formater_date
 
 ESPACE = uuid.UUID("6f6d6e69-706f-7465-6e74-2d6e6f74696f")  # le même que l'import (sources par URL)
 MAINTENANT = "strftime('%Y-%m-%dT%H:%M:%SZ','now')"
@@ -360,6 +361,14 @@ def encart(cx: sqlite3.Connection, o: str, f: dict) -> list[dict]:
             cache = {k: e[k] for k in ("lien", "inverse", "axe", "champ", "sorte") if k in e} if not reste else {}
             lignes.append({"libelle": e.get("libelle", ""), "valeurs": valeurs, "max": maxi,
                            "reste": reste, "cache": cache})
+            if e.get("sorte") == "periode":  # la même date dans les autres calendriers de l'univers
+                dc = f.get("dates_calendriers") or {}
+                for nom in [c for c in dc.get("calendriers", []) if c != "Grégorien"]:
+                    d = next((x["texte"] for x in dc["debut"] if x["calendrier"] == nom), None)
+                    fin = next((x["texte"] for x in dc["fin"] if x["calendrier"] == nom), None)
+                    if d or fin:
+                        lignes.append({"libelle": f"{e.get('libelle', '')} ({nom})", "max": maxi, "reste": 0,
+                                       "cache": {}, "valeurs": [[{"texte": d or "?"}] + ([{"texte": fin}] if fin else [])]})
     return lignes
 
 
@@ -527,6 +536,7 @@ def fiche(cx: sqlite3.Connection, o: str, limite_relations: int | None = 50, ent
         "citations": citations,
         "historique": historique, "modifie_le": obj["modifie_le"], "supprime_le": obj["supprime_le"],
     }
+    resultat["dates_calendriers"] = calendriers.dates_de_la_fiche(cx, o)
     resultat["encart"] = encart(cx, o, resultat) if avec_encart else []
     del resultat["_type_id"]
     return resultat
@@ -553,6 +563,12 @@ def fiche_en_texte(f: dict) -> str:
         lignes.append(f"ligne temporelle : part de {f['ligne']['parente']}"
                       + (f" le {f['ligne']['divergence']}" if f["ligne"]["divergence"] else "")
                       if f["ligne"]["parente"] else "ligne temporelle à part (ni mélangée ni héritée)")
+    dc = f.get("dates_calendriers") or {}
+    for nom in [c for c in dc.get("calendriers", []) if c != "Grégorien"]:
+        d = next((x["texte"] for x in dc["debut"] if x["calendrier"] == nom), None)
+        fin = next((x["texte"] for x in dc["fin"] if x["calendrier"] == nom), None)
+        if d or fin:
+            lignes.append(f"{nom} : {d or '?'}" + (f" – {fin}" if fin else ""))
     if f["champs"]:
         lignes.append("\n## Champs")
         lignes += [f"- {c['champ']} : {c['valeur']}" for c in f["champs"]]
@@ -769,14 +785,14 @@ class Edition:
         champ = self._champ(o, code, creer, valeur)
         self.cx.execute("DELETE FROM valeur WHERE objet_id=? AND champ_id=? AND debut_giga IS NULL "
                         "AND fin_giga IS NULL AND selon_id IS NULL", (o, champ["id"]))
-        if champ["nature"] == "date":
+        if champ["nature"] == "date":  # « 1917-11-07 », ou dans un calendrier : « Julien:1917-10-25 »
             try:
-                d = analyser_date(valeur)
+                secondes, precision = calendriers.lire_date(self.cx, valeur)
             except ValueError as e:
                 raise ErreurEdition(str(e)) from None
-            giga, reste = d.instant.en_paire()
+            giga, reste = Instant(secondes).en_paire()
             self.cx.execute("INSERT INTO valeur (objet_id, champ_id, date_giga, date_reste, date_precision) "
-                            "VALUES (?,?,?,?,?)", (o, champ["id"], giga, reste, d.precision.value))
+                            "VALUES (?,?,?,?,?)", (o, champ["id"], giga, reste, precision))
         else:
             self.cx.execute("INSERT INTO valeur (objet_id, champ_id, texte, nombre) VALUES (?,?,?,?)",
                             (o, champ["id"], valeur, _nombre(valeur)))
@@ -1054,6 +1070,65 @@ class Edition:
                 self._historiser(o, "modification", avant, apres)
             return o
         return self._transaction(faire)
+
+
+    def calendrier(self, nom: str, definition: dict | None = None, pour: list[str] = (),
+                   par_defaut: bool = False) -> str:
+        """Crée ou modifie un calendrier (sa définition, voir omnipotent/calendriers.py) et le donne aux univers
+        ``pour`` (libellés de l'axe univers) ; ``par_defaut`` : il passe en premier chez eux."""
+        import json as json_
+
+        if definition is not None:
+            try:
+                calendriers.Calendrier.depuis_definition(nom, definition)  # vérifiée avant d'être enregistrée
+            except ValueError as e:
+                raise ErreurEdition(str(e)) from None
+        self.cx.execute("BEGIN")
+        try:
+            calendriers.assurer_catalogue(self)
+            self.cx.execute("COMMIT")
+        except BaseException:
+            self.cx.execute("ROLLBACK")
+            raise
+        try:
+            o = calendriers.trouver(self.cx, nom)[0]
+        except ValueError:
+            o = ""
+        texte = json_.dumps(definition, ensure_ascii=False) if definition is not None else None
+        if not o:
+            if definition is None:
+                raise ErreurEdition(f"nouveau calendrier « {nom} » : donner sa définition (--definition)")
+            o = self.creer("Calendrier", nom, champs={"definition": texte})
+        elif texte is not None:
+            try:
+                self.modifier(o, champs={"definition": texte})
+            except ErreurEdition as e:
+                if "rien à modifier" not in str(e):
+                    raise
+        for u in pour:
+            def lier_univers(u=u) -> None:
+                r = self.cx.execute("SELECT objet_id FROM terme WHERE id=?", (_terme_univers(self.cx, u),)).fetchone()
+                if not r or not r[0]:
+                    raise ErreurEdition(f"l'univers « {u} » n'a pas de fiche à laquelle rattacher un calendrier")
+                source = r[0]
+                avant = self._etat(source)
+                existe = self.cx.execute("SELECT r.id FROM relation r WHERE r.type_relation_id='tr:calendrier' "
+                                         "AND r.source_id=? AND r.cible_id=?", (source, o)).fetchone()
+                bornes = self.cx.execute("SELECT min(ordre), max(ordre) FROM relation WHERE type_relation_id="
+                                         "'tr:calendrier' AND source_id=?", (source,)).fetchone()
+                ordre = ((bornes[0] or 0) - 1) if par_defaut else ((bornes[1] or 0) + 1)
+                if existe:
+                    if not par_defaut:
+                        return
+                    self.cx.execute("UPDATE relation SET ordre=? WHERE id=?", (ordre, existe[0]))
+                else:
+                    self.cx.execute("INSERT INTO relation (type_relation_id, source_id, cible_id, ordre) "
+                                    "VALUES ('tr:calendrier', ?, ?, ?)", (source, o, ordre))
+                apres = self._etat(source)
+                if apres != avant:
+                    self._historiser(source, "modification", avant, apres)
+            self._transaction(lier_univers)
+        return o
 
 
 def lignes_declarees(cx: sqlite3.Connection) -> list[dict]:

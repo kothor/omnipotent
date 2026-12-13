@@ -1,0 +1,128 @@
+"""Calendriers déclaratifs : moteur (grégorien, julien, incomplet), stockage, saisie et affichage."""
+
+import json
+import random
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from omnipotent import calendriers as cal
+from omnipotent import edition as ed
+from omnipotent.__main__ import main
+from omnipotent.api import creer_app
+from omnipotent.base import ouvrir
+from omnipotent.notion.export import Export
+from omnipotent.notion.importer import importer
+from omnipotent.temps import SECONDES_PAR_JOUR as J
+from omnipotent.temps import civil_depuis_jours, jours_depuis_1970
+from tests.test_lignes_temporelles import _univers
+
+ICI = Path(__file__).parent
+JULIEN = {"origine": "1970-01-14", "premiere_annee": 1970,
+          "annee": {"jours": 365, "bissextile": [[4, 1]], "mois_bissextile": 2}, "mois": cal.MOIS_GREGORIENS}
+IMPERIAL = {"origine": "-2400000000-01-01", "premiere_annee": 0, "libelle_annee": "An"}
+
+
+def test_gregorien_declare_egal_au_calcul_de_reference():
+    g = cal.gregorien()
+    random.seed(1)
+    for _ in range(5000):
+        n = random.randint(-10**12, 10**12) if random.random() < 0.3 else random.randint(-800_000, 800_000)
+        assert g.depuis_secondes(n * J) == civil_depuis_jours(n)
+        assert g.en_secondes(*civil_depuis_jours(n)) == n * J
+
+
+def test_julien():
+    j = cal.Calendrier.depuis_definition("Julien", JULIEN)
+    revolution = jours_depuis_1970(1917, 11, 7) * J
+    assert j.afficher(revolution, "jour") == "25 octobre 1917"
+    assert j.afficher(jours_depuis_1970(1582, 10, 15) * J, "jour") == "5 octobre 1582"
+    assert j.analyser("1917-10-25") == (revolution, "jour")
+    assert j.afficher(j.en_secondes(1900, 2, 29), "jour") == "29 février 1900"  # bissextile en julien
+    with pytest.raises(cal.ErreurCalendrier):
+        cal.gregorien().en_secondes(1900, 2, 29)
+
+
+def test_calendrier_incomplet_compte_en_annees_terrestres():
+    i = cal.Calendrier.depuis_definition("Impérial", IMPERIAL)
+    assert i.incomplet
+    assert i.afficher(jours_depuis_1970(-2400000000, 1, 1) * J, "année") == "An 0 (années terrestres)"
+    assert i.afficher(jours_depuis_1970(-2857100000, 1, 1) * J, "année") == "An -457 100 000 (années terrestres)"
+    with pytest.raises(cal.ErreurCalendrier, match="pas encore définis"):
+        i.analyser("12-3")
+
+
+def test_calendrier_invente_regulier():
+    """Un calendrier libre : 10 mois de 36 jours, + 1 jour tous les 3 ans au dernier mois."""
+    d = {"origine": "2000-01-01", "premiere_annee": 1, "libelle_annee": "Cycle",
+         "annee": {"jours": 360, "bissextile": [[3, 1]], "mois_bissextile": 10},
+         "mois": [[f"lune {i}", 36] for i in range(1, 11)]}
+    c = cal.Calendrier.depuis_definition("Lunes", d)
+    origine = jours_depuis_1970(2000, 1, 1) * J
+    assert c.afficher(origine, "jour") == "1er lune 1 Cycle 1"
+    assert c.afficher(origine + 360 * J, "jour") == "1er lune 1 Cycle 2"
+    assert c.afficher(c.en_secondes(3, 10, 37), "mois") == "lune 10 Cycle 3"  # an 3 : 361 jours
+    with pytest.raises(cal.ErreurCalendrier, match="font 350 jours"):
+        cal.Calendrier.depuis_definition("Faux", {**d, "mois": d["mois"][:-1] + [["court", 26]]})
+
+
+@pytest.fixture
+def cx():
+    c = ouvrir(":memory:")
+    importer(c, Export(ICI / "echantillon"))
+    _univers(c)
+    e = ed.Edition(c, "Test")
+    e.declarer_ligne("Thanarchy", "Univers réels", "2015-01-11")
+    e.declarer_ligne("Terres", None, a_part=True)
+    return c
+
+
+def test_calendriers_des_univers_et_des_fiches(cx):
+    e = ed.Edition(cx, "Kothor")
+    e.calendrier("Julien", JULIEN, pour=["Univers réels"])
+    e.calendrier("Impérial", IMPERIAL, pour=["Terres"], par_defaut=True)
+    assert [c["nom"] for c in cal.lister(cx)] == ["Impérial", "Julien"]
+    reel = ed.Edition(cx, "Kothor").creer("Événement", "Révolution", champs={"début": "Julien:1917-10-25"},
+                                          classements=["univers:Univers réels"])
+    f = ed.fiche(cx, reel)
+    assert f["periode"]["debut"] == "1917-11-07"  # stocké tel quel (secondes), affiché en grégorien
+    assert [d["texte"] for d in f["dates_calendriers"]["debut"]] == ["25 octobre 1917"]
+    # une ligne sans calendrier prend ceux de sa parente : Thanarchy → Julien
+    assert [c.nom for c in cal.de_l_univers(cx, "terme:categories-notion:Thanarchy")] == ["Julien"]
+    terres = e.creer("Événement", "An 0", champs={"début": "Impérial:0"}, classements=["univers:Terres"])
+    assert ed.fiche(cx, terres)["dates_calendriers"]["debut"][0]["texte"] == "An 0 (années terrestres)"
+    # sans univers : grégorien
+    assert cal.de_la_fiche(cx, ed.resoudre(cx, "Mort de Nestor Makhno"))[0].nom == "Grégorien"
+    with pytest.raises(ed.ErreurEdition, match="calendrier inconnu"):
+        e.creer("Événement", "X", champs={"début": "Maya:12"})
+    with pytest.raises(ed.ErreurEdition, match="illisible|positifs"):
+        e.calendrier("Cassé", {"annee": {"jours": -3}})
+
+
+def test_definition_modifiee_et_historisee(cx):
+    e = ed.Edition(cx, "Kothor")
+    o = e.calendrier("Impérial", IMPERIAL, pour=["Terres"])
+    complet = {**IMPERIAL, "annee": {"jours": 400}, "mois": [["Lune", 400]]}
+    assert e.calendrier("Impérial", complet) == o
+    assert not cal.trouver(cx, "Impérial")[1].incomplet
+    assert ed.historique(cx, o, 1)[0]["resume"].startswith("definition :")
+    terres = cx.execute("SELECT objet_id FROM terme WHERE libelle='Terres'").fetchone()[0]
+    assert "Impérial" in ed.historique(cx, terres, 1)[0]["resume"]  # lien ajouté sur la fiche de l'univers
+
+
+def test_ligne_de_commande_et_api(tmp_path, capsys):
+    base = tmp_path / "t.db"
+    c = ouvrir(base)
+    importer(c, Export(ICI / "echantillon"))
+    _univers(c)
+    c.close()
+    args = ["--base", str(base)]
+    assert main([*args, "calendrier", "Julien", "--definition", json.dumps(JULIEN), "--pour", "Univers réels"]) == 0
+    assert main([*args, "calendriers"]) == 0
+    assert "Julien : Univers réels" in capsys.readouterr().out
+    assert main([*args, "date", "Julien:1917-10-25"]) == 0
+    sortie = capsys.readouterr().out
+    assert "Grégorien : 7 novembre 1917" in sortie and "Julien : 25 octobre 1917" in sortie
+    client = TestClient(creer_app(base, auteur="Kothor"))
+    assert client.get("/api/calendriers").json()[0]["nom"] == "Julien"

@@ -33,6 +33,7 @@ import json
 import sys
 from pathlib import Path
 
+from omnipotent import calendriers as cal
 from omnipotent import edition as ed
 from omnipotent import presence as pr
 from omnipotent.base import ouvrir
@@ -140,7 +141,7 @@ def main(argv: list[str] | None = None) -> int:
     return 0
 
 
-MODIFIENT = {"creer", "modifier", "lier", "delier", "supprimer", "restaurer", "ligne"}
+MODIFIENT = {"creer", "modifier", "lier", "delier", "supprimer", "restaurer", "ligne", "calendrier"}
 
 
 def _poste(a) -> str:
@@ -266,7 +267,8 @@ def _interface(a) -> int:
 
 
 COMMANDES_EDITION = {"chercher", "lire", "types", "champs", "types-relation", "termes", "historique",
-                     "creer", "modifier", "lier", "delier", "supprimer", "restaurer", "corbeille", "lignes", "ligne"}
+                     "creer", "modifier", "lier", "delier", "supprimer", "restaurer", "corbeille", "lignes", "ligne",
+                     "calendriers", "calendrier", "date"}
 
 
 def _commandes_edition(sous) -> None:
@@ -337,6 +339,17 @@ def _commandes_edition(sous) -> None:
     c.add_argument("--divergence", help="date de divergence : AAAA, AAAA-MM ou AAAA-MM-JJ")
     c.add_argument("--a-part", action="store_true", help="ligne à part : ni mélangée à l'univers au-dessus, ni héritée")
     c.add_argument("--auteur", default="Claude")
+    ajouter("calendriers", "calendriers déclarés et univers qui les utilisent")
+    c = ajouter("calendrier", "créer ou modifier un calendrier, le donner à des univers")
+    c.add_argument("nom")
+    c.add_argument("--definition", help="définition JSON (voir omnipotent/calendriers.py)")
+    c.add_argument("--definition-fichier", help="définition JSON lue dans un fichier")
+    c.add_argument("--pour", action="append", default=[], metavar="UNIVERS", help="univers qui l'utilise (répétable)")
+    c.add_argument("--par-defaut", action="store_true", help="calendrier par défaut de ces univers")
+    c.add_argument("--auteur", default="Claude")
+    c = ajouter("date", "une date dans tous les calendriers (ceux d'une fiche avec --fiche)")
+    c.add_argument("date", help="AAAA[-MM[-JJ]], ou dans un calendrier : « Julien:1917-10-25 »")
+    c.add_argument("--fiche", help="seulement les calendriers de cette fiche")
 
 
 def _note(a) -> str | None:
@@ -394,6 +407,19 @@ def _edition(a) -> int:
         texte = "\n".join(f"{x['univers']} : " + (f"part de {x['parente']}" + (f" le {x['divergence']}" if x["divergence"]
                           else "") if x["parente"] else "ligne à part (ou racine d'autres lignes)")
                           for x in sortie) or "Aucune ligne déclarée."
+    elif a.commande == "calendriers":
+        sortie = cal.lister(cx)
+        texte = "\n".join(f"{c['nom']}" + (f" : {', '.join(c['univers'])}" if c["univers"] else " (aucun univers)")
+                          for c in sortie) or "Aucun calendrier déclaré (le grégorien sert partout)."
+    elif a.commande == "date":
+        try:
+            secondes, precision = cal.lire_date(cx, a.date)
+            liste = (cal.de_la_fiche(cx, ed.resoudre(cx, a.fiche)) if a.fiche else
+                     [cal.gregorien()] + [cal.trouver(cx, c["nom"])[1] for c in cal.lister(cx)])
+        except ValueError as e:
+            raise ed.ErreurEdition(str(e)) from None
+        sortie = [{"calendrier": c.nom, "texte": c.afficher(secondes, precision)} for c in liste]
+        texte = "\n".join(f"{x['calendrier']} : {x['texte']}" for x in sortie)
     elif a.commande == "historique":
         sortie = ed.historique(cx, ed.resoudre(cx, a.objet), a.limite)
         texte = "\n".join(f"{h['le']} {h['auteur']} : {h['resume']}" for h in sortie)
@@ -415,6 +441,14 @@ def _edition(a) -> int:
         elif a.commande == "restaurer":
             o = e.restaurer(a.objet)
             texte = f"Restauré : {o}"
+        elif a.commande == "calendrier":
+            texte_def = Path(a.definition_fichier).read_text(encoding="utf-8") if a.definition_fichier else a.definition
+            try:
+                definition = json.loads(texte_def) if texte_def else None
+            except ValueError as err:
+                raise ed.ErreurEdition(f"--definition : JSON illisible ({err})") from None
+            o = e.calendrier(a.nom, definition, a.pour, a.par_defaut)
+            texte = f"Calendrier enregistré : {o}"
         elif a.commande == "ligne":
             o = e.declarer_ligne(a.univers, a.parente, a.divergence, a.a_part)
             texte = f"Ligne temporelle enregistrée (sur la fiche {o})"

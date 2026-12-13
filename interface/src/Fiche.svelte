@@ -183,6 +183,14 @@
         {#each cache.sorte.has("univers") ? [] : f.univers as u}<a class="badge univers" href={"#/type/" + f.type} onclick={() => choisirUnivers(u)} title="Afficher cet univers">{u}</a>{/each}
       </div>
     {/if}
+    {#each datesDansEncart ? [] : (f.dates_calendriers?.calendriers ?? []).filter((c) => c !== "Grégorien") as nom}
+      {@const d = f.dates_calendriers.debut.find((x) => x.calendrier === nom)}
+      {@const fin = f.dates_calendriers.fin.find((x) => x.calendrier === nom)}
+      {#if d || fin}
+        <div class="date-calendrier discret" title="La même date dans un autre calendrier de cet univers">
+          {nom} : {d ? d.texte : "?"}{fin ? ` – ${fin.texte}` : ""}</div>
+      {/if}
+    {/each}
     {#if !edition && !f.supprime_le}
       <span class="actions-fiche">
         <button onclick={commencerEdition}>Modifier</button>
