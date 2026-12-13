@@ -5,6 +5,7 @@
   import Recherche from "./Recherche.svelte";
   import Pastille from "./Pastille.svelte";
   import { typesCibles, nouveauLien } from "./liens.js";
+  import Fichiers from "./Fichiers.svelte";
   import { dateFr, horodatage, differences, nombreFr } from "./format.js";
   import { calendrier } from "./calendrier.svelte.js";
   import { GREGORIEN, creerCalendrier, convertirSaisie, calendrierActif } from "./calendriers.js";
@@ -30,6 +31,8 @@
     && !(cache.sorte.has("univers") && c.axe_code === "univers")) : []);
   let sortantesPage = $derived(f ? Object.entries(f.relations).filter(([, g]) => edition || (!g.role && !cache.lien.has(g.type_relation))) : []);
   let entrantesPage = $derived(f ? Object.entries(f.relations_entrantes).filter(([, g]) => !cache.inverse.has(g.type_relation)) : []);
+  // images jointes : affichées dans l'encart (gérées dans « Images » en mode Modifier)
+  let images = $derived(f ? (f.fichiers ?? []).filter((x) => x.image) : []);
   let erreur = $state("");
   let message = $state("");
   let edition = $state(false);
@@ -91,10 +94,11 @@
       champs: Object.fromEntries(f.champs.map((c) => [c.champ, c.valeur])),
       axe: "", terme: "", source: "", extrait: "", calendriers: {}, initiaux: {},
       // classements et liens changés : rien n'est écrit avant « Enregistrer » (« Annuler » les oublie)
-      aClasser: [], aDeclasser: [], aRetirerAlias: [], aLier: [], aDelier: [],
+      aClasser: [], aDeclasser: [], aRetirerAlias: [], aLier: [], aDelier: [], aJoindre: [], aDetacher: [],
     };
     edition = true;
     avisLien = "";
+    filtreLien = ""; // le filtre d'une autre fiche (autre type) ne doit pas rester choisi
     const [c, a, t] = await Promise.all([api.champs(f.type), api.axes(), api.typesRelation(id)]);
     champsType = c;
     // dates : saisies dans un calendrier choisi dans une liste (par défaut, le calendrier actif), au format
@@ -155,6 +159,8 @@
       return;
     }
     d.lier = form.aLier.map((x) => ({ relation: x.relation, cible: x.cible.id, sources: d.sources, extrait: d.extrait }));
+    d.joindre = form.aJoindre.map((x) => ({ chemin: x.chemin, nom: x.legende, legende: x.legende }));
+    d.detacher = form.aDetacher;
     if (!enAttente.length && !d.sources.length) { edition = false; return; }  // rien de changé : on referme
     // tout part d'un bloc : si une partie est refusée, rien n'est écrit et le formulaire reste ouvert
     action(async () => { await api.enregistrer(id, d); edition = false; signaler(); }, "Modifications enregistrées.");
@@ -182,7 +188,8 @@
   const lienRetire = (g, o) => edition && form.aDelier?.some((x) => x.cle === cleLien(g.type_relation, o.id));
   // Choisir une fiche l'ajoute aussitôt à la liste « À ajouter » (type de lien : voir liens.js)
   function lier(cible) {
-    const lien = nouveauLien(saisissables, filtreLien, cible);
+    const filtre = saisissables.some((t) => t.code === filtreLien) ? filtreLien : "";
+    const lien = nouveauLien(saisissables, filtre, cible);
     const deja = Object.values(f.relations).find((g) => g.type_relation === lien.relation && g.objets.some((o) => o.id === cible.id));
     if (deja) { avisLien = `« ${cible.nom} » est déjà dans « ${libelleLien(lien.relation)} » : rien d'ajouté.`; return; }
     avisLien = "";
@@ -205,6 +212,8 @@
     n(form.aClasser.length + form.aDeclasser.length, "classement", "classements");
     n(form.aLier.length, "lien ajouté", "liens ajoutés");
     n(form.aDelier.length, "lien retiré", "liens retirés");
+    n(form.aJoindre.length, "image ajoutée", "images ajoutées");
+    n(form.aDetacher.length, "image retirée", "images retirées");
     return r;
   });
   let sources = $derived(f ? f.citations.filter((c) => !["non retenue", "provenance"].includes(c.role)) : []);
@@ -298,9 +307,16 @@
   {/if}
 
   <!-- encart, comme l'infobox de Wikipédia : l'essentiel, selon le type (défini dans le catalogue des types) -->
-  {#if f.encart?.length && !edition}
+  {#if (f.encart?.length || images.length) && !edition}
     <aside class="encart">
       <div class="encart-titre">{f.noms[0]?.texte}</div>
+      <!-- images jointes, en haut de l'encart comme sur Wikipédia ; un clic l'ouvre en grand -->
+      {#each images as x (x.chemin)}
+        <figure class="encart-image">
+          <a href={x.url} target="_blank" rel="noopener" title="Ouvrir en grand"><img src={x.url} alt={x.legende ?? ""} /></a>
+          {#if x.legende}<figcaption>{x.legende}</figcaption>{/if}
+        </figure>
+      {/each}
       <dl>
         {#each f.encart as e}
           <!-- une longue liste défile dans l'encart au lieu d'être coupée -->
@@ -330,6 +346,8 @@
       </details>
     {/if}
   {/if}
+
+  <Fichiers {f} {edition} {form} />
 
   {#if edition}
     <form id="form-edition" class="edition" onsubmit={(e) => { e.preventDefault(); enregistrer(); }}>

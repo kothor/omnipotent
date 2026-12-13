@@ -97,3 +97,13 @@ def test_les_messages_de_lien_s_affichent_pres_de_la_zone_d_ajout():
     assert 0 < avis - zone < 300  # juste sous la recherche
     assert "avisLien = `« ${cible.nom} » est déjà dans" in fiche
     assert "avisLien = `Choisir le type du lien" in fiche and 'querySelector(".avis-lien")?.scrollIntoView' in fiche
+
+
+def test_le_filtre_d_une_autre_fiche_ne_reste_pas():
+    """Kothor : sur Nestor Makhno, une culture s'ajoutait en « Factions:Apparition », filtre resté choisi
+    sur la fiche précédente (une faction) ; l'interface garde la même page d'une fiche à l'autre."""
+    fiche = (SRC / "Fiche.svelte").read_text(encoding="utf-8")
+    debut = fiche.index("edition = true;")
+    assert 'filtreLien = "";' in fiche[debut:debut + 300]  # remis à zéro en passant en mode Modifier
+    # un filtre qui n'est pas un type de lien de cette fiche n'est jamais utilisé
+    assert "saisissables.some((t) => t.code === filtreLien) ? filtreLien" in fiche

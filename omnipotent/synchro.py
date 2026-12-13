@@ -17,7 +17,7 @@ import json
 import sqlite3
 from pathlib import Path
 
-from omnipotent import presence
+from omnipotent import fichiers, presence
 from omnipotent.base import ouvrir
 from omnipotent.donnees import CATALOGUES, Progres, _rien, ecrire, lire, mettre_a_jour
 from omnipotent.processus import lancer
@@ -202,8 +202,8 @@ def _fichiers_changes(donnees: Path, avant: str) -> tuple[list[str], list[str], 
     morceaux = [m for m in sortie.split("\0") if m]
     modifies, supprimes, catalogues = [], [], []
     for statut, chemin in zip(morceaux[::2], morceaux[1::2], strict=True):
-        if chemin.startswith(presence.DOSSIER + "/"):
-            continue  # marques de présence : pas dans la base
+        if chemin.startswith((presence.DOSSIER + "/", fichiers.DOSSIER + "/")):
+            continue  # marques de présence, fichiers joints (images…) : pas dans la base
         if chemin.startswith("catalogues/") and chemin.endswith(".jsonl") and chemin[11:-6] in CATALOGUES:
             catalogues.append(chemin[11:-6])
             continue
@@ -215,6 +215,13 @@ def _fichiers_changes(donnees: Path, avant: str) -> tuple[list[str], list[str], 
     return modifies, supprimes, catalogues
 
 
+def _changements_hors_fichiers_neufs(donnees: Path) -> list[str]:
+    """Changements du dossier des données pas encore enregistrés, sauf les fichiers joints neufs : une
+    image jointe dans l'interface y est écrite tout de suite, et part avec le prochain envoi de sa fiche."""
+    lignes = _git(donnees, "status", "--porcelain", "--untracked-files=all").splitlines()
+    return [x for x in lignes if not (x.startswith("?? ") and x[3:].startswith(fichiers.DOSSIER + "/"))]
+
+
 def recuperer(donnees: str | Path, base: str | Path, progres: Progres = _rien) -> bool:
     """Récupère et met la base à jour si besoin. Renvoie True si la base a changé.
 
@@ -222,7 +229,7 @@ def recuperer(donnees: str | Path, base: str | Path, progres: Progres = _rien) -
     est appelé au fil de l'eau, pour afficher l'avancement."""
     donnees, base = Path(donnees), Path(base)
     progres("Vérification des données locales", 0, 0)
-    if _git(donnees, "status", "--porcelain"):
+    if _changements_hors_fichiers_neufs(donnees):
         raise ErreurSynchro("Le dossier des données contient des changements non envoyés : lancer d'abord "
                             "« envoyer », ou les annuler.")
     avant = _lire_repere(base)[0] if base.exists() else ""

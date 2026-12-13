@@ -9,7 +9,8 @@
 
 Lecture : chercher, lire, types, champs, types-relation, termes, historique.
 Édition (avec historique ; auteur par défaut « Claude ») : creer, modifier, lier, delier,
-supprimer (corbeille, restaurable), restaurer ; corbeille : liste des fiches supprimées.
+supprimer (corbeille, restaurable), restaurer ; corbeille : liste des fiches supprimées ;
+joindre <fiche> <fichier> (image, carte… envoyée avec les données), detacher.
 Exemples :
     python -m omnipotent chercher "makhno" --type Personnage
     python -m omnipotent lire "Nestor Makhno"
@@ -163,7 +164,8 @@ def main(argv: list[str] | None = None) -> int:
     return 0
 
 
-MODIFIENT = {"creer", "modifier", "lier", "delier", "supprimer", "restaurer", "pastille", "calendrier"}
+MODIFIENT = {"creer", "modifier", "lier", "delier", "supprimer", "restaurer", "pastille", "calendrier",
+             "joindre", "detacher"}
 
 
 def _pastille(a) -> int:
@@ -295,8 +297,11 @@ def _interface(a) -> int:
     from omnipotent.essai import Essais, info_essai
     # « Essayer une PR » : seulement dans la version normale, installée avec git (pas dans un essai)
     essais = Essais(RACINE, Path(a.base), url) if (RACINE / ".git").exists() and info_essai() is None else None
+    # une version d'essai (essais/pr-N dans le dossier du code) lit aussi les images des vraies données
+    lecture = [] if info_essai() is None else [RACINE.parent.parent.parent / "omnipotent-donnees" / "fichiers"]
     app = creer_app(a.base, donnees, a.auteur, recuperer_au_demarrage=a.recuperer, arreter=arreter,
-                    sauvegarde_auto=a.sauvegarde_auto * 60 or None, poste=_poste(a), essais=essais)
+                    sauvegarde_auto=a.sauvegarde_auto * 60 or None, poste=_poste(a), essais=essais,
+                    fichiers_lecture=lecture)
     serveur = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=a.port, log_level="warning",
                                             log_config=None))
     print(f"Interface sur {url} (bouton « Quitter » ou Ctrl+C pour arrêter)")
@@ -308,7 +313,7 @@ def _interface(a) -> int:
 
 COMMANDES_EDITION = {"chercher", "lire", "types", "champs", "types-relation", "termes", "historique",
                      "creer", "modifier", "lier", "delier", "supprimer", "restaurer", "corbeille",
-                     "calendriers", "calendrier", "date", "recalculer"}
+                     "calendriers", "calendrier", "date", "recalculer", "titrer-sources", "joindre", "detacher"}
 
 
 def _commandes_edition(sous) -> None:
@@ -371,8 +376,20 @@ def _commandes_edition(sous) -> None:
         c.add_argument("objet")
         c.add_argument("--auteur", default="Claude")
     ajouter("corbeille", "fiches supprimées")
+    c = ajouter("joindre", "joindre un fichier (image, carte…) à une fiche")
+    c.add_argument("objet")
+    c.add_argument("fichier", help="chemin du fichier sur le disque")
+    c.add_argument("--legende", help="légende (par défaut : le nom du fichier)")
+    c.add_argument("--auteur", default="Claude")
+    c = ajouter("detacher", "retirer un fichier joint d'une fiche")
+    c.add_argument("objet")
+    c.add_argument("chemin", help="tel que « lire » l'affiche (fichier:ab/…)")
+    c.add_argument("--auteur", default="Claude")
     ajouter("recalculer", "recalculer les liens calculés (lieu de naissance, lieu de mort…)").add_argument(
         "--auteur", default="Claude")
+    c = ajouter("titrer-sources", "sources web nommées par leur adresse : titre lisible déduit de l'adresse")
+    c.add_argument("--appliquer", action="store_true", help="renommer (sinon : seulement montrer)")
+    c.add_argument("--auteur", default="Claude")
     ajouter("calendriers", "calendriers déclarés et univers qui les utilisent")
     c = ajouter("calendrier", "créer ou modifier un calendrier, le donner à des univers")
     c.add_argument("nom")
@@ -465,12 +482,35 @@ def _edition(a) -> int:
                            classer=a.classer, declasser=a.declasser, etat=a.etat, type_code=a.nouveau_type,
                            sources=a.sources, extrait=a.extrait, creer_champ=a.creer_champ)
             texte = f"Modifié : {o}"
+        elif a.commande == "titrer-sources":
+            sortie = e.titrer_sources(a.appliquer)
+            lignes = [f"{r['avant']}  →  {r['apres']}" for r in sortie[:30]]
+            if len(sortie) > 30:
+                lignes.append(f"… et {len(sortie) - 30} autres")
+            verbe = "renommées" if a.appliquer else "à renommer (relancer avec --appliquer)"
+            texte = "\n".join(lignes + [f"{len(sortie)} sources {verbe}."])
+            print(json.dumps(sortie, ensure_ascii=False, indent=1) if a.json else texte)
+            return 0
         elif a.commande == "supprimer":
             o = e.supprimer(a.objet)
             texte = f"Mis à la corbeille : {o} (« restaurer » pour annuler)"
         elif a.commande == "restaurer":
             o = e.restaurer(a.objet)
             texte = f"Restauré : {o}"
+        elif a.commande == "joindre":
+            from omnipotent import fichiers
+            source = Path(a.fichier)
+            if not source.is_file():
+                raise ed.ErreurEdition(f"fichier introuvable : {source}")
+            try:
+                chemin = fichiers.ranger(Path(a.donnees) / fichiers.DOSSIER, source.read_bytes(), source.name)
+            except fichiers.ErreurFichier as err:
+                raise ed.ErreurEdition(str(err)) from None
+            o = e.joindre(a.objet, chemin, source.name, a.legende)
+            texte = f"Image jointe (affichée dans l'encart) : fichier:{chemin}"
+        elif a.commande == "detacher":
+            o = e.detacher(a.objet, a.chemin.removeprefix("fichier:"))
+            texte = f"Fichier retiré (sur {o})"
         elif a.commande == "recalculer":
             n = e.recalculer()
             print(json.dumps({"fiches_changees": n}) if a.json else
