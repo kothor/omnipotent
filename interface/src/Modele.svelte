@@ -3,8 +3,11 @@
   // est un classement (Univers…), un champ (début…) ou un lien. Ce qui vient du modèle parent est en gris ; un
   // clic sur une autre règle la change pour ce modèle (et ses sous-modèles), tout de suite. Seules les propriétés
   // que des fiches ont, ou qui ont une règle, sont montrées ; « + Ajouter une propriété » cherche les autres.
+  // La colonne « Encart » range une propriété dans l'encart des fiches (à droite, dans l'ordre choisi en glissant
+  // les lignes) ; ce qui n'y est pas va dans le corps de la page. Un sous-modèle prend l'encart de son parent
+  // tant qu'on ne change pas le sien.
   import { api } from "./api.js";
-  import { CHOIX, blocs, aAjouter, deposable } from "./modeles.js";
+  import { CHOIX, blocs, aAjouter, deposable, dansEncart, basculerEncart, deplacerEncart, lignesAEnvoyer } from "./modeles.js";
 
   let { type } = $props();
   let m = $state(null);
@@ -16,6 +19,9 @@
   let glisse = $state(null);     // propriété qu'on fait glisser d'un bloc à l'autre
   let survol = $state(null);     // bloc survolé pendant le glisser
   let depliees = $state({});     // {règle: true} : propriétés sans fiche montrées
+  let glisseEncart = $state(-1); // ligne de l'encart qu'on fait glisser (son rang)
+  let cibleEncart = $state(-1);  // rang où elle irait
+  let renomme = $state(-1);      // ligne de l'encart dont on change le libellé
 
   async function charger() {
     erreur = "";
@@ -30,7 +36,11 @@
     interdit: "Aucune fiche ne doit l'avoir : refusé à l'enregistrement.",
   };
   const AUTRES = { obligatoire: "obligatoires", facultatif: "facultatives", interdit: "interdites" };
-  const groupes = $derived(m ? blocs(m.liens, ajoutees) : null);
+  const encart = $derived(m?.encart?.lignes ?? []);
+  const groupes = $derived(m ? blocs(m.liens, [...ajoutees, ...encart.map((l) => l.cle)]) : null);
+  // début et fin sont montrés par la ligne calculée « Dates » quand elle est dans l'encart (comme sur la fiche)
+  const couvert = (p) => ["champ:début", "champ:fin"].includes(p.lien) && dansEncart(encart, "sorte:periode") >= 0;
+  const calculees = $derived((m?.encart?.calculees ?? []).filter((c) => dansEncart(encart, c.cle) < 0));
   const candidates = $derived(m && ajout !== null ? aAjouter(m.liens, ajoutees, ajout) : []);
   const nombre = (n) => n.toLocaleString("fr");
   const chemin = $derived(m ? [...(m.ascendance_libelles ?? m.ascendance)].reverse() : []);
@@ -43,6 +53,22 @@
       window.dispatchEvent(new Event("omnipotent:change"));
     } catch (e) { erreur = e.message; }
     envoi = false;
+  }
+
+  async function reglerEncart(lignes) {
+    envoi = true; erreur = "";
+    try {
+      m = await api.encartModele(type, lignes === null ? null : lignesAEnvoyer(lignes));
+      window.dispatchEvent(new Event("omnipotent:change"));
+    } catch (e) { erreur = e.message; }
+    envoi = false;
+  }
+
+  function renommer(i, texte) {
+    renomme = -1;
+    const libelle = texte.trim();
+    if (!libelle || libelle === encart[i].libelle) return;
+    reglerEncart(encart.map((l, j) => (j === i ? { ...l, libelle } : l)));
   }
 
   async function ajouter(p) {
@@ -83,7 +109,54 @@
     <p class="erreur alerte-modele">⚠ {nombre(m.defauts)} fiche{m.defauts > 1 ? "s" : ""} en défaut : voir les lignes marquées ⚠.</p>
   {/if}
 
-  <p class="discret aide-glisser">Glisser une ligne d'un bloc à l'autre pour changer sa règle.</p>
+  <div class="modele-et-encart">
+  <aside class="encart-modele" aria-label="Encart des fiches">
+    <div class="encart-titre">Encart</div>
+    <p class="discret encart-origine">
+      {#if m.encart.herite_de}Celui de « {nomType(m.encart.herite_de)} » : le changer ici en fait un propre à ce modèle.
+      {:else if m.parent}Propre à ce modèle.
+        <button class="lien" disabled={envoi} onclick={() => reglerEncart(null)} title={`Reprendre l'encart de « ${nomType(m.parent)} »`}>↺ Reprendre celui du parent</button>
+      {:else}Les fiches de ce modèle et de ses sous-modèles l'affichent en haut à droite.{/if}
+    </p>
+    {#if encart.length}
+      <ol class="lignes-encart" ondragleave={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) cibleEncart = -1; }}>
+        {#each encart as l, i (l.cle)}
+          <li class:glissee={glisseEncart === i} class:cible={cibleEncart === i && glisseEncart !== i}
+              class:avant={cibleEncart === i && glisseEncart > i} class:apres={cibleEncart === i && glisseEncart < i}
+              draggable={!envoi && renomme !== i}
+              ondragstart={(e) => { glisseEncart = i; e.dataTransfer.effectAllowed = "move"; }}
+              ondragend={() => { glisseEncart = -1; cibleEncart = -1; }}
+              ondragover={(e) => { if (glisseEncart >= 0) { e.preventDefault(); cibleEncart = i; } }}
+              ondrop={(e) => { e.preventDefault(); const de = glisseEncart; glisseEncart = -1; cibleEncart = -1; if (de >= 0 && de !== i) reglerEncart(deplacerEncart(encart, de, i)); }}
+              title="Glisser pour changer l'ordre">
+            <span class="poignee">⠿</span>
+            {#if renomme === i}
+              <!-- svelte-ignore a11y_autofocus -->
+              <input class="renommer" value={l.libelle} autofocus
+                     onkeydown={(e) => { if (e.key === "Enter") renommer(i, e.currentTarget.value); if (e.key === "Escape") renomme = -1; }}
+                     onblur={(e) => renommer(i, e.currentTarget.value)} />
+            {:else}
+              <button class="libelle-encart" title="Cliquer pour changer le libellé" onclick={() => (renomme = i)}>{l.libelle}</button>
+              {#if l.propriete && l.propriete !== l.libelle}<span class="discret propriete-encart">{l.propriete}</span>{/if}
+            {/if}
+            <button class="x" disabled={envoi} title="Retirer de l'encart (va dans le corps de la page)"
+                    onclick={() => reglerEncart(encart.filter((x) => x.cle !== l.cle))}>×</button>
+          </li>
+        {/each}
+      </ol>
+    {:else}
+      <p class="discret vide">Vide : tout va dans le corps de la page. Cocher des lignes dans la colonne « Encart ».</p>
+    {/if}
+    {#if calculees.length}
+      <p class="discret calculees">Lignes calculées :
+        {#each calculees as c (c.cle)}<button class="lien" disabled={envoi} onclick={() => reglerEncart([...encart, { cle: c.cle, libelle: c.libelle }])}>+ {c.libelle}</button>{/each}
+      </p>
+    {/if}
+    <p class="discret aide-encart">Glisser une ligne pour la déplacer ; cliquer sur son nom pour le changer.</p>
+  </aside>
+
+  <div class="blocs-modele">
+  <p class="discret aide-glisser">Glisser une ligne d'un bloc à l'autre pour changer sa règle. Cocher « Encart » pour la mettre dans l'encart.</p>
   {#each CHOIX as regle (regle)}
     {@const visibles = depliees[regle] ? [...groupes[regle], ...groupes.masquees[regle]] : groupes[regle]}
     <section class={"bloc-regle " + regle} class:survol={survol === regle}
@@ -93,7 +166,7 @@
              role="list">
       <h3>{TITRES[regle]} <span class="discret">{AIDES[regle]}</span></h3>
       {#if visibles.length}
-        <div class="ligne-propriete entete discret"><span>Propriété</span><span>{m.parent ? "Origine" : ""}</span><span class="nombre">Fiches</span><span></span></div>
+        <div class="ligne-propriete entete discret"><span>Propriété</span><span>{m.parent ? "Origine" : ""}</span><span class="nombre">Fiches</span><span class="case-encart" title="Cocher pour mettre la propriété dans l'encart des fiches">Encart</span><span></span></div>
       {:else if !groupes.caches[regle]}
         <p class="discret vide">Aucune. Glisser une ligne ici.</p>
       {/if}
@@ -111,6 +184,12 @@
             {/if}
           </span>
           <span class="nombre">{nombre(p.fiches)}</span>
+          <span class="case-encart">
+            <input type="checkbox" checked={dansEncart(encart, p.lien) >= 0 || couvert(p)}
+                   disabled={envoi || couvert(p) || (p.regle === "interdit" && dansEncart(encart, p.lien) < 0)}
+                   title={couvert(p) ? "Déjà montré par la ligne « Dates » de l'encart" : p.regle === "interdit" ? "Interdite : ne peut pas aller dans l'encart" : dansEncart(encart, p.lien) >= 0 ? "Dans l'encart : décocher pour la mettre dans le corps de la page" : "Mettre dans l'encart"}
+                   onchange={() => reglerEncart(basculerEncart(encart, p))} />
+          </span>
           <span>
             {#if p.defauts}
               <button class="lien alerte" onclick={() => basculer(p)}>⚠ {nombre(p.defauts)} en défaut {ouverts[p.lien] ? "▾" : "▸"}</button>
@@ -156,5 +235,7 @@
         {#if !candidates.length}<li class="discret">Rien à ajouter.</li>{/if}
       </ul>
     {/if}
+  </div>
+  </div>
   </div>
 {/if}

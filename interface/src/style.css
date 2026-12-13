@@ -233,7 +233,7 @@ ul.arbre-modeles { list-style: none; padding: 0; line-height: 1.7; }
 .bloc-regle.survol { outline: 2px dashed var(--accent); background: var(--accent-clair); }
 .bloc-regle h3 { margin: 4px 0 6px; font-size: 1.05em; }
 .bloc-regle h3 .discret { font-weight: normal; font-size: 0.85em; margin-left: 6px; }
-.ligne-propriete { display: grid; grid-template-columns: minmax(220px, 1fr) 260px 80px 170px; align-items: center;
+.ligne-propriete { display: grid; grid-template-columns: minmax(200px, 1fr) 220px 70px 56px 150px; align-items: center;
   gap: 0 12px; padding: 4px 6px; border-top: 1px solid var(--bord); border-radius: 3px; cursor: grab; }
 .ligne-propriete:hover { background: var(--fond); }
 .ligne-propriete.entete { cursor: default; font-size: 0.8em; border-top: none; padding-bottom: 2px; }
@@ -250,3 +250,32 @@ ul.arbre-modeles { list-style: none; padding: 0; line-height: 1.7; }
 .detail-modele .aide-glisser { margin: 4px 0 0; font-size: 0.85em; }
 .ajout-propriete { margin: 12px 0 30px; }
 .ajout-propriete input { min-width: 320px; }
+/* écran des modèles : l'encart des fiches à droite des trois blocs (au-dessus sur un écran étroit) */
+.modele-et-encart { display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 0 20px; align-items: start; }
+.modele-et-encart .blocs-modele { grid-column: 1; grid-row: 1; min-width: 0; }
+aside.encart-modele { grid-column: 2; grid-row: 1; position: sticky; top: 8px; height: auto; margin-top: 14px; padding: 10px 12px;
+  border: 1px solid var(--bord); border-radius: 8px; background: var(--panneau); }
+aside.encart-modele .encart-origine { margin: 0 0 8px; font-size: 0.82em; }
+ol.lignes-encart { list-style: none; margin: 0; padding: 0; }
+ol.lignes-encart li { display: flex; align-items: baseline; gap: 6px; padding: 5px 4px; border-top: 1px solid var(--bord);
+  cursor: grab; border-radius: 3px; }
+ol.lignes-encart li:first-child { border-top: none; }
+ol.lignes-encart li:hover { background: var(--fond); }
+ol.lignes-encart li .poignee { color: var(--discret); }
+ol.lignes-encart li.glissee { opacity: 0.4; }
+ol.lignes-encart li.avant { box-shadow: inset 0 2px 0 var(--accent); }
+ol.lignes-encart li.apres { box-shadow: inset 0 -2px 0 var(--accent); }
+ol.lignes-encart button.libelle-encart { background: none; border: none; padding: 0; text-align: left; cursor: text; font-weight: 600; }
+ol.lignes-encart .propriete-encart { font-size: 0.78em; }
+ol.lignes-encart button.x { margin-left: auto; }
+ol.lignes-encart input.renommer { flex: 1; min-width: 0; padding: 1px 6px; }
+aside.encart-modele .calculees { margin: 10px 0 0; font-size: 0.85em; }
+aside.encart-modele .aide-encart { margin: 8px 0 0; font-size: 0.78em; }
+aside.encart-modele .vide { margin: 4px 0; }
+.ligne-propriete .case-encart { text-align: center; }
+.ligne-propriete .case-encart input { cursor: pointer; accent-color: var(--accent); }
+@media (max-width: 1500px) {
+  .modele-et-encart { grid-template-columns: minmax(0, 1fr); }
+  aside.encart-modele { grid-column: 1; grid-row: 1; position: static; max-width: 420px; }
+  .modele-et-encart .blocs-modele { grid-row: 2; }
+}

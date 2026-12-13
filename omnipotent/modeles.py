@@ -14,6 +14,7 @@ signalée : nombre de fiches en défaut et leur liste. Chaque fiche est jugée s
 type (un sous-type qui a changé la règle n'est pas compté avec son parent).
 """
 
+import json
 import sqlite3
 
 REGLES = ("obligatoire", "facultatif", "interdit")
@@ -357,6 +358,7 @@ def modele(cx: sqlite3.Connection, type_code: str) -> dict:
         "defauts": sum(x["defauts"] for x in proprietes),
         "regles_en_defaut": sum(1 for x in proprietes if x["defauts"]),
         "liens": proprietes,
+        "encart": encart_du_modele(cx, types[tid]["code"]),
     }
 
 
@@ -465,4 +467,116 @@ def deduire(cx: sqlite3.Connection) -> dict[str, dict[str, str]]:
             for sens in (("sortant",) if x["symetrique"] else ("sortant", "entrant")):
                 regles[code_lien(x["code"], sens)] = "facultatif" if (tr, sens) in utilises else "interdit"
         res[d["code"]] = regles
+    return res
+
+
+# -- encart --------------------------------------------------------------------------------------------
+# L'encart d'un modèle (colonne ``type.encart``, liste JSON) dit quelles propriétés vont dans l'encart de ses
+# fiches, et dans quel ordre ; le reste va dans le corps de la page. Un sous-modèle sans encart à lui prend
+# celui du plus proche parent ; dès qu'on le change, il a le sien (« ↺ » le rend au parent).
+# Une entrée désigne une propriété du modèle (``lien``, ``inverse``, ``axe``, ``champ``) ou une ligne calculée
+# (``sorte``) ; ``libelle``, ``max`` (lignes visibles) et ``compte`` (nombre de fiches seulement) sont gardés.
+SORTE = "sorte:"
+LIGNES_CALCULEES = {"periode": "Dates", "duree": "Durée", "modele": "Modèle"}  # voir edition.encart
+AXE_UNIVERS = "univers"  # rangé comme une ligne « univers » (avec les pastilles et l'héritage des lignes)
+
+
+def cle_entree(e: dict) -> str | None:
+    """Clé de propriété (« code », « ~code », « axe:code », « champ:code », « sorte:… ») d'une entrée d'encart."""
+    if "lien" in e:
+        return e["lien"]
+    if "inverse" in e:
+        return INVERSE + e["inverse"]
+    if "axe" in e:
+        return AXE + e["axe"]
+    if "champ" in e:
+        return CHAMP + e["champ"]
+    if e.get("sorte") == AXE_UNIVERS:
+        return AXE + AXE_UNIVERS
+    if e.get("sorte"):
+        return SORTE + e["sorte"]
+    return None
+
+
+def entree_cle(cle: str) -> dict:
+    """Inverse de ``cle_entree`` (sans libellé)."""
+    if cle == AXE + AXE_UNIVERS:
+        return {"sorte": AXE_UNIVERS}
+    for prefixe, nom in ((SORTE, "sorte"), (AXE, "axe"), (CHAMP, "champ"), (INVERSE, "inverse")):
+        if cle.startswith(prefixe):
+            return {nom: cle[len(prefixe):]}
+    return {"lien": cle}
+
+
+def encart_propre(cx: sqlite3.Connection, type_id: str) -> list[dict] | None:
+    r = cx.execute("SELECT encart FROM type WHERE objet_id=?", (type_id,)).fetchone()
+    return json.loads(r[0]) if r and r[0] is not None else None
+
+
+def encart_effectif(cx: sqlite3.Connection, type_id: str) -> tuple[list[dict], str | None]:
+    """(entrées de l'encart du type, id du modèle qui le définit ; None : aucun encart dans l'ascendance)."""
+    for t in _ascendance(_types(cx), type_id):
+        e = encart_propre(cx, t)
+        if e is not None:
+            return e, t
+    return [], None
+
+
+def libelle_propriete(cx: sqlite3.Connection, cle: str) -> str:
+    """Nom d'une propriété tel que l'écran des modèles l'affiche."""
+    if cle.startswith(SORTE):
+        return LIGNES_CALCULEES.get(cle[len(SORTE):], cle[len(SORTE):])
+    if cle.startswith(AXE):
+        r = cx.execute("SELECT libelle FROM axe WHERE code=?", (cle[len(AXE):],)).fetchone()
+        return r[0] if r else cle[len(AXE):].capitalize()
+    if cle.startswith(CHAMP):
+        r = cx.execute("SELECT min(libelle) FROM champ WHERE code=?", (cle[len(CHAMP):],)).fetchone()
+        return r[0] if r and r[0] else cle[len(CHAMP):]
+    return libelle_lien(cx, cle)
+
+
+def encart_du_modele(cx: sqlite3.Connection, type_code: str) -> dict:
+    """L'encart d'un modèle pour l'écran des modèles : ses lignes dans l'ordre ({cle, libelle, propriete}) et
+    d'où il vient (``herite_de`` : code du modèle parent qui le définit, None s'il est propre au modèle)."""
+    tid = _type_id(cx, type_code)
+    types = _types(cx)
+    entrees, ou = encart_effectif(cx, tid)
+    lignes = []
+    for e in entrees:
+        cle = cle_entree(e)
+        if cle:
+            nom = libelle_propriete(cx, cle)
+            lignes.append({"cle": cle, "libelle": e.get("libelle") or nom, "propriete": nom})
+    return {"lignes": lignes, "propre": ou == tid, "herite_de": types[ou]["code"] if ou and ou != tid else None,
+            "calculees": [{"cle": SORTE + k, "libelle": v} for k, v in LIGNES_CALCULEES.items()]}
+
+
+def nouvel_encart(cx: sqlite3.Connection, type_id: str, lignes: list) -> list[dict]:
+    """Entrées d'encart pour ces lignes (clés, ou {cle, libelle?}), dans cet ordre. Le libellé, ``max`` et
+    ``compte`` d'une ligne déjà dans l'encart (du modèle ou hérité) sont gardés. Refuse une propriété inconnue,
+    une ligne en double, ou une propriété que le modèle interdit."""
+    avant = {cle_entree(e): e for e in encart_effectif(cx, type_id)[0]}
+    types, propres = _types(cx), _regles_propres(cx)
+    res, vues = [], set()
+    for x in lignes:
+        cle, libelle = (x, None) if isinstance(x, str) else (x.get("cle", ""), x.get("libelle"))
+        cle = cle.strip()
+        if cle in vues:
+            raise ErreurModele(f"« {cle} » est deux fois dans l'encart")
+        vues.add(cle)
+        if cle == AXE + AXE_UNIVERS and not cx.execute("SELECT 1 FROM axe WHERE code=?", (AXE_UNIVERS,)).fetchone():
+            pass  # la ligne « Univers » marche même sans axe des univers (base sans arbre des concepts)
+        elif cle.startswith(SORTE):
+            if cle[len(SORTE):] not in LIGNES_CALCULEES:
+                raise ErreurModele(f"ligne calculée inconnue : « {cle} » (au choix : "
+                                   f"{', '.join(SORTE + k for k in LIGNES_CALCULEES)})")
+        else:
+            k = lire_cle(cx, cle)
+            cle = texte_cle(_types_relation(cx), k) or cle  # orthographe exacte du code
+            if _effective(types, propres, type_id, k)[0] == "interdit":
+                raise ErreurModele(f"« {libelle_propriete(cx, cle)} » est interdit dans ce modèle : "
+                                   "pas dans l'encart")
+        e = dict(avant.get(cle) or entree_cle(cle))
+        e["libelle"] = (libelle or "").strip() or e.get("libelle") or libelle_propriete(cx, cle)
+        res.append(e)
     return res
