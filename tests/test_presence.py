@@ -77,7 +77,7 @@ def test_marque_perimee_apres_quelques_heures_sans_signe_de_vie():
 def test_la_marque_ne_touche_ni_la_base_ni_les_changements_en_attente(postes, monkeypatch):
     import omnipotent.synchro as s
     t = postes
-    _editer(t / "pc.db", "Nestor Makhno", "Nestor Makhno (pc)", "Kothor")  # pas encore envoyé
+    _editer(t / "pc.db", "Talike Panipo", "Talike Panipo (pc)", "Kothor")  # pas encore envoyé
     s.poser_presence(t / "pc", t / "pc.db", "pc", "Kothor")
     assert s.non_envoyes(t / "pc.db") == 1  # toujours en attente : la marque ne l'a pas emporté
     # la base correspond toujours aux données : l'envoi n'a pas à tout réécrire
@@ -88,10 +88,10 @@ def test_la_marque_ne_touche_ni_la_base_ni_les_changements_en_attente(postes, mo
     monkeypatch.setattr(s, "lire", interdit)
     s.recuperer(t / "cloud", t / "cloud.db")  # la marque arrive dans le cloud sans relecture complète
     r = s.synchroniser(t / "pc", t / "pc.db", "Kothor", poste="pc")
-    assert r["envoye"] and r["message"] == "1 fiche : Nestor Makhno (pc)"
+    assert r["envoye"] and r["message"] == "1 fiche : Talike Panipo (pc)"
     s.recuperer(t / "cloud", t / "cloud.db")
     cx = ouvrir(t / "cloud.db")
-    assert cx.execute("SELECT 1 FROM nom WHERE texte='Nestor Makhno (pc)'").fetchone()
+    assert cx.execute("SELECT 1 FROM nom WHERE texte='Talike Panipo (pc)'").fetchone()
 
 
 def test_une_synchronisation_qui_envoie_remet_la_marque_a_l_heure(postes):
@@ -104,7 +104,7 @@ def test_une_synchronisation_qui_envoie_remet_la_marque_a_l_heure(postes):
     presence.ecrire(t / "pc", m)
     git("-C", str(t / "pc"), "add", "-A")
     git("-C", str(t / "pc"), "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "marque")
-    _editer(t / "pc.db", "Nestor Makhno", "Nestor Makhno (pc)", "Kothor")
+    _editer(t / "pc.db", "Talike Panipo", "Talike Panipo (pc)", "Kothor")
     assert s.synchroniser(t / "pc", t / "pc.db", "Kothor", poste="pc")["envoye"]
     lu = json.loads((t / "pc" / "presence" / "pc.json").read_text(encoding="utf-8"))
     assert lu["depuis"] == m["depuis"] and lu["vu_le"] > m["vu_le"]
@@ -116,10 +116,10 @@ def test_la_ligne_de_commande_avertit_avant_de_modifier(postes, capsys):
     from omnipotent.synchro import poser_presence
     t = postes
     opts = ["--donnees", str(t / "cloud"), "--base", str(t / "cloud.db")]
-    assert main([*opts, "modifier", "Nestor Makhno", "--nom", "Nestor Makhno (1)"]) == 0
+    assert main([*opts, "modifier", "Talike Panipo", "--nom", "Talike Panipo (1)"]) == 0
     assert "Attention" not in capsys.readouterr().err  # personne sur le PC : pas d'avertissement
     poser_presence(t / "pc", t / "pc.db", "pc", "Kothor")
-    assert main([*opts, "modifier", "Nestor Makhno (1)", "--nom", "Nestor Makhno (2)"]) == 0
+    assert main([*opts, "modifier", "Talike Panipo (1)", "--nom", "Talike Panipo (2)"]) == 0
     err = capsys.readouterr().err
     assert "Attention : Kothor travaille sur le PC depuis le" in err
     assert main([*opts, "presence"]) == 0
@@ -171,8 +171,8 @@ def test_voyant_vert_orange_rouge(postes):
                                   sauvegarde_auto=180, surveillance=0))
     v = _attendre(client)["voyant"]
     assert v["couleur"] == "vert" and v["le"] and "toutes les 3 minutes" in v["detail"]
-    o = client.get("/api/objets/Nestor Makhno").json()["id"]
-    client.patch(f"/api/objets/{o}", json={"nom": "Nestor Makhno (pc)"})
+    o = client.get("/api/objets/Talike Panipo").json()["id"]
+    client.patch(f"/api/objets/{o}", json={"nom": "Talike Panipo (pc)"})
     assert client.get("/api/etat").json()["voyant"]["couleur"] == "orange"
     # GitHub injoignable : rouge, avec la raison au survol
     git("-C", str(t / "pc"), "remote", "set-url", "origin", str(t / "introuvable.git"))
@@ -199,7 +199,7 @@ def test_une_marque_pas_encore_envoyee_ne_compte_pas_comme_changement(postes):
     git("-C", str(t / "pc"), "remote", "set-url", "origin", str(t / "introuvable.git"))
     assert not poser_presence(t / "pc", t / "pc.db", "pc", "Kothor")["envoye"]  # restée sur le PC
     assert not a_envoyer(t / "pc", t / "pc.db")
-    _editer(t / "pc.db", "Nestor Makhno", "Nestor Makhno (pc)", "Kothor")
+    _editer(t / "pc.db", "Talike Panipo", "Talike Panipo (pc)", "Kothor")
     assert a_envoyer(t / "pc", t / "pc.db")  # un vrai changement, lui, compte
 
 
@@ -210,10 +210,10 @@ def test_quitter_dit_ce_qui_n_est_pas_synchronise(postes):
                                   sauvegarde_auto=180, surveillance=0))
     etat = _attendre(client)
     assert etat["a_envoyer"] is False and etat["en_attente"] == ""
-    _editer(t / "pc.db", "Nestor Makhno", "Nestor Makhno (pc)", "Kothor")
+    _editer(t / "pc.db", "Talike Panipo", "Talike Panipo (pc)", "Kothor")
     etat = client.get("/api/etat").json()
-    assert etat["en_attente"] == "1 fiche modifiée : Nestor Makhno (pc) (Personnage)"
-    assert etat["voyant"]["detail"].startswith("1 fiche modifiée : Nestor Makhno (pc)")
+    assert etat["en_attente"] == "1 fiche modifiée : Talike Panipo (pc) (Personnage)"
+    assert etat["voyant"]["detail"].startswith("1 fiche modifiée : Talike Panipo (pc)")
 
 
 def test_quitter_repond_tout_de_suite(postes, monkeypatch):

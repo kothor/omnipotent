@@ -32,32 +32,32 @@ def test_encart_dans_le_catalogue_des_types(cx):
 
 
 def test_encart_personnage(cx):
-    lignes = _lignes(ed.fiche(cx, ed.resoudre(cx, "Nestor Makhno")))
+    lignes = _lignes(ed.fiche(cx, ed.resoudre(cx, "Talike Panipo")))
     assert lignes["Naissance"][0].startswith("1888-11-07")
     assert lignes["Mort"][0].startswith("1934")
     assert lignes["Âge à la mort"] == ["46 ans"]
-    assert "Anarchisme" in lignes["Culture"] and lignes["Espèce"] == ["Humain"]
+    assert "Redopulil" in lignes["Culture"] and lignes["Espèce"] == ["Kogika"]
 
 
 def test_encart_evenement_herite_du_type_racine(cx):
     """« Événement ponctuel » n'a pas d'encart à lui : il prend celui d'« Événement »."""
-    f = ed.fiche(cx, ed.resoudre(cx, "Guerre civile russe"))
+    f = ed.fiche(cx, ed.resoudre(cx, "Guerre dozoni rosum"))
     lignes = _lignes(f)
     assert lignes["Date"][0].startswith("1917-11-07")
-    assert "Territoire russe européen" in lignes["Lieu"]
+    assert "Territoire rosum perafuca" in lignes["Lieu"]
 
 
 def test_encart_compte_et_reste(cx):
-    f = ed.fiche(cx, ed.resoudre(cx, "Anarchisme"))
+    f = ed.fiche(cx, ed.resoudre(cx, "Redopulil"))
     lignes = _lignes(f)
     assert lignes["Factions liées"][0].isdigit() or lignes["Factions liées"][0].replace("\\u202f", "").isdigit()
-    faction = next(e for e in ed.fiche(cx, ed.resoudre(cx, "Egypte"))["encart"] if e["libelle"] == "Culture dominante")
+    faction = next(e for e in ed.fiche(cx, ed.resoudre(cx, "Zubene"))["encart"] if e["libelle"] == "Culture dominante")
     assert len(faction["valeurs"]) <= 4
 
 
 def test_fiche_sans_encart_et_historique_sans_encart(cx):
     cx.execute("UPDATE type SET encart = NULL")
-    assert ed.fiche(cx, ed.resoudre(cx, "Nestor Makhno"))["encart"] == []
+    assert ed.fiche(cx, ed.resoudre(cx, "Talike Panipo"))["encart"] == []
 
 
 def test_interface_encart():

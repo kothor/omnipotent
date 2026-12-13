@@ -48,7 +48,7 @@ def cx():
     e.creer("Événement", "Séisme de 1990", champs={"début": "1990-07-16"}, classements=["univers:Univers réels"])
     e.creer("Culture", "Culture réelle sans date", classements=["univers:Univers réels"])
     e.creer("Culture", "Culture des Terres", classements=["univers:Terres"])
-    for nom in ("Nestor Makhno", "Mort de Nestor Makhno"):
+    for nom in ("Talike Panipo", "Mort de Talike Panipo"):
         e.modifier(nom, classer=["univers:Univers réels"])
     return c
 
@@ -67,9 +67,9 @@ def test_heritage_avant_la_divergence(cx):
     assert "Mort de Poutou" in thanarchy  # ses propres fiches
     assert "Séisme de 1990" in thanarchy  # hérité : réel, avant la divergence
     assert "Séisme de 2023" not in thanarchy  # réel mais après : pas hérité
-    assert "Mort de Nestor Makhno" in thanarchy  # 1934
+    assert "Mort de Talike Panipo" in thanarchy  # 1934
     # un personnage hérite par la date de son événement de début (naissance 1888)
-    assert "Nestor Makhno" in _noms(cx, "Thanarchy", "Personnage")
+    assert "Talike Panipo" in _noms(cx, "Thanarchy", "Personnage")
     # sans date : hérité (un lieu, une culture existent des deux côtés)
     assert "Culture réelle sans date" in _noms(cx, "Thanarchy", "Culture")
     # la ligne ne remonte pas dans sa parente

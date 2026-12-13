@@ -29,16 +29,16 @@ def cli(base, *args, capsys=None) -> str:
 
 def test_chercher_sans_accents_et_nom_exact_en_tete(base):
     cx = ouvrir(base)
-    r = ed.chercher(cx, "makhno")
-    assert r[0]["nom"] == "Nestor Makhno"
-    assert ed.chercher(cx, "Nestor Makhno")[0]["nom"] == "Nestor Makhno"
-    assert ed.chercher(cx, "guerre civile russe", type_code="Événement")  # sous-types compris
-    assert not ed.chercher(cx, "guerre civile russe", type_code="Personnage")
+    r = ed.chercher(cx, "panipo")
+    assert r[0]["nom"] == "Talike Panipo"
+    assert ed.chercher(cx, "Talike Panipo")[0]["nom"] == "Talike Panipo"
+    assert ed.chercher(cx, "guerre dozoni rosum", type_code="Événement")  # sous-types compris
+    assert not ed.chercher(cx, "guerre dozoni rosum", type_code="Personnage")
 
 
 def test_resoudre_par_nom_id_ou_identifiant_notion(base):
     cx = ouvrir(base)
-    o = ed.resoudre(cx, "nestor makhno")
+    o = ed.resoudre(cx, "talike panipo")
     assert ed.resoudre(cx, o) == o
     notion = cx.execute("SELECT notion_id FROM objet WHERE id=?", (o,)).fetchone()[0]
     assert ed.resoudre(cx, notion) == o
@@ -47,9 +47,9 @@ def test_resoudre_par_nom_id_ou_identifiant_notion(base):
 
 
 def test_lire_une_fiche(base, capsys):
-    sortie = cli(base, "lire", "Nestor Makhno", capsys=capsys)
-    assert "# Nestor Makhno" in sortie and "Naissance de Makhno" in sortie and "Export Notion" in sortie
-    f = json.loads(cli(base, "lire", "Nestor Makhno", "--json", capsys=capsys))
+    sortie = cli(base, "lire", "Talike Panipo", capsys=capsys)
+    assert "# Talike Panipo" in sortie and "Naissance de Panipo" in sortie and "Export Notion" in sortie
+    f = json.loads(cli(base, "lire", "Talike Panipo", "--json", capsys=capsys))
     assert f["type"] == "Personnage" and "Naissance" in f["relations"]
 
 
@@ -71,13 +71,13 @@ def test_creer_avec_source_classement_et_historique(base, capsys):
 def test_modifier_champs_dates_note_et_classements(base):
     cx = ouvrir(base)
     e = ed.Edition(cx, "Claude")
-    o = ed.resoudre(cx, "Guerre civile russe")
-    e.modifier(o, champs={"début": "1917-11-08"}, ajout_note="Paragraphe ajouté.", alias=["Guerre civile en Russie"],
+    o = ed.resoudre(cx, "Guerre dozoni rosum")
+    e.modifier(o, champs={"début": "1917-11-08"}, ajout_note="Paragraphe ajouté.", alias=["Guerre civile en Zicuge"],
                classer=["sorte:Guerre"])
     f = ed.fiche(cx, o)
     assert {"champ": "début", "valeur": "1917-11-08"} in f["champs"]
     assert f["note"].endswith("Paragraphe ajouté.")
-    assert ed.resoudre(cx, "Guerre civile en Russie") == o
+    assert ed.resoudre(cx, "Guerre civile en Zicuge") == o
     dernier = cx.execute("SELECT auteur, avant, apres FROM historique WHERE ligne_id=? ORDER BY id DESC", (o,)).fetchone()
     assert dernier["auteur"] == "Claude"
     assert "1917-11-08" in dernier["apres"] and "1917-11-08" not in dernier["avant"]
@@ -94,7 +94,7 @@ def test_modifier_champs_dates_note_et_classements(base):
 
 def test_une_erreur_n_ecrit_rien(base):
     cx = ouvrir(base)
-    o = ed.resoudre(cx, "Nestor Makhno")
+    o = ed.resoudre(cx, "Talike Panipo")
     avant = ed.fiche(cx, o)
     with pytest.raises(ed.ErreurEdition):
         ed.Edition(cx, "Claude").modifier(o, nom="Autre nom", champs={"début": "pas une date"})
@@ -104,39 +104,39 @@ def test_une_erreur_n_ecrit_rien(base):
 def test_lier_et_delier(base):
     cx = ouvrir(base)
     e = ed.Edition(cx, "Claude")
-    makhno, ukrainien = ed.resoudre(cx, "Nestor Makhno"), ed.resoudre(cx, "Ukrainien")
+    perso, culture = ed.resoudre(cx, "Talike Panipo"), ed.resoudre(cx, "Memicakem")
     jean = e.creer("Personnage", "Jean Test")
-    e.lier(jean, "Culture", ukrainien, sources=["https://exemple.org/jean"])
-    assert [x["nom"] for x in ed.fiche(cx, jean)["relations"]["Culture"]["objets"]] == ["Ukrainien"]
+    e.lier(jean, "Culture", culture, sources=["https://exemple.org/jean"])
+    assert [x["nom"] for x in ed.fiche(cx, jean)["relations"]["Culture"]["objets"]] == ["Memicakem"]
     with pytest.raises(ed.ErreurEdition, match="existe déjà"):
-        e.lier(jean, "Culture", ukrainien)
-    e.delier(jean, "Culture", ukrainien)
+        e.lier(jean, "Culture", culture)
+    e.delier(jean, "Culture", culture)
     assert "Culture" not in ed.fiche(cx, jean)["relations"]
     with pytest.raises(ed.ErreurEdition, match="n'existe pas"):
-        e.delier(jean, "Culture", ukrainien)
-    assert "Culture" in ed.fiche(cx, makhno)["relations"]  # l'autre fiche n'a pas bougé
+        e.delier(jean, "Culture", culture)
+    assert "Culture" in ed.fiche(cx, perso)["relations"]  # l'autre fiche n'a pas bougé
 
 
 def test_les_modifications_survivent_aux_fichiers_et_a_la_reimportation(base, tmp_path):
     cx = ouvrir(base)
     e = ed.Edition(cx, "Claude")
-    o = ed.resoudre(cx, "Nestor Makhno")
-    e.modifier(o, nom="Nestor Makhno (1888-1934)")
+    o = ed.resoudre(cx, "Talike Panipo")
+    e.modifier(o, nom="Talike Panipo (1888-1934)")
     jean = e.creer("Personnage", "Jean Test", sources=["https://exemple.org/jean"])
     # aller-retour par les fichiers texte (synchronisation)
     ecrire(cx, tmp_path / "donnees")
     cx2 = lire(tmp_path / "donnees")
-    assert ed.resoudre(cx2, "Nestor Makhno (1888-1934)") == o
+    assert ed.resoudre(cx2, "Talike Panipo (1888-1934)") == o
     assert ed.fiche(cx2, jean)["citations"][0]["localisation"] == "https://exemple.org/jean"
     # un nouvel import Notion n'écrase pas la fiche modifiée et ne supprime pas la fiche créée
     importer(cx, Export(ICI / "echantillon"))
-    assert ed.nom_principal(cx, o) == "Nestor Makhno (1888-1934)"
+    assert ed.nom_principal(cx, o) == "Talike Panipo (1888-1934)"
     assert ed.nom_principal(cx, jean) == "Jean Test"
 
 
 def test_listes(base, capsys):
     assert "Personnage" in cli(base, "types", capsys=capsys)
-    assert "Personnages:Culture" in cli(base, "types-relation", "--pour", "Nestor Makhno", capsys=capsys)
+    assert "Personnages:Culture" in cli(base, "types-relation", "--pour", "Talike Panipo", capsys=capsys)
     assert "Guerre" in cli(base, "termes", "sorte", capsys=capsys)
     assert "début (date" in cli(base, "champs", "Événement ponctuel", capsys=capsys)
 
@@ -149,42 +149,42 @@ def test_erreur_lisible(base, capsys):
 def test_corbeille_masque_puis_restaure_avec_les_liens(base, tmp_path):
     cx = ouvrir(base)
     e = ed.Edition(cx, "Kothor")
-    makhno = ed.resoudre(cx, "Nestor Makhno")
-    ukrainien = ed.fiche(cx, makhno)["relations"]["Culture"]["objets"][0]["id"]
+    perso = ed.resoudre(cx, "Talike Panipo")
+    culture = ed.fiche(cx, perso)["relations"]["Culture"]["objets"][0]["id"]
     comptes = {t["code"]: t["objets"] for t in ed.lister_types(cx)}
-    e.supprimer(makhno)
+    e.supprimer(perso)
     # masquée partout : recherche, liste, comptes, liens depuis les autres fiches
-    assert all(r["id"] != makhno for r in ed.chercher(cx, "Makhno"))
-    assert all(o["id"] != makhno for o in ed.lister(cx, "Personnage", limite=500)["objets"])
+    assert all(r["id"] != perso for r in ed.chercher(cx, "Panipo"))
+    assert all(o["id"] != perso for o in ed.lister(cx, "Personnage", limite=500)["objets"])
     assert {t["code"]: t["objets"] for t in ed.lister_types(cx)}["Personnage"] == comptes["Personnage"] - 1
-    entrants = ed.fiche(cx, ukrainien)["relations_entrantes"]
-    assert all(x["id"] != makhno for g in entrants.values() for x in g["objets"])
-    assert [r["id"] for r in ed.corbeille(cx)] == [makhno]
+    entrants = ed.fiche(cx, culture)["relations_entrantes"]
+    assert all(x["id"] != perso for g in entrants.values() for x in g["objets"])
+    assert [r["id"] for r in ed.corbeille(cx)] == [perso]
     # gardée : lisible, historisée, mais plus modifiable ni liable avant restauration
-    f = ed.fiche(cx, makhno)
+    f = ed.fiche(cx, perso)
     assert f["supprime_le"] and f["historique"][0]["action"] == "suppression"
     with pytest.raises(ed.ErreurEdition, match="corbeille"):
-        e.modifier(makhno, ajout_note="x")
+        e.modifier(perso, ajout_note="x")
     with pytest.raises(ed.ErreurEdition, match="corbeille"):
-        e.supprimer(makhno)
+        e.supprimer(perso)
     # et elle survit à la synchronisation (fichiers texte)
     ecrire(cx, tmp_path / "fichiers")
     cx2 = lire(tmp_path / "fichiers")
-    assert [r["id"] for r in ed.corbeille(cx2)] == [makhno]
-    e.restaurer(makhno)
-    assert ed.chercher(cx, "Nestor Makhno")[0]["id"] == makhno
-    assert any(x["id"] == makhno for g in ed.fiche(cx, ukrainien)["relations_entrantes"].values()
+    assert [r["id"] for r in ed.corbeille(cx2)] == [perso]
+    e.restaurer(perso)
+    assert ed.chercher(cx, "Talike Panipo")[0]["id"] == perso
+    assert any(x["id"] == perso for g in ed.fiche(cx, culture)["relations_entrantes"].values()
                for x in g["objets"])
-    assert ed.corbeille(cx) == [] and ed.fiche(cx, makhno)["historique"][0]["action"] == "restauration"
+    assert ed.corbeille(cx) == [] and ed.fiche(cx, perso)["historique"][0]["action"] == "restauration"
     with pytest.raises(ed.ErreurEdition, match="pas dans la corbeille"):
-        e.restaurer(makhno)
+        e.restaurer(perso)
 
 
 def test_corbeille_en_ligne_de_commande(base, capsys):
-    cli(base, "supprimer", "Nestor Makhno")
-    assert "Nestor Makhno" in cli(base, "corbeille", capsys=capsys)
-    assert "CORBEILLE" in cli(base, "lire", "Nestor Makhno", capsys=capsys)
-    cli(base, "restaurer", "Nestor Makhno")
+    cli(base, "supprimer", "Talike Panipo")
+    assert "Talike Panipo" in cli(base, "corbeille", capsys=capsys)
+    assert "CORBEILLE" in cli(base, "lire", "Talike Panipo", capsys=capsys)
+    cli(base, "restaurer", "Talike Panipo")
     assert "Corbeille vide." in cli(base, "corbeille", capsys=capsys)
 
 
@@ -192,7 +192,7 @@ def test_affichage_liste_sources_et_liens_entrants(base):
     cx = ouvrir(base)
     page = ed.lister(cx, "Événement", limite=500)
     assert page["sous_types"] and "début" in page["colonnes"]
-    guerre = next(o for o in page["objets"] if o["nom"] == "Guerre civile russe")
+    guerre = next(o for o in page["objets"] if o["nom"] == "Guerre dozoni rosum")
     assert guerre["dates"]["début"] == "1917-11-07"
     assert ed.lister(cx, "Personnage")["sous_types"] is False
     # une source montre les fiches qui la citent
@@ -201,6 +201,6 @@ def test_affichage_liste_sources_et_liens_entrants(base):
     f = ed.fiche(cx, source)
     assert f["cite_par_total"] >= 1 and f["cite_par"]
     # classements lisibles, liens entrants sans code technique
-    makhno = ed.fiche(cx, ed.resoudre(cx, "Nestor Makhno"))
-    assert all({"axe", "terme", "ref"} <= set(c) for c in makhno["classements_detail"])
-    assert not any("[" in libelle for libelle in makhno["relations_entrantes"])
+    perso = ed.fiche(cx, ed.resoudre(cx, "Talike Panipo"))
+    assert all({"axe", "terme", "ref"} <= set(c) for c in perso["classements_detail"])
+    assert not any("[" in libelle for libelle in perso["relations_entrantes"])

@@ -68,8 +68,8 @@ def test_reimport_preserve_les_modifications_de_l_appli():
     cx = ouvrir()
     importer(cx, Export(ICI / "echantillon"))
     o = cx.execute("SELECT o.id FROM objet o JOIN nom n ON n.objet_id=o.id "
-                   "WHERE n.texte='Guerre civile russe'").fetchone()[0]
-    cx.execute("UPDATE nom SET texte='Guerre civile russe (modifiée)' WHERE objet_id=?", (o,))
+                   "WHERE n.texte='Guerre dozoni rosum'").fetchone()[0]
+    cx.execute("UPDATE nom SET texte='Guerre dozoni rosum (modifiée)' WHERE objet_id=?", (o,))
     cx.execute("INSERT INTO historique (auteur, table_nom, ligne_id, action) VALUES ('Kothor','objet',?,"
                "'modification')", (o,))
     rapport = importer(cx, Export(ICI / "echantillon"))

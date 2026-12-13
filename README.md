@@ -65,3 +65,8 @@ avant de modifier (l'interface du PC affiche alors « Claude travaille dans le c
 Les commandes qui modifient avertissent d'elles-mêmes si Kothor est sur le PC.
 Toujours modifier par ces commandes, l'interface ou l'API (jamais directement en SQL) : l'envoi ne réécrit que les
 fiches qui ont une nouvelle ligne d'historique.
+
+## Droits
+
+Code publié pour être lu : aucune licence n'est accordée, tous droits réservés (pas de réutilisation, de copie
+ni de modification sans l'accord de l'auteur). Les données de la base ne sont pas dans ce dépôt.
