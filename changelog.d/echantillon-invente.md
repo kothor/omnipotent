@@ -1,0 +1,1 @@
+- Échantillon de test inventé (demandé par Kothor) : les 100 fiches qui servent aux tests ne sont plus de vraies fiches de la base, mais des fiches aux noms et aux textes inventés, de même forme. Le code peut ainsi devenir public sans montrer la base. Le README précise que le code n'est sous aucune licence (tous droits réservés).

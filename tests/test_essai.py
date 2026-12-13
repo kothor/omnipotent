@@ -128,7 +128,7 @@ def adresse_github(depots):
 
 def faux_github(chemin, jeton):
     if chemin.endswith("/pulls/7"):
-        return {"number": 7, "body": "Résumé.\n\n## À tester\n\n1. Ouvrir **Makhno**.\n\n## Tests\n\n8/8"}
+        return {"number": 7, "body": "Résumé.\n\n## À tester\n\n1. Ouvrir **Panipo**.\n\n## Tests\n\n8/8"}
     if "/issues/7/comments" in chemin:
         return [{"user": {"login": "kothor"}, "created_at": "2026-12-12T23:00:00Z", "body": "Merci"},
                 {"user": {"login": "kothor"}, "created_at": "2026-12-12T23:10:00Z",
@@ -166,7 +166,7 @@ def test_a_tester_lu_dans_la_description_et_les_commentaires(depots, monkeypatch
     adresse_github(depots)
     monkeypatch.setattr(es, "jeton", lambda code: None)
     assert es.a_tester(depots, 7, faux_github) == [
-        {"source": "Description de la PR", "texte": "1. Ouvrir **Makhno**."},
+        {"source": "Description de la PR", "texte": "1. Ouvrir **Panipo**."},
         {"source": "Commentaire de kothor (2026-12-12)", "texte": "- Aussi la corbeille"}]
 
     def hors_ligne(chemin, jeton):
@@ -198,7 +198,7 @@ def test_essai_sur_une_copie_puis_fermeture(depots, tmp_path, monkeypatch):
             assert "construite par GitHub pour la PR 7" in r.read().decode()
         assert e["version"] != version_code()  # c'est bien le code de la PR qui tourne
         assert e["synchro"] is False and Path(e["base"]) == dossier / "omnipotent.db"  # rien ne se synchronise
-        o = http(essais.url + "api/chercher?q=makhno")[0]["id"]
+        o = http(essais.url + "api/chercher?q=panipo")[0]["id"]
         http(essais.url + f"api/objets/{o}", "PATCH", {"ajout_note": "Modifié pendant l'essai."})
         assert "Modifié pendant l'essai." in http(essais.url + f"api/objets/{o}")["note"]
     finally:
