@@ -15,10 +15,10 @@ from omnipotent.__main__ import main
 from omnipotent.api import creer_app
 from omnipotent.base import ouvrir
 from omnipotent.notion.export import Export
-from omnipotent.notion.importer import importer
+from omnipotent.notion.importer import CONFIG, importer
+from omnipotent.organisation import organiser
 from omnipotent.temps import SECONDES_PAR_JOUR as J
 from omnipotent.temps import civil_depuis_jours, jours_depuis_1970
-from tests.test_lignes_temporelles import _univers
 
 ICI = Path(__file__).parent
 JULIEN = {"origine": "1970-01-14", "premiere_annee": 1970,
@@ -72,14 +72,30 @@ def test_calendrier_invente_regulier():
         cal.Calendrier.depuis_definition("Faux", {**d, "mois": d["mois"][:-1] + [["court", 26]]})
 
 
+def _univers(cx):
+    """Univers > Univers réels > (Thanarchy, Terres) ; comme les concepts importés de Notion."""
+    cx.execute("INSERT OR IGNORE INTO axe (id, code, libelle) VALUES ('axe:categories-notion', 'categories-notion', "
+               "'Catégories (Notion)')")
+    cx.execute("INSERT OR IGNORE INTO type_relation (id, code, libelle) VALUES ('tr:parent', "
+               "'Concepts:élément parent', 'élément parent')")
+    concept = cx.execute("SELECT objet_id FROM type WHERE code='Concept'").fetchone()[0]
+    for nom in ("Univers", "Univers réels", "Thanarchy", "Terres"):
+        cx.execute("INSERT INTO objet (id, type_id) VALUES (?,?)", ("c-" + nom, concept))
+        cx.execute("INSERT INTO nom (objet_id, texte) VALUES (?,?)", ("c-" + nom, nom))
+    for enfant, parent in (("Univers réels", "Univers"), ("Thanarchy", "Univers réels"), ("Terres", "Univers réels")):
+        cx.execute("INSERT INTO relation (type_relation_id, source_id, cible_id) VALUES ('tr:parent',?,?)",
+                   ("c-" + enfant, "c-" + parent))
+    for nom in ("Univers réels", "Thanarchy", "Terres"):
+        cx.execute("INSERT INTO terme (id, axe_id, libelle, objet_id) VALUES (?, 'axe:categories-notion', ?, ?)",
+                   (f"terme:categories-notion:{nom}", nom, "c-" + nom))
+    organiser(cx, CONFIG)
+
+
 @pytest.fixture
 def cx():
     c = ouvrir(":memory:")
     importer(c, Export(ICI / "echantillon"))
     _univers(c)
-    e = ed.Edition(c, "Test")
-    e.declarer_ligne("Thanarchy", "Univers réels", "2015-01-11")
-    e.declarer_ligne("Terres", None, a_part=True)
     return c
 
 
@@ -93,7 +109,7 @@ def test_calendriers_des_univers_et_des_fiches(cx):
     f = ed.fiche(cx, reel)
     assert f["periode"]["debut"] == "1917-11-07"  # stocké tel quel (secondes), affiché en grégorien
     assert [d["texte"] for d in f["dates_calendriers"]["debut"]] == ["25 octobre 1917"]
-    # une ligne sans calendrier prend ceux de sa parente : Thanarchy → Julien
+    # un univers sans calendrier prend ceux de l'univers au-dessus : Thanarchy → Julien
     assert [c.nom for c in cal.de_l_univers(cx, "terme:categories-notion:Thanarchy")] == ["Julien"]
     terres = e.creer("Événement", "An 0", champs={"début": "Impérial:0"}, classements=["univers:Terres"])
     assert ed.fiche(cx, terres)["dates_calendriers"]["debut"][0]["texte"] == "An 0 (années terrestres)"

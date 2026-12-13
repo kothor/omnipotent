@@ -15,9 +15,8 @@ import sqlite3
 import uuid
 
 from omnipotent import calendriers
-from omnipotent import lignes as lignes_temporelles
-from omnipotent.organisation import AXE_UNIVERS
-from omnipotent.temps import Instant, analyser_date, formater_date
+from omnipotent.organisation import AXE_UNIVERS, descendants
+from omnipotent.temps import Instant, formater_date
 
 ESPACE = uuid.UUID("6f6d6e69-706f-7465-6e74-2d6e6f74696f")  # le même que l'import (sources par URL)
 MAINTENANT = "strftime('%Y-%m-%dT%H:%M:%SZ','now')"
@@ -88,9 +87,16 @@ def _sous_types(cx: sqlite3.Connection, type_id: str) -> list[str]:
 SANS_UNIVERS = "(sans univers)"
 
 
+def _terme_univers(cx: sqlite3.Connection, univers: str) -> str:
+    terme = cx.execute("SELECT t.id FROM terme t JOIN axe a ON a.id = t.axe_id WHERE a.code = ? AND t.libelle = ?",
+                       (AXE_UNIVERS, univers)).fetchone()
+    if not terme:
+        raise ErreurEdition(f"univers inconnu : {univers}")
+    return terme[0]
+
+
 def condition_univers(cx: sqlite3.Connection, univers: str | None, alias: str = "o") -> tuple[str, list]:
-    """Condition SQL : l'objet est classé dans cet univers ou un de ses sous-univers, ou en hérite (ligne
-    temporelle : ce que sa ligne parente contient avant la divergence, voir omnipotent/lignes.py).
+    """Condition SQL : l'objet est classé dans cet univers ou un de ses sous-univers.
 
     ``univers`` : libellé d'un terme de l'axe « univers », ou « (sans univers) ». Vide : pas de filtre.
     """
@@ -100,15 +106,14 @@ def condition_univers(cx: sqlite3.Connection, univers: str | None, alias: str = 
               f"WHERE c.objet_id = {alias}.id AND a.code = ?")
     if univers == SANS_UNIVERS:
         return "NOT " + classe + ")", [AXE_UNIVERS]
-    return lignes_temporelles.condition(cx, _terme_univers(cx, univers), alias)
-
-
-def _terme_univers(cx: sqlite3.Connection, univers: str) -> str:
     terme = cx.execute("SELECT t.id FROM terme t JOIN axe a ON a.id = t.axe_id WHERE a.code = ? AND t.libelle = ?",
                        (AXE_UNIVERS, univers)).fetchone()
     if not terme:
         raise ErreurEdition(f"univers inconnu : {univers}")
-    return terme[0]
+    ids = descendants(cx, terme[0])
+    sql = (f"EXISTS (SELECT 1 FROM classement c WHERE c.objet_id = {alias}.id AND c.terme_id IN "
+           f"({','.join('?' * len(ids))}))")
+    return sql, ids
 
 
 def univers_precis(cx: sqlite3.Connection, ids: list[str]) -> dict[str, list[str]]:
@@ -175,28 +180,19 @@ def poser_pastille(cx: sqlite3.Connection, univers: str, pastille: str | None) -
 
 
 def lister_univers(cx: sqlite3.Connection) -> list[dict]:
-    """Les univers en arbre (ordre d'affichage, avec leur profondeur), leur pastille et le nombre de fiches ;
-    pour une ligne temporelle, sa ligne parente et sa date de divergence (ou « à part »)."""
+    """Les univers en arbre (ordre d'affichage, avec leur profondeur), leur pastille et le nombre de fiches."""
     pastilles = pastilles_univers(cx)
     termes = cx.execute("SELECT t.id, t.libelle, t.parent_id, (SELECT count(*) FROM classement c JOIN objet o "
                         "ON o.id = c.objet_id WHERE c.terme_id = t.id AND o.supprime_le IS NULL) FROM terme t "
                         "JOIN axe a ON a.id = t.axe_id WHERE a.code = ? ORDER BY t.libelle", (AXE_UNIVERS,)).fetchall()
-    decl = lignes_temporelles.lignes(cx)
     enfants: dict = {}
     for t in termes:
         enfants.setdefault(t[2], []).append(t)
     res: list[dict] = []
-    racines = {d["parente"] for d in decl.values()}
 
     def parcourir(parent, profondeur):
         for t in enfants.get(parent, []):
-            u = {"libelle": t[1], "profondeur": profondeur, "fiches": t[3], "pastille": pastilles.get(t[1])}
-            d = decl.get(t[0])
-            if d and d["parente"]:
-                u["parente"], u["divergence"] = d["parente_libelle"], d["divergence_texte"]
-            elif d and t[0] not in racines:
-                u["a_part"] = True  # ligne sans parente : ni mélangée à l'univers au-dessus, ni héritée
-            res.append(u)
+            res.append({"libelle": t[1], "profondeur": profondeur, "fiches": t[3], "pastille": pastilles.get(t[1])})
             parcourir(t[0], profondeur + 1)
     parcourir(None, 0)
     return res
@@ -222,12 +218,8 @@ def chercher(cx: sqlite3.Connection, texte: str, type_code: str | None = None, l
     sql += " ORDER BY score LIMIT ?"
     params.append(limite)
     resultats = []
-    terme = _terme_univers(cx, univers) if univers and univers != SANS_UNIVERS else None
     for o, _ in cx.execute(sql, params).fetchall():
-        r = {"id": o, "type": type_de(cx, o), "nom": nom_principal(cx, o)}
-        if terme and (source := lignes_temporelles.herite_de(cx, o, terme)):
-            r["herite"] = source  # visible ici par héritage d'une ligne parente
-        resultats.append(r)
+        resultats.append({"id": o, "type": type_de(cx, o), "nom": nom_principal(cx, o)})
     exact = texte.strip().casefold()
     resultats.sort(key=lambda r: r["nom"].casefold() != exact)  # le nom exact en tête
     return resultats
@@ -580,7 +572,7 @@ def fiche(cx: sqlite3.Connection, o: str, limite_relations: int | None = 50, ent
         "etat_redaction": obj["etat_redaction"], "statut_canonique": obj["statut_canonique"],
         "champs": champs, "classements": classements, "classements_detail": classements_detail,
         "univers": univers, "pastilles": {u: p for u, p in pastilles_univers(cx).items() if u in univers},
-        "periode": periode, "ligne": _ligne_de(cx, o),
+        "periode": periode,
         "cite_par": cite_par, "cite_par_total": cite_total,
         "relations": sortantes, "relations_entrantes": entrantes,
         "note": note[0] if note else "", "note_affichee": note_affichee(cx, note[0] if note else ""),
@@ -593,16 +585,6 @@ def fiche(cx: sqlite3.Connection, o: str, limite_relations: int | None = 50, ent
     return resultat
 
 
-def _ligne_de(cx: sqlite3.Connection, o: str) -> dict | None:
-    """Si la fiche est celle d'un univers déclaré comme ligne temporelle : sa parente et sa date de divergence."""
-    r = cx.execute("SELECT parente_id, divergence_giga, divergence_reste, divergence_precision FROM ligne_temporelle "
-                   "WHERE objet_id=?", (o,)).fetchone()
-    if not r:
-        return None
-    return {"parente": nom_principal(cx, r[0]) if r[0] else None, "parente_id": r[0],
-            "divergence": formater_date(r[1], r[2], r[3]) if r[1] is not None else None}
-
-
 def fiche_en_texte(f: dict) -> str:
     lignes = [f"# {f['noms'][0]['texte'] if f['noms'] else f['id']}"
               + (f"   [DANS LA CORBEILLE depuis le {f['supprime_le']}]" if f.get("supprime_le") else ""),
@@ -610,10 +592,6 @@ def fiche_en_texte(f: dict) -> str:
     autres = [n["texte"] + (f" ({n['sorte']})" if n["sorte"] != "alias" else "") for n in f["noms"][1:]]
     if autres:
         lignes.append("autres noms : " + " ; ".join(autres))
-    if f.get("ligne"):
-        lignes.append(f"ligne temporelle : part de {f['ligne']['parente']}"
-                      + (f" le {f['ligne']['divergence']}" if f["ligne"]["divergence"] else "")
-                      if f["ligne"]["parente"] else "ligne temporelle à part (ni mélangée ni héritée)")
     dc = f.get("dates_calendriers") or {}
     for nom in [c for c in dc.get("calendriers", []) if c != "Grégorien"]:
         d = next((x["texte"] for x in dc["debut"] if x["calendrier"] == nom), None)
@@ -784,12 +762,6 @@ def resumer_changement(cx: sqlite3.Connection, action: str, avant: str | dict | 
     src_b = {tuple(c) for c in b.get("citations", [])}
     res += [f"source ajoutée : {c[1] or _nom_ou_id(cx, c[0])}" for c in sorted(src_b - src_a, key=str)]
     res += [f"source retirée : {c[1] or _nom_ou_id(cx, c[0])}" for c in sorted(src_a - src_b, key=str)]
-    if a.get("ligne") != b.get("ligne"):
-        lb = b.get("ligne")
-        res.append("n'est plus une ligne temporelle" if lb is None
-                   else f"ligne temporelle : part de {_nom_ou_id(cx, lb['parente'])}"
-                   + (f" le {lb['divergence']}" if lb.get("divergence") else "") if lb["parente"]
-                   else "ligne temporelle à part")
     if not res:
         return ("réimport depuis Notion" if auteur == "import" else action) + " (sans changement visible)"
     if len(res) > maximum:
@@ -825,9 +797,7 @@ class Edition:
                 "supprimee": bool(f["supprime_le"]),
                 "champs": f["champs"], "classements": f["classements"], "note": f["note"],
                 "relations": {k: [x["id"] for x in g["objets"]] for k, g in f["relations"].items()},
-                "citations": [[c["source_id"], c["localisation"]] for c in f["citations"]],
-                **({"ligne": {"parente": f["ligne"]["parente_id"], "divergence": f["ligne"]["divergence"]}}
-                   if f["ligne"] else {})}
+                "citations": [[c["source_id"], c["localisation"]] for c in f["citations"]]}
 
     def _historiser(self, o: str, action: str, avant: dict | None, apres: dict | None) -> None:
         dump = lambda x: None if x is None else json.dumps(x, ensure_ascii=False, sort_keys=True)
@@ -1093,68 +1063,6 @@ class Edition:
             return o
         return self._transaction(faire)
 
-    def declarer_ligne(self, univers: str, parente: str | None, divergence: str | None = None,
-                       a_part: bool = False) -> str:
-        """Fait d'un univers une ligne temporelle : il part de ``parente`` (un autre univers) à la date
-        ``divergence`` (AAAA, AAAA-MM ou AAAA-MM-JJ) et hérite de ce qu'elle contient avant. ``a_part`` : ligne
-        sans parente, ni mélangée à l'univers au-dessus ni héritée. Sans parente ni ``a_part`` : l'univers
-        redevient un simple univers. Renvoie l'identifiant de la fiche de l'univers."""
-        def fiche_univers(libelle: str) -> str:
-            r = self.cx.execute("SELECT objet_id FROM terme WHERE id=?", (_terme_univers(self.cx, libelle),)).fetchone()
-            if not r or not r[0]:
-                raise ErreurEdition(f"l'univers « {libelle} » n'a pas de fiche à laquelle rattacher sa ligne")
-            return r[0]
-
-        def faire() -> str:
-            o = fiche_univers(univers)
-            avant = self._etat(o)
-            if not parente:
-                if divergence:
-                    raise ErreurEdition("une date de divergence demande une ligne parente")
-                parente_dautres = self.cx.execute("SELECT 1 FROM ligne_temporelle WHERE parente_id=?", (o,)).fetchone()
-                if a_part or parente_dautres:  # ligne racine : d'autres en partent, elle reste une ligne
-                    self.cx.execute("INSERT INTO ligne_temporelle (objet_id) VALUES (?) ON CONFLICT (objet_id) DO UPDATE "
-                                    "SET parente_id=NULL, divergence_giga=NULL, divergence_reste=NULL, "
-                                    "divergence_precision=NULL", (o,))
-                else:
-                    self.cx.execute("DELETE FROM ligne_temporelle WHERE objet_id=?", (o,))
-            elif a_part:
-                raise ErreurEdition("une ligne à part n'a pas de ligne parente")
-            else:
-                p = fiche_univers(parente)
-                if p == o:
-                    raise ErreurEdition("un univers ne peut pas partir de lui-même")
-                ancetre, vus = p, set()  # pas de boucle : la parente ne doit pas descendre de cet univers
-                while ancetre and ancetre not in vus:
-                    if ancetre == o:
-                        raise ErreurEdition(f"« {parente} » part déjà de « {univers} » : ce serait une boucle")
-                    vus.add(ancetre)
-                    r = self.cx.execute("SELECT parente_id FROM ligne_temporelle WHERE objet_id=?", (ancetre,)).fetchone()
-                    ancetre = r[0] if r else None
-                if not self.cx.execute("SELECT 1 FROM ligne_temporelle WHERE objet_id=?", (p,)).fetchone():
-                    avant_p = self._etat(p)  # la parente devient une ligne (racine) : elle aussi est historisée
-                    self.cx.execute("INSERT INTO ligne_temporelle (objet_id) VALUES (?)", (p,))
-                    self._historiser(p, "modification", avant_p, self._etat(p))
-                giga = reste = precision = None
-                if divergence:
-                    try:
-                        d = analyser_date(divergence)
-                    except ValueError as e:
-                        raise ErreurEdition(str(e)) from None
-                    (giga, reste), precision = d.instant.en_paire(), d.precision.value
-                self.cx.execute(
-                    "INSERT INTO ligne_temporelle (objet_id, parente_id, divergence_giga, divergence_reste, "
-                    "divergence_precision) VALUES (?,?,?,?,?) ON CONFLICT (objet_id) DO UPDATE SET "
-                    "parente_id=excluded.parente_id, divergence_giga=excluded.divergence_giga, "
-                    "divergence_reste=excluded.divergence_reste, divergence_precision=excluded.divergence_precision",
-                    (o, p, giga, reste, precision))
-            apres = self._etat(o)
-            if apres != avant:
-                self._historiser(o, "modification", avant, apres)
-            return o
-        return self._transaction(faire)
-
-
     def calendrier(self, nom: str, definition: dict | None = None, pour: list[str] = (),
                    par_defaut: bool = False) -> str:
         """Crée ou modifie un calendrier (sa définition, voir omnipotent/calendriers.py) et le donne aux univers
@@ -1213,11 +1121,6 @@ class Edition:
             self._transaction(lier_univers)
         return o
 
-
-def lignes_declarees(cx: sqlite3.Connection) -> list[dict]:
-    """Les univers déclarés comme lignes : [{univers, parente, divergence}] (parente vide : ligne à part ou racine)."""
-    return sorted(({"univers": d["libelle"], "parente": d["parente_libelle"], "divergence": d["divergence_texte"]}
-                   for d in lignes_temporelles.lignes(cx).values()), key=lambda x: x["univers"])
 
 
 def _nombre(texte: str) -> float | None:

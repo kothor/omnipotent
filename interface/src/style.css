@@ -134,7 +134,6 @@ button.supprimer:hover { color: var(--erreur); border-color: var(--erreur); }
 .periode { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 4px; }
 .periode .dates { font-size: 16px; font-weight: 600; }
 .badge.univers { text-decoration: none; }
-.badge.herite { background: #eceae4; color: #6b665c; font-size: 12px; margin-left: 4px; }
 .pastille { display: inline-flex; align-items: center; justify-content: center; width: 11px; height: 11px;
   border-radius: 50%; margin-right: 3px; vertical-align: middle; font-size: 9px; line-height: 1; color: #fff;
   cursor: default; flex: none; }
@@ -178,6 +177,10 @@ aside.encart .defile-compte { display: block; font-size: 12px; }
 .bandeau-essai .a-tester summary { font-weight: 600; cursor: pointer; }
 .bandeau-essai .a-tester .source { font-size: .85em; opacity: .75; margin-top: 6px; }
 .bandeau-essai .a-tester p, .bandeau-essai .a-tester ol, .bandeau-essai .a-tester ul { margin: 4px 0; }
+.bandeau-essai .a-tester ol.etapes { margin: 4px 0; padding-left: 22px; }
+.bandeau-essai .a-tester a.action { color: #1d5fb4; text-decoration: underline; cursor: pointer; }
+.bandeau-essai .a-tester a.action.jouee { background: #f3dfb0; border-radius: 3px; }
+.bandeau-essai .a-tester .echec { color: #a8322d; font-size: .9em; margin-top: 4px; }
 .bandeau-essai .a-tester code { background: #f3e5c4; padding: 0 3px; border-radius: 3px; }
 
 .date-calendrier { font-size: 13px; margin: 2px 0; }

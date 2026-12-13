@@ -44,7 +44,7 @@
       {#each resultats as r, i (r.id)}
         <li class:actif={i === actif}>
           <button type="button" onmousedown={() => choisir(r)}>
-            {r.nom} <span class="discret">{r.type}</span>{#if r.herite} <span class="badge herite" title={`hérité de « ${r.herite} »`}>hérité</span>{/if}
+            {r.nom} <span class="discret">{r.type}</span>
           </button>
         </li>
       {/each}

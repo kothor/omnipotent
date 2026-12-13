@@ -259,12 +259,13 @@ def trouver(cx, nom: str) -> tuple[str, Calendrier]:
     raise ErreurCalendrier(f"calendrier inconnu : « {nom} » (liste : « calendriers »)")
 
 
-def de_l_univers(cx, terme: str, profondeur: int = 0) -> list[Calendrier]:
-    """Calendriers d'un univers (terme de l'axe univers), le premier par défaut ; sinon ceux de sa ligne parente,
-    ou de l'univers au-dessus ; à défaut, le grégorien."""
-    from omnipotent import lignes
+PROFONDEUR_MAX = 20  # garde-fou contre une boucle dans l'arbre des univers
 
-    if profondeur > lignes.PROFONDEUR_MAX:
+
+def de_l_univers(cx, terme: str, profondeur: int = 0) -> list[Calendrier]:
+    """Calendriers d'un univers (terme de l'axe univers), le premier par défaut ; sinon ceux de l'univers
+    au-dessus (Thanarchy, rangé sous Univers réels, prend les siens) ; à défaut, le grégorien."""
+    if profondeur > PROFONDEUR_MAX:
         return [gregorien()]
     r = cx.execute("SELECT objet_id, parent_id FROM terme WHERE id=?", (terme,)).fetchone()
     if r and r[0]:
@@ -274,9 +275,7 @@ def de_l_univers(cx, terme: str, profondeur: int = 0) -> list[Calendrier]:
             "ORDER BY r.ordre, r.id", (LIEN, r[0]))]
         if ids:
             return [_charger(cx, o) for o in ids]
-    ligne = lignes.lignes(cx).get(terme)
-    suivant = ligne["parente"] if ligne and ligne["parente"] else (None if ligne else (r[1] if r else None))
-    return de_l_univers(cx, suivant, profondeur + 1) if suivant else [gregorien()]
+    return de_l_univers(cx, r[1], profondeur + 1) if r and r[1] else [gregorien()]
 
 
 def de_la_fiche(cx, o: str) -> list[Calendrier]:
