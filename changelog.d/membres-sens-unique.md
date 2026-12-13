@@ -1,1 +1,0 @@
-- Lien « Membres » à sens unique (demandé par Kothor) : une organisation a ses membres (sur l'OTAN : « Membres : USA » ; sur USA : « Membre de : OTAN ») ; poser le même lien dans l'autre sens est maintenant refusé avec un message clair. La commande `python -m omnipotent reciproques` liste les paires encore enregistrées dans les deux sens.

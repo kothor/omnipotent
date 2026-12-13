@@ -1,6 +1,7 @@
 # Journal des changements
 
 ## v0.0.2 (en cours)
+- Lien « Membres » à sens unique (demandé par Kothor) : une organisation a ses membres (sur l'OTAN : « Membres : USA » ; sur USA : « Membre de : OTAN ») ; poser le même lien dans l'autre sens est maintenant refusé avec un message clair. La commande `python -m omnipotent reciproques` liste les paires encore enregistrées dans les deux sens.
 - Type de lien = simple filtre (demandé par Kothor) : en mode Modifier, la liste des types de lien n'est plus obligatoire ; elle restreint les fiches proposées. Choisir une fiche l'ajoute tout de suite à « À ajouter » (plus de bouton « Ajouter le lien ») ; le type de lien est deviné quand un seul convient, sinon on le choisit dans la liste « À ajouter » avant d'enregistrer.
 - Images de l'export Notion (demandé par Kothor) : un réimport joint aux fiches les images de leur page Notion (captures de cartes…), rangées avec les données et affichées dans l'encart ; leur ligne quitte la note.
 - Images jointes aux fiches (demandé par Kothor) : en mode Modifier, « Ajouter une image » (png, jpg, gif, webp, bmp, avif, ico ; 20 Mo au plus) ; comme le reste du formulaire, elle n'est jointe qu'à « Enregistrer » (« Annuler » n'ajoute rien). Elle s'affiche en haut de l'encart de la fiche et part avec la synchronisation (rangée dans les données). Depuis le cloud : `python -m omnipotent joindre "Fiche" image.png`.
