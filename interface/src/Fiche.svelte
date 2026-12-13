@@ -3,6 +3,7 @@
   import { api } from "./api.js";
   import { aller } from "./route.svelte.js";
   import Recherche from "./Recherche.svelte";
+  import Pastille from "./Pastille.svelte";
   import { dateFr, horodatage, differences, nombreFr } from "./format.js";
   import { choisirUnivers } from "./univers.svelte.js";
   const LIGNES_DEFILE = 10; // une liste qui défile dans l'encart montre au moins 10 lignes à la fois
@@ -170,7 +171,7 @@
 
 {#if f}
   <header class="entete-fiche">
-    <h1>{f.noms[0]?.texte ?? f.id}</h1>
+    <h1 class="titre-fiche">{#each f.univers ?? [] as u}<Pastille univers={u} pastille={f.pastilles?.[u]} />{/each}{f.noms[0]?.texte ?? f.id}</h1>
     <div class="meta">
       <span class="badge">{f.type}</span>
       <span class="badge etat-{f.etat_redaction.replace(' ', '-')}">{f.etat_redaction}</span>
@@ -180,7 +181,7 @@
     {#if (!datesDansEncart && (f.periode?.debut || f.periode?.fin)) || (!cache.sorte.has("univers") && f.univers?.length)}
       <div class="periode">
         {#if !datesDansEncart && (f.periode.debut || f.periode.fin)}<span class="dates">{#if f.periode.propre && !f.periode.fin}{dateFr(f.periode.debut)}{:else}{f.periode.debut ? dateFr(f.periode.debut) : "?"} – {f.periode.fin ? dateFr(f.periode.fin) : ""}{/if}</span>{/if}
-        {#each cache.sorte.has("univers") ? [] : f.univers as u}<a class="badge univers" href={"#/type/" + f.type} onclick={() => choisirUnivers(u)} title="Afficher cet univers">{u}</a>{/each}
+        {#each cache.sorte.has("univers") ? [] : f.univers as u}<a class="badge univers" href={"#/type/" + f.type} onclick={() => choisirUnivers(u)} title="Afficher cet univers"><Pastille univers={u} pastille={f.pastilles?.[u]} />{u}</a>{/each}
       </div>
     {/if}
     {#each datesDansEncart ? [] : (f.dates_calendriers?.calendriers ?? []).filter((c) => c !== "Grégorien") as nom}
@@ -227,7 +228,7 @@
           <dt>{e.libelle}</dt>
           <dd>
             <div class={longue ? "defile" : ""} style={longue ? `max-height: ${visibles * 1.5}em` : ""}>
-            {#each e.valeurs as v, i}{#if i}<br />{/if}{#each v as seg, j}{#if j}{" · "}{/if}{#if seg.id}<a href={"#/objet/" + seg.id}>{seg.date ? dateFr(seg.texte) : seg.texte}</a>{:else}{seg.date ? dateFr(seg.texte) : nombreFr(seg.texte)}{/if}{/each}{/each}
+            {#each e.valeurs as v, i}{#if i}<br />{/if}{#each v as seg, j}{#if j}{" · "}{/if}{#if seg.pastille !== undefined}<Pastille univers={seg.texte} pastille={seg.pastille} />{/if}{#if seg.id}<a href={"#/objet/" + seg.id}>{seg.date ? dateFr(seg.texte) : seg.texte}</a>{:else}{seg.date ? dateFr(seg.texte) : nombreFr(seg.texte)}{/if}{/each}{/each}
             </div>
             {#if longue}<span class="discret defile-compte">{e.valeurs.length} au total, faire défiler</span>{/if}
             {#if e.reste}<span class="discret"> et {e.reste} autre{e.reste > 1 ? "s" : ""}</span>{/if}
