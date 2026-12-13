@@ -300,3 +300,14 @@ def test_restauration_remet_une_fiche_effacee_et_les_images_absentes(poste, sans
     copies.restaurer(t / "pc", t / "pc.db", t / "copies", c["nom"])
     assert fiche.exists() and existe(t / "pc.db", "Talike Panipo")
     assert (t / "pc" / "fichiers" / "ab" / "abcdef0123456789abcdef01.png").exists()
+
+
+def test_deux_copies_dans_la_meme_seconde_ne_s_ecrasent_pas(poste):
+    t = poste
+    midi = datetime(2026, 12, 13, 12, 0, 0, tzinfo=UTC)
+    a = copies.faire_copie(t / "pc", t / "pc.db", t / "c", maintenant=midi)
+    b = copies.faire_copie(t / "pc", t / "pc.db", t / "c", maintenant=midi)
+    assert a["nom"] == "copie-2026-12-13_120000.zip" and b["nom"] == "copie-2026-12-13_120001.zip"
+    # restaurer juste après la copie : la copie « avant » ne remplace pas celle qu'on restaure (refusé sous Windows)
+    r = copies.restaurer(t / "pc", t / "pc.db", t / "c", b["nom"], maintenant=midi + timedelta(seconds=1))
+    assert r["avant"]["nom"] == "copie-2026-12-13_120002.zip" and (t / "c" / b["nom"]).exists()
