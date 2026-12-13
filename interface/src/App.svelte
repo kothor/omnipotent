@@ -8,6 +8,7 @@
   import Modele from "./Modele.svelte";
   import Modeles from "./Modeles.svelte";
   import Essais from "./Essais.svelte";
+  import Copies from "./Copies.svelte";
   import Pastille from "./Pastille.svelte";
   import ATester from "./ATester.svelte";
   import { univers, choisirUnivers } from "./univers.svelte.js";
@@ -108,6 +109,8 @@
     api.etat().then((e) => { if (!suivi) etat = e; }).catch(() => {});
   }
   window.addEventListener("omnipotent:change", rafraichir);
+  let restauration = $state(false);  // restauration d'une copie de sauvegarde : la page attend la fin
+  window.addEventListener("omnipotent:suivre", async () => { restauration = true; try { await suivre(); } finally { restauration = false; } });
   $effect(() => {
     route.page; route.param;
     if (!demarrage) api.corbeille().then((r) => (corbeille = r)).catch(() => {});
@@ -132,7 +135,7 @@
 
   // la page attend seulement pendant la récupération de l'ouverture, ou quand toute la base est relue
   let attente = $derived(etat?.travail?.en_cours &&
-    (demarrage || ["Lecture des fiches", "Construction de la base", "Index de recherche"].includes(etat.travail.etape)));
+    (demarrage || restauration || ["Lecture des fiches", "Construction de la base", "Index de recherche", "Restauration des fichiers"].includes(etat.travail.etape)));
 </script>
 
 {#if quitter === "arrete"}
@@ -196,6 +199,12 @@
         <span class="pli"></span>
         <a href="#/modeles" class:actif={route.page === "modeles" || route.page === "modele"}>⚙ Modèles des types</a>
       </div>
+      {#if etat?.synchro && !etat?.essai}
+        <div class="type">
+          <span class="pli"></span>
+          <a href="#/copies" class:actif={route.page === "copies"}>💾 Copies de sauvegarde</a>
+        </div>
+      {/if}
       {#if corbeille.length}
         <div class="type corbeille-lien">
           <span class="pli"></span>
@@ -263,10 +272,10 @@
     <main>
       {#if attente}
         <div class="progression">
-          <h1>Récupération des données…</h1>
+          <h1>{restauration ? "Restauration d'une copie de sauvegarde…" : "Récupération des données…"}</h1>
           <p>{etat.travail.etape}{#if etat.travail.total} : {etat.travail.fait.toLocaleString("fr")} / {etat.travail.total.toLocaleString("fr")}{/if}</p>
           {#if etat.travail.total}<progress max={etat.travail.total} value={etat.travail.fait}></progress>{:else}<progress></progress>{/if}
-          <p class="discret">Les changements faits dans le cloud arrivent sur ce PC. Seules les fiches modifiées sont relues.</p>
+          {#if !restauration}<p class="discret">Les changements faits dans le cloud arrivent sur ce PC. Seules les fiches modifiées sont relues.</p>{/if}
         </div>
       {:else if etat && !etat.base_presente}
         <p class="info">La base n'existe pas encore : cliquer sur « Synchroniser » pour la construire à partir des données.</p>
@@ -282,6 +291,8 @@
         <Modeles {types} />
       {:else if route.page === "nouveau"}
         <Nouveau type={route.param} {types} />
+      {:else if route.page === "copies"}
+        {#key version}<Copies />{/key}
       {:else if route.page === "corbeille"}
         <h1>Corbeille</h1>
         <p class="discret">Fiches supprimées : masquées partout, gardées avec leur historique et leurs liens.

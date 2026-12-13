@@ -9,7 +9,7 @@ tout est fait pour que deux PR menées en parallèle ne se gênent pas.
   réutilise pas : le force-push est refusé).
 - Tests : chaque PR ajoute des tests, et prouve qu'ils **échouent sur le code d'avant** (nouveaux tests lancés
   sur `origin/main`) puis **passent après** ; écrire « échoue avant : n/n, passe après : n/n » dans la PR.
-  `ruff check .` et `pytest` doivent passer.
+  `ruff check .` et `pytest` doivent passer (`pytest -n auto` : en parallèle, ~4 fois plus rapide).
 - Description de la PR : ce que ça fait, **« ## À tester »** (liste numérotée de gestes concrets sur le PC, avec
   le résultat attendu : elle s'affiche dans le bandeau de « Essayer une PR », donc garder ce titre exact),
   résultat des tests, **« ## Texte proposé pour la fusion »**.
