@@ -51,6 +51,7 @@ table.liste { width: 100%; border-collapse: collapse; }
 table.liste th { text-align: left; color: var(--discret); font-weight: 500; border-bottom: 1px solid var(--bord); padding: 4px; }
 table.liste td { padding: 4px; border-bottom: 1px solid var(--bord); }
 table.liste tr:hover td { background: var(--panneau); cursor: pointer; }
+table.copies tr:hover td { cursor: default; }
 .pagination { display: flex; gap: 12px; align-items: center; margin: 12px 0; }
 .entete-fiche { display: flex; flex-wrap: wrap; align-items: baseline; gap: 12px; }
 .entete-fiche h1 { margin-bottom: 4px; }
