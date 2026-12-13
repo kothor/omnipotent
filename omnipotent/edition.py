@@ -411,14 +411,6 @@ def encart(cx: sqlite3.Connection, o: str, f: dict) -> list[dict]:
             cache = {k: e[k] for k in ("lien", "inverse", "axe", "champ", "sorte") if k in e} if not reste else {}
             lignes.append({"libelle": e.get("libelle", ""), "valeurs": valeurs, "max": maxi,
                            "reste": reste, "cache": cache})
-            if e.get("sorte") == "periode":  # la même date dans les autres calendriers de l'univers
-                dc = f.get("dates_calendriers") or {}
-                for nom in [c for c in dc.get("calendriers", []) if c != "Grégorien"]:
-                    d = next((x["texte"] for x in dc["debut"] if x["calendrier"] == nom), None)
-                    fin = next((x["texte"] for x in dc["fin"] if x["calendrier"] == nom), None)
-                    if d or fin:
-                        lignes.append({"libelle": f"{e.get('libelle', '')} ({nom})", "max": maxi, "reste": 0,
-                                       "cache": {}, "valeurs": [[{"texte": d or "?"}] + ([{"texte": fin}] if fin else [])]})
     return lignes
 
 

@@ -109,6 +109,10 @@ def test_calendriers_des_univers_et_des_fiches(cx):
     f = ed.fiche(cx, reel)
     assert f["periode"]["debut"] == "1917-11-07"  # stocké tel quel (secondes), affiché en grégorien
     assert [d["texte"] for d in f["dates_calendriers"]["debut"]] == ["25 octobre 1917"]
+    # l'encart montre la date une seule fois : l'interface l'affiche dans le calendrier actif (pas de
+    # ligne « Date (Julien) » en plus)
+    assert any(ligne["cache"].get("sorte") == "periode" for ligne in f["encart"])
+    assert not any("Julien" in ligne["libelle"] for ligne in f["encart"])
     # un univers sans calendrier prend ceux de l'univers au-dessus : Thanarchy → Julien
     assert [c.nom for c in cal.de_l_univers(cx, "terme:categories-notion:Thanarchy")] == ["Julien"]
     terres = e.creer("Événement", "An 0", champs={"début": "Impérial:0"}, classements=["univers:Terres"])
