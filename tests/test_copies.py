@@ -104,8 +104,8 @@ def test_a_garder_7_jours_puis_4_semaines_comptes_parmi_les_copies():
     # deux mois sans copie : les anciennes restent (on compte les jours qui ont une copie)
     vieilles = [f"copie-2026-0{m}-1{j}_100000.zip" for m in (6, 7) for j in range(5)]
     assert copies.a_garder(vieilles + ["copie-2026-12-13_100000.zip"]) >= set(vieilles[-6:])
-    # toutes les copies du dernier jour restent (celle d'où l'on restaure, puis la copie « avant »)
-    du_jour = [f"copie-2026-12-13_{h:02d}0000.zip" for h in range(8, 20)]
+    # les copies récentes du dernier jour restent (celle d'où l'on restaure, puis la copie « avant »)
+    du_jour = [f"copie-2026-12-13_{h:02d}0000.zip" for h in range(8, 12)]
     assert copies.a_garder(noms + du_jour) >= set(du_jour)
 
 
@@ -300,6 +300,21 @@ def test_restauration_remet_une_fiche_effacee_et_les_images_absentes(poste, sans
     copies.restaurer(t / "pc", t / "pc.db", t / "copies", c["nom"])
     assert fiche.exists() and existe(t / "pc.db", "Talike Panipo")
     assert (t / "pc" / "fichiers" / "ab" / "abcdef0123456789abcdef01.png").exists()
+
+
+def test_au_plus_5_copies_du_jour(poste):
+    """Plafond écrit en dur : même en cliquant 50 fois « Faire une copie maintenant », pas plus de 5 copies
+    du jour (les plus récentes), donc environ 15 copies en tout."""
+    noms = [f"copie-2026-12-13_{h:02d}{m:02d}00.zip" for h in range(8, 18) for m in (0, 30)]
+    noms += [f"copie-2026-12-{j:02d}_100000.zip" for j in range(1, 13)] + ["copie-2026-11-02_100000.zip"]
+    garder = copies.a_garder(noms)
+    assert sorted(n for n in garder if n.startswith("copie-2026-12-13")) == sorted(noms[:20])[-5:]
+    assert len(garder) <= 5 + 6 + 4
+    t = poste
+    for s in range(8):
+        copies.faire_copie(t / "pc", t / "pc.db", t / "c", maintenant=datetime(2026, 12, 13, 12, 0, s, tzinfo=UTC))
+        copies.nettoyer(t / "c")
+    assert [c["nom"][-10:-4] for c in copies.lister(t / "c")] == ["120007", "120006", "120005", "120004", "120003"]
 
 
 def test_deux_copies_dans_la_meme_seconde_ne_s_ecrasent_pas(poste):

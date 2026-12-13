@@ -1,0 +1,1 @@
+- Plafond des copies du jour (demandé par Kothor) : au plus 5 copies de sauvegarde pour le jour en cours (les plus récentes), même en cliquant souvent sur « Faire une copie maintenant » ; environ 15 copies au plus en tout.
