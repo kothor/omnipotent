@@ -11,14 +11,18 @@ Une colonne est un dictionnaire ``{"sorte": …, "code": …}`` :
   (``"sens": "entrant"`` pour les liens qui arrivent sur la fiche) ;
 - ``{"sorte": "axe", "code": "sorte"}`` : les termes de cet axe de classement ;
 - ``{"sorte": "etat"}`` : état de rédaction ; ``{"sorte": "type"}`` : sous-type ;
-- ``{"sorte": "univers"}`` : les noms des univers de la fiche, les plus précis.
+- ``{"sorte": "univers"}`` : les noms des univers de la fiche, les plus précis ;
+- ``{"sorte": "divergence", "code": "Thanarchy"}`` : la fiche existait-elle à la divergence de cette ligne
+  temporelle (oui, non, sans date), calculé par ses dates (omnipotent/divergence.py) ; vide hors de l'univers
+  parent.
 
 Chaque ligne porte aussi ``univers`` : [{libelle, pastille}], montré en pastilles au début de la ligne.
 
 Les brouillons (état « brouillon ») sont masqués, sauf si on les demande (``brouillons=True``, vue
 « Mes brouillons ») ou si un filtre porte sur l'état ; le tableau donne leur nombre (``brouillons``).
 
-Un filtre est une colonne plus ``"op"`` (contient, egal, vide, non_vide, avant, apres, a, na_pas) et ``"valeur"``.
+Un filtre est une colonne plus ``"op"`` (contient, egal, vide, non_vide, avant, apres, a, na_pas) et ``"valeur"``
+(divergence : ``egal`` à oui, non ou sans date).
 Le tri : ``{"colonne": <colonne ou null pour le nom>, "sens": "asc" | "desc"}`` ; seules les colonnes champ,
 état et type, et le nom, se trient.
 """
@@ -26,6 +30,7 @@ Le tri : ``{"colonne": <colonne ou null pour le nom>, "sens": "asc" | "desc"}`` 
 import json
 import sqlite3
 
+from omnipotent import divergence as dv
 from omnipotent import edition as ed
 from omnipotent.organisation import AXE_UNIVERS, descendants
 from omnipotent.temps import analyser_date
@@ -55,6 +60,10 @@ def colonnes_disponibles(cx: sqlite3.Connection, type_code: str) -> list[dict]:
         res.append({"sorte": "type", "libelle": "Type" if type_code == TOUS else "Sous-type"})
     res.append({"sorte": "univers", "libelle": "Univers (noms)"})
     res.append({"sorte": "etat", "libelle": "État"})
+    for li in dv.lignes(cx):  # calculées, pour les lignes dont la date de divergence est connue
+        if li["date"]:
+            res.append({"sorte": "divergence", "code": li["libelle"], "libelle": dv.LIBELLE.format(li["libelle"]),
+                        "date": li["date"]})
     for c in ([] if type_code == TOUS else ed.lister_champs(cx, type_code)):
         res.append({"sorte": "champ", "code": c["code"], "libelle": c["code"], "nature": c["nature"]})
     # champs déclarés sur les sous-types
@@ -91,7 +100,14 @@ def _champ_ids(cx, types: list[str], code: str) -> list[str]:
         f"SELECT id FROM champ WHERE code = ? AND type_id IN ({','.join('?' * len(chaine))})", (code, *chaine))]
 
 
-def _condition(cx, types: list[str], f: dict) -> tuple[str, list]:
+def _divergence(cx, code: str, memo: dict) -> dict[str, str]:
+    """Calcul « existait à la divergence », fait une seule fois par tableau (filtre et colonne)."""
+    if code not in memo:
+        memo[code] = dv.etats(cx, code)
+    return memo[code]
+
+
+def _condition(cx, types: list[str], f: dict, memo: dict | None = None) -> tuple[str, list]:
     """Condition SQL (sur l'objet « o ») d'un filtre."""
     sorte, op, valeur = f.get("sorte"), f.get("op", "contient"), f.get("valeur") or ""
     if sorte == "univers":  # les univers sont les termes d'un axe
@@ -134,6 +150,11 @@ def _condition(cx, types: list[str], f: dict) -> tuple[str, list]:
         ids = descendants(cx, terme[0]) if terme else [""]
         cond = f"EXISTS (SELECT 1 FROM classement c WHERE c.objet_id = o.id AND c.terme_id IN ({','.join('?' * len(ids))}))"
         return (("NOT " + cond) if op == "na_pas" else cond, ids)
+    if sorte == "divergence":
+        if valeur not in (dv.OUI, dv.NON, dv.SANS_DATE):
+            raise ed.ErreurEdition(f"filtre « {dv.LIBELLE.format(f.get('code'))} » : oui, non ou sans date")
+        ids = [o for o, v in _divergence(cx, f.get("code") or "", {} if memo is None else memo).items() if v == valeur]
+        return ("o.id IN (SELECT value FROM json_each(?))", [json.dumps(ids)])
     if sorte == "lien":
         ici, autre = ("source_id", "cible_id") if f.get("sens", "sortant") == "sortant" else ("cible_id", "source_id")
         existe = (f"EXISTS (SELECT 1 FROM relation r JOIN type_relation tr ON tr.id = r.type_relation_id "
@@ -162,8 +183,9 @@ def tableau(cx: sqlite3.Connection, type_code: str, colonnes: list[dict] | None 
     if recherche and recherche.strip():
         where.append("EXISTS (SELECT 1 FROM nom n WHERE n.objet_id = o.id AND n.texte LIKE ? ESCAPE '\\')")
         params.append("%" + recherche.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%")
+    memo: dict = {}
     for f in filtres:
-        cond, p = _condition(cx, types, f)
+        cond, p = _condition(cx, types, f, memo)
         where.append(cond)
         params += p
     cond, p = ed.condition_univers(cx, univers)  # univers choisi dans la barre de gauche
@@ -216,6 +238,9 @@ def tableau(cx: sqlite3.Connection, type_code: str, colonnes: list[dict] | None 
             valeurs = {r[0]: codes_types.get(r[2], "") for r in lignes}
         elif c["sorte"] == "univers":
             valeurs = leurs_univers
+        elif c["sorte"] == "divergence":
+            calcul = _divergence(cx, c.get("code") or "", memo)
+            valeurs = {o: calcul[o] for o in ids if o in calcul}
         elif c["sorte"] == "champ":
             champs = _champ_ids(cx, types, c["code"])
             if champs:

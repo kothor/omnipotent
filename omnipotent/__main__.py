@@ -314,7 +314,8 @@ def _interface(a) -> int:
 
 COMMANDES_EDITION = {"chercher", "lire", "types", "champs", "types-relation", "termes", "historique",
                      "creer", "modifier", "lier", "delier", "supprimer", "restaurer", "corbeille",
-                     "calendriers", "calendrier", "date", "recalculer", "titrer-sources", "joindre", "detacher"}
+                     "calendriers", "calendrier", "date", "recalculer", "titrer-sources", "joindre", "detacher",
+                     "divergence"}
 
 
 def _commandes_edition(sous) -> None:
@@ -402,6 +403,9 @@ def _commandes_edition(sous) -> None:
     c = ajouter("date", "une date dans tous les calendriers (ceux d'une fiche avec --fiche)")
     c.add_argument("date", help="AAAA[-MM[-JJ]], ou dans un calendrier : « Julien:1917-10-25 »")
     c.add_argument("--fiche", help="seulement les calendriers de cette fiche")
+    c = ajouter("divergence", "fiches qui existaient à la divergence d'une ligne temporelle (calculé par les dates), "
+                "comparées au tag « Divergence : … »")
+    c.add_argument("ligne", nargs="?", help="ligne temporelle (ex. Thanarchy) ; sans : les lignes connues")
 
 
 def _note(a) -> str | None:
@@ -457,6 +461,31 @@ def _edition(a) -> int:
         sortie = cal.lister(cx)
         texte = "\n".join(f"{c['nom']}" + (f" : {', '.join(c['univers'])}" if c["univers"] else " (aucun univers)")
                           for c in sortie) or "Aucun calendrier déclaré (le grégorien sert partout)."
+    elif a.commande == "divergence":
+        from omnipotent import divergence as dv
+        if not a.ligne:
+            sortie = dv.lignes(cx)
+            texte = "\n".join(f"{li['libelle']} : part de {li['parente']} le {li['date'] or '? (date inconnue)'}"
+                              for li in sortie) or "Aucune ligne temporelle ne part d'une autre."
+        else:
+            sortie = dv.comparer_au_tag(cx, a.ligne)
+            if sortie["date"] is None:
+                lignes = [f"{sortie['ligne']} : date de divergence inconnue, rien ne peut être calculé."]
+            else:
+                compte = {}
+                for v in dv.etats(cx, sortie["ligne"]).values():
+                    compte[v] = compte.get(v, 0) + 1
+                sortie["calcul"] = compte
+                lignes = [f"{sortie['ligne']} (divergence le {sortie['date']}) : " + ", ".join(
+                    f"{n} {k}" for k, n in sorted(compte.items()))]
+            if sortie["tag"]:
+                lignes.append(f"Tag « {sortie['tag']} » : {sortie['tagues']} fiches, dont "
+                              f"{len(sortie['non_reproduits'])} que le calcul ne retrouve pas :")
+                lignes += [f"  {x['calcul']} · [{x['type']}] {x['nom']}  {x['id']}" for x in sortie["non_reproduits"]]
+                if sortie["en_plus"]:
+                    lignes.append("Calculées « oui » sans le tag : " + ", ".join(
+                        f"{n} {t}" for t, n in sortie["en_plus"].items()))
+            texte = "\n".join(lignes)
     elif a.commande == "date":
         try:
             secondes, precision = cal.lire_date(cx, a.date)

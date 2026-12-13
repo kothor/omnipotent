@@ -57,6 +57,8 @@ table.liste tr:hover td { background: var(--panneau); cursor: pointer; }
 .meta { display: flex; gap: 8px; align-items: center; flex: 1; }
 .badge { background: var(--accent-clair); color: var(--accent); border-radius: 10px; padding: 1px 8px; font-size: 13px; }
 .badge.etat-brouillon { background: #f6e7c8; color: #7a5410; }
+.badge.divergence-non { background: #eee; color: #666; }
+.badge.divergence-sans-date { background: #f6e7c8; color: #7a5410; }
 .puce { display: inline-block; background: var(--panneau); border: 1px solid var(--bord); border-radius: 12px; padding: 1px 8px; margin: 2px 4px 2px 0; font-size: 13px; }
 dl.champs { display: grid; grid-template-columns: max-content 1fr; gap: 3px 16px; margin: 0; }
 dl.champs dt { color: var(--discret); }
