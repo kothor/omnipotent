@@ -56,7 +56,8 @@ def _maintenant() -> datetime:
 
 def _date_du_nom(nom: str) -> datetime | None:
     m = NOM.match(nom)
-    return datetime.strptime(m[1] + m[2], "%Y-%m-%d%H%M%S") if m else None  # noqa: DTZ007 — heure locale du nom
+    # heure locale, telle qu'écrite dans le nom
+    return datetime.fromisoformat(f"{m[1]}T{m[2][:2]}:{m[2][2:4]}:{m[2][4:]}") if m else None
 
 
 def faire_copie(donnees: str | Path, base: str | Path, dossier: str | Path, raison: str = "à la demande",
