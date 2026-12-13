@@ -19,7 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
-from omnipotent import calendriers, fichiers, presence, vues
+from omnipotent import calendriers, fichiers, modeles, presence, vues
 from omnipotent import edition as ed
 from omnipotent.base import ouvrir
 from omnipotent.essai import ErreurEssai, Essais, info_essai
@@ -53,6 +53,10 @@ def version_code() -> str:
             h.update(f.relative_to(dossier).as_posix().encode())
             h.update(f.read_bytes())
     return h.hexdigest()[:12]
+
+
+class Regles(BaseModel):
+    regles: dict[str, str | None]  # {lien (« code » ou « ~code »): règle, ou None = héritée}
 
 
 class Creation(BaseModel):
@@ -298,6 +302,7 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
         return ouvrir(base)
 
     @app.exception_handler(ed.ErreurEdition)
+    @app.exception_handler(modeles.ErreurModele)
     @app.exception_handler(ErreurSynchro)
     @app.exception_handler(ErreurEssai)
     async def erreur(_: Request, e: Exception):
@@ -378,6 +383,22 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
     @app.get("/api/objets/{ref}/types-relation")
     def types_relation(ref: str):
         return [t for t in ed.lister_types_relation(cx(), ref, entrants=True) if t["usages"]]
+
+    @app.get("/api/modeles/{code}")
+    def modele(code: str):
+        c = cx()
+        m = modeles.modele(c, code)
+        m["libelle"] = ed.libelles_types(c).get(m["type"], m["type"])  # « Histoire » pour Événement
+        return m
+
+    @app.get("/api/modeles/{code}/defauts")
+    def defauts(code: str, lien: str):
+        return modeles.fiches_en_defaut(cx(), code, lien)
+
+    @app.post("/api/modeles/{code}/regles")
+    def regler(code: str, d: Regles):
+        ecrire(lambda e: e.regler_liens(code, d.regles))
+        return modele(code)
 
     @app.get("/api/types-relation")
     def tous_types_relation():

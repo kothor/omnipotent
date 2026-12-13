@@ -15,7 +15,7 @@ import sqlite3
 import unicodedata
 import uuid
 
-from omnipotent import calculs, calendriers, fichiers
+from omnipotent import calculs, calendriers, fichiers, modeles
 from omnipotent.organisation import AXE_UNIVERS, descendants
 from omnipotent.temps import Instant, formater_date
 from omnipotent.titres_web import nom_illisible, titre_depuis_url
@@ -910,6 +910,11 @@ def resumer_changement(cx: sqlite3.Connection, action: str, avant: str | dict | 
     res += [f"fichier joint : {fic_b[c] or c}" for c in fic_b if c not in fic_a]
     res += [f"fichier retiré : {fic_a[c] or c}" for c in fic_a if c not in fic_b]
     res += [f"légende : {fic_b[c] or '(aucune)'}" for c in fic_b if c in fic_a and fic_a[c] != fic_b[c]]
+    reg_a, reg_b = a.get("regles_liens", {}), b.get("regles_liens", {})
+    for lien in sorted(set(reg_a) | set(reg_b)):
+        if reg_a.get(lien) != reg_b.get(lien):
+            res.append(f"règle « {modeles.libelle_lien(cx, lien)} » : "
+                       f"{reg_b.get(lien) or 'héritée'}" + (f" (avant : {reg_a[lien]})" if lien in reg_a else ""))
     src_a = {tuple(c) for c in a.get("citations", [])}
     src_b = {tuple(c) for c in b.get("citations", [])}
     res += [f"source ajoutée : {c[1] or _nom_ou_id(cx, c[0])}" for c in sorted(src_b - src_a, key=str)]
@@ -955,6 +960,9 @@ class Edition:
                 "citations": [[c["source_id"], c["localisation"]] for c in f["citations"]]}
         if f["fichiers"]:  # seulement s'il y en a : les photos des autres fiches ne changent pas
             etat["fichiers"] = [[x["chemin"], x["legende"]] for x in f["fichiers"]]
+        regles = modeles.regles_propres(self.cx, o)  # fiche d'un type : les règles de son modèle
+        if regles:
+            etat["regles_liens"] = regles
         return etat
 
     def _liens_sortants(self, o: str) -> dict[str, list[str]]:
@@ -1369,6 +1377,45 @@ class Edition:
                     self._historiser(r["id"], "modification", avant, self._etat(r["id"]))
             return res
         return self._transaction(faire)
+
+    def regler_lien(self, type_code: str, lien: str, regle: str | None) -> str:
+        """Pose la règle d'un lien dans le modèle d'un type : « obligatoire », « facultatif », « interdit », ou
+        None pour revenir à la règle héritée du type parent. ``lien`` : code du type de relation, précédé de
+        « ~ » si les fiches du type en sont la cible. Inscrit dans l'historique de la fiche du type."""
+        return self.regler_liens(type_code, {lien: regle})
+
+    def regler_liens(self, type_code: str, regles: dict[str, str | None]) -> str:
+        """Plusieurs règles d'un même type à la fois (une seule ligne d'historique)."""
+        def faire() -> str:
+            try:
+                tid = modeles._type_id(self.cx, type_code)
+                a_poser = {}
+                for lien, regle in regles.items():
+                    if regle is not None and regle not in modeles.REGLES:
+                        raise ErreurEdition(f"règle inconnue : « {regle} » (au choix : {', '.join(modeles.REGLES)})")
+                    a_poser[modeles.lire_lien(self.cx, lien)] = regle
+            except modeles.ErreurModele as e:
+                raise ErreurEdition(str(e)) from None
+            avant = self._etat(tid)
+            for (tr, sens), regle in a_poser.items():
+                self.cx.execute("DELETE FROM regle_lien WHERE type_id=? AND type_relation_id=? AND sens=?",
+                                (tid, tr, sens))
+                if regle is not None:
+                    self.cx.execute("INSERT INTO regle_lien (type_id, type_relation_id, sens, regle) VALUES (?,?,?,?)",
+                                    (tid, tr, sens, regle))
+            apres = self._etat(tid)
+            if apres != avant:
+                self._historiser(tid, "modification", avant, apres)
+            return tid
+        return self._transaction(faire)
+
+    def deduire_regles(self, appliquer: bool = False) -> dict[str, dict[str, str]]:
+        """Règles de départ déduites des fiches (voir ``modeles.deduire``), posées si ``appliquer``."""
+        proposees = modeles.deduire(self.cx)
+        if appliquer:
+            for type_code, regles in proposees.items():
+                self.regler_liens(type_code, regles)
+        return proposees
 
     def recalculer(self) -> int:
         """Recalcule tous les liens calculés de la base (après avoir déclaré un nouveau calcul, par exemple).
