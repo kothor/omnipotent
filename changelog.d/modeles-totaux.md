@@ -1,1 +1,0 @@
-- Totaux des modèles (demandé par Kothor) : l'arbre des modèles compte les fiches des sous-modèles (Histoire 25 750 et non 2), et l'adresse d'un modèle accepte son nom affiché (« Histoire »).
