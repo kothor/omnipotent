@@ -239,8 +239,7 @@ ul.arbre-modeles { list-style: none; padding: 0; line-height: 1.7; }
 .ligne-propriete.entete { cursor: default; font-size: 0.8em; border-top: none; padding-bottom: 2px; }
 .ligne-propriete.entete:hover { background: none; }
 .ligne-propriete.glissee { opacity: 0.4; }
-.ligne-propriete .nom { font-weight: 600; }
-.ligne-propriete.heritee .nom { font-weight: normal; color: var(--discret); }
+.ligne-propriete.heritee .nom { color: var(--discret); }
 .ligne-propriete .poignee { color: var(--bord); margin-right: 6px; }
 .ligne-propriete:hover .poignee { color: var(--discret); }
 .ligne-propriete .origine { color: var(--discret); font-size: 0.85em; }

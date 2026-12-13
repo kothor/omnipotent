@@ -51,10 +51,13 @@
     await regler(p, p.regle === "interdit" ? "facultatif" : p.regle);  // l'ajouter, c'est l'autoriser
   }
 
+  // Sur un modèle racine, rien n'est hérité : pas d'origine à montrer. Sur un sous-modèle : réglé ici, ou
+  // hérité du parent (en gris), ou imposé par lui (🔒).
   function origine(p) {
-    if (p.propre) return m.parent ? `réglé ici (le parent dit : ${p.heritee})` : "réglé ici";
+    if (!m.parent) return "";
+    if (p.propre) return `réglé ici (le parent dit : ${p.heritee})`;
     if (p.imposee) return `🔒 imposé par ${nomType(p.heritee_de)}`;
-    return p.herite_de ? `hérité de ${nomType(p.herite_de)}` : "aucune règle posée";
+    return `hérité de ${nomType(p.herite_de ?? m.parent)}`;
   }
   const nomType = (code) => {
     const i = m.ascendance.indexOf(code);
@@ -74,8 +77,7 @@
   <h2 class="titre-modele">{m.libelle ?? m.type}</h2>
   <p class="discret">
     <a href={"#/type/" + encodeURIComponent(m.type)}>{nombre(m.fiches)} fiche{m.fiches > 1 ? "s" : ""}</a>
-    {#if m.parent} · ce qui est en gris vient de « {nomType(m.parent)} » : le changer ici ne vaut que pour ce modèle
-      {m.sous_types.length ? "et ses sous-modèles" : ""}.{/if}
+    {#if m.parent} · ce qui est en gris vient de « {nomType(m.parent)} » : le changer ici ne vaut que pour ce modèle{m.sous_types.length ? " et ses sous-modèles" : ""}.{/if}
   </p>
   {#if m.regles_en_defaut}
     <p class="erreur alerte-modele">⚠ {nombre(m.defauts)} fiche{m.defauts > 1 ? "s" : ""} en défaut : voir les lignes marquées ⚠.</p>
@@ -91,12 +93,12 @@
              role="list">
       <h3>{TITRES[regle]} <span class="discret">{AIDES[regle]}</span></h3>
       {#if visibles.length}
-        <div class="ligne-propriete entete discret"><span>Propriété</span><span>Règle</span><span class="nombre">Fiches</span><span></span></div>
+        <div class="ligne-propriete entete discret"><span>Propriété</span><span>{m.parent ? "Origine" : ""}</span><span class="nombre">Fiches</span><span></span></div>
       {:else if !groupes.caches[regle]}
         <p class="discret vide">Aucune. Glisser une ligne ici.</p>
       {/if}
       {#each visibles as p (p.lien)}
-        <div class="ligne-propriete" class:heritee={!p.propre} class:glissee={glisse?.lien === p.lien}
+        <div class="ligne-propriete" class:heritee={!!m.parent && !p.propre} class:glissee={glisse?.lien === p.lien}
              draggable={!envoi} role="listitem"
              title={p.imposee ? `Imposé par « ${nomType(p.heritee_de)} » : ne peut aller que vers un bloc plus strict` : "Glisser vers un autre bloc"}
              ondragstart={(e) => { glisse = p; e.dataTransfer.effectAllowed = "move"; }}

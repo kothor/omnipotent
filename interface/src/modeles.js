@@ -44,9 +44,12 @@ export function blocs(liens, ajoutees = []) {
   }
   for (const c of CHOIX) masquees[c].sort((a, b) => a.libelle.localeCompare(b.libelle, "fr"));
   const vus = {};
-  for (const c of CHOIX) for (const p of res[c]) vus[p.libelle] = (vus[p.libelle] ?? 0) + 1;
+  for (const c of CHOIX) for (const p of res[c]) vus[simple(p.libelle)] = (vus[simple(p.libelle)] ?? 0) + 1;
+  const NATURE = { classement: "classement", champ: "champ" };
   for (const c of CHOIX) {
-    for (const p of res[c]) if (vus[p.libelle] > 1 && p.base) p.precision = p.base;
+    for (const p of res[c]) {
+      if (vus[simple(p.libelle)] > 1) p.precision = NATURE[p.nature] ?? (p.base ? `lien ${p.base}` : "lien");
+    }
     res[c].sort((a, b) => b.defauts - a.defauts || b.fiches - a.fiches || a.libelle.localeCompare(b.libelle, "fr"));
   }
   return { ...res, caches, masquees };

@@ -217,7 +217,7 @@ def test_blocs_par_regle_sans_les_proprietes_inutiles():
     sortie = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True, check=True)
     obl, fac, inter, caches, ajout, _, avec_ajout = json.loads(sortie.stdout)
     assert obl == ["début"] and inter == ["interdit-utilise"]
-    assert fac == ["univers", "A1/Histoire", "A2/Factions"]  # même nom : la base précise
+    assert fac == ["univers", "A1/lien Histoire", "A2/lien Factions"]  # même nom : la nature et la base précisent
     assert caches == {"obligatoire": 0, "facultatif": 1, "interdit": 1}
     assert ajout == ["interdit-vide"] and "jamais" in avec_ajout
 
@@ -258,3 +258,17 @@ def test_glisser_une_propriete_d_un_bloc_a_l_autre():
     page = (SRC / "Modele.svelte").read_text(encoding="utf-8")
     assert "ondrop" in page and "draggable" in page and ">Fiches<" in page
     assert "Obligatoire</button>" not in page  # plus de boutons de règle
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node absent")
+def test_meme_nom_pour_un_lien_et_un_classement_precise():
+    """« Culture » le lien (vers une fiche Culture) et « Culture » le classement : la nature est précisée."""
+    liens = [{"lien": "axe:culture", "nature": "classement", "code": "culture", "libelle": "Culture", "regle": "facultatif",
+              "fiches": 0, "propre": "facultatif", "defauts": 0, "base": ""},
+             {"lien": "Personnages:Culture", "nature": "lien", "code": "Personnages:Culture", "libelle": "Culture",
+              "regle": "facultatif", "fiches": 314, "propre": "facultatif", "defauts": 0, "base": "Personnages"}]
+    script = (f"const m = await import({json.dumps((SRC / 'modeles.js').as_uri())});"
+              f"console.log(JSON.stringify(m.blocs({json.dumps(liens, ensure_ascii=False)}).facultatif"
+              ".map((x) => x.precision)));")
+    sortie = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True, check=True)
+    assert json.loads(sortie.stdout) == ["lien Personnages", "classement"]
