@@ -1546,6 +1546,59 @@ class Edition:
             return tid
         return self._transaction(faire)
 
+    def symetriser(self, code: str, appliquer: bool = False) -> dict:
+        """Rend symétrique un type de lien rangé à sens unique alors qu'il vaut dans les deux sens
+        (« Parallèles » : Paris ↔ Paris (26)) : le catalogue le déclare symétrique (plus de libellé inverse), et
+        chaque paire de fiches n'a plus qu'un lien, rangé comme ``lier`` range un lien symétrique (du plus petit
+        identifiant au plus grand). Les citations des liens en double passent sur le lien gardé ; une règle de
+        modèle posée sur le sens entrant devient celle du lien (s'il n'y en a pas déjà une). Chaque fiche changée
+        reçoit une ligne d'historique. Sans ``appliquer`` : seulement compter, rien n'est écrit."""
+        def faire() -> dict:
+            r = self.cx.execute("SELECT id, symetrique FROM type_relation WHERE code = ? COLLATE NOCASE",
+                                (code,)).fetchone()
+            if not r:
+                raise ErreurEdition(f"type de lien inconnu : « {code} »")
+            tr = r[0]
+            garde: dict[tuple[str, str], int] = {}
+            doublons, retournes = [], []
+            for rid, src, cib in self.cx.execute(
+                    "SELECT id, source_id, cible_id FROM relation WHERE type_relation_id=? "
+                    "ORDER BY source_id > cible_id, id", (tr,)).fetchall():  # les liens déjà bien rangés d'abord
+                cle = (min(src, cib), max(src, cib))
+                if cle in garde:
+                    doublons.append((rid, src, garde[cle]))
+                else:
+                    garde[cle] = rid
+                    if src > cib:
+                        retournes.append((rid, src, cib))
+            fiches = {x[1] for x in doublons} | {x[1] for x in retournes} | {x[2] for x in retournes}
+            types_regles = [x[0] for x in self.cx.execute(
+                "SELECT DISTINCT type_id FROM regle_lien WHERE type_relation_id=? AND sens='entrant'", (tr,))]
+            bilan = {"lien": code, "deja_symetrique": bool(r[1]), "doublons_retires": len(doublons),
+                     "liens_retournes": len(retournes), "fiches": len(fiches), "modeles": len(types_regles)}
+            if not appliquer:
+                return bilan
+            avant = {o: self._etat(o) for o in fiches | set(types_regles)}
+            for rid, _, gardee in doublons:
+                self.cx.execute("UPDATE citation SET cible_id=? WHERE cible_table='relation' AND cible_id=?",
+                                (str(gardee), str(rid)))
+                self.cx.execute("DELETE FROM relation WHERE id=?", (rid,))
+            for rid, src, cib in retournes:
+                self.cx.execute("UPDATE relation SET source_id=?, cible_id=? WHERE id=?", (cib, src, rid))
+            self.cx.execute("UPDATE type_relation SET symetrique=1, libelle_inverse=NULL, sans_reciproque=0 "
+                            "WHERE id=?", (tr,))
+            for t in types_regles:  # un lien symétrique n'a qu'une règle, celle du sens « sortant »
+                self.cx.execute("UPDATE OR IGNORE regle_lien SET sens='sortant' WHERE type_id=? AND "
+                                "type_relation_id=? AND sens='entrant'", (t, tr))
+                self.cx.execute("DELETE FROM regle_lien WHERE type_id=? AND type_relation_id=? AND sens='entrant'",
+                                (t, tr))
+            for o, etat in avant.items():
+                apres = self._etat(o)
+                if apres != etat:
+                    self._historiser(o, "modification", etat, apres)
+            return bilan
+        return self._transaction(faire)
+
     def deduire_regles(self, appliquer: bool = False) -> dict[str, dict[str, str]]:
         """Règles de départ déduites des fiches (voir ``modeles.deduire``), posées si ``appliquer``."""
         proposees = modeles.deduire(self.cx)

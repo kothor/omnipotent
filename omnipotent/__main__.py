@@ -357,7 +357,7 @@ COMMANDES_EDITION = {"chercher", "lire", "types", "champs", "types-relation", "t
                      "creer", "modifier", "lier", "delier", "supprimer", "restaurer", "corbeille",
                      "calendriers", "calendrier", "date", "recalculer", "reciproques", "titrer-sources", "joindre",
                      "nouveau-lien", "retyper",
-                     "detacher", "modele", "divergence"}
+                     "detacher", "modele", "divergence", "symetriser"}
 
 
 def _commandes_edition(sous) -> None:
@@ -441,6 +441,10 @@ def _commandes_edition(sous) -> None:
     c = ajouter("detacher", "retirer un fichier joint d'une fiche")
     c.add_argument("objet")
     c.add_argument("chemin", help="tel que « lire » l'affiche (fichier:ab/…)")
+    c.add_argument("--auteur", default="Claude")
+    c = ajouter("symetriser", "rendre symétrique un lien rangé à sens unique (Géographie:Parallèles…)")
+    c.add_argument("lien", help="code du type de lien")
+    c.add_argument("--appliquer", action="store_true", help="convertir (sinon : seulement compter)")
     c.add_argument("--auteur", default="Claude")
     ajouter("reciproques", "fiches liées dans les deux sens par un lien qui ne va que dans un sens (Membres…)")
     ajouter("recalculer", "recalculer les liens calculés (lieu de naissance, lieu de mort…)").add_argument(
@@ -600,6 +604,11 @@ def _edition(a) -> int:
             raise ed.ErreurEdition(str(e)) from None
         sortie = [{"calendrier": c.nom, "texte": c.afficher(secondes, precision)} for c in liste]
         texte = "\n".join(f"{x['calendrier']} : {x['texte']}" for x in sortie)
+    elif a.commande == "symetriser":
+        sortie = ed.Edition(cx, a.auteur).symetriser(a.lien, a.appliquer)
+        texte = (f"{sortie['lien']} : {sortie['doublons_retires']} liens en double retirés, "
+                 f"{sortie['liens_retournes']} retournés, {sortie['fiches']} fiches"
+                 + ("" if a.appliquer else " (rien n'est fait : relancer avec --appliquer)"))
     elif a.commande == "modele":
         sortie, texte = _modele(cx, a)
     elif a.commande == "historique":

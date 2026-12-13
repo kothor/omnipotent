@@ -1,6 +1,7 @@
 # Journal des changements
 
 ## v0.0.2 (en cours)
+- « Parallèles » de Géographie dans les deux sens (demandé par Kothor) : un lieu et son équivalent dans un autre univers (Paris ↔ Paris (26)) n'ont plus qu'un lien « Parallèles », valable des deux côtés ; les 38 paires en double sont fusionnées, et le modèle des types n'a plus qu'une ligne « Parallèles ».
 - Liens proposés selon le modèle du type (demandé par Kothor) : en mode Modifier, les types de lien interdits par le modèle du type de la fiche ne sont plus proposés (plus d'« Apparition » sur une culture), et ceux que le modèle autorise le sont même si aucune fiche ne les a encore. Un lien interdit est aussi refusé à l'enregistrement, avec un message qui dit quel modèle l'interdit.
 - Univers Thanarchy calculé (demandé par Kothor) : choisir Thanarchy dans la barre de gauche (ou le filtre « est dans l'univers Thanarchy ») montre aussi, sans tag, tout ce qui existait le 11/01/2015 dans les Univers réels. Prépare le retrait du tag « Divergence : Thanarchy ».
 - Existait à la divergence, calculé (demandé par Kothor) : dans les listes, une colonne et un filtre « Existait à la divergence : Thanarchy » (oui, non, sans date) calculés par les dates d'apparition, de naissance, de disparition et de mort, au lieu du tag « Divergence : Thanarchy ». Commande `divergence` pour comparer le calcul au tag avant de le retirer.
