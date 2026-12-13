@@ -837,6 +837,38 @@ def reciproques(cx: sqlite3.Connection) -> list[dict]:
         "AND q.cible_id = r.source_id WHERE r.source_id < r.cible_id ORDER BY t.code, r.source_id, r.cible_id")]
 
 
+def types_relation_proposes(cx: sqlite3.Connection, ref: str) -> list[dict]:
+    """Types de lien proposés en mode Modifier pour cette fiche : ceux que son type utilise déjà (dans les deux
+    sens) et ceux que son modèle autorise expressément, sauf ceux que le modèle interdit (voir
+    omnipotent/modeles.py). Un type sans aucun modèle garde l'ancien comportement : liens déjà utilisés, ou tous
+    s'il n'y en a aucun."""
+    o = resoudre(cx, ref)
+    type_id = cx.execute("SELECT type_id FROM objet WHERE id=?", (o,)).fetchone()[0]
+    liste = [t for t in lister_types_relation(cx, o, entrants=True) if t["usages"]]
+    if not modeles.a_des_regles(cx, type_id):
+        return liste or lister_types_relation(cx)
+    interdits, permis = modeles.liens_interdits(cx, type_id), modeles.liens_permis(cx, type_id)
+    liste = [t for t in liste if t["code"] not in interdits]
+    deja = {t["code"] for t in liste}
+    for code in sorted(set(permis) - deja):  # permis par le modèle, mais encore jamais utilisé
+        nu = code.removeprefix(INVERSE)
+        r = cx.execute("SELECT libelle, libelle_inverse, symetrique, calcul FROM type_relation WHERE code=?",
+                       (nu,)).fetchone()
+        if not r:
+            continue
+        entrant = code.startswith(INVERSE)
+        t = {"code": code, "libelle": (r[1] or f"{r[0]} (inverse)") if entrant else r[0],
+             "libelle_inverse": r[0] if entrant else r[1], "symetrique": bool(r[2]), "usages": 0,
+             "calcule": bool(r[3]), "cibles": []}
+        if entrant:
+            t["inverse"] = True
+        liste.append(t)
+    for t in liste:
+        if permis.get(t["code"]) == "obligatoire":
+            t["obligatoire"] = True
+    return liste
+
+
 def _cibles_par_type_relation(cx: sqlite3.Connection, types_ici: list[str],
                               entrants: bool = False) -> dict[str, list[dict]]:
     """Pour les fiches de ces types : vers quels types (racines) mène chaque type de relation, et combien.
@@ -1300,6 +1332,10 @@ class Edition:
                                (tr, s, c)).fetchone():
                 raise ErreurEdition("ce lien existe déjà")
             self._pas_reciproque(tr, s, c)
+            try:
+                modeles.verifier_lien(self.cx, tr, s, c)
+            except modeles.ErreurModele as e:
+                raise ErreurEdition(str(e)) from None
             avant = self._etat(s)
             ordre = self.cx.execute("SELECT coalesce(max(ordre), -1) + 1 FROM relation WHERE source_id=? "
                                     "AND type_relation_id=?", (s, tr)).fetchone()[0]

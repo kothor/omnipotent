@@ -110,7 +110,7 @@
       form.initiaux[ch.code] = form.champs[ch.code];
     }
     axes = a;
-    typesRelation = t.length ? t : await api.tousTypesRelation();
+    typesRelation = t;  // déjà filtrés par le modèle du type (liens interdits retirés)
     form.axe = axes[0]?.code ?? "";
     chargerTermes();
   }

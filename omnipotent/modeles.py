@@ -126,6 +126,44 @@ def liens_interdits(cx: sqlite3.Connection, type_id: str) -> set[str]:
             if c[0] in trs and _effective(types, propres, type_id, c)[0] == "interdit"}
 
 
+def liens_permis(cx: sqlite3.Connection, type_id: str) -> dict[str, str]:
+    """Liens qu'une règle autorise expressément pour ce type (héritage compris) : {code: « facultatif » ou
+    « obligatoire »}. Proposés en mode Modifier même si aucune fiche ne les a encore."""
+    types, propres = _types(cx), _regles_propres(cx)
+    trs = _types_relation(cx)
+    cles = {c for t in _ascendance(types, type_id) for c in propres.get(t, {})}
+    res = {}
+    for c in cles:
+        if c[0] in trs:
+            r = _effective(types, propres, type_id, c)[0]
+            if r != "interdit":
+                res[code_lien(trs[c[0]]["code"], c[1])] = r
+    return res
+
+
+def a_des_regles(cx: sqlite3.Connection, type_id: str) -> bool:
+    """Le type, ou un de ses parents, a-t-il un modèle (au moins une règle) ?"""
+    propres = _regles_propres(cx)
+    return any(propres.get(t) for t in _ascendance(_types(cx), type_id))
+
+
+def verifier_lien(cx: sqlite3.Connection, type_relation_id: str, source: str, cible: str) -> None:
+    """Refuse un lien que le modèle du type de la source (sens sortant) ou de la cible (sens entrant) interdit."""
+    types, propres = _types(cx), _regles_propres(cx)
+    if not propres:
+        return
+    sym, libelle, inverse = cx.execute("SELECT symetrique, libelle, libelle_inverse FROM type_relation WHERE id=?",
+                                       (type_relation_id,)).fetchone()
+    for objet, sens, nom in ((source, "sortant", libelle), (cible, "entrant", inverse or libelle)):
+        cle = (type_relation_id, "sortant" if sym else sens)
+        tid = cx.execute("SELECT type_id FROM objet WHERE id=?", (objet,)).fetchone()[0]
+        regle_, ou = _effective(types, propres, tid, cle)
+        if regle_ == "interdit":
+            raise ErreurModele(
+                f"lien « {nom} » interdit pour les fiches de type {types[tid]['code']} (modèle du type "
+                f"{types[ou]['code']} ; à changer dans « ⚙ Modèles des types » si besoin)")
+
+
 def _usages(cx: sqlite3.Connection, types_ids: list[str]) -> dict[tuple[str, str, str], int]:
     """{(type de fiche, type de relation, sens): nombre de fiches (pas à la corbeille) qui ont ce lien}.
     Un lien symétrique compte des deux côtés, sous le sens « sortant »."""
