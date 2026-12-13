@@ -166,7 +166,7 @@ def main(argv: list[str] | None = None) -> int:
 
 
 MODIFIENT = {"creer", "modifier", "lier", "delier", "supprimer", "restaurer", "pastille", "calendrier",
-             "joindre", "detacher"}
+             "joindre", "detacher", "nouveau-lien", "retyper"}
 
 
 def _pastille(a) -> int:
@@ -315,6 +315,7 @@ def _interface(a) -> int:
 COMMANDES_EDITION = {"chercher", "lire", "types", "champs", "types-relation", "termes", "historique",
                      "creer", "modifier", "lier", "delier", "supprimer", "restaurer", "corbeille",
                      "calendriers", "calendrier", "date", "recalculer", "reciproques", "titrer-sources", "joindre",
+                     "nouveau-lien", "retyper",
                      "detacher", "modele"}
 
 
@@ -372,6 +373,19 @@ def _commandes_edition(sous) -> None:
         c.add_argument("cible")
         if nom == "delier":
             c.add_argument("--auteur", default="Claude")
+    c = ajouter("nouveau-lien", "créer un type de lien (catalogue)")
+    c.add_argument("code", help="identifiant du type de lien, ex. « Empire colonial »")
+    c.add_argument("libelle", help="nom vu depuis la source, ex. « Empire colonial de »")
+    c.add_argument("--inverse", help="nom vu depuis la cible, ex. « Empire colonial »")
+    c.add_argument("--symetrique", action="store_true", help="se lit pareil dans les deux sens")
+    c.add_argument("--sans-reciproque", action="store_true", help="refuser le même lien dans l'autre sens")
+    c.add_argument("--auteur", default="Claude")
+    c = ajouter("retyper", "changer le type d'un lien en gardant ses dates et ses sources")
+    c.add_argument("source")
+    c.add_argument("ancien", help="type actuel (code, libellé ou libellé inverse)")
+    c.add_argument("cible")
+    c.add_argument("nouveau", help="nouveau type ; « ~code » ou libellé inverse : le lien est aussi retourné")
+    c.add_argument("--auteur", default="Claude")
     for nom, aide in (("supprimer", "mettre une fiche à la corbeille (restaurable)"),
                       ("restaurer", "sortir une fiche de la corbeille")):
         c = ajouter(nom, aide)
@@ -576,6 +590,13 @@ def _edition(a) -> int:
                 raise ed.ErreurEdition(f"--definition : JSON illisible ({err})") from None
             o = e.calendrier(a.nom, definition, a.pour, a.par_defaut)
             texte = f"Calendrier enregistré : {o}"
+        elif a.commande == "nouveau-lien":
+            o = e.creer_type_relation(a.code, a.libelle, a.inverse, a.symetrique, a.sans_reciproque)
+            texte = f"Type de lien créé : {o} (catalogue : à envoyer)"
+        elif a.commande == "retyper":
+            fiches = e.retyper(a.source, a.ancien, a.cible, a.nouveau)
+            o = fiches[-1]
+            texte = "Lien changé (fiches : " + ", ".join(fiches) + ")"
         elif a.commande == "lier":
             o = e.lier(a.source, a.relation, a.cible, a.sources, a.extrait)
             texte = f"Lien ajouté (sur {o})"
