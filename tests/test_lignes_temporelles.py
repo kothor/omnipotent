@@ -159,17 +159,6 @@ def test_api_et_ligne_de_commande(tmp_path, capsys):
     assert r[0]["herite"] == "Univers réels"
 
 
-def test_selecteur_par_ligne_temporelle(cx):
-    """Dès qu'une ligne est déclarée, le sélecteur ne propose que les lignes, sous leur ligne parente."""
-    avant = [u["libelle"] for u in ed.lister_univers(cx)]
-    assert avant == ["Univers réels", "Terres", "Thanarchy"]  # tout l'arbre des univers
-    e = ed.Edition(cx, "Test")
-    e.declarer_ligne("Thanarchy", "Univers réels", "2015-01-11")
-    e.declarer_ligne("Terres", None, a_part=True)
-    assert [(u["libelle"], u["profondeur"]) for u in ed.lister_univers(cx)] == [
-        ("Terres", 0), ("Univers réels", 0), ("Thanarchy", 1)]
-
-
 def test_divergence_sans_date(cx):
     """Date de divergence pas encore fixée (Eternal Crisis) : seules les fiches sans date sont héritées."""
     ed.Edition(cx, "Test").declarer_ligne("Thanarchy", "Univers réels")

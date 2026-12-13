@@ -2,12 +2,18 @@
 const MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre",
   "octobre", "novembre", "décembre"];
 
-// « 1917-11-07 » → « 7 novembre 1917 » ; « 1917-11 » → « novembre 1917 » ; « -2857106000 » → « -2 857 106 000 »
+// La seule fonction qui affiche une date (listes, fiches, chronologies) : à étendre ici, pas ailleurs.
+// « 1917-11-07 » → « 7 novembre 1917 » ; « 1917-11 » → « novembre 1917 » ;
+// très loin dans le passé : « -2857106000 » → « il y a 2,86 milliards d'années ».
+// Un texte qui n'est pas une date grégorienne (déjà mis en forme, par exemple dans le calendrier d'un univers)
+// est rendu tel quel.
 export function dateFr(texte) {
   const m = /^(-?\d+)(?:-(\d{2}))?(?:-(\d{2}))?$/.exec(texte ?? "");
   if (!m) return texte ?? "";
   const an = Number(m[1]);
-  const nombre = (n) => (n >= 10000 ? n.toLocaleString("fr") : String(n));  // 2 857 106 001
+  if (an <= LOINTAIN_PASSE) return `il y a ${duree(new Date().getFullYear() - an)}`;
+  if (an >= LOINTAIN_FUTUR) return `an ${grandNombre(an)}`;
+  const nombre = (n) => (n >= 10000 ? n.toLocaleString("fr") : String(n));
   // années négatives telles qu'enregistrées (numérotation astronomique, sans « av. J.-C. » : les univers
   // inventés ont leurs propres calendriers)
   const annee = an < 0 ? `-${nombre(-an)}` : nombre(an);
@@ -15,6 +21,31 @@ export function dateFr(texte) {
   const mois = MOIS[Number(m[2]) - 1];
   if (!m[3]) return `${mois} ${annee}`;
   return `${Number(m[3]) === 1 ? "1er" : Number(m[3])} ${mois} ${annee}`;
+}
+
+// Au-delà, une année n'est plus lisible telle quelle : on dit « il y a … » (passé) ou « an 1,2 million » (futur).
+const LOINTAIN_PASSE = -10000;
+const LOINTAIN_FUTUR = 1000000;
+
+// 3 chiffres significatifs : 2 857 108 026 → 2,86 ; 52 026 → 52 000
+function arrondi(n) {
+  if (n < 1000) return Math.round(n);
+  const pas = 10 ** (Math.floor(Math.log10(n)) - 2);
+  return Math.round(n / pas) * pas;
+}
+// 2 857 108 026 → « 2,86 milliards » ; 65 000 000 → « 65 millions » ; 1 500 000 → « 1,5 million »
+function grandNombre(n) {
+  for (const [seuil, mot] of [[1e9, "milliard"], [1e6, "million"]]) {
+    if (n >= seuil) {
+      const x = Number((arrondi(n) / seuil).toPrecision(3));
+      return `${x.toLocaleString("fr")} ${mot}${x >= 2 ? "s" : ""}`;
+    }
+  }
+  return arrondi(n).toLocaleString("fr");
+}
+function duree(ans) {
+  const texte = grandNombre(ans);
+  return ans >= 1e6 ? `${texte} d'années` : `${texte} ans`;
 }
 
 // horodatage UTC (« 2026-12-12T18:24:00Z ») → heure locale lisible
