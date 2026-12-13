@@ -8,7 +8,7 @@
   // tant qu'on ne change pas le sien.
   import { api } from "./api.js";
   import { CHOIX, blocs, aAjouter, deposable, dansEncart, basculerEncart, deplacerEncart, lignesAEnvoyer,
-    basculerDetail, detailsOrdonnes, lireLimite, limiteGrise } from "./modeles.js";
+    basculerDetail, detailsOrdonnes, lireLimite, lireMinimum, limiteGrise } from "./modeles.js";
 
   let { type } = $props();
   let m = $state(null);
@@ -62,20 +62,38 @@
   }
 
   // Colonne « Au plus » : combien de fois une fiche peut avoir la propriété (vide : pas de limite propre).
+  // Sous le minimum (-1 pour une facultative), ou vide : infini.
   async function limiter(p, champ) {
-    const lu = lireLimite(champ.value, p.maximum_impose);
+    const lu = lireLimite(champ.value, p.maximum_impose, p.minimum ?? 0);
     if (lu.erreur) { erreur = `« ${p.libelle} » : ${lu.erreur}`; champ.value = p.maximum_propre ?? ""; return; }
+    champ.value = lu.limite ?? "";
     if (lu.limite === (p.maximum_propre ?? null)) return;
+    await envoyerBornes({ limites: { [p.lien]: lu.limite } }, () => (champ.value = p.maximum_propre ?? ""));
+  }
+  // Colonne « Au moins » : 0 rend la propriété facultative, 1 obligatoire, 2 ou plus obligatoire « au moins N ».
+  async function minimiser(p, champ) {
+    const lu = lireMinimum(champ.value, p.minimum_impose ?? 0);
+    if (lu.erreur) { erreur = `« ${p.libelle} » : ${lu.erreur}`; champ.value = p.minimum ?? 0; return; }
+    if (lu.minimum === null ? !p.minimum_propre : lu.minimum === p.minimum) { champ.value = p.minimum ?? 0; return; }
+    await envoyerBornes({ minimums: { [p.lien]: lu.minimum } }, () => (champ.value = p.minimum ?? 0));
+  }
+  async function envoyerBornes(corps, annuler) {
     envoi = true; erreur = "";
     try {
-      m = await api.limiterModele(type, { [p.lien]: lu.limite });
+      m = await api.limiterModele(type, corps);
       ouverts = {};
       window.dispatchEvent(new Event("omnipotent:change"));
-    } catch (e) { erreur = e.message; champ.value = p.maximum_propre ?? ""; }
+    } catch (e) { erreur = e.message; annuler(); }
     envoi = false;
   }
+  function titreMinimum(p) {
+    const base = "Au moins combien de fois chaque fiche doit l'avoir : 0 = facultative, 1 = obligatoire, 2 ou plus.";
+    if (p.minimum_impose) return `Au moins ${p.minimum_impose} imposé par « ${nomType(p.minimum_impose_de)} » : on peut seulement monter. ${base}`;
+    if (p.minimum_de && p.minimum > 1) return `Au moins ${p.minimum} : vient de « ${nomType(p.minimum_de)} ». ${base}`;
+    return base;
+  }
   function titreLimite(p) {
-    const base = "Au plus combien de fois une fiche peut l'avoir (vide : pas de limite). Refusé à l'enregistrement au-delà.";
+    const base = "Au plus combien de fois une fiche peut l'avoir. Vide, ou sous le minimum (-1…) : infini. Refusé à l'enregistrement au-delà.";
     if (p.maximum_impose) return `Au plus ${p.maximum_impose} imposé par « ${nomType(p.maximum_impose_de)} » : on peut seulement baisser. ${base}`;
     if (p.maximum_de) return `Au plus ${p.maximum} : vient de « ${nomType(p.maximum_de)} ». ${base}`;
     return base;
@@ -239,7 +257,7 @@
              role="list">
       <h3>{TITRES[regle]} <span class="discret">{AIDES[regle]}</span></h3>
       {#if visibles.length}
-        <div class="ligne-propriete entete discret"><span>Propriété</span><span>{m.parent ? "Origine" : ""}</span><span class="nombre">Fiches</span><span class="au-plus" title="Au plus combien de fois une fiche peut avoir la propriété">{regle === "interdit" ? "" : "Au plus"}</span><span class="case-encart" title="Cocher pour mettre la propriété dans l'encart des fiches">Encart</span><span></span></div>
+        <div class="ligne-propriete entete discret"><span>Propriété</span><span>{m.parent ? "Origine" : ""}</span><span class="nombre">Fiches</span><span class="au-plus" title="Au moins combien de fois chaque fiche doit avoir la propriété">{regle === "interdit" ? "" : "Au moins"}</span><span class="au-plus" title="Au plus combien de fois une fiche peut avoir la propriété">{regle === "interdit" ? "" : "Au plus"}</span><span class="case-encart" title="Cocher pour mettre la propriété dans l'encart des fiches">Encart</span><span></span></div>
       {:else if !groupes.caches[regle]}
         <p class="discret vide">Aucune. Glisser une ligne ici.</p>
       {/if}
@@ -259,7 +277,17 @@
           <span class="nombre">{nombre(p.fiches)}</span>
           <span class="au-plus">
             {#if regle !== "interdit"}
-              <input type="number" min="1" max={p.maximum_impose ?? undefined} step="1" inputmode="numeric"
+              <input type="number" step="1" inputmode="numeric"
+                     class:propre={!!p.minimum_propre || (p.minimum > 0 && !!p.propre)} value={p.minimum ?? 0}
+                     disabled={envoi} title={titreMinimum(p)} aria-label={`Au moins, pour ${p.libelle}`}
+                     onfocus={() => (saisie = p.lien)} onblur={() => (saisie = null)}
+                     onkeydown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") { e.currentTarget.value = p.minimum ?? 0; e.currentTarget.blur(); } }}
+                     onchange={(e) => minimiser(p, e.currentTarget)} />{#if p.minimum_impose > 1}<span class="verrou" title={titreMinimum(p)}>🔒</span>{/if}
+            {/if}
+          </span>
+          <span class="au-plus">
+            {#if regle !== "interdit"}
+              <input type="number" step="1" inputmode="numeric"
                      class:propre={!!p.maximum_propre} value={p.maximum_propre ?? ""} placeholder={limiteGrise(p)}
                      disabled={envoi} title={titreLimite(p)} aria-label={`Au plus, pour ${p.libelle}`}
                      onfocus={() => (saisie = p.lien)} onblur={() => (saisie = null)}
@@ -284,7 +312,7 @@
               {:else}
                 <ul class="resultats">
                   {#each ouverts[p.lien].fiches as f (f.id)}
-                    <li><a href={"#/objet/" + f.id}>{f.nom}</a> <span class="discret">{f.regle === "trop" ? `en a ${f.nombre} (au plus ${f.maximum})` : f.regle === "interdit" ? "l'a" : "ne l'a pas"}</span></li>
+                    <li><a href={"#/objet/" + f.id}>{f.nom}</a> <span class="discret">{f.regle === "trop" ? `en a ${f.nombre} (au plus ${f.maximum})` : f.regle === "trop_peu" ? `en a ${f.nombre} (au moins ${f.minimum})` : f.regle === "interdit" ? "l'a" : "ne l'a pas"}</span></li>
                   {/each}
                 </ul>
                 {#if ouverts[p.lien].total > ouverts[p.lien].fiches.length}

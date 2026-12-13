@@ -60,7 +60,8 @@ class Regles(BaseModel):
 
 
 class Limites(BaseModel):
-    limites: dict[str, int | None]  # {propriété: « au plus N », ou None pour ne plus avoir de limite propre}
+    limites: dict[str, int | None] = {}  # {propriété: « au plus N », ou None pour ne plus avoir de limite propre}
+    minimums: dict[str, int | None] = {}  # {propriété: « au moins N » (0 facultatif, 1 obligatoire…), ou None}
 
 
 class Encart(BaseModel):
@@ -470,7 +471,7 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
 
     @app.post("/api/modeles/{code}/limites")
     def limiter(code: str, d: Limites):
-        ecrire(lambda e: e.limiter(code, d.limites))
+        ecrire(lambda e: e.limiter(code, d.limites, d.minimums))
         return modele(code)
 
     @app.get("/api/modeles/{code}/encart/details")

@@ -1044,6 +1044,12 @@ def resumer_changement(cx: sqlite3.Connection, action: str, avant: str | dict | 
             res.append(f"« {modeles.libelle_lien(cx, cle)} » : "
                        + (f"au plus {lim_b[cle]}" if cle in lim_b else "plus de limite propre")
                        + (f" (avant : au plus {lim_a[cle]})" if cle in lim_a else ""))
+    min_a, min_b = a.get("minimums", {}), b.get("minimums", {})
+    for cle in sorted(set(min_a) | set(min_b)):
+        if min_a.get(cle) != min_b.get(cle):
+            res.append(f"« {modeles.libelle_lien(cx, cle)} » : "
+                       + (f"au moins {min_b[cle]}" if cle in min_b else "plus de minimum propre")
+                       + (f" (avant : au moins {min_a[cle]})" if cle in min_a else ""))
     if a.get("encart") != b.get("encart"):
         res.append("encart : " + (", ".join(lib or cle for cle, lib in b["encart"]) or "vide")
                    if "encart" in b else "encart : celui du modèle parent")
@@ -1103,6 +1109,9 @@ class Edition:
         limites = modeles.limites_propres(self.cx, o)  # fiche d'un type : les limites « au plus N » de son modèle
         if limites:
             etat["limites"] = limites
+        minimums = modeles.limites_propres(self.cx, o, "minimum")  # et ses « au moins N » (2 ou plus)
+        if minimums:
+            etat["minimums"] = minimums
         parent = self.cx.execute("SELECT p.code FROM type t JOIN type p ON p.objet_id = t.parent_id "
                                  "WHERE t.objet_id = ?", (o,)).fetchone()
         if parent:  # fiche d'un sous-modèle : le modèle dont il hérite
@@ -1659,34 +1668,75 @@ class Edition:
             return tid
         return self._transaction(faire)
 
-    def limiter(self, type_code: str, limites: dict[str, int | None]) -> str:
-        """Limites « au plus N » du modèle d'un type : {propriété: N, ou None pour ne plus en avoir de propre}.
-        Clés comme pour les règles (« code », « ~code », « axe:code », « champ:code »). Un sous-modèle peut
-        seulement baisser la limite de son parent ; les limites des sous-modèles devenues inutiles sont retirées.
-        Une ligne d'historique sur la fiche du modèle."""
+    def limiter(self, type_code: str, limites: dict[str, int | None] | None = None,
+                minimums: dict[str, int | None] | None = None) -> str:
+        """Bornes du modèle d'un type, par propriété (clés comme pour les règles : « code », « ~code »,
+        « axe:code », « champ:code ») :
+
+        - ``limites`` : « au plus N » ({propriété: N, ou None : pas de limite propre, donc infinie ou celle du
+          parent}). Un sous-modèle peut seulement la baisser ; elle ne peut pas être sous le minimum.
+        - ``minimums`` : « au moins N ». 0 rend la propriété facultative, 1 obligatoire ; 2 ou plus la rend
+          obligatoire et garde le nombre. None : plus de minimum propre. Un sous-modèle peut seulement le monter.
+
+        Les bornes des sous-modèles devenues inutiles sont retirées. Une ligne d'historique sur la fiche du modèle."""
         def faire() -> str:
+            libelle = lambda cle: modeles.libelle_lien(self.cx, cle)
+            entier = lambda cle, n, plus_petit: (
+                isinstance(n, int) and not isinstance(n, bool) and n >= plus_petit) or self._refuser(
+                f"« {libelle(cle)} » : un nombre entier, {plus_petit} ou plus (reçu « {n} »)")
             try:
                 tid = modeles._type_id(self.cx, type_code)
-                types, actuelles = modeles._types(self.cx), modeles._limites_propres(self.cx)
-                a_poser = {}
-                for cle, n in limites.items():
+                types, propres = modeles._types(self.cx), modeles._regles_propres(self.cx)
+                maxis, minis = modeles._limites_propres(self.cx), modeles._limites_propres(self.cx, "minimum")
+                regles, mins, maxs = {}, {}, {}
+                for cle, n in (minimums or {}).items():
+                    k = modeles.lire_cle(self.cx, cle)
+                    if n is None:
+                        mins[k] = None
+                        continue
+                    entier(cle, n, 0)
+                    voulue = "obligatoire" if n >= 1 else "facultatif"
+                    actuelle = modeles._effective(types, propres, tid, k)[0]
+                    imp = modeles.imposee(types, propres, tid, k)
+                    if n == 0 and actuelle == "interdit":
+                        voulue = "interdit"  # au moins 0 : rien ne change pour une propriété interdite
+                    if imp and imp[0] != voulue:
+                        raise ErreurEdition(f"« {libelle(cle)} » est {imp[0]} pour « {types[imp[1]]['code']} » : "
+                                            "un sous-modèle peut seulement durcir (à changer sur ce modèle-là)")
+                    if voulue != actuelle:
+                        regles[k] = voulue
+                    plancher, ou = modeles._minimum(types, propres, minis, types[tid]["parent"], k)
+                    if n < plancher:
+                        raise ErreurEdition(f"« {libelle(cle)} » : au moins {plancher} pour « {types[ou]['code']} » : "
+                                            "un sous-modèle peut seulement monter ce minimum")
+                    mins[k] = n if n >= 2 and n > plancher else None
+                for cle, n in (limites or {}).items():
                     k = modeles.lire_cle(self.cx, cle)
                     if n is not None:
-                        if isinstance(n, bool) or not isinstance(n, int) or n < 1:
-                            raise ErreurEdition(f"« {modeles.libelle_lien(self.cx, cle)} » : la limite est un "
-                                                f"nombre entier, 1 ou plus (reçu « {n} » ; 0 = interdire)")
-                        cap, ou = modeles.limite_imposee(types, actuelles, tid, k)
+                        entier(cle, n, 1)
+                        cap, ou = modeles.limite_imposee(types, maxis, tid, k)
                         if cap is not None and n > cap:
                             raise ErreurEdition(
-                                f"« {modeles.libelle_lien(self.cx, cle)} » : au plus {cap} pour « {types[ou]['code']} »"
-                                f" : un sous-modèle peut seulement baisser cette limite (à changer sur "
-                                f"« {types[ou]['code']} »)")
-                    a_poser[k] = n
+                                f"« {libelle(cle)} » : au plus {cap} pour « {types[ou]['code']} » : un sous-modèle "
+                                f"peut seulement baisser cette limite (à changer sur « {types[ou]['code']} »)")
+                    maxs[k] = n
             except modeles.ErreurModele as e:
                 raise ErreurEdition(str(e)) from None
             avant = self._etat(tid)
-            for k, n in a_poser.items():
-                self._ecrire_limite(tid, k, n)
+            for k, regle in regles.items():
+                self._ecrire_regle(tid, k, regle)
+            for k, n in mins.items():
+                self._ecrire_limite(tid, k, "minimum", n)
+            for k, n in maxs.items():
+                self._ecrire_limite(tid, k, "maximum", n)
+            types, propres = modeles._types(self.cx), modeles._regles_propres(self.cx)
+            maxis, minis = modeles._limites_propres(self.cx), modeles._limites_propres(self.cx, "minimum")
+            for k in set(mins) | set(maxs):  # au plus ≥ au moins, une fois tout posé (sinon tout est annulé)
+                mini = modeles._minimum(types, propres, minis, tid, k)[0]
+                maxi = modeles._limite(types, maxis, tid, k)[0]
+                if maxi is not None and maxi < mini:
+                    cle = modeles.texte_cle(modeles._types_relation(self.cx), k)
+                    raise ErreurEdition(f"« {libelle(cle)} » : au plus {maxi} mais au moins {mini} : impossible")
             apres = self._etat(tid)
             if apres != avant:
                 self._historiser(tid, "modification", avant, apres)
@@ -1694,13 +1744,20 @@ class Edition:
             return tid
         return self._transaction(faire)
 
-    def _ecrire_limite(self, tid: str, k: tuple, n: int | None) -> None:
+    @staticmethod
+    def _refuser(message: str):
+        raise ErreurEdition(message)
+
+    def _ecrire_limite(self, tid: str, k: tuple, borne: str, n: int | None) -> None:
+        """Pose (ou retire, ``n`` None) une borne, « maximum » ou « minimum », sans toucher à l'autre."""
+        assert borne in ("maximum", "minimum")
         nature, code, sens = modeles._ligne_limite(k)
-        self.cx.execute("DELETE FROM limite_propriete WHERE type_id=? AND nature=? AND code=? AND sens=?",
-                        (tid, nature, code, sens))
-        if n is not None:
-            self.cx.execute("INSERT INTO limite_propriete (type_id, nature, code, sens, maximum) VALUES (?,?,?,?,?)",
-                            (tid, nature, code, sens, n))
+        cle = (tid, nature, code, sens)
+        self.cx.execute("INSERT OR IGNORE INTO limite_propriete (type_id, nature, code, sens) VALUES (?,?,?,?)", cle)
+        self.cx.execute(f"UPDATE limite_propriete SET {borne}=? WHERE type_id=? AND nature=? AND code=? AND sens=?",
+                        (n, *cle))
+        self.cx.execute("DELETE FROM limite_propriete WHERE type_id=? AND nature=? AND code=? AND sens=? "
+                        "AND maximum IS NULL AND minimum IS NULL", cle)
 
     def regler_encart(self, type_code: str, lignes: list | None) -> str:
         """L'encart d'un modèle : les propriétés qui vont dans l'encart de ses fiches, dans l'ordre (clés comme
@@ -1744,15 +1801,15 @@ class Edition:
         par_modele: dict[str, list[tuple]] = {}
         for t, k in modeles.regles_en_conflit(self.cx, tid):
             par_modele.setdefault(t, []).append(("regle", k))
-        for t, k in modeles.limites_en_conflit(self.cx, tid):  # limite qui ne baisse plus celle d'un parent
-            par_modele.setdefault(t, []).append(("limite", k))
+        for t, k, borne in modeles.limites_en_conflit(self.cx, tid):  # borne devenue inutile
+            par_modele.setdefault(t, []).append((borne, k))
         for t, cles in par_modele.items():
             avant = self._etat(t)
             for quoi, k in cles:
                 if quoi == "regle":
                     self._ecrire_regle(t, k, None)
                 else:
-                    self._ecrire_limite(t, k, None)
+                    self._ecrire_limite(t, k, quoi, None)
             self._historiser(t, "modification", avant, self._etat(t))
 
     def creer_modele(self, nom: str, parent: str | None = None, note: str | None = None) -> str:

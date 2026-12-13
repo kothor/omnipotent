@@ -233,7 +233,7 @@ ul.arbre-modeles { list-style: none; padding: 0; line-height: 1.7; }
 .bloc-regle.survol { outline: 2px dashed var(--accent); background: var(--accent-clair); }
 .bloc-regle h3 { margin: 4px 0 6px; font-size: 1.05em; }
 .bloc-regle h3 .discret { font-weight: normal; font-size: 0.85em; margin-left: 6px; }
-.ligne-propriete { display: grid; grid-template-columns: minmax(200px, 1fr) 220px 70px 74px 56px 150px; align-items: center;
+.ligne-propriete { display: grid; grid-template-columns: minmax(200px, 1fr) 220px 70px 62px 62px 56px 150px; align-items: center;
   gap: 0 12px; padding: 4px 6px; border-top: 1px solid var(--bord); border-radius: 3px; cursor: grab; }
 .ligne-propriete:hover { background: var(--fond); }
 .ligne-propriete.entete { cursor: default; font-size: 0.8em; border-top: none; padding-bottom: 2px; }

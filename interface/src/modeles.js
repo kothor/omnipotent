@@ -68,19 +68,32 @@ export function deposable(p, regle) {
   return !!p && p.regle !== regle && (!p.imposee || p.imposee === regle);
 }
 
-// Colonne « Au plus » : ce qui est tapé → limite à envoyer (null : plus de limite propre). Refuse ce qui n'est
-// pas un entier d'au moins 1, et ce qui dépasse la limite imposée par le parent (un sous-modèle peut seulement
-// la baisser) : { limite } ou { erreur }.
-export function lireLimite(texte, impose = null) {
+// Colonne « Au plus » : ce qui est tapé → limite à envoyer (null : pas de limite propre, donc infinie ou celle
+// du parent). Vide, « ∞ » ou un nombre sous le minimum (-1 pour une facultative, 0 pour une obligatoire…) : infinie.
+// Refuse ce qui n'est pas un entier, « au plus 0 » (c'est l'interdire), et ce qui dépasse la limite imposée par le
+// parent (un sous-modèle peut seulement la baisser) : { limite } ou { erreur }.
+export function lireLimite(texte, impose = null, minimum = 0) {
   const t = String(texte ?? "").trim();
-  if (!t) return { limite: null };
-  if (!/^\d+$/.test(t) || Number(t) < 1) return { erreur: "Un nombre entier, 1 ou plus (pour aucune : l'interdire)." };
+  if (!t || t === "∞") return { limite: null };
+  if (!/^-?\d+$/.test(t)) return { erreur: "Un nombre entier (sous le minimum, ou vide : infini)." };
   const n = Number(t);
+  if (n < minimum) return { limite: null };
+  if (n < 1) return { erreur: "Au plus 0, c'est l'interdire : glisser la ligne dans « Interdites »." };
   if (impose && n > impose) return { erreur: `Au plus ${impose} imposé par le modèle parent : on peut seulement baisser.` };
   return { limite: n };
 }
 
-// Ce que la colonne « Au plus » affiche en gris quand le modèle n'a pas de limite à lui : celle qui s'applique.
+// Colonne « Au moins » : 0 = facultative, 1 = obligatoire, 2 ou plus. Vide : plus de minimum propre (null).
+// Un nombre négatif vaut 0 ; sous le minimum imposé par le parent : refusé (on peut seulement monter).
+export function lireMinimum(texte, plancher = 0) {
+  const t = String(texte ?? "").trim();
+  if (!t) return { minimum: null };
+  if (!/^-?\d+$/.test(t)) return { erreur: "Un nombre entier, 0 ou plus." };
+  const n = Math.max(0, Number(t));
+  if (n < plancher) return { erreur: `Au moins ${plancher} imposé par le modèle parent : on peut seulement monter.` };
+  return { minimum: n };
+}
+
 export const limiteGrise = (p) => (p.maximum ? String(p.maximum) : "∞");
 
 // Encart du modèle : liste ordonnée de lignes {cle, libelle} (cle = clé de propriété, comme ``p.lien``).

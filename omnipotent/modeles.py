@@ -168,24 +168,41 @@ def _ligne_limite(k: tuple[str, str]) -> tuple[str, str, str]:
     return (k[0][1:], k[1], "") if k[0].startswith("#") else ("lien", k[0], k[1])
 
 
-def _limites_propres(cx: sqlite3.Connection) -> dict[str, dict[tuple[str, str], int]]:
-    """{type: {clé interne: maximum}} : les limites posées sur chaque type, sans héritage."""
+def _limites_propres(cx: sqlite3.Connection, borne: str = "maximum") -> dict[str, dict[tuple[str, str], int]]:
+    """{type: {clé interne: borne}} : les « au plus N » (``borne`` = « maximum ») ou les « au moins N »
+    (« minimum », 2 ou plus) posés sur chaque type, sans héritage."""
+    assert borne in ("maximum", "minimum")
     res: dict[str, dict[tuple[str, str], int]] = {}
-    for tid, nature, code, sens, maxi in cx.execute(
-            "SELECT type_id, nature, code, sens, maximum FROM limite_propriete"):
-        res.setdefault(tid, {})[_cle_limite(nature, code, sens)] = maxi
+    for tid, nature, code, sens, n in cx.execute(
+            f"SELECT type_id, nature, code, sens, {borne} FROM limite_propriete WHERE {borne} IS NOT NULL"):
+        res.setdefault(tid, {})[_cle_limite(nature, code, sens)] = n
     return res
 
 
-def limites_propres(cx: sqlite3.Connection, type_id: str) -> dict[str, int]:
-    """Limites posées sur ce type (sans héritage), par clé de propriété : pour l'historique de la fiche du type."""
+def limites_propres(cx: sqlite3.Connection, type_id: str, borne: str = "maximum") -> dict[str, int]:
+    """Bornes posées sur ce type (sans héritage), par clé de propriété : pour l'historique de la fiche du type."""
     trs = _types_relation(cx)
     res = {}
-    for k, maxi in _limites_propres(cx).get(type_id, {}).items():
+    for k, n in _limites_propres(cx, borne).get(type_id, {}).items():
         texte = texte_cle(trs, k)
         if texte:
-            res[texte] = maxi
+            res[texte] = n
     return dict(sorted(res.items()))
+
+
+def _minimum(types, propres, minimums, tid: str | None, k: tuple) -> tuple[int, str | None]:
+    """(« au moins N » qui s'applique au type, modèle qui le pose ; None : la règle seule) : le plus haut de son
+    ascendance, et au moins 1 si la propriété est obligatoire, 0 sinon."""
+    if not tid:
+        return 0, None
+    regle_, ou_regle = _effective(types, propres, tid, k)
+    meilleur, ou = (1, ou_regle) if regle_ == "obligatoire" else (0, None)
+    if regle_ == "obligatoire":
+        for t in _ascendance(types, tid):
+            n = minimums.get(t, {}).get(k)
+            if n is not None and n > meilleur:
+                meilleur, ou = n, t
+    return meilleur, ou
 
 
 def _limite(types, limites, tid: str | None, k: tuple) -> tuple[int | None, str | None]:
@@ -244,6 +261,15 @@ def _trop(cx: sqlite3.Connection, k: tuple, type_id: str, maximum: int) -> int:
                       f"AND {_nombre_sql(sym, sens)} > :m", {"tr": tr, "t": type_id, "m": maximum}).fetchone()[0]
 
 
+def _trop_peu(cx: sqlite3.Connection, k: tuple, type_id: str, minimum: int) -> int:
+    """Nombre de fiches du type ``type_id`` (lui seul) qui ont la propriété, mais moins de ``minimum`` fois
+    (celles qui ne l'ont pas du tout sont déjà comptées par la règle « obligatoire »)."""
+    tr, sens, sym = _parametres(cx, k)
+    n_sql = _nombre_sql(sym, sens)
+    return cx.execute(f"SELECT count(*) FROM objet o WHERE o.type_id = :t AND o.supprime_le IS NULL "
+                      f"AND {n_sql} BETWEEN 1 AND :m - 1", {"tr": tr, "t": type_id, "m": minimum}).fetchone()[0]
+
+
 def verifier_nombre(cx: sqlite3.Connection, objet: str, k: tuple, ajout: int = 1) -> None:
     """Refuse d'ajouter ``ajout`` fois la propriété ``k`` (clé interne) à la fiche si elle dépasserait la limite
     « au plus N » de son modèle."""
@@ -272,16 +298,22 @@ def _nom_fiche(cx: sqlite3.Connection, objet: str) -> str:
     return r[0] if r else objet
 
 
-def limites_en_conflit(cx: sqlite3.Connection, tid: str) -> list[tuple[str, tuple]]:
-    """Limites posées sur ``tid`` ou ses sous-modèles qui ne baissent pas celle d'un parent (inutiles depuis
-    qu'un parent l'a baissée ou que le modèle a été rangé ailleurs) : [(modèle, clé)], à retirer."""
-    types, limites = _types(cx), _limites_propres(cx)
+def limites_en_conflit(cx: sqlite3.Connection, tid: str) -> list[tuple[str, tuple, str]]:
+    """Bornes posées sur ``tid`` ou ses sous-modèles devenues inutiles : un « au plus » qui ne baisse pas celui
+    d'un parent, un « au moins » qui ne monte pas celui d'un parent ou dont la propriété n'est plus obligatoire.
+    [(modèle, clé, « maximum » ou « minimum »)], à retirer."""
+    types, propres = _types(cx), _regles_propres(cx)
+    limites, minimums = _limites_propres(cx), _limites_propres(cx, "minimum")
     res = []
     for t in _descendance(types, tid):
         for k, maxi in limites.get(t, {}).items():
             cap = limite_imposee(types, limites, t, k)[0]
             if cap is not None and maxi >= cap:
-                res.append((t, k))
+                res.append((t, k, "maximum"))
+        for k, mini in minimums.get(t, {}).items():
+            plancher = _minimum(types, propres, minimums, types[t]["parent"], k)[0]
+            if _effective(types, propres, t, k)[0] != "obligatoire" or mini <= plancher:
+                res.append((t, k, "minimum"))
     return res
 
 
@@ -426,16 +458,16 @@ def regles_en_conflit(cx: sqlite3.Connection, tid: str) -> list[tuple[str, tuple
 
 
 def _juger(types, propres, tid: str, famille: list[str], k: tuple, compte, totaux: dict[str, int],
-           limites: dict | None = None, trop=None) -> dict:
+           limites: dict | None = None, trop=None, minimums: dict | None = None, trop_peu=None) -> dict:
     """Règle d'une propriété pour ce type, d'où elle vient, et combien de fiches du type (sous-types compris)
     l'ont et sont en défaut. ``compte(t)`` : nombre de fiches du type ``t`` (lui seul) qui l'ont ; ``trop(t, n)`` :
     nombre de fiches du type ``t`` qui l'ont plus de ``n`` fois (limite « au plus N »)."""
-    limites = limites or {}
+    limites, minimums = limites or {}, minimums or {}
     regle_, ou = _effective(types, propres, tid, k)
     parent = types[tid]["parent"]  # ce qui s'appliquerait sans règle posée ici
     heritee, heritee_de = _effective(types, propres, parent, k) if parent else (PAR_DEFAUT, None)
     n_ont = sum(compte(t) for t in famille)
-    defauts = depasse = 0
+    defauts = depasse = manque = 0
     for t in famille:  # chaque fiche est jugée selon la règle de son propre type
         r_t = _effective(types, propres, t, k)[0]
         if r_t == "interdit":
@@ -446,10 +478,19 @@ def _juger(types, propres, tid: str, famille: list[str], k: tuple, compte, totau
         maxi_t = _limite(types, limites, t, k)[0]
         if maxi_t is not None and trop and compte(t):
             depasse += trop(t, maxi_t)
-    defauts += depasse
+        mini_t = _minimum(types, propres, minimums, t, k)[0]
+        if mini_t > 1 and trop_peu and compte(t):
+            manque += trop_peu(t, mini_t)
+    defauts += depasse + manque
     maxi, maxi_de = _limite(types, limites, tid, k)
     cap, cap_de = _limite(types, limites, parent, k) if parent else (None, None)
-    return {"maximum": maxi, "maximum_propre": limites.get(tid, {}).get(k),
+    mini, mini_de = _minimum(types, propres, minimums, tid, k)
+    plancher, plancher_de = _minimum(types, propres, minimums, parent, k) if parent else (0, None)
+    return {"minimum": mini, "minimum_propre": minimums.get(tid, {}).get(k),
+            "minimum_de": types[mini_de]["code"] if mini_de and mini_de != tid else None,
+            "minimum_impose": plancher, "minimum_impose_de": types[plancher_de]["code"] if plancher_de else None,
+            "trop_peu": manque,
+            "maximum": maxi, "maximum_propre": limites.get(tid, {}).get(k),
             "maximum_de": types[maxi_de]["code"] if maxi_de and maxi_de != tid else None,
             "maximum_impose": cap, "maximum_impose_de": types[cap_de]["code"] if cap_de else None,
             "trop": depasse, "regle": regle_, "propre": propres.get(tid, {}).get(k),
@@ -468,15 +509,16 @@ def modele(cx: sqlite3.Connection, type_code: str) -> dict:
     famille = _descendance(types, tid)
     usages, totaux = _usages(cx, famille), _totaux(cx, famille)
     autres = _usages_proprietes(cx, famille)
-    limites = _limites_propres(cx)
+    limites, minimums = _limites_propres(cx), _limites_propres(cx, "minimum")
     trop = lambda k: (lambda t, n: _trop(cx, k, t, n))
+    peu = lambda k: (lambda t, n: _trop_peu(cx, k, t, n))
     proprietes = []
     for code, libelle in cx.execute("SELECT code, libelle FROM axe ORDER BY libelle"):
         k = ("#axe", code)
         proprietes.append({"lien": AXE + code, "nature": "classement", "code": code, "sens": None,
                            "libelle": libelle, "base": "", "calcule": False, "symetrique": False,
                            **_juger(types, propres, tid, famille, k, lambda t, k=k: autres.get((t, k), 0), totaux,
-                                  limites, trop(k))})
+                                  limites, trop(k), minimums, peu(k))})
     place = ",".join("?" * len(_ascendance(types, tid)))
     for code, libelle, nature in cx.execute(
             f"SELECT code, min(libelle), min(nature) FROM champ WHERE type_id IN ({place}) GROUP BY code "
@@ -485,7 +527,7 @@ def modele(cx: sqlite3.Connection, type_code: str) -> dict:
         proprietes.append({"lien": CHAMP + code, "nature": "champ", "code": code, "sens": None,
                            "libelle": libelle, "valeur": nature, "base": "", "calcule": False, "symetrique": False,
                            **_juger(types, propres, tid, famille, k, lambda t, k=k: autres.get((t, k), 0), totaux,
-                                  limites, trop(k))})
+                                  limites, trop(k), minimums, peu(k))})
     for tr, d in sorted(trs.items(), key=lambda x: x[1]["code"]):
         for sens in (("sortant",) if d["symetrique"] else ("sortant", "entrant")):
             proprietes.append({
@@ -494,7 +536,8 @@ def modele(cx: sqlite3.Connection, type_code: str) -> dict:
                 "base": d["code"].split(":", 1)[0] if ":" in d["code"] else "",
                 "calcule": d["calcule"], "symetrique": d["symetrique"],
                 **_juger(types, propres, tid, famille, (tr, sens),
-                         lambda t, tr=tr, sens=sens: usages.get((t, tr, sens), 0), totaux, limites, trop((tr, sens))),
+                         lambda t, tr=tr, sens=sens: usages.get((t, tr, sens), 0), totaux, limites, trop((tr, sens)),
+                         minimums, peu((tr, sens))),
             })
     parent = types[tid]["parent"]
     return {
@@ -549,6 +592,8 @@ def _liste(cx: sqlite3.Connection, union: str, params: dict, limite: int) -> dic
         f = {"id": r[0], "regle": r[1], "type": r[2], "nom": r[3] or r[0]}
         if r[1] == "trop":  # limite « au plus N » dépassée : combien la fiche en a, et la limite
             f.update(nombre=r[4], maximum=r[5])
+        elif r[1] == "trop_peu":  # « au moins N » pas atteint
+            f.update(nombre=r[4], minimum=r[5])
         fiches.append(f)
     return {"total": total, "fiches": fiches}
 
@@ -606,6 +651,14 @@ def fiches_en_defaut(cx: sqlite3.Connection, type_code: str, lien: str, limite: 
         params[f"lt{i}"], params[f"lm{i}"] = t, maxi
         morceaux.append(f"SELECT o.id, 'trop' AS regle, {n_sql} AS nombre, :lm{i} AS maximum FROM objet o "
                         f"WHERE o.supprime_le IS NULL AND o.type_id = :lt{i} AND {n_sql} > :lm{i}")
+    minimums = _limites_propres(cx, "minimum")
+    for i, t in enumerate(_descendance(types, tid)):  # « au moins N » pas atteint (sans compter les « 0 »)
+        mini = _minimum(types, propres, minimums, t, k)[0]
+        if mini <= 1:
+            continue
+        params[f"pt{i}"], params[f"pm{i}"] = t, mini
+        morceaux.append(f"SELECT o.id, 'trop_peu' AS regle, {n_sql} AS nombre, :pm{i} AS maximum FROM objet o "
+                        f"WHERE o.supprime_le IS NULL AND o.type_id = :pt{i} AND {n_sql} BETWEEN 1 AND :pm{i} - 1")
     if not morceaux:
         return {"total": 0, "fiches": []}
     return _liste(cx, " UNION ALL ".join(morceaux), params, limite)

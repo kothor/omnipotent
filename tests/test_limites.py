@@ -1,4 +1,5 @@
-"""Limites « au plus N » des modèles (cardinalité) : un personnage a au plus une naissance.
+"""Bornes des modèles (cardinalité) : « au plus N » (un personnage a au plus une naissance) et « au moins N »
+(0 = facultative, 1 = obligatoire, 2 ou plus ; un sous-modèle peut seulement le monter).
 
 - la limite est une donnée du modèle (catalogue « limite_propriete », synchronisé), inscrite dans l'historique
   de la fiche du modèle ;
@@ -124,6 +125,42 @@ def test_api_et_ligne_de_commande(tmp_path):
     sortie = subprocess.run([sys.executable, "-m", "omnipotent", "--base", str(base), "modele", "Personnage",
                              "--au-plus", "Personnages:Naissance=1"], capture_output=True, text=True, check=True).stdout
     assert "« Naissance » : facultatif" in sortie and "au plus 1" in sortie
+    sortie = subprocess.run([sys.executable, "-m", "omnipotent", "--base", str(base), "modele", "Personnage",
+                             "--au-moins", "Personnages:Espèce=2"], capture_output=True, text=True, check=True).stdout
+    assert "« Espèce » : obligatoire" in sortie and "au moins 2" in sortie
+
+
+def test_au_moins_suit_la_regle_et_compte_les_fiches_en_defaut(cx):
+    e = ed.Edition(cx, "Kothor")
+    culture = lambda: _prop(modeles.modele(cx, "Personnage"), "Personnages:Culture")
+    assert (culture()["minimum"], culture()["regle"]) == (0, "facultatif")
+    e.limiter("Personnage", minimums={"Personnages:Culture": 1})  # au moins 1 = obligatoire
+    assert (culture()["minimum"], culture()["regle"], culture()["minimum_propre"]) == (1, "obligatoire", None)
+    e.limiter("Personnage", minimums={"Personnages:Culture": 4})
+    c = culture()
+    assert (c["minimum"], c["minimum_propre"], c["trop_peu"]) == (4, 4, 1)  # Talike Panipo en a 3
+    assert modeles.fiches_en_defaut(cx, "Personnage", "Personnages:Culture")["fiches"][0]["minimum"] == 4
+    assert "au moins 4" in ed.historique(cx, "type:Personnage")[0]["resume"]
+    with pytest.raises(ed.ErreurEdition, match="au plus 2 mais au moins 4"):
+        e.limiter("Personnage", {"Personnages:Culture": 2})
+    e.limiter("Personnage", minimums={"Personnages:Culture": 0})  # au moins 0 = facultatif, minimum retiré
+    assert (culture()["minimum"], culture()["regle"], culture()["minimum_propre"]) == (0, "facultatif", None)
+
+
+def test_un_sous_modele_peut_seulement_monter_le_minimum(cx):
+    e = ed.Edition(cx, "Kothor")
+    e.creer_modele("Naissance", "Événement")
+    e.limiter("Événement", minimums={"axe:sorte": 2})
+    p = _prop(modeles.modele(cx, "Naissance"), "axe:sorte")
+    assert (p["regle"], p["minimum"], p["minimum_impose"], p["minimum_de"]) == ("obligatoire", 2, 2, "Événement")
+    with pytest.raises(ed.ErreurEdition, match="peut seulement"):
+        e.limiter("Naissance", minimums={"axe:sorte": 0})
+    with pytest.raises(ed.ErreurEdition, match="seulement monter"):
+        e.limiter("Naissance", minimums={"axe:sorte": 1})
+    e.limiter("Naissance", minimums={"axe:sorte": 3})
+    assert _prop(modeles.modele(cx, "Naissance"), "axe:sorte")["minimum"] == 3
+    e.limiter("Événement", minimums={"axe:sorte": 3})  # le parent rejoint : le minimum du sous-modèle est retiré
+    assert _prop(modeles.modele(cx, "Naissance"), "axe:sorte")["minimum_propre"] is None
 
 
 @pytest.mark.skipif(not shutil.which("node"), reason="node absent")
@@ -131,9 +168,12 @@ def test_colonne_au_plus_dans_l_interface():
     script = (f"const m = await import({json.dumps((SRC / 'modeles.js').as_uri())});"
               "console.log(JSON.stringify([m.lireLimite(''), m.lireLimite(' 2 '), m.lireLimite('0').erreur ? 'e' : '',"
               "m.lireLimite('1.5').erreur ? 'e' : '', m.lireLimite('3', 2).erreur ? 'e' : '',"
+              "m.lireLimite('-1').limite, m.lireLimite('0', null, 1).limite, m.lireLimite('1', null, 2).limite,"
+              "m.lireMinimum('-3').minimum, m.lireMinimum('').minimum, m.lireMinimum('1', 2).erreur ? 'e' : '',"
               "m.limiteGrise({maximum: 2}), m.limiteGrise({maximum: null}),"
               "m.montree({fiches: 0, defauts: 0, regle: 'facultatif', maximum_propre: 1, lien: 'x'})]));")
     sortie = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True, check=True)
-    assert json.loads(sortie.stdout) == [{"limite": None}, {"limite": 2}, "e", "e", "e", "2", "∞", True]
+    assert json.loads(sortie.stdout) == [{"limite": None}, {"limite": 2}, "e", "e", "e", None, None, None,
+                                         0, None, "e", "2", "∞", True]
     page = (SRC / "Modele.svelte").read_text(encoding="utf-8")
-    assert "limiterModele" in page and "Au plus" in page and "en a ${f.nombre}" in page
+    assert "limiterModele" in page and "Au plus" in page and "Au moins" in page and "en a ${f.nombre}" in page
