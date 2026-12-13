@@ -898,6 +898,113 @@ def types_relation_proposes(cx: sqlite3.Connection, ref: str) -> list[dict]:
     return liste
 
 
+DOMINANT = 0.9  # part des liens existants au-delà de laquelle un type de lien est choisi sans question
+
+
+def deviner_type_lien(cx: sqlite3.Connection, ref: str, cible_ref: str,
+                      proposes: list[dict] | None = None) -> dict:
+    """Type de lien à prendre pour lier la fiche ``ref`` à ``cible_ref``, d'après les liens qui existent déjà.
+
+    On regarde ce que les fiches du même type (famille) font d'habitude vers des fiches qui ressemblent le plus à
+    la cible : même sous-type et même sorte (« Naissance de Makhno » : Événement ponctuel, sorte Naissance),
+    puis même sorte, puis même sous-type, puis même type racine ; le premier niveau qui a des liens décide.
+    Un type de lien qui fait au moins ``DOMINANT`` des liens de ce niveau est choisi ; s'il n'y en a qu'un, aussi.
+    Les liens que Notion avait en double (A → B et B → A, ex. Naissance + Histoire:Personnages) ne comptent que
+    dans le sens où la fiche les porte, pour ne pas faire croire à un choix.
+
+    Renvoie {"relation": code ou "", "possibles": [{code, libelle, n}], "selon": niveau retenu}. ``possibles``
+    vide : aucun lien connu vers ce genre de fiche (l'interface propose alors tous les types)."""
+    o, c = resoudre(cx, ref), resoudre(cx, cible_ref)
+    if proposes is None:
+        proposes = [t for t in types_relation_proposes(cx, o) if not t.get("calcule")]
+    permis = {t["code"]: t for t in proposes}
+    type_o = cx.execute("SELECT type_id FROM objet WHERE id=?", (o,)).fetchone()[0]
+    type_c = cx.execute("SELECT type_id FROM objet WHERE id=?", (c,)).fetchone()[0]
+    famille_c = set(_sous_types(cx, ascendance(cx, type_c)[-1]))
+    sortes = _sortes_de(cx, c)
+    nomme = _nomme(nom_principal(cx, o), nom_principal(cx, c))
+    profil = _profil_liens(cx, ascendance(cx, type_o)[-1])
+    # du plus précis au plus large ; le nom ne compte que tant que la sorte compte
+    niveaux = [("sous-type, sorte et nom", lambda t, so, nm: t == type_c and so == sortes and nm == nomme),
+               ("sorte et nom", lambda t, so, nm: t in famille_c and so == sortes and nm == nomme),
+               ("sous-type et sorte", lambda t, so, nm: t == type_c and so == sortes),
+               ("sorte", lambda t, so, nm: t in famille_c and so == sortes),
+               ("sous-type", lambda t, so, nm: t == type_c),
+               ("type", lambda t, so, nm: t in famille_c)]
+    for selon, garde in niveaux:
+        if "sorte" in selon and not sortes:
+            continue
+        comptes: dict[str, int] = {}
+        for code, t, so, nm, n in profil:
+            if code in permis and garde(t, so, nm):
+                comptes[code] = comptes.get(code, 0) + n
+        if not comptes:
+            continue
+        possibles = sorted(({"code": k, "libelle": permis[k]["libelle"], "n": n} for k, n in comptes.items()),
+                           key=lambda x: (-x["n"], x["libelle"]))
+        total = sum(x["n"] for x in possibles)
+        relation = possibles[0]["code"] if possibles[0]["n"] >= DOMINANT * total else ""
+        return {"relation": relation, "possibles": possibles, "selon": selon}
+    return {"relation": "", "possibles": [], "selon": ""}
+
+
+_PROFILS: dict = {}
+
+
+def _sortes(cx: sqlite3.Connection) -> dict[str, frozenset]:
+    """Termes de l'axe « sorte » de chaque fiche (ex. « Naissance » pour « Naissance de Makhno »)."""
+    par_objet: dict[str, set] = {}
+    for o, t in cx.execute("SELECT k.objet_id, k.terme_id FROM classement k JOIN terme te ON te.id = k.terme_id "
+                           "JOIN axe x ON x.id = te.axe_id WHERE x.code = 'sorte'"):
+        par_objet.setdefault(o, set()).add(t)
+    return {o: frozenset(v) for o, v in par_objet.items()}
+
+
+def _nomme(nom: str, autre: str) -> bool:
+    """La fiche ``autre`` porte-t-elle le nom de la fiche (« Naissance de Makhno » pour « Nestor Makhno »,
+    « Fondation du Parti X » pour « Parti X ») : le nom entier, ou son dernier mot d'au moins 4 lettres."""
+    a, b = _sans_accents(nom), _sans_accents(autre)
+    if len(a) >= 3 and a in b:
+        return True
+    mots = [m for m in re.findall(r"[^\W_]+", a) if len(m) >= 4]
+    return bool(mots) and re.search(r"\b" + re.escape(mots[-1]) + r"\b", b) is not None
+
+
+def _sortes_de(cx: sqlite3.Connection, o: str) -> frozenset:
+    return frozenset(r[0] for r in cx.execute(
+        "SELECT k.terme_id FROM classement k JOIN terme te ON te.id = k.terme_id JOIN axe x ON x.id = te.axe_id "
+        "WHERE k.objet_id = ? AND x.code = 'sorte'", (o,)))
+
+
+def _profil_liens(cx: sqlite3.Connection, racine: str) -> list[tuple[str, str, frozenset, bool, int]]:
+    """Liens des fiches de la famille ``racine`` : (code, « ~code » pour un lien qui arrive ; sous-type de
+    l'autre fiche ; ses sortes ; porte-t-elle le nom de la fiche ; nombre). Un lien qui arrive alors que la
+    fiche lie déjà l'autre fiche (paire en double venue de Notion) n'est pas compté. Gardé en mémoire tant que
+    les liens et les classements ne changent pas."""
+    cle = (cx.execute("PRAGMA database_list").fetchone()[2], *cx.execute("SELECT count(*), max(id) FROM relation").fetchone(),
+           *cx.execute("SELECT count(*), max(id) FROM classement").fetchone())
+    if _PROFILS.get(racine, (None,))[0] == cle:
+        return _PROFILS[racine][1]
+    famille = _sous_types(cx, racine)
+    marques = ",".join("?" * len(famille))
+    sortes = _sortes(cx)
+    noms = dict(cx.execute("SELECT objet_id, texte FROM nom WHERE sorte = 'principal'"))
+    comptes: dict[tuple, int] = {}
+    sans_doublon = (" AND NOT t.symetrique AND NOT EXISTS (SELECT 1 FROM relation q "
+                    "WHERE q.source_id = s.id AND q.cible_id = a.id)")
+    for prefixe, ici, autre, en_plus in (("", "source_id", "cible_id", ""),
+                                         (INVERSE, "cible_id", "source_id", sans_doublon)):
+        for code, s, a, t in cx.execute(
+                f"SELECT t.code, s.id, a.id, a.type_id FROM objet s JOIN relation r ON r.{ici} = s.id "
+                f"JOIN objet a ON a.id = r.{autre} JOIN type_relation t ON t.id = r.type_relation_id "
+                f"WHERE s.type_id IN ({marques}){en_plus}", famille):
+            k = (prefixe + code, t, sortes.get(a, frozenset()), _nomme(noms.get(s, ""), noms.get(a, "")))
+            comptes[k] = comptes.get(k, 0) + 1
+    profil = [(*k, n) for k, n in comptes.items()]
+    _PROFILS[racine] = (cle, profil)
+    return profil
+
+
 def _cibles_par_type_relation(cx: sqlite3.Connection, types_ici: list[str],
                               entrants: bool = False) -> dict[str, list[dict]]:
     """Pour les fiches de ces types : vers quels types (racines) mène chaque type de relation, et combien.

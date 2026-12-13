@@ -1,0 +1,1 @@
+- Type de lien deviné d'après la fiche visée (demandé par Kothor) : en ajoutant un lien, omnipotent regarde le sous-type, la sorte et le titre de la fiche choisie (« Naissance de Makhno » → Naissance, « Fondation du PCF » → Apparition) ; il ne demande le type que s'il reste vraiment plusieurs possibilités.

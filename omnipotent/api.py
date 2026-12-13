@@ -384,6 +384,10 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
         c = cx()
         return ed.historique(c, ed.resoudre(c, ref))
 
+    @app.get("/api/objets/{ref}/type-lien")
+    def type_lien(ref: str, cible: str):
+        return ed.deviner_type_lien(cx(), ref, cible)  # d'après le sous-type et la sorte de la fiche visée
+
     @app.get("/api/objets/{ref}/types-relation")
     def types_relation(ref: str):
         return ed.types_relation_proposes(cx(), ref)  # selon le modèle du type de la fiche

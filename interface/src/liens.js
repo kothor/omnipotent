@@ -53,3 +53,12 @@ export function fusionnerResultats(termes, fiches) {
   }
   return res;
 }
+
+// Le lien à ajouter d'après la réponse du serveur (/api/objets/{id}/type-lien), qui regarde le sous-type et la
+// sorte de la fiche visée (« Naissance de Makhno » → Naissance) : son type s'il l'a trouvé, sinon à choisir
+// parmi les types qu'il a vus (ou, s'il n'en a vu aucun, ceux que donne nouveauLien).
+export function lienDevine(types, cible, devine) {
+  if (!devine?.possibles?.length) return nouveauLien(types, "", cible);
+  const possibles = devine.possibles.map((p) => types.find((t) => t.code === p.code) ?? p);
+  return { relation: devine.relation, cible, possibles, aChoisir: !devine.relation };
+}
