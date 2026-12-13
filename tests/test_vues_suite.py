@@ -186,6 +186,7 @@ def test_migration_pastille_en_place_sans_tout_relire(tmp_path, monkeypatch):
     monkeypatch.setattr(b, "migrations", lambda: [m for m in toutes if m[0] < 7])  # ancienne version du code
     import omnipotent.organisation as org
     monkeypatch.setattr(org, "poser_pastilles", lambda cx, p: 0)
+    monkeypatch.setattr(org, "poser_calculs", lambda cx, c: 0)  # ni les liens calculés (0008)
     cx = b.ouvrir(tmp_path / "cloud.db")
     importer(cx, Export(ICI / "echantillon"))
     _concepts(cx)
@@ -265,6 +266,7 @@ def test_migration_par_plusieurs_requetes_a_la_fois_sans_verrouiller_la_base(tmp
     toutes = b.migrations()
     monkeypatch.setattr(b, "migrations", lambda: [m for m in toutes if m[0] < 7])
     monkeypatch.setattr(org, "poser_pastilles", lambda cx, p: 0)
+    monkeypatch.setattr(org, "poser_calculs", lambda cx, c: 0)  # ni les liens calculés (0008)
     base = tmp_path / "o.db"
     c = b.ouvrir(base)
     importer(c, Export(ICI / "echantillon"))

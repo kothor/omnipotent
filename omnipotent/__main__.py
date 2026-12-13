@@ -113,6 +113,7 @@ def main(argv: list[str] | None = None) -> int:
                   else "Catégories déjà rangées.")
             print(f"Types de lien datés : {r['roles']}")
             print(f"Libellés de lien changés : {r['libelles']}")
+            print(f"Liens calculés déclarés : {r['calculs']}")
             print(f"Encarts de types changés : {r['encarts']}")
             print(f"Pastilles d'univers posées : {r['pastilles']}")
             return 0
@@ -307,7 +308,7 @@ def _interface(a) -> int:
 
 COMMANDES_EDITION = {"chercher", "lire", "types", "champs", "types-relation", "termes", "historique",
                      "creer", "modifier", "lier", "delier", "supprimer", "restaurer", "corbeille",
-                     "calendriers", "calendrier", "date"}
+                     "calendriers", "calendrier", "date", "recalculer"}
 
 
 def _commandes_edition(sous) -> None:
@@ -370,6 +371,8 @@ def _commandes_edition(sous) -> None:
         c.add_argument("objet")
         c.add_argument("--auteur", default="Claude")
     ajouter("corbeille", "fiches supprimées")
+    ajouter("recalculer", "recalculer les liens calculés (lieu de naissance, lieu de mort…)").add_argument(
+        "--auteur", default="Claude")
     ajouter("calendriers", "calendriers déclarés et univers qui les utilisent")
     c = ajouter("calendrier", "créer ou modifier un calendrier, le donner à des univers")
     c.add_argument("nom")
@@ -468,6 +471,11 @@ def _edition(a) -> int:
         elif a.commande == "restaurer":
             o = e.restaurer(a.objet)
             texte = f"Restauré : {o}"
+        elif a.commande == "recalculer":
+            n = e.recalculer()
+            print(json.dumps({"fiches_changees": n}) if a.json else
+                  f"Liens calculés : {n} fiche(s) changée(s)." if n else "Liens calculés : tout était déjà juste.")
+            return 0
         elif a.commande == "calendrier":
             texte_def = Path(a.definition_fichier).read_text(encoding="utf-8") if a.definition_fichier else a.definition
             try:

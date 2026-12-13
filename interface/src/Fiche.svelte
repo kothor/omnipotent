@@ -411,7 +411,7 @@
       <div class="outils">
         <select bind:value={nouveauLien.relation}>
           <option value="">Type de lien…</option>
-          {#each typesRelation as t}<option value={t.code}>{t.libelle} ({t.code})</option>{/each}
+          {#each typesRelation.filter((t) => !t.calcule) as t}<option value={t.code}>{t.libelle} ({t.code})</option>{/each}
         </select>
         {#if nouveauLien.cible}
           <span class="puce">{nouveauLien.cible.nom}<button class="x" onclick={() => (nouveauLien.cible = null)}>×</button></span>

@@ -79,6 +79,12 @@ CONFIG = {
         "Géographie:Fin": "fin",
         "Histoire:Géographie": "lieu",  # lieu d'un événement
     },
+    # liens calculés (comme les « rollups » de Notion) : le chemin de liens qui donne leurs cibles ;
+    # tenus à jour tout seuls, ils ne se saisissent pas (voir omnipotent/calculs.py)
+    "liens_calcules": {
+        "Personnages:Lieu de naissance": ["Personnages:Naissance", "Histoire:Géographie"],
+        "Personnages:Lieu de mort": ["Personnages:Mort", "Histoire:Géographie"],
+    },
     # libellés des liens, à l'endroit et à l'envers (le nom de colonne Notion reste dans le code du lien) ;
     # None garde le libellé lu dans Notion
     "libelles_liens": {

@@ -15,7 +15,7 @@ import sqlite3
 import unicodedata
 import uuid
 
-from omnipotent import calendriers
+from omnipotent import calculs, calendriers
 from omnipotent.organisation import AXE_UNIVERS, descendants
 from omnipotent.temps import Instant, formater_date
 
@@ -745,17 +745,18 @@ def lister_types_relation(cx: sqlite3.Connection, pour: str | None = None) -> li
     if pour:  # compter d'abord les liens des objets de ce type (index), puis nommer les types de relation
         type_id = cx.execute("SELECT type_id FROM objet WHERE id=?", (resoudre(cx, pour),)).fetchone()[0]
         types = _sous_types(cx, ascendance(cx, type_id)[-1])  # toute la famille du type (racine comprise)
-        sql = ("SELECT t.code, t.libelle, t.libelle_inverse, t.symetrique, u.n FROM "
+        sql = ("SELECT t.code, t.libelle, t.libelle_inverse, t.symetrique, u.n, t.calcul FROM "
                "(SELECT r.type_relation_id, count(*) AS n FROM objet s JOIN relation r ON r.source_id = s.id "
                f" WHERE s.type_id IN ({','.join('?' * len(types))}) GROUP BY r.type_relation_id) u "
                "JOIN type_relation t ON t.id = u.type_relation_id ORDER BY t.code")
         params: list = types
     else:
-        sql = ("SELECT t.code, t.libelle, t.libelle_inverse, t.symetrique, count(r.id) FROM type_relation t "
+        sql = ("SELECT t.code, t.libelle, t.libelle_inverse, t.symetrique, count(r.id), t.calcul FROM type_relation t "
                "LEFT JOIN relation r ON r.type_relation_id = t.id GROUP BY t.id ORDER BY t.code")
         params = []
-    return [{"code": r[0], "libelle": r[1], "libelle_inverse": r[2], "symetrique": bool(r[3]), "usages": r[4]}
-            for r in cx.execute(sql, params)]
+    # « calcule » : lien calculé (voir omnipotent/calculs.py), qui ne se saisit pas à la main
+    return [{"code": r[0], "libelle": r[1], "libelle_inverse": r[2], "symetrique": bool(r[3]), "usages": r[4],
+             "calcule": bool(r[5])} for r in cx.execute(sql, params)]
 
 
 def lister_termes(cx: sqlite3.Connection, axe: str) -> list[str]:
@@ -866,8 +867,19 @@ class Edition:
         return {"type": f["type"], "noms": f["noms"], "etat_redaction": f["etat_redaction"],
                 "supprimee": bool(f["supprime_le"]),
                 "champs": f["champs"], "classements": f["classements"], "note": f["note"],
-                "relations": {k: [x["id"] for x in g["objets"]] for k, g in f["relations"].items()},
+                "relations": self._liens_sortants(o),
                 "citations": [[c["source_id"], c["localisation"]] for c in f["citations"]]}
+
+    def _liens_sortants(self, o: str) -> dict[str, list[str]]:
+        """Tous les liens sortants par libellé, même ceux que la fiche range ailleurs (le lieu de mort est
+        affiché avec la mort) : un changement de lieu calculé se voit ainsi dans l'historique."""
+        res: dict[str, list[str]] = {}
+        for libelle, cible in self.cx.execute(
+                "SELECT t.libelle, r.cible_id FROM relation r JOIN type_relation t ON t.id = r.type_relation_id "
+                "JOIN objet x ON x.id = r.cible_id WHERE r.source_id=? AND x.supprime_le IS NULL "
+                "ORDER BY t.libelle, r.ordre, r.id", (o,)):
+            res.setdefault(libelle, []).append(cible)
+        return res
 
     def _historiser(self, o: str, action: str, avant: dict | None, apres: dict | None) -> None:
         dump = lambda x: None if x is None else json.dumps(x, ensure_ascii=False, sort_keys=True)
@@ -889,6 +901,37 @@ class Edition:
             "INSERT INTO recherche (objet_id, noms, note) SELECT ?, "
             "(SELECT group_concat(texte, ' ') FROM nom WHERE objet_id=?), "
             "coalesce((SELECT markdown FROM note WHERE objet_id=?), '')", (o, o, o))
+
+    def _pas_calcule(self, tr: str) -> None:
+        r = self.cx.execute("SELECT libelle, calcul FROM type_relation WHERE id=?", (tr,)).fetchone()
+        if r and r[1]:
+            chemin = " puis ".join(f"« {x} »" for x in json.loads(r[1]))
+            raise ErreurEdition(f"« {r[0]} » se calcule tout seul (en suivant {chemin}) : "
+                                "modifier plutôt ces liens-là")
+
+    def _recalculer(self, a_refaire: dict[str, set[str]], deja_historisee: str | None = None) -> int:
+        """Remet d'accord les liens calculés des fiches ``a_refaire`` ({lien calculé: fiches}).
+
+        Chaque fiche changée reçoit une entrée d'historique (sauf ``deja_historisee``, dont l'opération en
+        cours écrit l'historique). Renvoie le nombre de fiches changées."""
+        chemins = calculs.chemins(self.cx)
+        par_fiche: dict[str, list[str]] = {}
+        for calcule, fiches in a_refaire.items():
+            for o in fiches:
+                par_fiche.setdefault(o, []).append(calcule)
+        changees = 0
+        for o in sorted(par_fiche):
+            ecarts = [(c, *calculs.ecart(self.cx, o, c, chemins[c])) for c in par_fiche[o]]
+            ecarts = [e for e in ecarts if e[1] or e[2]]
+            if not ecarts:
+                continue
+            avant = self._etat(o) if o != deja_historisee else None
+            for calcule, ajouts, retraits in ecarts:
+                calculs.appliquer(self.cx, o, calcule, ajouts, retraits)
+            if avant is not None:
+                self._historiser(o, "modification", avant, self._etat(o))
+            changees += 1
+        return changees
 
     def _pas_supprime(self, o: str) -> None:
         if self.cx.execute("SELECT supprime_le FROM objet WHERE id=?", (o,)).fetchone()[0]:
@@ -1106,6 +1149,7 @@ class Edition:
             self._pas_supprime(s)
             self._pas_supprime(c)
             tr, inverse = self._type_relation(type_ref, s)
+            self._pas_calcule(tr)
             if inverse:
                 s, c = c, s
             sym = self.cx.execute("SELECT symetrique FROM type_relation WHERE id=?", (tr,)).fetchone()[0]
@@ -1120,6 +1164,7 @@ class Edition:
             rid = self.cx.execute("INSERT INTO relation (type_relation_id, source_id, cible_id, ordre) "
                                   "VALUES (?,?,?,?)", (tr, s, c, ordre)).lastrowid
             self._citer("relation", str(rid), list(sources), extrait)
+            self._recalculer(calculs.concernes(self.cx, s, tr), deja_historisee=s)
             self._historiser(s, "modification", avant, self._etat(s))
             return s
         return self._transaction(faire)
@@ -1128,6 +1173,7 @@ class Edition:
         def faire() -> str:
             s, c = resoudre(self.cx, source_ref), resoudre(self.cx, cible_ref)
             tr, inverse = self._type_relation(type_ref, s)
+            self._pas_calcule(tr)
             if inverse:
                 s, c = c, s
             avant = self._etat(s)
@@ -1140,6 +1186,7 @@ class Edition:
             for rid in ids:
                 self.cx.execute("DELETE FROM citation WHERE cible_table='relation' AND cible_id=?", (str(rid),))
                 self.cx.execute("DELETE FROM relation WHERE id=?", (rid,))
+            self._recalculer(calculs.concernes(self.cx, s, tr), deja_historisee=s)
             self._historiser(s, "modification", avant, self._etat(s))
             return s
         return self._transaction(faire)
@@ -1151,6 +1198,7 @@ class Edition:
             self._pas_supprime(o)
             avant = self._etat(o)
             self.cx.execute(f"UPDATE objet SET supprime_le={MAINTENANT} WHERE id=?", (o,))
+            self._recalculer(calculs.concernes(self.cx, o), deja_historisee=o)
             self._historiser(o, "suppression", avant, self._etat(o))
             return o
         return self._transaction(faire)
@@ -1163,8 +1211,20 @@ class Edition:
                 raise ErreurEdition(f"« {nom_principal(self.cx, o)} » n'est pas dans la corbeille")
             avant = self._etat(o)
             self.cx.execute("UPDATE objet SET supprime_le=NULL WHERE id=?", (o,))
+            self._recalculer(calculs.concernes(self.cx, o), deja_historisee=o)
             self._historiser(o, "restauration", avant, self._etat(o))
             return o
+        return self._transaction(faire)
+
+    def recalculer(self) -> int:
+        """Recalcule tous les liens calculés de la base (après avoir déclaré un nouveau calcul, par exemple).
+        Renvoie le nombre de fiches changées."""
+        def faire() -> int:
+            a_refaire: dict[str, set[str]] = {}
+            for calcule, chemin in calculs.chemins(self.cx).items():
+                a_refaire[calcule] = {r[0] for r in self.cx.execute(
+                    "SELECT source_id FROM relation WHERE type_relation_id IN (?,?)", (chemin[0], calcule))}
+            return self._recalculer(a_refaire)
         return self._transaction(faire)
 
     def calendrier(self, nom: str, definition: dict | None = None, pour: list[str] = (),
