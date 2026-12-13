@@ -225,22 +225,29 @@ ul.arbre-modeles { list-style: none; padding: 0; line-height: 1.7; }
 .ecran-modeles section.detail-modele { flex: 1; min-width: 0; }
 .detail-modele .titre-modele { margin: 0 0 4px; font-size: 1.6em; }
 .detail-modele .chemin { margin: 0; }
-.bloc-regle { margin: 18px 0; padding: 8px 14px; border-left: 4px solid var(--bord); border-radius: 4px; background: #fff; }
+.bloc-regle { margin: 14px 0; padding: 8px 14px 10px; border: 1px solid var(--bord); border-left: 4px solid var(--bord);
+  border-radius: 6px; background: var(--panneau); }
 .bloc-regle.obligatoire { border-left-color: #c47a1a; }
 .bloc-regle.facultatif { border-left-color: var(--ok); }
 .bloc-regle.interdit { border-left-color: var(--erreur); }
-.bloc-regle h3 { margin: 4px 0 8px; font-size: 1.05em; }
+.bloc-regle.survol { outline: 2px dashed var(--accent); background: var(--accent-clair); }
+.bloc-regle h3 { margin: 4px 0 6px; font-size: 1.05em; }
 .bloc-regle h3 .discret { font-weight: normal; font-size: 0.85em; margin-left: 6px; }
-.bloc-regle ul { list-style: none; padding: 0; margin: 0; }
-.bloc-regle li.propriete { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 5px 0; border-top: 1px solid var(--panneau); }
-.bloc-regle li.propriete .nom { font-weight: 600; min-width: 200px; }
-.bloc-regle li.propriete.heritee .nom { font-weight: normal; color: var(--discret); }
-.bloc-regle li.propriete .origine { color: var(--discret); font-size: 0.85em; min-width: 150px; }
-.bloc-regle li.propriete .choix { display: inline-flex; gap: 2px; }
-.bloc-regle li.propriete .choix button { font-size: 0.8em; padding: 2px 8px; }
-.bloc-regle li.propriete .choix button.actif { background: var(--accent-clair); border-color: var(--accent); color: var(--accent); opacity: 1; }
-.bloc-regle li.propriete .compte { font-size: 0.85em; }
-.bloc-regle li.propriete .fiches-defaut { flex-basis: 100%; padding: 4px 12px; background: var(--panneau); border-radius: 4px; }
+.ligne-propriete { display: grid; grid-template-columns: minmax(220px, 1fr) 260px 80px 170px; align-items: center;
+  gap: 0 12px; padding: 4px 6px; border-top: 1px solid var(--bord); border-radius: 3px; cursor: grab; }
+.ligne-propriete:hover { background: var(--fond); }
+.ligne-propriete.entete { cursor: default; font-size: 0.8em; border-top: none; padding-bottom: 2px; }
+.ligne-propriete.entete:hover { background: none; }
+.ligne-propriete.glissee { opacity: 0.4; }
+.ligne-propriete .nom { font-weight: 600; }
+.ligne-propriete.heritee .nom { font-weight: normal; color: var(--discret); }
+.ligne-propriete .poignee { color: var(--bord); margin-right: 6px; }
+.ligne-propriete:hover .poignee { color: var(--discret); }
+.ligne-propriete .origine { color: var(--discret); font-size: 0.85em; }
+.ligne-propriete .nombre { text-align: right; font-variant-numeric: tabular-nums; }
+.ligne-propriete .fiches-defaut { grid-column: 1 / -1; padding: 4px 12px; background: var(--fond); border-radius: 4px; cursor: default; }
 .bloc-regle .vide { margin: 0; }
+.bloc-regle button.replier { margin-top: 6px; font-size: 0.85em; }
+.detail-modele .aide-glisser { margin: 4px 0 0; font-size: 0.85em; }
 .ajout-propriete { margin: 12px 0 30px; }
 .ajout-propriete input { min-width: 320px; }

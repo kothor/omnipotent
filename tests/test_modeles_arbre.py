@@ -242,3 +242,19 @@ def test_un_sous_modele_ne_peut_que_durcir_une_regle_heritee(cx):
     e.regler_liens("Libre", {"axe:sorte": "interdit"})
     e.deplacer_modele("Libre", "Naissance")  # sous Naissance, la sorte est obligatoire
     assert modeles.regle(cx, "Libre", "axe:sorte") == "obligatoire"
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node absent")
+def test_glisser_une_propriete_d_un_bloc_a_l_autre():
+    """Plus de boutons : on glisse la ligne dans un autre bloc, sauf vers un bloc que le parent interdit."""
+    libre = {"regle": "facultatif", "imposee": None}
+    imposee = {"regle": "obligatoire", "imposee": "obligatoire"}
+    script = (f"const m = await import({json.dumps((SRC / 'modeles.js').as_uri())});"
+              f"const L = {json.dumps(libre)}, I = {json.dumps(imposee)};"
+              "console.log(JSON.stringify([m.deposable(L, 'obligatoire'), m.deposable(L, 'facultatif'),"
+              " m.deposable(I, 'facultatif'), m.deposable(I, 'interdit'), m.deposable(null, 'interdit')]));")
+    sortie = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True, check=True)
+    assert json.loads(sortie.stdout) == [True, False, False, False, False]
+    page = (SRC / "Modele.svelte").read_text(encoding="utf-8")
+    assert "ondrop" in page and "draggable" in page and ">Fiches<" in page
+    assert "Obligatoire</button>" not in page  # plus de boutons de règle

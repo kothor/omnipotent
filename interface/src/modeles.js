@@ -37,17 +37,19 @@ export function montree(p, ajoutees = []) {
 export function blocs(liens, ajoutees = []) {
   const res = Object.fromEntries(CHOIX.map((c) => [c, []]));
   const caches = Object.fromEntries(CHOIX.map((c) => [c, 0]));
+  const masquees = Object.fromEntries(CHOIX.map((c) => [c, []]));
   for (const p of liens) {
     if (montree(p, ajoutees)) res[p.regle].push({ ...p });
-    else caches[p.regle]++;
+    else { caches[p.regle]++; masquees[p.regle].push(p); }
   }
+  for (const c of CHOIX) masquees[c].sort((a, b) => a.libelle.localeCompare(b.libelle, "fr"));
   const vus = {};
   for (const c of CHOIX) for (const p of res[c]) vus[p.libelle] = (vus[p.libelle] ?? 0) + 1;
   for (const c of CHOIX) {
     for (const p of res[c]) if (vus[p.libelle] > 1 && p.base) p.precision = p.base;
     res[c].sort((a, b) => b.defauts - a.defauts || b.fiches - a.fiches || a.libelle.localeCompare(b.libelle, "fr"));
   }
-  return { ...res, caches };
+  return { ...res, caches, masquees };
 }
 
 // « + Ajouter une propriété » : les propriétés pas encore montrées dont le nom contient le texte (15 au plus).
@@ -55,4 +57,9 @@ export function aAjouter(liens, ajoutees = [], texte = "") {
   const f = simple(texte.trim());
   return liens.filter((p) => !montree(p, ajoutees) && (!f || simple(p.libelle).includes(f) || simple(p.code).includes(f)))
     .sort((a, b) => a.libelle.localeCompare(b.libelle, "fr")).slice(0, 15);
+}
+
+// Glisser une propriété dans un bloc : permis si la règle change et que le parent ne l'impose pas autrement.
+export function deposable(p, regle) {
+  return !!p && p.regle !== regle && (!p.imposee || p.imposee === regle);
 }
