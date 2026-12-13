@@ -1,1 +1,0 @@
-- Images de l'export Notion (demandé par Kothor) : un réimport joint aux fiches les images de leur page Notion (captures de cartes…), rangées avec les données et affichées dans l'encart ; leur ligne quitte la note.
