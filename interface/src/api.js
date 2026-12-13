@@ -36,6 +36,7 @@ export const api = {
   tousTypesRelation: () => appel("GET", "/api/types-relation"),
   creer: (d) => appel("POST", "/api/objets", d),
   modifier: (id, d) => appel("PATCH", `/api/objets/${encodeURIComponent(id)}`, d),
+  enregistrer: (id, d) => appel("POST", `/api/objets/${encodeURIComponent(id)}/enregistrer`, d),
   lier: (id, d) => appel("POST", `/api/objets/${encodeURIComponent(id)}/liens`, d),
   delier: (id, d) => appel("POST", `/api/objets/${encodeURIComponent(id)}/liens/retirer`, d),
   colonnes: (type) => appel("GET", `/api/types/${encodeURIComponent(type)}/colonnes`),

@@ -94,6 +94,12 @@ class Lien(BaseModel):
     extrait: str | None = None
 
 
+class Enregistrement(Modification):
+    """Un « Enregistrer » du mode Modifier : les changements de la fiche et ceux de ses liens, d'un bloc."""
+    lier: list[Lien] = []
+    delier: list[Lien] = []
+
+
 class Tableau(BaseModel):
     type: str
     colonnes: list[dict] | None = None
@@ -377,6 +383,15 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
             ref, nom=d.nom, alias=d.alias, retirer_alias=d.retirer_alias, note=d.note, ajout_note=d.ajout_note,
             champs=d.champs, retirer_champs=d.retirer_champs, classer=d.classer, declasser=d.declasser,
             etat=d.etat, type_code=d.type, sources=d.sources, extrait=d.extrait, creer_champ=d.creer_champ))
+        return {"id": o}
+
+    @app.post("/api/objets/{ref}/enregistrer")
+    def enregistrer(ref: str, d: Enregistrement):
+        modif = d.model_dump(exclude={"lier", "delier"}, exclude_defaults=True)
+        if "type" in modif:
+            modif["type_code"] = modif.pop("type")
+        o = ecrire(lambda e: e.enregistrer(ref, modif, [x.model_dump() for x in d.lier],
+                                           [x.model_dump() for x in d.delier]))
         return {"id": o}
 
     @app.post("/api/objets/{ref}/liens")

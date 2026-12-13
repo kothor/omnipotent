@@ -85,6 +85,8 @@
       nom: f.noms[0]?.texte ?? "", alias: "", etat: f.etat_redaction, note: f.note,
       champs: Object.fromEntries(f.champs.map((c) => [c.champ, c.valeur])),
       axe: "", terme: "", source: "", extrait: "", calendriers: {}, initiaux: {},
+      // classements et liens changés : rien n'est écrit avant « Enregistrer » (« Annuler » les oublie)
+      aClasser: [], aDeclasser: [], aRetirerAlias: [], aLier: [], aDelier: [],
     };
     edition = true;
     const [c, a, t] = await Promise.all([api.champs(f.type), api.axes(), api.typesRelation(id)]);
@@ -125,6 +127,7 @@
     const d = { sources: form.source.trim() ? [form.source.trim()] : [], extrait: form.extrait.trim() || null };
     if (form.nom !== (f.noms[0]?.texte ?? "")) d.nom = form.nom;
     if (form.alias.trim()) d.alias = [form.alias.trim()];
+    if (form.aRetirerAlias.length) d.retirer_alias = form.aRetirerAlias;
     if (form.etat !== f.etat_redaction) d.etat = form.etat;
     if (form.note !== f.note) d.note = form.note;
     const avant = Object.fromEntries(f.champs.map((c) => [c.champ, c.valeur]));
@@ -136,19 +139,60 @@
       if (texte) d.champs[k] = cal && !/^gr[ée]gorien$/i.test(cal) ? `${cal}:${texte}` : texte;
       else if (avant[k] !== undefined) d.retirer_champs.push(k);
     }
-    action(async () => { await api.modifier(id, d); edition = false; }, "Modifications enregistrées.");
+    d.classer = form.aClasser.map((c) => c.ref);
+    d.declasser = form.aDeclasser;
+    d.delier = form.aDelier.map((x) => ({ relation: x.relation, cible: x.cible }));
+    d.lier = form.aLier.map((x) => ({ relation: x.relation, cible: x.cible.id, sources: d.sources, extrait: d.extrait }));
+    if (!enAttente.length && !d.sources.length) { edition = false; return; }  // rien de changé : on referme
+    // tout part d'un bloc : si une partie est refusée, rien n'est écrit et le formulaire reste ouvert
+    action(async () => { await api.enregistrer(id, d); edition = false; signaler(); }, "Modifications enregistrées.");
   }
 
-  const classer = () => form.terme && action(() => api.modifier(id, { classer: [`${form.axe}:${form.terme}`] }), "Classement ajouté.");
-  const declasser = (c) => action(() => api.modifier(id, { declasser: [c.replace(" (calculé)", "")] }), "Classement retiré.");
-  const retirerAlias = (t) => action(() => api.modifier(id, { retirer_alias: [t] }), "Nom retiré.");
-  const delier = (g, o) => action(() => api.delier(id, { relation: g.type_relation, cible: o.id }), "Lien retiré.");
+  // Classements, autres noms et liens : ajoutés ou retirés dans le formulaire, écrits par « Enregistrer »
+  // seulement, comme le reste (un second clic sur la croix d'un élément barré le garde).
+  const basculer = (liste, v) => (liste.includes(v) ? liste.splice(liste.indexOf(v), 1) : liste.push(v));
+  const cleLien = (relation, cible) => `${relation}|${cible}`;
+  function classer() {
+    if (!form.terme) return;
+    const ref = `${form.axe}:${form.terme}`;
+    if (!form.aClasser.some((c) => c.ref === ref))
+      form.aClasser.push({ ref, axe: axes.find((a) => a.code === form.axe)?.libelle ?? form.axe, terme: form.terme });
+    form.terme = "";
+  }
+  const retirerClassementAjoute = (c) => form.aClasser.splice(form.aClasser.indexOf(c), 1);
+  const declasser = (ref) => basculer(form.aDeclasser, ref.replace(" (calculé)", ""));
+  const retirerAlias = (t) => basculer(form.aRetirerAlias, t);
+  const delier = (g, o) => {
+    const i = form.aDelier.findIndex((x) => x.cle === cleLien(g.type_relation, o.id));
+    if (i >= 0) form.aDelier.splice(i, 1);
+    else form.aDelier.push({ cle: cleLien(g.type_relation, o.id), relation: g.type_relation, cible: o.id, nom: o.nom });
+  };
+  const lienRetire = (g, o) => edition && form.aDelier?.some((x) => x.cle === cleLien(g.type_relation, o.id));
   function lier() {
     if (!nouveauLien.relation || !nouveauLien.cible) return;
-    const sources = form.source?.trim() ? [form.source.trim()] : [];
-    action(() => api.lier(id, { relation: nouveauLien.relation, cible: nouveauLien.cible.id, sources }), "Lien ajouté.")
-      .then(() => (nouveauLien = { relation: nouveauLien.relation, cible: null }));
+    const t = typesRelation.find((x) => x.code === nouveauLien.relation);
+    if (!form.aLier.some((x) => x.relation === nouveauLien.relation && x.cible.id === nouveauLien.cible.id))
+      form.aLier.push({ relation: nouveauLien.relation, libelle: t?.libelle ?? nouveauLien.relation, cible: nouveauLien.cible });
+    nouveauLien = { relation: nouveauLien.relation, cible: null };
   }
+  const retirerLienAjoute = (x) => form.aLier.splice(form.aLier.indexOf(x), 1);
+  // ce qui attend « Enregistrer », en clair (barre du bas)
+  let enAttente = $derived.by(() => {
+    if (!edition || !f || !form.aLier) return [];
+    const r = [];
+    const n = (k, un, plusieurs) => k && r.push(`${k} ${k > 1 ? plusieurs : un}`);
+    const avant = Object.fromEntries(f.champs.map((c) => [c.champ, c.valeur]));
+    const champs = Object.entries(form.champs).filter(([k, v]) => (v ?? "") !== (form.initiaux[k] ?? avant[k] ?? "")).length;
+    if (form.nom !== (f.noms[0]?.texte ?? "")) r.push("nom");
+    if (form.etat !== f.etat_redaction) r.push("état");
+    if ((form.note ?? "") !== (f.note ?? "")) r.push("note");
+    n(champs, "champ", "champs");
+    n((form.alias.trim() ? 1 : 0) + form.aRetirerAlias.length, "autre nom", "autres noms");
+    n(form.aClasser.length + form.aDeclasser.length, "classement", "classements");
+    n(form.aLier.length, "lien ajouté", "liens ajoutés");
+    n(form.aDelier.length, "lien retiré", "liens retirés");
+    return r;
+  });
   let sources = $derived(f ? f.citations.filter((c) => !["non retenue", "provenance"].includes(c.role)) : []);
   let nonRetenues = $derived(f ? f.citations.filter((c) => c.role === "non retenue") : []);
   let provenance = $derived(f ? f.citations.filter((c) => c.role === "provenance") : []);
@@ -165,6 +209,11 @@
   {#if c.commentaire}<div class="commentaire">{c.commentaire}</div>{/if}
 {/snippet}
 
+<!-- croix de retrait en mode Modifier : barre l'élément ; un second clic (↺) le garde -->
+{#snippet croix(retire, basculer)}
+  <button class="x" title={retire ? "Garder (ne plus retirer)" : "Retirer (à l'enregistrement)"} onclick={basculer}>{retire ? "↺" : "×"}</button>
+{/snippet}
+
 <!-- fiches liées : en chronologie (date devant le nom) dès qu'une d'elles est datée, sinon à la suite -->
 {#snippet liens(g, retirable)}
   {#if g.tableau}
@@ -175,7 +224,7 @@
         {#each g.objets as o}
           <tr>
             <td class="date-lien">{#if o.date}{dateFr(o.date)}{:else if o.debut || o.fin}{o.debut ? dateFr(o.debut) : "?"} – {o.fin ? dateFr(o.fin) : ""}{:else}{o.date_nom ?? ""}{/if}</td>
-            <td><a href={"#/objet/" + o.id} title={o.nom}>{o.nom_court ?? o.nom}</a>{#if retirable}<button class="x" title="Retirer ce lien" onclick={() => delier(g, o)}>×</button>{/if}</td>
+            <td><a class:a-retirer={lienRetire(g, o)} href={"#/objet/" + o.id} title={o.nom}>{o.nom_court ?? o.nom}</a>{#if retirable}{@render croix(lienRetire(g, o), () => delier(g, o))}{/if}</td>
             {#each g.colonnes as c}<td class="nombre">{nombreFr(o.champs?.[c])}</td>{/each}
           </tr>
         {/each}
@@ -184,11 +233,11 @@
   {:else if g.objets.some((o) => o.date)}
     <ul class="chrono">
       {#each g.objets as o}
-        <li><span class="date-lien">{o.date ? dateFr(o.date) : "sans date"}</span><a href={"#/objet/" + o.id}>{o.nom}</a>{#if retirable}<button class="x" title="Retirer ce lien" onclick={() => delier(g, o)}>×</button>{/if}</li>
+        <li><span class="date-lien">{o.date ? dateFr(o.date) : "sans date"}</span><a class:a-retirer={lienRetire(g, o)} href={"#/objet/" + o.id}>{o.nom}</a>{#if retirable}{@render croix(lienRetire(g, o), () => delier(g, o))}{/if}</li>
       {/each}
     </ul>
   {:else}
-    {#each g.objets as o, i}{#if i}{", "}{/if}<a href={"#/objet/" + o.id}>{o.nom}</a>{#if retirable}<button class="x" title="Retirer ce lien" onclick={() => delier(g, o)}>×</button>{/if}{/each}
+    {#each g.objets as o, i}{#if i}{", "}{/if}<a class:a-retirer={lienRetire(g, o)} href={"#/objet/" + o.id}>{o.nom}</a>{#if retirable}{@render croix(lienRetire(g, o), () => delier(g, o))}{/if}{/each}
   {/if}
 {/snippet}
 
@@ -230,7 +279,7 @@
 
   {#if f.noms.length > 1}
     <p class="discret">Autres noms :
-      {#each f.noms.slice(1) as n}<span class="puce">{n.texte}{#if edition}<button class="x" title="Retirer" onclick={() => retirerAlias(n.texte)}>×</button>{/if}</span>{/each}
+      {#each f.noms.slice(1) as n}{@const retire = edition && form.aRetirerAlias?.includes(n.texte)}<span class="puce" class:a-retirer={retire}>{n.texte}{#if edition}{@render croix(retire, () => retirerAlias(n.texte))}{/if}</span>{/each}
     </p>
   {/if}
 
@@ -271,7 +320,7 @@
   <Fichiers {f} {edition} onchange={charger} />
 
   {#if edition}
-    <form class="edition" onsubmit={(e) => { e.preventDefault(); enregistrer(); }}>
+    <form id="form-edition" class="edition" onsubmit={(e) => { e.preventDefault(); enregistrer(); }}>
       <label>Nom <input bind:value={form.nom} /></label>
       <label>Ajouter un autre nom <input bind:value={form.alias} placeholder="(facultatif)" /></label>
       <label>État
@@ -303,10 +352,6 @@
         <label>URL ou fiche source <input bind:value={form.source} placeholder="https://…" /></label>
         <label>Extrait <input bind:value={form.extrait} /></label>
       </fieldset>
-      <div class="boutons">
-        <button type="submit" class="principal">Enregistrer</button>
-        <button type="button" onclick={() => (edition = false)}>Annuler</button>
-      </div>
     </form>
   {:else if champsPage.length}
     <h2>Champs</h2>
@@ -330,10 +375,15 @@
     <dl class="champs">
       {#each Object.entries(Object.groupBy(edition ? f.classements_detail : classementsPage, (c) => c.axe)) as [axe, liste]}
         <dt>{axe}</dt>
-        <dd>{#each liste as c}<span class="puce" title={c.calcule ? "calculé automatiquement" : ""}>{c.terme}{#if c.calcule}<span class="discret">{" "}(calculé)</span>{/if}{#if edition}<button class="x" title="Retirer" onclick={() => declasser(c.ref)}>×</button>{/if}</span>{/each}</dd>
+        <dd>{#each liste as c}{@const retire = edition && form.aDeclasser?.includes(c.ref.replace(" (calculé)", ""))}<span class="puce" class:a-retirer={retire} title={c.calcule ? "calculé automatiquement" : ""}>{c.terme}{#if c.calcule}<span class="discret">{" "}(calculé)</span>{/if}{#if edition}{@render croix(retire, () => declasser(c.ref))}{/if}</span>{/each}</dd>
       {/each}
     </dl>
     {#if edition}
+      {#if form.aClasser.length}
+        <p class="a-ajouter-liste">À ajouter :
+          {#each form.aClasser as c}<span class="puce a-ajouter">{c.axe} : {c.terme}<button class="x" title="Ne pas ajouter" onclick={() => retirerClassementAjoute(c)}>×</button></span>{/each}
+        </p>
+      {/if}
       <div class="outils">
         <select bind:value={form.axe} onchange={chargerTermes}>
           {#each axes as a}<option value={a.code}>{a.libelle}</option>{/each}
@@ -356,6 +406,11 @@
       {/each}
     </ul>
     {#if edition}
+      {#if form.aLier.length}
+        <p class="a-ajouter-liste">À ajouter :
+          {#each form.aLier as x}<span class="puce a-ajouter">{x.libelle} : {x.cible.nom}<button class="x" title="Ne pas ajouter" onclick={() => retirerLienAjoute(x)}>×</button></span>{/each}
+        </p>
+      {/if}
       <div class="outils">
         <select bind:value={nouveauLien.relation}>
           <option value="">Type de lien…</option>
@@ -369,6 +424,15 @@
         <button onclick={lier} disabled={!nouveauLien.relation || !nouveauLien.cible}>Ajouter le lien</button>
       </div>
     {/if}
+  {/if}
+
+  {#if edition}
+    <!-- toujours visible en bas de l'écran : rien n'est écrit avant « Enregistrer » -->
+    <div class="barre-edition">
+      <span class="discret">{enAttente.length ? "À enregistrer : " + enAttente.join(", ") : "Aucun changement pour l'instant"}</span>
+      <button type="submit" form="form-edition" class="principal">Enregistrer</button>
+      <button type="button" onclick={() => (edition = false)}>Annuler</button>
+    </div>
   {/if}
 
   {#if entrantesPage.length}
