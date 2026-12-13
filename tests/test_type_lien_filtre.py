@@ -107,3 +107,32 @@ def test_le_filtre_d_une_autre_fiche_ne_reste_pas():
     assert 'filtreLien = "";' in fiche[debut:debut + 300]  # remis à zéro en passant en mode Modifier
     # un filtre qui n'est pas un type de lien de cette fiche n'est jamais utilisé
     assert "saisissables.some((t) => t.code === filtreLien) ? filtreLien" in fiche
+
+
+def test_liens_dans_l_autre_sens_proposes_et_enregistres(client):
+    """Kothor : sur une faction, seuls Apparition et Disparition étaient proposés pour un événement ; les
+    événements d'une faction se rattachent d'habitude depuis l'événement (Histoire:Factions). Ces liens sont
+    maintenant proposés aussi, dans l'autre sens (« ~code »), et s'enregistrent depuis la faction."""
+    faction = client.get("/api/chercher", params={"q": "a", "type": "Faction"}).json()[0]["id"]
+    t = {x["code"]: x for x in client.get(f"/api/objets/{faction}/types-relation").json()}
+    entrants = [x for x in t.values() if x.get("inverse")]
+    assert entrants and all(x["code"].startswith("~") for x in entrants)
+    vers_evenements = {x["code"] for x in t.values() if any(c["type"] == "Événement" for c in x["cibles"])}
+    assert any(c.startswith("~Histoire:") for c in vers_evenements), vers_evenements
+    code = next(c for c in sorted(vers_evenements) if c.startswith("~Histoire:"))
+    assert t[code]["libelle"] and t[code]["libelle"] != code[1:]  # libellé inverse lisible, pas le code
+    evt = client.post("/api/objets", json={"type": "Événement", "nom": "Événement test"}).json()["id"]
+    r = client.post(f"/api/objets/{faction}/enregistrer", json={"lier": [{"relation": code, "cible": evt}]})
+    assert r.status_code == 200, r.text
+    # le lien part de l'événement vers la faction
+    sortants = client.get(f"/api/objets/{evt}").json()["relations"]
+    assert any(g["type_relation"] == code[1:] and faction in [o["id"] for o in g["objets"]]
+               for g in sortants.values())
+
+
+def test_type_choisi_pour_un_lien_qui_existe_deja():
+    """Choisir dans « À ajouter » un type qui relie déjà les deux fiches : le lien est retiré, avec le message
+    (sinon « Enregistrer » échouait sur « ce lien existe déjà », message tout en haut)."""
+    fiche = (SRC / "Fiche.svelte").read_text(encoding="utf-8")
+    assert "onchange={() => typeChoisi(x)}" in fiche and "if (dejaLie(x.relation, x.cible)) retirerLienAjoute(x)" in fiche
+    assert "inverse ? f.relations_entrantes : f.relations" in fiche

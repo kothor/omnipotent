@@ -769,13 +769,21 @@ def lister_champs(cx: sqlite3.Connection, type_code: str) -> list[dict]:
         f"WHERE c.type_id IN ({','.join('?' * len(chaine))}) ORDER BY c.code", chaine)]
 
 
-def lister_types_relation(cx: sqlite3.Connection, pour: str | None = None) -> list[dict]:
+INVERSE = "~"  # devant un code de type de relation : le lien est pris dans l'autre sens (la fiche est la cible)
+
+
+def lister_types_relation(cx: sqlite3.Connection, pour: str | None = None, entrants: bool = False) -> list[dict]:
     """Types de relation, avec le nombre d'usages ; ``pour`` = un objet : ceux que son type utilise déjà.
 
     Avec ``pour``, chaque type de relation dit aussi vers quels types de fiches il mène déjà (« cibles » :
     types racines, du plus fréquent au moins fréquent, avec leur nombre). L'interface s'en sert pour
     restreindre les fiches proposées quand on choisit un type de lien, et pour deviner le type de lien
     quand on choisit d'abord la fiche.
+
+    ``entrants`` (avec ``pour``) : ajoute les liens que les autres fiches font d'habitude vers ce type de fiche,
+    pris dans l'autre sens (code précédé de « ~ », libellé = libellé inverse ; ex. sur une faction,
+    « Événements » = ~Histoire:Factions (événements)). Les ajouter depuis cette fiche crée le lien de l'autre
+    fiche vers elle.
     """
     if pour:  # compter d'abord les liens des objets de ce type (index), puis nommer les types de relation
         type_id = cx.execute("SELECT type_id FROM objet WHERE id=?", (resoudre(cx, pour),)).fetchone()[0]
@@ -796,15 +804,28 @@ def lister_types_relation(cx: sqlite3.Connection, pour: str | None = None) -> li
         cibles = _cibles_par_type_relation(cx, types)
         for t in liste:
             t["cibles"] = cibles.get(t["code"], [])
+    if pour and entrants:
+        sources = _cibles_par_type_relation(cx, types, entrants=True)
+        for code, libelle, libelle_inverse, symetrique, calcul in cx.execute(
+                "SELECT code, libelle, libelle_inverse, symetrique, calcul FROM type_relation ORDER BY code"):
+            if code not in sources or symetrique:  # un lien symétrique se saisit déjà dans le sens normal
+                continue
+            liste.append({"code": INVERSE + code, "libelle": libelle_inverse or f"{libelle} (inverse)",
+                          "libelle_inverse": libelle, "symetrique": False,
+                          "usages": sum(c["n"] for c in sources[code]), "calcule": bool(calcul),
+                          "inverse": True, "cibles": sources[code]})
     return liste
 
 
-def _cibles_par_type_relation(cx: sqlite3.Connection, types_source: list[str]) -> dict[str, list[dict]]:
-    """Pour les fiches de ces types : vers quels types (racines) mène chaque type de relation, et combien."""
+def _cibles_par_type_relation(cx: sqlite3.Connection, types_ici: list[str],
+                              entrants: bool = False) -> dict[str, list[dict]]:
+    """Pour les fiches de ces types : vers quels types (racines) mène chaque type de relation, et combien.
+    ``entrants`` : dans l'autre sens, de quels types viennent les liens qui arrivent sur ces fiches."""
+    ici, autre = ("cible_id", "source_id") if entrants else ("source_id", "cible_id")
     lignes = cx.execute(
-        "SELECT t.code, c.type_id, count(*) FROM objet s JOIN relation r ON r.source_id = s.id "
-        "JOIN objet c ON c.id = r.cible_id JOIN type_relation t ON t.id = r.type_relation_id "
-        f"WHERE s.type_id IN ({','.join('?' * len(types_source))}) GROUP BY t.code, c.type_id", types_source)
+        f"SELECT t.code, c.type_id, count(*) FROM objet s JOIN relation r ON r.{ici} = s.id "
+        f"JOIN objet c ON c.id = r.{autre} JOIN type_relation t ON t.id = r.type_relation_id "
+        f"WHERE s.type_id IN ({','.join('?' * len(types_ici))}) GROUP BY t.code, c.type_id", types_ici)
     racines: dict[str, str] = {}
     comptes: dict[str, dict[str, int]] = {}
     for code, type_id, n in lignes:
@@ -1076,7 +1097,13 @@ class Edition:
                             (sid, cible_table, cible_id, url, extrait, rang))
 
     def _type_relation(self, ref: str, source: str) -> tuple[str, bool]:
-        """(identifiant, inversé ?) d'après le code, le libellé ou le libellé inverse."""
+        """(identifiant, inversé ?) d'après le code, le libellé ou le libellé inverse ; « ~code » = ce type pris
+        dans l'autre sens (voir ``lister_types_relation(entrants=True)``)."""
+        if ref.startswith(INVERSE):
+            r = self.cx.execute("SELECT id FROM type_relation WHERE code = ? COLLATE NOCASE",
+                                (ref[len(INVERSE):],)).fetchone()
+            if r:
+                return r[0], True
         r = self.cx.execute("SELECT id FROM type_relation WHERE code = ? COLLATE NOCASE", (ref,)).fetchone()
         if r:
             return r[0], False
