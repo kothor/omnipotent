@@ -198,7 +198,7 @@ def _copies(a) -> int:
             print(f"{len(liste)} copie(s) dans {dossier}")
         else:
             r = copies.restaurer(a.donnees, a.base, dossier, a.nom)
-            print(f"Données remises dans l'état de {a.nom} ({r['copie']['fiches']} fiches). État d'avant gardé dans "
+            print(f"Données remises dans l'état de {a.nom} ({r['fiches']} fiche(s) remise(s)). État d'avant gardé dans "
                   f"{r['avant']['nom']}. Pour partager la restauration : « envoyer » (ou « synchroniser »).")
     except (copies.ErreurCopie, ErreurSynchro) as e:
         print(e, file=sys.stderr)

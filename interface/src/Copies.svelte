@@ -80,8 +80,8 @@
         {/each}
       </tbody>
     </table>
-    <p class="discret">Restaurer remet <strong>toutes</strong> les fiches dans l'état de la copie, puis l'envoie au cloud
-      comme un changement normal. L'état actuel est copié juste avant : pour annuler une restauration, restaurer
+    <p class="discret">Restaurer remet <strong>toutes</strong> les fiches dans l'état de la copie (seules celles qui ont
+      changé depuis sont réécrites : c'est rapide), puis l'envoie au cloud comme un changement normal. L'état actuel est copié juste avant : pour annuler une restauration, restaurer
       cette copie-là (raison « avant la restauration… »).</p>
   {:else}
     <p class="discret">Aucune copie pour l'instant.</p>

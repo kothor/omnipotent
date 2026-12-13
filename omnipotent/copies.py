@@ -10,8 +10,9 @@ les catalogues, l'historique et les fichiers joints (images), tels qu'enregistr�
 - **Combien** : toutes celles du jour, la plus récente de chacun des 6 jours d'avant qui ont une copie, puis la plus récente de
   chacune des 4 semaines d'avant qui en ont une ; les autres sont effacées. On compte les jours *qui ont une
   copie* (pas le calendrier) : après deux mois sans lancer omnipotent, les anciennes copies restent.
-- **Restaurer** : remet les données dans l'état de la copie, reconstruit la base et enregistre le tout
-  comme un changement (commit), que la synchronisation suivante envoie. Une copie de l'état d'avant est faite
+- **Restaurer** : remet les données dans l'état de la copie, en ne
+  réécrivant que ce qui diffère, met la base à jour et enregistre le tout comme un changement (commit), que la
+  synchronisation suivante envoie. Une copie de l'état d'avant est faite
   d'abord : une restauration s'annule en restaurant cette copie-là.
 
 Les changements de la base pas encore envoyés sont enregistrés (commit local) avant la copie, pour qu'elle
@@ -21,23 +22,32 @@ même si une modification arrive pendant qu'elle s'écrit.
 
 import json
 import re
-import shutil
+import sqlite3
 import zipfile
 from contextlib import nullcontext
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path, PurePosixPath
 
-from omnipotent import presence
-from omnipotent.donnees import Progres, _rien, lire
-from omnipotent.synchro import _ecrire_repere, _git, _ok, _version, enregistrer_localement
+from omnipotent import fichiers, presence
+from omnipotent.base import ouvrir
+from omnipotent.donnees import CATALOGUES, Progres, _rien, lire, mettre_a_jour
+from omnipotent.synchro import (
+    MAXIMUM_PARTIEL,
+    _changements_hors_fichiers_neufs,
+    _ecrire_repere,
+    _git,
+    _ok,
+    _version,
+    enregistrer_localement,
+)
 
 DOSSIER = "omnipotent-copies"
 JOURS = 7
 SEMAINES = 4
 MANIFESTE = "copie.json"
 NOM = re.compile(r"^copie-(\d{4}-\d{2}-\d{2})_(\d{6})\.zip$")
-# ce qu'une restauration remplace dans le dossier des données (les fichiers joints, jamais modifiés une fois
-# écrits, sont seulement complétés ; les marques de présence ne bougent pas)
+# ce qu'une restauration remet d'accord avec la copie (les fichiers joints, jamais modifiés une fois écrits,
+# sont seulement complétés ; les marques de présence ne bougent pas)
 REMPLACES = ("objets", "catalogues", "historique", "propositions")
 
 
@@ -77,6 +87,8 @@ def faire_copie(donnees: str | Path, base: str | Path, dossier: str | Path, rais
     progres("Copie de sauvegarde", 0, 0)
     quand = (maintenant or _maintenant()).replace(microsecond=0)
     dossier.mkdir(parents=True, exist_ok=True)
+    while (dossier / f"copie-{quand:%Y-%m-%d_%H%M%S}.zip").exists():
+        quand += timedelta(seconds=1)  # deux copies dans la même seconde : jamais l'une sur l'autre
     nom = f"copie-{quand:%Y-%m-%d_%H%M%S}.zip"
     cible = dossier / nom
     partielle = dossier / (nom + ".partielle")
@@ -190,37 +202,123 @@ def _membres_surs(z: zipfile.ZipFile) -> list[zipfile.ZipInfo]:
     return membres
 
 
-def restaurer(donnees: str | Path, base: str | Path, dossier: str | Path, nom: str, auteur: str = "Kothor",
-              maintenant: datetime | None = None, progres: Progres = _rien) -> dict:
-    """Remet les données dans l'état de la copie ``nom``, reconstruit la base et enregistre le changement
-    (commit, sans envoi : la synchronisation suivante l'envoie). Une copie de l'état d'avant est faite
-    d'abord. Renvoie {"copie": …, "avant": copie de l'état d'avant}."""
-    donnees, base, dossier = Path(donnees), Path(base), Path(dossier)
+def _comparer_par_git(donnees: Path, z: zipfile.ZipFile) -> dict | None:
+    """Comme ``_comparer``, en quelques millisecondes : la copie est la version ``version`` des données
+    (``git archive``), git sait donc ce qui a changé depuis. None si cette version n'est pas connue ici."""
+    try:
+        version = json.loads(z.read(MANIFESTE)).get("version") or ""
+    except (KeyError, ValueError):
+        return None
+    if not re.fullmatch(r"[0-9a-f]{40,64}", version) or not _ok(donnees, "cat-file", "-e", f"{version}^{{commit}}"):
+        return None
+    if any(not ligne[3:].startswith(presence.DOSSIER + "/") for ligne in _changements_hors_fichiers_neufs(donnees)):
+        return None  # fichiers changés à la main, hors git : comparaison fichier par fichier
+    sortie = _git(donnees, "diff", "--name-status", "--no-renames", "-z", version, "HEAD", "--", ".",
+                  f":(exclude){presence.DOSSIER}")
+    morceaux = [m for m in sortie.split("\0") if m]
+    fiches, autres, joints = {}, [], []
+    for statut, chemin in zip(morceaux[::2], morceaux[1::2], strict=True):
+        if chemin.startswith(fichiers.DOSSIER + "/"):
+            if statut == "D":
+                joints.append(chemin)
+        elif chemin.startswith("objets/"):
+            fiches[chemin] = {"A": "créée depuis", "D": "supprimée depuis"}.get(statut, "modifiée")
+        else:
+            autres.append(chemin)
+    return {"fiches": fiches, "autres": sorted(autres), "joints": joints}
+
+
+def _comparer(donnees: Path, z: zipfile.ZipFile) -> dict:
+    """Ce qui diffère entre la copie et les fichiers actuels des données : fiches (chemin → « modifiée »,
+    « supprimée depuis » si elle n'existe plus, « créée depuis » si elle n'existait pas dans la copie),
+    autres fichiers différents (catalogues, historique…) et fichiers joints absents."""
+    membres = {i.filename: i for i in _membres_surs(z)}
+    fiches, autres, joints = {}, [], []
+    for chemin, info in membres.items():
+        actuel = donnees / chemin
+        if chemin.startswith(fichiers.DOSSIER + "/"):
+            if not actuel.exists():
+                joints.append(chemin)
+            continue
+        if actuel.is_file() and actuel.stat().st_size == info.file_size and actuel.read_bytes() == z.read(info):
+            continue
+        if chemin.startswith("objets/"):
+            fiches[chemin] = "modifiée" if actuel.is_file() else "supprimée depuis"
+        else:
+            autres.append(chemin)
+    for f in (donnees / "objets").rglob("*.json") if (donnees / "objets").is_dir() else ():
+        chemin = f.relative_to(donnees).as_posix()
+        if chemin not in membres:
+            fiches[chemin] = "créée depuis"
+    for sous in REMPLACES[1:]:
+        for f in (donnees / sous).rglob("*") if (donnees / sous).is_dir() else ():
+            chemin = f.relative_to(donnees).as_posix()
+            if f.is_file() and chemin not in membres:
+                autres.append(chemin)
+    return {"fiches": fiches, "autres": sorted(autres), "joints": joints}
+
+
+def _chemin_copie(dossier: Path, nom: str) -> Path:
     if not NOM.match(nom) or not (dossier / nom).is_file():
         raise ErreurCopie(f"copie introuvable : {nom}")
-    copie = _decrire(dossier / nom)
-    with zipfile.ZipFile(dossier / nom) as z:
+    return dossier / nom
+
+
+def restaurer(donnees: str | Path, base: str | Path, dossier: str | Path, nom: str, auteur: str = "Kothor",
+              maintenant: datetime | None = None, progres: Progres = _rien) -> dict:
+    """Remet les données dans l'état de la copie ``nom`` et enregistre le changement (commit, sans envoi : la
+    synchronisation suivante l'envoie). Une copie de l'état d'avant est faite d'abord.
+
+    Seuls les fichiers qui diffèrent sont réécrits, et la base n'est mise à jour que pour eux : quelques
+    secondes quand peu de fiches ont changé. Renvoie {"copie", "avant", "fiches" : nombre de fiches remises}."""
+    donnees, base, dossier = Path(donnees), Path(base), Path(dossier)
+    chemin = _chemin_copie(dossier, nom)
+    copie = _decrire(chemin)
+    with zipfile.ZipFile(chemin) as z:
         if MANIFESTE not in z.namelist() or not any(n.startswith("objets/") for n in z.namelist()):
             raise ErreurCopie(f"{nom} n'est pas une copie complète : restauration refusée")
-        membres = _membres_surs(z)
+        _membres_surs(z)
         avant = faire_copie(donnees, base, dossier, f"avant la restauration de la copie du {_jour(copie)}",
                             auteur, maintenant, progres)
-        progres("Restauration des fichiers", 0, len(membres))
-        for sous in REMPLACES:
-            shutil.rmtree(donnees / sous, ignore_errors=True)
-        for i, info in enumerate(membres, 1):
-            z.extract(info, donnees)
+        progres("Comparaison avec la copie", 0, 0)
+        c = _comparer_par_git(donnees, z) or _comparer(donnees, z)
+        fiches, autres = c["fiches"], c["autres"]
+        a_ecrire = [k for k, v in fiches.items() if v != "créée depuis"] + autres + c["joints"]
+        progres("Restauration des fichiers", 0, len(a_ecrire))
+        for i, membre in enumerate(a_ecrire, 1):
+            cible = donnees / membre
+            if membre in z.NameToInfo:
+                cible.parent.mkdir(parents=True, exist_ok=True)
+                cible.write_bytes(z.read(membre))
+            else:
+                cible.unlink(missing_ok=True)  # historique ou propositions absents de la copie
             if i % 2000 == 0:
-                progres("Restauration des fichiers", i, len(membres))
-    progres("Reconstruction de la base", 0, 0)
-    lire(donnees, base, progres).close()
+                progres("Restauration des fichiers", i, len(a_ecrire))
+        effacees = [k for k, v in fiches.items() if v == "créée depuis"]
+        for k in effacees:
+            (donnees / k).unlink(missing_ok=True)
+    modifiees = [k for k in fiches if k not in effacees]
+    catalogues = [a[11:-6] for a in autres if a.startswith("catalogues/") and a.endswith(".jsonl")
+                  and a[11:-6] in CATALOGUES]
+    tout_relire = len(fiches) > MAXIMUM_PARTIEL or len(catalogues) < len(autres) or not base.exists()
+    if not tout_relire:
+        cx = ouvrir(base)
+        try:
+            mettre_a_jour(cx, donnees, modifiees, effacees, progres=progres, catalogues=catalogues)
+        except sqlite3.Error:
+            tout_relire = True  # incohérence (lien vers une fiche disparue…) : on relit tout
+        finally:
+            cx.close()
+    if tout_relire:
+        progres("Reconstruction de la base", 0, 0)
+        lire(donnees, base, progres).close()
     _git(donnees, "add", "-A", "--", ".", f":(exclude){presence.DOSSIER}")
     if not _ok(donnees, "diff", "--cached", "--quiet"):
         _git(donnees, "-c", f"user.name={auteur}", "-c", "user.email=omnipotent@localhost",
              "commit", "-q", "-m", f"Restauration de la copie de sauvegarde du {_jour(copie)}")
     _ecrire_repere(donnees, base)
     nettoyer(dossier)
-    return {"copie": copie, "avant": avant}
+    return {"copie": copie, "avant": avant, "fiches": len(fiches)}
 
 
 def _jour(copie: dict) -> str:
