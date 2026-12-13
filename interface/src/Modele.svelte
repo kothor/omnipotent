@@ -7,7 +7,8 @@
   // les lignes) ; ce qui n'y est pas va dans le corps de la page. Un sous-modèle prend l'encart de son parent
   // tant qu'on ne change pas le sien.
   import { api } from "./api.js";
-  import { CHOIX, blocs, aAjouter, deposable, dansEncart, basculerEncart, deplacerEncart, lignesAEnvoyer } from "./modeles.js";
+  import { CHOIX, blocs, aAjouter, deposable, dansEncart, basculerEncart, deplacerEncart, lignesAEnvoyer,
+    basculerDetail, detailsOrdonnes } from "./modeles.js";
 
   let { type } = $props();
   let m = $state(null);
@@ -22,6 +23,7 @@
   let glisseEncart = $state(-1); // ligne de l'encart qu'on fait glisser (son rang)
   let cibleEncart = $state(-1);  // rang où elle irait
   let renomme = $state(-1);      // ligne de l'encart dont on change le libellé
+  let deplie = $state(null);     // ligne de lien de l'encart dépliée : {cle, modele, proprietes, choisis} ou "chargement"
 
   async function charger() {
     erreur = "";
@@ -39,7 +41,10 @@
   const encart = $derived(m?.encart?.lignes ?? []);
   const groupes = $derived(m ? blocs(m.liens, [...ajoutees, ...encart.map((l) => l.cle)]) : null);
   // début et fin sont montrés par la ligne calculée « Dates » quand elle est dans l'encart (comme sur la fiche)
-  const couvert = (p) => ["champ:début", "champ:fin"].includes(p.lien) && dansEncart(encart, "sorte:periode") >= 0;
+  // et un lien calculé (« Lieu de naissance ») par la ligne qui le montre déjà (« Naissance » : date et lieu)
+  const couvreur = (p) => (["champ:début", "champ:fin"].includes(p.lien) && dansEncart(encart, "sorte:periode") >= 0
+    ? "Dates" : m?.encart?.couverts?.[p.lien] ?? null);
+  const couvert = (p) => !!couvreur(p);
   const calculees = $derived((m?.encart?.calculees ?? []).filter((c) => dansEncart(encart, c.cle) < 0));
   const candidates = $derived(m && ajout !== null ? aAjouter(m.liens, ajoutees, ajout) : []);
   const nombre = (n) => n.toLocaleString("fr");
@@ -62,6 +67,20 @@
       window.dispatchEvent(new Event("omnipotent:change"));
     } catch (e) { erreur = e.message; }
     envoi = false;
+  }
+
+  async function deplier(l) {
+    if (deplie && deplie !== "chargement" && deplie.cle === l.cle) { deplie = null; return; }
+    deplie = "chargement";
+    try { deplie = await api.detailsEncart(type, l.cle); } catch (e) { deplie = null; erreur = e.message; }
+  }
+
+  // ce que la ligne montre de chaque fiche liée (null : l'affichage par défaut)
+  async function reglerDetails(cle, details) {
+    await reglerEncart(encart.map((l) => (l.cle === cle ? { ...l, details } : l)));
+    if (deplie && deplie !== "chargement") {
+      try { deplie = await api.detailsEncart(type, cle); } catch (e) { erreur = e.message; }
+    }
   }
 
   function renommer(i, texte) {
@@ -139,9 +158,42 @@
               <button class="libelle-encart" title="Cliquer pour changer le libellé" onclick={() => (renomme = i)}>{l.libelle}</button>
               {#if l.propriete && l.propriete !== l.libelle}<span class="discret propriete-encart">{l.propriete}</span>{/if}
             {/if}
+            {#if l.lien}
+              <button class="lien deplier" title="Choisir ce que la ligne montre de chaque fiche liée (date, lieu…)"
+                      onclick={() => deplier(l)}>{deplie?.cle === l.cle ? "▾" : "▸"}</button>
+            {/if}
             <button class="x" disabled={envoi} title="Retirer de l'encart (va dans le corps de la page)"
                     onclick={() => reglerEncart(encart.filter((x) => x.cle !== l.cle))}>×</button>
           </li>
+          {#if deplie && deplie !== "chargement" && deplie.cle === l.cle}
+            <li class="details-encart">
+              <p class="discret">Montrer de chaque fiche liée{deplie.modele ? ` (modèle « ${deplie.modele} »)` : ""} :</p>
+              {#each detailsOrdonnes(deplie.proprietes, deplie.choisis) as d (d.cle)}
+                <label class:obligatoire={d.regle === "obligatoire" && d.cle !== "nom"}>
+                  <input type="checkbox" checked={deplie.choisis.includes(d.cle)} disabled={envoi}
+                         onchange={() => reglerDetails(l.cle, basculerDetail(deplie.choisis, d.cle))} />
+                  {d.libelle}{#if d.regle === "obligatoire" && d.cle !== "nom"} <span class="discret">obligatoire</span>{/if}
+                  {#if deplie.choisis.includes(d.cle)}<span class="discret rang">{deplie.choisis.indexOf(d.cle) + 1}</span>{/if}
+                </label>
+              {/each}
+              {#if deplie.autres?.length}
+                {#if deplie.voirAutres}
+                  {#each deplie.autres as d (d.cle)}
+                    <label>
+                      <input type="checkbox" checked={false} disabled={envoi}
+                             onchange={() => reglerDetails(l.cle, basculerDetail(deplie.choisis, d.cle))} />
+                      {d.libelle} <span class="discret">{nombre(d.fiches)} fiches</span>
+                    </label>
+                  {/each}
+                {:else}
+                  <button class="lien" onclick={() => (deplie.voirAutres = true)}>▸ {deplie.autres.length} autres, plus rares</button>
+                {/if}
+              {/if}
+              {#if !deplie.par_defaut}
+                <button class="lien" disabled={envoi} onclick={() => reglerDetails(l.cle, null)}>↺ Affichage par défaut</button>
+              {/if}
+            </li>
+          {/if}
         {/each}
       </ol>
     {:else}
@@ -187,7 +239,7 @@
           <span class="case-encart">
             <input type="checkbox" checked={dansEncart(encart, p.lien) >= 0 || couvert(p)}
                    disabled={envoi || couvert(p) || (p.regle === "interdit" && dansEncart(encart, p.lien) < 0)}
-                   title={couvert(p) ? "Déjà montré par la ligne « Dates » de l'encart" : p.regle === "interdit" ? "Interdite : ne peut pas aller dans l'encart" : dansEncart(encart, p.lien) >= 0 ? "Dans l'encart : décocher pour la mettre dans le corps de la page" : "Mettre dans l'encart"}
+                   title={couvert(p) ? `Déjà montré par la ligne « ${couvreur(p)} » de l'encart` : p.regle === "interdit" ? "Interdite : ne peut pas aller dans l'encart" : dansEncart(encart, p.lien) >= 0 ? "Dans l'encart : décocher pour la mettre dans le corps de la page" : "Mettre dans l'encart"}
                    onchange={() => reglerEncart(basculerEncart(encart, p))} />
           </span>
           <span>

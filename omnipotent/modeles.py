@@ -546,8 +546,9 @@ def encart_du_modele(cx: sqlite3.Connection, type_code: str) -> dict:
         cle = cle_entree(e)
         if cle:
             nom = libelle_propriete(cx, cle)
-            lignes.append({"cle": cle, "libelle": e.get("libelle") or nom, "propriete": nom})
-    return {"lignes": lignes, "propre": ou == tid, "herite_de": types[ou]["code"] if ou and ou != tid else None,
+            lignes.append({"cle": cle, "libelle": e.get("libelle") or nom, "propriete": nom,
+                           "lien": "lien" in e or "inverse" in e})
+    return {"lignes": lignes, "propre": ou == tid, "couverts": couverts(cx, entrees), "herite_de": types[ou]["code"] if ou and ou != tid else None,
             "calculees": [{"cle": SORTE + k, "libelle": v} for k, v in LIGNES_CALCULEES.items()]}
 
 
@@ -578,5 +579,147 @@ def nouvel_encart(cx: sqlite3.Connection, type_id: str, lignes: list) -> list[di
                                    "pas dans l'encart")
         e = dict(avant.get(cle) or entree_cle(cle))
         e["libelle"] = (libelle or "").strip() or e.get("libelle") or libelle_propriete(cx, cle)
+        details = ... if isinstance(x, str) else x.get("details", ...)
+        if details is not ...:
+            if not ("lien" in e or "inverse" in e):
+                raise ErreurModele(f"« {e['libelle']} » n'est pas un lien : rien à détailler")
+            if details is None:  # retour à l'affichage par défaut
+                e.pop("details", None)
+            else:
+                e["details"] = [_cle_detail(cx, d) for d in details]
         res.append(e)
     return res
+
+
+# -- ce qu'une ligne de lien montre de chaque fiche liée (« Naissance » : sa date et son lieu) -------------
+NOM = "nom"  # le nom de la fiche liée
+
+
+def _cle_detail(cx: sqlite3.Connection, d: str) -> str:
+    d = d.strip()
+    if d == NOM:
+        return d
+    return texte_cle(_types_relation(cx), lire_cle(cx, d)) or d
+
+
+def details_par_defaut(cx: sqlite3.Connection, e: dict) -> list[str]:
+    """Ce qu'une ligne de lien montre sans réglage : pour un lien daté (naissance, apparition…), la date de
+    l'événement et son lieu ; sinon le nom de la fiche liée (voir ``edition.encart``)."""
+    if "lien" in e:
+        r = cx.execute("SELECT role_temps FROM type_relation WHERE code=?", (e["lien"],)).fetchone()
+        if r and r[0] in ("debut", "fin"):
+            return [CHAMP + "début"] + [x[0] for x in cx.execute(
+                "SELECT code FROM type_relation WHERE role_temps = 'lieu' ORDER BY code")]
+    return [NOM]
+
+
+def details_effectifs(cx: sqlite3.Connection, e: dict) -> list[str]:
+    return e["details"] if e.get("details") is not None else details_par_defaut(cx, e)
+
+
+def couverts(cx: sqlite3.Connection, entrees: list[dict]) -> dict[str, str]:
+    """{propriété: libellé de la ligne qui la montre déjà} : un lien calculé « A puis B » (« Lieu de naissance » =
+    le lieu de la naissance) est déjà dans l'encart si la ligne A y montre B. Pour ne pas le cocher deux fois."""
+    lignes = {cle_entree(e): e for e in entrees if "lien" in e}
+    res = {}
+    for code, calcul in cx.execute("SELECT code, calcul FROM type_relation WHERE calcul IS NOT NULL"):
+        chemin = json.loads(calcul)
+        if len(chemin) == 2 and chemin[0] in lignes and chemin[1] in details_effectifs(cx, lignes[chemin[0]]):
+            res[code] = lignes[chemin[0]].get("libelle") or chemin[0]
+    return res
+
+
+def modele_cible(cx: sqlite3.Connection, type_id: str, cle: str) -> str | None:
+    """Le modèle des fiches qu'un lien relie aux fiches de ce modèle (sous-modèles compris) : le plus proche
+    modèle commun des fiches réellement liées (« Naissance » : le modèle Naissance). None : aucune fiche liée."""
+    types = _types(cx)
+    k = lire_cle(cx, cle)
+    if k[0].startswith("#"):
+        return None
+    ici, autre = ("source_id", "cible_id") if k[1] == "sortant" else ("cible_id", "source_id")
+    famille = _descendance(types, type_id)
+    place = ",".join("?" * len(famille))
+    cibles = [r[0] for r in cx.execute(
+        f"SELECT DISTINCT x.type_id FROM relation r JOIN objet o ON o.id = r.{ici} JOIN objet x ON x.id = r.{autre} "
+        f"WHERE r.type_relation_id = ? AND o.type_id IN ({place}) AND x.supprime_le IS NULL", (k[0], *famille))]
+    if not cibles:
+        return None
+    commun = _ascendance(types, cibles[0])
+    for t in cibles[1:]:
+        chaine = set(_ascendance(types, t))
+        commun = [x for x in commun if x in chaine]
+    return commun[0] if commun else None
+
+
+def _usages_lies(cx: sqlite3.Connection, type_id: str, cle: str) -> tuple[int, dict[str, int]]:
+    """(nombre de fiches liées par ce lien aux fiches du modèle, {propriété: combien d'entre elles l'ont})."""
+    types = _types(cx)
+    k = lire_cle(cx, cle)
+    ici, autre = ("source_id", "cible_id") if k[1] == "sortant" else ("cible_id", "source_id")
+    famille = _descendance(types, type_id)
+    place = ",".join("?" * len(famille))
+    cx.execute("DROP TABLE IF EXISTS temp.lies")
+    cx.execute(f"CREATE TEMP TABLE lies AS SELECT DISTINCT r.{autre} AS id FROM relation r JOIN objet o ON o.id = r.{ici} "
+               f"JOIN objet x ON x.id = r.{autre} WHERE r.type_relation_id = ? AND o.type_id IN ({place}) "
+               "AND x.supprime_le IS NULL", (k[0], *famille))
+    n = cx.execute("SELECT count(*) FROM lies").fetchone()[0]
+    res: dict[str, int] = {}
+    for code, sym, m in cx.execute(
+            "SELECT t.code, t.symetrique, count(DISTINCT r.source_id) FROM relation r JOIN lies l ON l.id = r.source_id "
+            "JOIN type_relation t ON t.id = r.type_relation_id GROUP BY t.id"):
+        res[code] = m
+    for code, sym, m in cx.execute(
+            "SELECT t.code, t.symetrique, count(DISTINCT r.cible_id) FROM relation r JOIN lies l ON l.id = r.cible_id "
+            "JOIN type_relation t ON t.id = r.type_relation_id GROUP BY t.id"):
+        if sym:
+            res[code] = max(res.get(code, 0), m)
+        else:
+            res[INVERSE + code] = m
+    for code, m in cx.execute("SELECT c.code, count(DISTINCT v.objet_id) FROM valeur v JOIN lies l ON l.id = v.objet_id "
+                              "JOIN champ c ON c.id = v.champ_id GROUP BY c.code"):
+        res[CHAMP + code] = m
+    for code, m in cx.execute("SELECT a.code, count(DISTINCT c.objet_id) FROM classement c JOIN lies l ON l.id = c.objet_id "
+                              "JOIN terme t ON t.id = c.terme_id JOIN axe a ON a.id = t.axe_id GROUP BY a.code"):
+        res[AXE + code] = m
+    cx.execute("DROP TABLE lies")
+    return n, res
+
+
+def details_ligne(cx: sqlite3.Connection, type_code: str, cle: str) -> dict:
+    """Pour déplier une ligne de lien de l'encart : le modèle des fiches liées et ses propriétés à choisir
+    (les obligatoires d'abord, puis les facultatives que des fiches ont ; jamais les interdites), et celles
+    que la ligne montre aujourd'hui."""
+    tid = _type_id(cx, type_code)
+    types = _types(cx)
+    entrees = encart_effectif(cx, tid)[0]
+    e = next((x for x in entrees if cle_entree(x) == cle), None) or entree_cle(cle)
+    choisis = details_effectifs(cx, e)
+    cible = modele_cible(cx, tid, cle)
+    proprietes = [{"cle": NOM, "libelle": "Nom de la fiche liée", "regle": "obligatoire", "fiches": None}]
+    autres = []
+    if cible:
+        from omnipotent.edition import libelles_types
+        n_lies, usages = _usages_lies(cx, tid, cle)
+        propres, trs = _regles_propres(cx), _types_relation(cx)
+        candidates = set(usages) | {c for c in choisis if c != NOM}
+        candidates |= {texte_cle(trs, k) for t in _ascendance(types, cible) for k, r in propres.get(t, {}).items()
+                       if r == "obligatoire"} - {None}
+        rang = {"obligatoire": 0, "facultatif": 1}
+        liste = []
+        for c in candidates:
+            try:
+                regle_ = _effective(types, propres, cible, lire_cle(cx, c))[0]
+            except ErreurModele:
+                continue
+            if regle_ in rang:
+                liste.append({"lien": c, "regle": regle_, "libelle": libelle_propriete(cx, c)})
+        for p in sorted(liste, key=lambda p: (rang[p["regle"]], -usages.get(p["lien"], 0), p["libelle"])):
+            d = {"cle": p["lien"], "libelle": p["libelle"], "regle": p["regle"], "fiches": usages.get(p["lien"], 0)}
+            # les fiches liées l'ont souvent (une sur dix au moins), ou elle est obligatoire ou déjà choisie
+            courante = p["regle"] == "obligatoire" or p["lien"] in choisis or 10 * d["fiches"] >= max(n_lies, 1)
+            (proprietes if courante else autres if d["fiches"] else []).append(d)
+        nom_cible = libelles_types(cx).get(types[cible]["code"], types[cible]["code"])
+    else:
+        nom_cible = None
+    return {"cle": cle, "modele": nom_cible, "proprietes": proprietes, "autres": autres, "choisis": choisis,
+            "par_defaut": e.get("details") is None}
