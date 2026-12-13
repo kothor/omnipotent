@@ -4,9 +4,11 @@ import json
 from pathlib import Path
 
 import pytest
+from fastapi.testclient import TestClient
 
 from omnipotent import edition as ed
 from omnipotent.__main__ import main
+from omnipotent.api import creer_app
 from omnipotent.base import ouvrir
 from omnipotent.donnees import ecrire, lire
 from omnipotent.notion.export import Export
@@ -204,3 +206,42 @@ def test_affichage_liste_sources_et_liens_entrants(base):
     perso = ed.fiche(cx, ed.resoudre(cx, "Talike Panipo"))
     assert all({"axe", "terme", "ref"} <= set(c) for c in perso["classements_detail"])
     assert not any("[" in libelle for libelle in perso["relations_entrantes"])
+
+
+def test_chercher_un_mot_en_cours_de_frappe(base):
+    """La grande barre cherche à chaque frappe : un mot pas encore fini doit déjà trouver la fiche."""
+    cx = ouvrir(base)
+    assert ed.chercher(cx, "Talike Pani")[0]["nom"] == "Talike Panipo"
+    assert ed.chercher(cx, "tal pan")[0]["nom"] == "Talike Panipo"  # chaque mot, sans accents ni casse
+
+
+def test_chercher_en_cours_de_frappe_par_l_api(base):
+    client = TestClient(creer_app(base))
+    r = client.get("/api/chercher", params={"q": "Talike Pani"})
+    assert r.status_code == 200
+    assert r.json()[0]["nom"] == "Talike Panipo"
+
+
+def test_chercher_les_fiches_avant_les_pages_web(base):
+    """Plus de 20 000 pages web (sources) noyaient les fiches : « révolution » ne montrait presque
+    que des pages web. Les fiches dont le nom contient les mots passent devant, les sources à la fin."""
+    cx = ouvrir(base)
+    e = ed.Edition(cx, "Claude")
+    for i in range(40):
+        e.creer("Page web", f"Zorbul {i}")
+    for i in range(40):
+        e.creer("Personnage", f"Témoin {i}", note="Il a vu la zorbul de près.")
+    fiche = e.creer("Événement", "Zorbul de Kasisom")
+    r = ed.chercher(cx, "zorb", limite=30)
+    assert r[0]["id"] == fiche
+    assert [x["type"] for x in r[1:30]] == ["Personnage"] * 29  # notes avant pages web
+
+
+def test_chercher_mot_entier_et_nom_court_d_abord(base):
+    cx = ouvrir(base)
+    e = ed.Edition(cx, "Claude")
+    long_ = e.creer("Événement", "Mort de Kesu Bronto")
+    court = e.creer("Personnage", "Kesu Bronto")
+    marque = e.creer("Faction", "Brontovchtchina")
+    assert [x["id"] for x in ed.chercher(cx, "bronto")[:2]] == [court, long_]  # mot entier, nom court
+    assert [x["id"] for x in ed.chercher(cx, "bront")] == [marque, court, long_]  # en cours de frappe
