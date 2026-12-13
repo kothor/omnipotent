@@ -1,5 +1,5 @@
-"""Organisation de la base : axes de classement tirés de l'arbre des concepts, rôles temporels et
-libellés des liens.
+"""Organisation de la base : axes de classement tirés de l'arbre des concepts, rôles temporels,
+libellés et calculs des liens.
 
 À l'import, les catégories Notion arrivent toutes sur un seul axe (« Catégories (Notion) »). Or chaque
 catégorie est un concept, rangé sous un concept racine (« Univers », « Champ politique »,
@@ -106,6 +106,16 @@ def poser_libelles(cx: sqlite3.Connection, libelles: dict[str, list]) -> int:
     return n
 
 
+def poser_calculs(cx: sqlite3.Connection, calculs: dict[str, list[str]]) -> int:
+    """Liens calculés ({code du lien: [codes des liens à suivre, dans l'ordre]}, voir omnipotent/calculs.py)."""
+    n = 0
+    for code, chemin in calculs.items():
+        texte = json.dumps(chemin, ensure_ascii=False)
+        n += cx.execute("UPDATE type_relation SET calcul=? WHERE code=? AND calcul IS NOT ?",
+                        (texte, code, texte)).rowcount
+    return n
+
+
 def poser_encarts(cx: sqlite3.Connection, encarts: dict[str, list]) -> int:
     """Encart de chaque type ({code du type: [entrées…]}), rangé dans le catalogue des types."""
     n = 0
@@ -130,6 +140,7 @@ def organiser(cx: sqlite3.Connection, config: dict, transaction: bool = True) ->
         resultat = {"axes": ranger_categories(cx, config.get("axes_categories", {}), config.get("lien_parent_concepts")),
                     "roles": poser_roles(cx, config.get("roles_temps", {})),
                     "libelles": poser_libelles(cx, config.get("libelles_liens", {})),
+                    "calculs": poser_calculs(cx, config.get("liens_calcules", {})),
                     "encarts": poser_encarts(cx, config.get("encarts", {})),
                     "pastilles": poser_pastilles(cx, config.get("pastilles_univers", {}))}
     except BaseException:
