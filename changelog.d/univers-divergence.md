@@ -1,1 +1,0 @@
-- Univers Thanarchy calculé (demandé par Kothor) : choisir Thanarchy dans la barre de gauche (ou le filtre « est dans l'univers Thanarchy ») montre aussi, sans tag, tout ce qui existait le 11/01/2015 dans les Univers réels. Prépare le retrait du tag « Divergence : Thanarchy ».
