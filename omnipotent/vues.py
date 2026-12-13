@@ -21,7 +21,8 @@ import json
 import sqlite3
 
 from omnipotent import edition as ed
-from omnipotent.organisation import descendants
+from omnipotent import lignes
+from omnipotent.organisation import AXE_UNIVERS, descendants
 from omnipotent.temps import analyser_date
 
 NB_LIES = 5  # fiches liées montrées par cellule (le total est donné)
@@ -113,8 +114,13 @@ def _condition(cx, types: list[str], f: dict) -> tuple[str, list]:
         # un terme compte avec ses sous-termes (« Univers réels » comprend Thanarchy…)
         terme = cx.execute("SELECT t.id FROM terme t JOIN axe a ON a.id = t.axe_id WHERE a.code = ? "
                            "AND t.libelle = ? COLLATE NOCASE", (f["code"], valeur)).fetchone()
-        ids = descendants(cx, terme[0]) if terme else [""]
-        cond = f"EXISTS (SELECT 1 FROM classement c WHERE c.objet_id = o.id AND c.terme_id IN ({','.join('?' * len(ids))}))"
+        if terme and f["code"] == AXE_UNIVERS:
+            # univers : héritage des lignes temporelles compris (Thanarchy montre aussi le réel d'avant 2015)
+            cond, ids = lignes.condition(cx, terme[0], "o")
+        else:
+            ids = descendants(cx, terme[0]) if terme else [""]
+            cond = (f"EXISTS (SELECT 1 FROM classement c WHERE c.objet_id = o.id AND c.terme_id IN "
+                    f"({','.join('?' * len(ids))}))")
         return (("NOT " + cond) if op == "na_pas" else cond, ids)
     if sorte == "lien":
         ici, autre = ("source_id", "cible_id") if f.get("sens", "sortant") == "sortant" else ("cible_id", "source_id")
