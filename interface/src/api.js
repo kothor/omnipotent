@@ -26,6 +26,7 @@ export const api = {
   univers: () => appel("GET", "/api/univers"),
   champs: (type) => appel("GET", `/api/types/${encodeURIComponent(type)}/champs`),
   axes: () => appel("GET", "/api/axes"),
+  calendriers: () => appel("GET", "/api/calendriers"),
   termes: (axe) => appel("GET", `/api/axes/${encodeURIComponent(axe)}/termes`),
   chercher: (texte, type, univers) => appel("GET", `/api/chercher?${q({ q: texte, type, univers })}`),
   lister: (type, decalage, filtre) => appel("GET", `/api/objets?${q({ type, decalage, limite: 100, filtre })}`),

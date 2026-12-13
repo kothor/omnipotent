@@ -25,6 +25,7 @@ from fractions import Fraction
 from omnipotent.temps import SECONDES_PAR_JOUR, Precision, jours_depuis_1970
 
 ANNEE_TERRESTRE = Fraction(3652425, 10000)  # jours d'une année grégorienne moyenne
+MILIEU_ANNEE, MILIEU_MOIS = 182, 14  # jours ajoutés pour convertir une date connue à l'année / au mois près
 
 MOIS_GREGORIENS = [["janvier", 31], ["février", 28], ["mars", 31], ["avril", 30], ["mai", 31], ["juin", 30],
                    ["juillet", 31], ["août", 31], ["septembre", 30], ["octobre", 31], ["novembre", 30],
@@ -141,7 +142,13 @@ class Calendrier:
 
     # affichage et saisie -----------------------------------------------------------------------------
     def afficher(self, secondes: int, precision: str | None) -> str:
-        """Texte lisible, selon la précision de la date (« 25 octobre 1917 », « An 12 »…)."""
+        """Texte lisible, selon la précision de la date (« 25 octobre 1917 », « An 12 »…). Une date connue à
+        l'année (ou au mois) près se convertit depuis le milieu de la période : « 1917 » reste 1917 en julien.
+        (Même règle dans interface/src/calendriers.js.)"""
+        if precision == Precision.ANNEE.value:
+            secondes += MILIEU_ANNEE * SECONDES_PAR_JOUR
+        elif precision == Precision.MOIS.value:
+            secondes += MILIEU_MOIS * SECONDES_PAR_JOUR
         annee, mois, jour = self.depuis_secondes(secondes)
         texte_annee = (self.libelle_annee + " " if self.libelle_annee else "") + _nombre(annee)
         fin = " (années terrestres)" if self.incomplet else ""
@@ -222,7 +229,9 @@ def gregorien() -> Calendrier:
 
 
 def lister(cx) -> list[dict]:
-    """Tous les calendriers : [{id, nom, univers: [noms des univers qui l'utilisent]}]."""
+    """Tous les calendriers : [{id, nom, univers: [noms des univers qui l'utilisent], definition}]."""
+    import json
+
     if not cx.execute("SELECT 1 FROM type WHERE objet_id = ?", (TYPE,)).fetchone():
         return []
     res = []
@@ -231,7 +240,12 @@ def lister(cx) -> list[dict]:
             "SELECT t.libelle FROM relation r JOIN type_relation tr ON tr.id = r.type_relation_id "
             "JOIN terme t ON t.objet_id = r.source_id WHERE tr.code = ? AND r.cible_id = ? ORDER BY t.libelle",
             (LIEN, o))]
-        res.append({"id": o, "nom": _charger(cx, o).nom, "univers": univers})
+        d = cx.execute("SELECT texte FROM valeur WHERE objet_id=? AND champ_id=?", (o, CHAMP)).fetchone()
+        try:
+            definition = json.loads(d[0]) if d else {}
+        except ValueError:
+            definition = {}
+        res.append({"id": o, "nom": _charger(cx, o).nom, "univers": univers, "definition": definition})
     return sorted(res, key=lambda x: x["nom"].casefold())
 
 

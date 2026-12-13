@@ -5,6 +5,7 @@
   import Recherche from "./Recherche.svelte";
   import Pastille from "./Pastille.svelte";
   import { dateFr, horodatage, differences, nombreFr } from "./format.js";
+  import { calendrierActif } from "./calendriers.js";
   import { choisirUnivers } from "./univers.svelte.js";
   const LIGNES_DEFILE = 10; // une liste qui défile dans l'encart montre au moins 10 lignes à la fois
 
@@ -184,7 +185,7 @@
         {#each cache.sorte.has("univers") ? [] : f.univers as u}<a class="badge univers" href={"#/type/" + f.type} onclick={() => choisirUnivers(u)} title="Afficher cet univers"><Pastille univers={u} pastille={f.pastilles?.[u]} />{u}</a>{/each}
       </div>
     {/if}
-    {#each datesDansEncart ? [] : (f.dates_calendriers?.calendriers ?? []).filter((c) => c !== "Grégorien") as nom}
+    {#each datesDansEncart ? [] : (f.dates_calendriers?.calendriers ?? []).filter((c) => c !== calendrierActif()) as nom}
       {@const d = f.dates_calendriers.debut.find((x) => x.calendrier === nom)}
       {@const fin = f.dates_calendriers.fin.find((x) => x.calendrier === nom)}
       {#if d || fin}
@@ -221,7 +222,7 @@
     <aside class="encart">
       <div class="encart-titre">{f.noms[0]?.texte}</div>
       <dl>
-        {#each f.encart as e}
+        {#each f.encart.filter((e) => e.libelle !== `Date (${calendrierActif()})`) as e}
           <!-- une longue liste défile dans l'encart au lieu d'être coupée -->
           {@const visibles = Math.max(e.max ?? 0, LIGNES_DEFILE)}
           {@const longue = e.max && e.valeurs.length > visibles}

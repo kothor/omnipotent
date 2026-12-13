@@ -2,6 +2,8 @@
 
 import json
 import random
+import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -42,6 +44,8 @@ def test_julien():
     assert j.afficher(j.en_secondes(1900, 2, 29), "jour") == "29 février 1900"  # bissextile en julien
     with pytest.raises(cal.ErreurCalendrier):
         cal.gregorien().en_secondes(1900, 2, 29)
+    # connue à l'année près : convertie depuis le milieu de l'année (le 1/1/1917 grégorien est en 1916 julien)
+    assert j.afficher(jours_depuis_1970(1917, 1, 1) * J, "année") == "1917"
 
 
 def test_calendrier_incomplet_compte_en_annees_terrestres():
@@ -62,7 +66,8 @@ def test_calendrier_invente_regulier():
     origine = jours_depuis_1970(2000, 1, 1) * J
     assert c.afficher(origine, "jour") == "1er lune 1 Cycle 1"
     assert c.afficher(origine + 360 * J, "jour") == "1er lune 1 Cycle 2"
-    assert c.afficher(c.en_secondes(3, 10, 37), "mois") == "lune 10 Cycle 3"  # an 3 : 361 jours
+    assert c.afficher(c.en_secondes(3, 10, 37), "jour") == "37 lune 10 Cycle 3"  # an 3 : 361 jours
+    assert c.afficher(c.en_secondes(3, 10), "mois") == "lune 10 Cycle 3"
     with pytest.raises(cal.ErreurCalendrier, match="font 350 jours"):
         cal.Calendrier.depuis_definition("Faux", {**d, "mois": d["mois"][:-1] + [["court", 26]]})
 
@@ -143,3 +148,42 @@ def test_gregorien_declare_pas_en_double(tmp_path, capsys):
     assert main([*args, "date", "1917-11-07"]) == 0
     sortie = capsys.readouterr().out
     assert sortie.count("Grégorien :") == 1 and "Julien : 25 octobre 1917" in sortie
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node absent")
+def test_calendrier_actif_dans_l_interface():
+    """Le calendrier choisi en haut de l'écran : toutes les dates affichées (dateFr) y sont converties,
+    avec le même moteur que le Python."""
+    src = ICI.parent / "interface" / "src"
+    script = (f"const c = await import({json.dumps((src / 'calendriers.js').as_uri())});"
+              f"const f = await import({json.dumps((src / 'format.js').as_uri())});"
+              "const r = [];"
+              f"c.activerCalendrier('Julien', {json.dumps(JULIEN)});"
+              "r.push(c.calendrierActif(), ...['1917-11-07', '1917', '1917-11', '1900-03-13'].map(f.dateFr));"
+              f"c.activerCalendrier('Impérial', {json.dumps(IMPERIAL)});"
+              "r.push(...['-2400000000', '1917-11-07', 'pas une date'].map(f.dateFr));"
+              "c.activerCalendrier('Grégorien', null);"
+              "r.push(c.calendrierActif(), f.dateFr('1917-11-07'));"
+              "console.log(JSON.stringify(r.map((t) => t.replace(/[\\u202f\\u00a0]/g, ' '))));")
+    sortie = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True,
+                            check=True).stdout
+    assert json.loads(sortie) == [
+        "Julien", "25 octobre 1917", "1917", "novembre 1917", "29 février 1900",
+        "An 0 (années terrestres)", "An 2 400 001 917 (années terrestres)", "pas une date",
+        "Grégorien", "7 novembre 1917"]
+    # le Python donne les mêmes textes
+    j = cal.Calendrier.depuis_definition("Julien", JULIEN)
+    assert j.afficher(jours_depuis_1970(1917, 11, 7) * J, "jour") == "25 octobre 1917"
+    assert j.afficher(jours_depuis_1970(1917, 11, 1) * J, "mois") == "novembre 1917"
+
+
+def test_api_donne_les_definitions(tmp_path):
+    base = tmp_path / "t.db"
+    c = ouvrir(base)
+    importer(c, Export(ICI / "echantillon"))
+    _univers(c)
+    ed.Edition(c, "Kothor").calendrier("Julien", JULIEN, pour=["Univers réels"])
+    c.commit()
+    c.close()
+    client = TestClient(creer_app(base, auteur="Kothor"))
+    assert client.get("/api/calendriers").json()[0]["definition"] == JULIEN
