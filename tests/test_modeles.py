@@ -186,8 +186,7 @@ def test_page_modele_dans_l_interface():
     assert 'route.page === "modele"' in app and "#/modeles" in app
     assert "#/modele/" in (SRC / "Liste.svelte").read_text(encoding="utf-8")
     page = (SRC / "Modele.svelte").read_text(encoding="utf-8")
-    assert "reglerModele" in page and "defautsModele" in page and "Enregistrer" in page
-    assert "fichesLien" in page and "Qui ne l'ont pas" in page
+    assert "reglerModele" in page and "defautsModele" in page  # une règle s'enregistre au clic
 
 
 def test_fiches_qui_ont_ou_n_ont_pas_le_lien_avant_de_choisir(cx):

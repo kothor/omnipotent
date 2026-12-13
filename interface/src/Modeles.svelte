@@ -1,49 +1,145 @@
 <script>
-  // Tous les modèles, en arbre (racines, puis sous-modèles) : chacun ouvre sa page ; on peut en créer un.
+  // Écran « Modèles » : l'arbre des modèles à gauche, le modèle choisi à droite (sans changer de page).
+  // Dans l'arbre : un clic ouvre un modèle ; « + » sur une ligne crée un sous-modèle ; on range un modèle sous
+  // un autre en le glissant dessus (ou sur « Racine »).
   import { api } from "./api.js";
+  import Modele from "./Modele.svelte";
 
-  let { types = [] } = $props();
-  let nouveau = $state("");
+  let { types = [], choisi = null, version = 0 } = $props();
+  let ouverts = $state({});      // {code: true} branches dépliées
+  let creationSous = $state(null); // code du parent où l'on crée un sous-modèle ("" : racine)
+  let nom = $state("");
   let erreur = $state("");
-  async function creer() {
-    const nom = nouveau.trim();
-    if (!nom) return;
-    erreur = "";
-    try {
-      await api.nouveauModele(nom, null);
-      window.dispatchEvent(new Event("omnipotent:change"));
-      location.hash = "#/modele/" + encodeURIComponent(nom.split(/\s+/).join(" "));
-    } catch (e) { erreur = e.message; }
-  }
+  let message = $state("");
+  let glisse = $state(null);     // code du modèle qu'on déplace
+  let survol = $state(null);     // code de la ligne survolée pendant le glisser ("" : racine)
+
+  const enfants = $derived.by(() => {
+    const e = {};
+    for (const t of types) (e[t.parent ?? ""] ??= []).push(t);
+    for (const k in e) e[k].sort((a, b) => (a.libelle ?? a.code).localeCompare(b.libelle ?? b.code, "fr"));
+    return e;
+  });
+  const parCode = $derived(Object.fromEntries(types.map((t) => [t.code, t])));
+
+  // le modèle choisi et ses parents sont dépliés
+  $effect(() => {
+    let c = choisi;
+    while (c && parCode[c]) { const p = parCode[c].parent; if (p) ouverts[p] = true; c = p; }
+  });
+
   const lignes = $derived.by(() => {
-    const enfants = {};
-    for (const t of types) (enfants[t.parent ?? ""] ??= []).push(t);
     const res = [];
     const parcourir = (parent, profondeur) => {
-      for (const t of (enfants[parent] ?? []).sort((a, b) => a.code.localeCompare(b.code, "fr"))) {
-        res.push({ ...t, profondeur });
-        parcourir(t.code, profondeur + 1);
+      for (const t of enfants[parent] ?? []) {
+        res.push({ ...t, profondeur, branche: !!enfants[t.code]?.length });
+        if (ouverts[t.code]) parcourir(t.code, profondeur + 1);
       }
     };
     parcourir("", 0);
     return res;
   });
+
+  const lien = (code) => "#/modele/" + encodeURIComponent(code);
+  const ouvrir = (code) => (location.hash = lien(code));
+
+  function commencerCreation(parent) {
+    creationSous = parent; nom = ""; erreur = "";
+    if (parent) ouverts[parent] = true;
+  }
+
+  async function creer() {
+    const n = nom.trim().split(/\s+/).join(" ");
+    if (!n) { creationSous = null; return; }
+    erreur = "";
+    try {
+      await api.nouveauModele(n, creationSous || null);
+      creationSous = null;
+      window.dispatchEvent(new Event("omnipotent:change"));
+      ouvrir(n);
+    } catch (e) { erreur = e.message; }
+  }
+
+  // un modèle ne se range ni sous lui-même ni sous un de ses sous-modèles
+  function descend(code, de) {
+    for (let c = code; c; c = parCode[c]?.parent) if (c === de) return true;
+    return false;
+  }
+  const accepte = (cible) => glisse && glisse !== cible && !(cible && descend(cible, glisse))
+    && (parCode[glisse]?.parent ?? "") !== cible;
+
+  async function deposer(cible) {
+    const code = glisse;
+    glisse = null; survol = null;
+    if (!code || !accepte_(code, cible)) return;
+    erreur = ""; message = "";
+    try {
+      await api.rangerModele(code, cible || null);
+      message = cible ? `« ${nomDe(code)} » est maintenant sous « ${nomDe(cible)} ».` : `« ${nomDe(code)} » est maintenant un modèle racine.`;
+      if (cible) ouverts[cible] = true;
+      window.dispatchEvent(new Event("omnipotent:change"));
+    } catch (e) { erreur = e.message; }
+  }
+  const accepte_ = (code, cible) => code !== cible && !(cible && descend(cible, code)) && (parCode[code]?.parent ?? "") !== cible;
+  const nomDe = (code) => parCode[code]?.libelle ?? code;
 </script>
 
-<h1>Modèles</h1>
-<p class="discret">Chaque fiche a un modèle. Un modèle dit quelles propriétés (classements, champs, liens) sont
-  obligatoires, facultatives ou interdites. Un sous-modèle hérite des règles de son parent (une naissance est un
-  événement), sauf celles qu'il change.</p>
-{#if erreur}<p class="erreur">{erreur}</p>{/if}
-<div class="outils">
-  <input placeholder="Nouveau modèle racine…" bind:value={nouveau} onkeydown={(e) => { if (e.key === "Enter") creer(); }} />
-  <button onclick={creer} disabled={!nouveau.trim()}>＋ Créer</button>
+<div class="ecran-modeles">
+  <nav class="arbre-modeles">
+    <h1>Modèles</h1>
+    <p class="discret">Chaque fiche a un modèle. Un sous-modèle hérite de son parent. Glisser un modèle sur un
+      autre pour l'y ranger.</p>
+    {#if erreur}<p class="erreur">{erreur}</p>{/if}
+    {#if message}<p class="ok">{message}</p>{/if}
+    <ul>
+      {#each lignes as t (t.code)}
+        <li class="noeud" class:choisi={t.code === choisi} class:survol={survol === t.code}
+            style={`padding-left: ${4 + t.profondeur * 16}px`}
+            draggable="true"
+            ondragstart={(e) => { glisse = t.code; e.dataTransfer.effectAllowed = "move"; }}
+            ondragend={() => { glisse = null; survol = null; }}
+            ondragover={(e) => { if (accepte(t.code)) { e.preventDefault(); survol = t.code; } }}
+            ondragleave={() => { if (survol === t.code) survol = null; }}
+            ondrop={(e) => { e.preventDefault(); deposer(t.code); }}>
+          {#if t.branche}
+            <button class="pli" onclick={() => (ouverts[t.code] = !ouverts[t.code])}
+                    title={ouverts[t.code] ? "Replier" : "Déplier"}>{ouverts[t.code] ? "▾" : "▸"}</button>
+          {:else}<span class="pli"></span>{/if}
+          <a href={lien(t.code)}>{t.libelle ?? t.code}</a>
+          <span class="discret">{t.objets}</span>
+          <button class="plus" onclick={() => commencerCreation(t.code)} title={`Créer un sous-modèle de « ${t.libelle ?? t.code} »`}>+</button>
+        </li>
+        {#if creationSous === t.code}
+          <li style={`padding-left: ${20 + (t.profondeur + 1) * 16}px`}>
+            <!-- svelte-ignore a11y_autofocus -->
+            <input class="nouveau-modele" placeholder="Nom du sous-modèle" bind:value={nom} autofocus
+                   onkeydown={(e) => { if (e.key === "Enter") creer(); if (e.key === "Escape") creationSous = null; }}
+                   onblur={() => { if (!nom.trim()) creationSous = null; }} />
+          </li>
+        {/if}
+      {/each}
+      {#if creationSous === ""}
+        <li>
+          <!-- svelte-ignore a11y_autofocus -->
+          <input class="nouveau-modele" placeholder="Nom du modèle" bind:value={nom} autofocus
+                 onkeydown={(e) => { if (e.key === "Enter") creer(); if (e.key === "Escape") creationSous = null; }}
+                 onblur={() => { if (!nom.trim()) creationSous = null; }} />
+        </li>
+      {/if}
+    </ul>
+    <div class="racine" class:survol={survol === ""}
+         ondragover={(e) => { if (accepte("")) { e.preventDefault(); survol = ""; } }}
+         ondragleave={() => { if (survol === "") survol = null; }}
+         ondrop={(e) => { e.preventDefault(); deposer(""); }} role="list">
+      {#if glisse}Déposer ici : modèle racine{:else}<button class="lien" onclick={() => commencerCreation("")}>+ Nouveau modèle racine</button>{/if}
+    </div>
+  </nav>
+
+  <section class="detail-modele">
+    {#if choisi}
+      {#key `${version}|${choisi}`}<Modele type={choisi} />{/key}
+    {:else}
+      <p class="discret">Choisir un modèle à gauche pour voir ce qu'il demande à ses fiches.</p>
+    {/if}
+  </section>
 </div>
-<ul class="arbre-modeles">
-  {#each lignes as t (t.code)}
-    <li style={`padding-left: ${t.profondeur * 18}px`}>
-      <a href={"#/modele/" + encodeURIComponent(t.code)}>{t.libelle ?? t.code}</a>
-      <span class="discret">{t.objets} fiche{t.objets > 1 ? "s" : ""}</span>
-    </li>
-  {/each}
-</ul>

@@ -209,3 +209,38 @@ table.modele .nature { display: inline-block; min-width: 6.5em; font-size: 0.75e
 table.modele .nature.classement { background: #e8f0fe; color: #1a56c4; }
 table.modele .nature.champ { background: #eef7ee; color: #2d7a2d; }
 ul.arbre-modeles { list-style: none; padding: 0; line-height: 1.7; }
+/* écran des modèles : arbre à gauche, modèle choisi à droite */
+.ecran-modeles { display: flex; gap: 24px; align-items: flex-start; }
+.ecran-modeles nav.arbre-modeles { flex: 0 0 300px; position: sticky; top: 0; max-height: calc(100vh - 80px); overflow-y: auto; }
+.ecran-modeles nav.arbre-modeles ul { list-style: none; padding: 0; margin: 8px 0; }
+.ecran-modeles li.noeud { display: flex; align-items: center; gap: 4px; padding: 2px 4px; border-radius: 4px; cursor: grab; }
+.ecran-modeles li.noeud:hover { background: var(--panneau); }
+.ecran-modeles li.noeud.choisi { background: var(--accent-clair); font-weight: 600; }
+.ecran-modeles li.noeud.survol, .ecran-modeles .racine.survol { outline: 2px dashed var(--accent); background: var(--accent-clair); }
+.ecran-modeles .pli { width: 18px; border: none; background: none; padding: 0; cursor: pointer; color: var(--discret); }
+.ecran-modeles button.plus { margin-left: auto; visibility: hidden; border: none; background: none; color: var(--accent); font-size: 1.1em; cursor: pointer; padding: 0 6px; }
+.ecran-modeles li.noeud:hover button.plus { visibility: visible; }
+.ecran-modeles .racine { padding: 6px; border-radius: 4px; color: var(--discret); }
+.ecran-modeles input.nouveau-modele { width: 100%; }
+.ecran-modeles section.detail-modele { flex: 1; min-width: 0; }
+.detail-modele .titre-modele { margin: 0 0 4px; font-size: 1.6em; }
+.detail-modele .chemin { margin: 0; }
+.bloc-regle { margin: 18px 0; padding: 8px 14px; border-left: 4px solid var(--bord); border-radius: 4px; background: #fff; }
+.bloc-regle.obligatoire { border-left-color: #c47a1a; }
+.bloc-regle.facultatif { border-left-color: var(--ok); }
+.bloc-regle.interdit { border-left-color: var(--erreur); }
+.bloc-regle h3 { margin: 4px 0 8px; font-size: 1.05em; }
+.bloc-regle h3 .discret { font-weight: normal; font-size: 0.85em; margin-left: 6px; }
+.bloc-regle ul { list-style: none; padding: 0; margin: 0; }
+.bloc-regle li.propriete { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 5px 0; border-top: 1px solid var(--panneau); }
+.bloc-regle li.propriete .nom { font-weight: 600; min-width: 200px; }
+.bloc-regle li.propriete.heritee .nom { font-weight: normal; color: var(--discret); }
+.bloc-regle li.propriete .origine { color: var(--discret); font-size: 0.85em; min-width: 150px; }
+.bloc-regle li.propriete .choix { display: inline-flex; gap: 2px; }
+.bloc-regle li.propriete .choix button { font-size: 0.8em; padding: 2px 8px; }
+.bloc-regle li.propriete .choix button.actif { background: var(--accent-clair); border-color: var(--accent); color: var(--accent); opacity: 1; }
+.bloc-regle li.propriete .compte { font-size: 0.85em; }
+.bloc-regle li.propriete .fiches-defaut { flex-basis: 100%; padding: 4px 12px; background: var(--panneau); border-radius: 4px; }
+.bloc-regle .vide { margin: 0; }
+.ajout-propriete { margin: 12px 0 30px; }
+.ajout-propriete input { min-width: 320px; }

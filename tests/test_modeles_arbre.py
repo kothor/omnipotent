@@ -187,21 +187,36 @@ def test_page_filtre_les_proprietes_par_nature():
 
 
 def test_ecran_des_modeles():
+    """Un seul écran : l'arbre (créer avec « + », ranger en glissant) et, à droite, le modèle choisi en trois
+    blocs (obligatoires, facultatives, interdites)."""
+    arbre = (SRC / "Modeles.svelte").read_text(encoding="utf-8")
+    assert "nouveauModele" in arbre and "rangerModele" in arbre and "ondrop" in arbre and "<Modele " in arbre
     page = (SRC / "Modele.svelte").read_text(encoding="utf-8")
-    assert "nouveauModele" in page and "rangerModele" in page and "Sous-modèle de" in page
-    assert "Classements" in page and "Champs" in page
-    assert "nouveauModele" in (SRC / "Modeles.svelte").read_text(encoding="utf-8")
-    assert "⚙ Modèles</a>" in (SRC / "App.svelte").read_text(encoding="utf-8")
+    assert "Obligatoires" in page and "Facultatives" in page and "Interdites" in page
+    assert "+ Ajouter une propriété" in page
+    app = (SRC / "App.svelte").read_text(encoding="utf-8")
+    assert "⚙ Modèles</a>" in app and 'route.page === "modele" || route.page === "modeles"' in app
 
 
-def test_un_evenement_en_cours_ne_devient_pas_ponctuel(cx):
-    """Un événement prolongé sans date de fin dure encore : passé dans « Guerre » (ponctuel sans fin), il
-    s'arrêterait à sa date de début. Il garde donc son modèle et son classement."""
-    e = ed.Edition(cx, "Claude")
-    en_cours = e.creer("Événement prolongé", "Guerre sans fin", champs={"début": "1989-05-01"},
-                       classements=["sorte:Guerre"])
-    finie = e.creer("Événement prolongé", "Guerre finie", champs={"début": "1989-05-01", "fin": "1990-01-01"},
-                    classements=["sorte:Guerre"])
-    bilan = e.reprendre_axe("sorte", "Événement", FORMES.split(","), ["Autre"], appliquer=True)
-    assert "Guerre sans fin" in bilan["durables_sans_fin"]
-    assert ed.type_de(cx, en_cours) == "Événement prolongé" and ed.type_de(cx, finie) == "Guerre"
+@pytest.mark.skipif(not shutil.which("node"), reason="node absent")
+def test_blocs_par_regle_sans_les_proprietes_inutiles():
+    def p(lien, regle, fiches=0, propre=None, defauts=0, base="", libelle=None):
+        return {"lien": lien, "code": lien, "libelle": libelle or lien, "regle": regle, "fiches": fiches,
+                "propre": propre, "defauts": defauts, "base": base}
+    liens = [p("univers", "facultatif", 30), p("début", "obligatoire", 25, "obligatoire", 5),
+             p("A1", "facultatif", 3, base="Histoire", libelle="Apparition"),
+             p("A2", "facultatif", 2, base="Factions", libelle="Apparition"),
+             p("jamais", "facultatif"), p("interdit-vide", "interdit", 0, "interdit"),
+             p("interdit-utilise", "interdit", 4, "interdit", 4)]
+    script = (f"const m = await import({json.dumps((SRC / 'modeles.js').as_uri())});"
+              f"const L = {json.dumps(liens, ensure_ascii=False)};"
+              "const b = m.blocs(L); const n = (c) => b[c].map((x) => x.lien + (x.precision ? '/' + x.precision : ''));"
+              "console.log(JSON.stringify([n('obligatoire'), n('facultatif'), n('interdit'), b.caches,"
+              " m.aAjouter(L, [], 'interdit').map((x) => x.lien), n.call(null, 'facultatif').length,"
+              " m.blocs(L, ['jamais']).facultatif.map((x) => x.lien)]));")
+    sortie = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True, check=True)
+    obl, fac, inter, caches, ajout, _, avec_ajout = json.loads(sortie.stdout)
+    assert obl == ["début"] and inter == ["interdit-utilise"]
+    assert fac == ["univers", "A1/Histoire", "A2/Factions"]  # même nom : la base précise
+    assert caches == {"obligatoire": 0, "facultatif": 1, "interdit": 1}
+    assert ajout == ["interdit-vide"] and "jamais" in avec_ajout

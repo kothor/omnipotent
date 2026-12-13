@@ -442,7 +442,9 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
     def modele(code: str):
         c = cx()
         m = modeles.modele(c, code)
-        m["libelle"] = ed.libelles_types(c).get(m["type"], m["type"])  # « Histoire » pour Événement
+        libelles = ed.libelles_types(c)
+        m["libelle"] = libelles.get(m["type"], m["type"])  # « Histoire » pour Événement
+        m["ascendance_libelles"] = [libelles.get(t, t) for t in m["ascendance"]]
         return m
 
     @app.get("/api/modeles/{code}/defauts")
