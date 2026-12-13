@@ -10,7 +10,8 @@
   // tant qu'on ne change pas le sien.
   import { api } from "./api.js";
   import { CHOIX, blocs, aAjouter, deposable, dansEncart, basculerEncart, deplacerEncart, attenteVide,
-    appliquerAttente, noterRegle, noterEncart, nombreEnAttente, resumeAttente, corpsEnregistrement } from "./modeles.js";
+    appliquerAttente, noterRegle, noterEncart, nombreEnAttente, resumeAttente, corpsEnregistrement,
+    basculerDetail, detailsOrdonnes } from "./modeles.js";
   import { garder } from "./route.svelte.js";
 
   let { type } = $props();
@@ -28,6 +29,7 @@
   let glisseEncart = $state(-1); // ligne de l'encart qu'on fait glisser (son rang)
   let cibleEncart = $state(-1);  // rang où elle irait
   let renomme = $state(-1);      // ligne de l'encart dont on change le libellé
+  let deplie = $state(null);     // ligne de lien de l'encart dépliée : {cle, modele, proprietes, choisis} ou "chargement"
 
   async function charger() {
     erreur = "";
@@ -47,7 +49,10 @@
   const encart = $derived(vue?.encart?.lignes ?? []);
   const groupes = $derived(vue ? blocs(vue.liens, [...ajoutees, ...encart.map((l) => l.cle)]) : null);
   // début et fin sont montrés par la ligne calculée « Dates » quand elle est dans l'encart (comme sur la fiche)
-  const couvert = (p) => ["champ:début", "champ:fin"].includes(p.lien) && dansEncart(encart, "sorte:periode") >= 0;
+  // et un lien calculé (« Lieu de naissance ») par la ligne qui le montre déjà (« Naissance » : date et lieu)
+  const couvreur = (p) => (["champ:début", "champ:fin"].includes(p.lien) && dansEncart(encart, "sorte:periode") >= 0
+    ? "Dates" : vue?.encart?.couverts?.[p.lien] ?? null);
+  const couvert = (p) => !!couvreur(p);
   const calculees = $derived((vue?.encart?.calculees ?? []).filter((c) => dansEncart(encart, c.cle) < 0));
   const candidates = $derived(vue && ajout !== null ? aAjouter(vue.liens, ajoutees, ajout) : []);
   const nombre = (n) => n.toLocaleString("fr");
@@ -74,7 +79,7 @@
     try {
       m = await api.enregistrerModele(type, corpsEnregistrement(attente));
       attente = attenteVide();
-      ouverts = {};
+      ouverts = {}; deplie = null;
       message = "Modèle enregistré.";
       window.dispatchEvent(new Event("omnipotent:change"));
     } catch (e) { erreur = e.message; }
@@ -83,7 +88,7 @@
 
   function annuler() {
     attente = attenteVide();
-    ajoutees = []; renomme = -1; erreur = ""; message = "";
+    ajoutees = []; renomme = -1; deplie = null; erreur = ""; message = "";
   }
 
   // Quitter le modèle (autre modèle, autre page, fermer l'onglet) avec des changements pas enregistrés : on
@@ -96,6 +101,37 @@
     const lacher = garder(() => confirm(DEPART));
     return () => { window.removeEventListener("beforeunload", avantFermeture); lacher(); };
   });
+
+  // Déplier une ligne de lien : ce qu'elle montre de chaque fiche liée. Les propriétés proposées viennent du
+  // serveur ; ce qui est coché tient compte d'un changement pas encore enregistré.
+  async function deplier(l) {
+    if (deplie && deplie !== "chargement" && deplie.cle === l.cle) { deplie = null; return; }
+    deplie = "chargement";
+    try {
+      const d = await api.detailsEncart(type, l.cle);
+      const ligne = encart.find((x) => x.cle === l.cle);
+      if (vue.encart.enAttente && ligne && ligne.details !== undefined) {
+        d.choisis = ligne.details ?? d.defaut ?? d.choisis;
+        d.par_defaut = ligne.details === null;
+      }
+      deplie = avecAutresChoisis(d);
+    } catch (e) { deplie = null; erreur = e.message; }
+  }
+
+  // une propriété « plus rare » cochée remonte avec les autres (sinon elle disparaîtrait de la liste)
+  function avecAutresChoisis(d) {
+    const montes = (d.autres ?? []).filter((x) => d.choisis.includes(x.cle));
+    if (!montes.length) return d;
+    return { ...d, proprietes: [...d.proprietes, ...montes], autres: d.autres.filter((x) => !d.choisis.includes(x.cle)) };
+  }
+
+  // ce que la ligne montre de chaque fiche liée (null : l'affichage par défaut) : en attente, comme le reste
+  function reglerDetails(cle, details) {
+    reglerEncart(encart.map((l) => (l.cle === cle ? { ...l, details } : l)));
+    if (deplie && deplie !== "chargement" && deplie.cle === cle) {
+      deplie = avecAutresChoisis({ ...deplie, choisis: details ?? deplie.defaut ?? [], par_defaut: details === null });
+    }
+  }
 
   function renommer(i, texte) {
     renomme = -1;
@@ -173,9 +209,42 @@
               <button class="libelle-encart" title="Cliquer pour changer le libellé" onclick={() => (renomme = i)}>{l.libelle}</button>
               {#if l.propriete && l.propriete !== l.libelle}<span class="discret propriete-encart">{l.propriete}</span>{/if}
             {/if}
+            {#if l.lien}
+              <button class="lien deplier" title="Choisir ce que la ligne montre de chaque fiche liée (date, lieu…)"
+                      onclick={() => deplier(l)}>{deplie?.cle === l.cle ? "▾" : "▸"}</button>
+            {/if}
             <button class="x" disabled={envoi} title="Retirer de l'encart (va dans le corps de la page)"
                     onclick={() => reglerEncart(encart.filter((x) => x.cle !== l.cle))}>×</button>
           </li>
+          {#if deplie && deplie !== "chargement" && deplie.cle === l.cle}
+            <li class="details-encart">
+              <p class="discret">Montrer de chaque fiche liée{deplie.modele ? ` (modèle « ${deplie.modele} »)` : ""} :</p>
+              {#each detailsOrdonnes(deplie.proprietes, deplie.choisis) as d (d.cle)}
+                <label class:obligatoire={d.regle === "obligatoire" && d.cle !== "nom"}>
+                  <input type="checkbox" checked={deplie.choisis.includes(d.cle)} disabled={envoi}
+                         onchange={() => reglerDetails(l.cle, basculerDetail(deplie.choisis, d.cle))} />
+                  {d.libelle}{#if d.regle === "obligatoire" && d.cle !== "nom"} <span class="discret">obligatoire</span>{/if}
+                  {#if deplie.choisis.includes(d.cle)}<span class="discret rang">{deplie.choisis.indexOf(d.cle) + 1}</span>{/if}
+                </label>
+              {/each}
+              {#if deplie.autres?.length}
+                {#if deplie.voirAutres}
+                  {#each deplie.autres as d (d.cle)}
+                    <label>
+                      <input type="checkbox" checked={false} disabled={envoi}
+                             onchange={() => reglerDetails(l.cle, basculerDetail(deplie.choisis, d.cle))} />
+                      {d.libelle} <span class="discret">{nombre(d.fiches)} fiches</span>
+                    </label>
+                  {/each}
+                {:else}
+                  <button class="lien" onclick={() => (deplie.voirAutres = true)}>▸ {deplie.autres.length} autres, plus rares</button>
+                {/if}
+              {/if}
+              {#if !deplie.par_defaut}
+                <button class="lien" disabled={envoi} onclick={() => reglerDetails(l.cle, null)}>↺ Affichage par défaut</button>
+              {/if}
+            </li>
+          {/if}
         {/each}
       </ol>
     {:else}
@@ -225,7 +294,7 @@
           <span class="case-encart">
             <input type="checkbox" checked={dansEncart(encart, p.lien) >= 0 || couvert(p)}
                    disabled={envoi || couvert(p) || (p.regle === "interdit" && dansEncart(encart, p.lien) < 0)}
-                   title={couvert(p) ? "Déjà montré par la ligne « Dates » de l'encart" : p.regle === "interdit" ? "Interdite : ne peut pas aller dans l'encart" : dansEncart(encart, p.lien) >= 0 ? "Dans l'encart : décocher pour la mettre dans le corps de la page" : "Mettre dans l'encart"}
+                   title={couvert(p) ? `Déjà montré par la ligne « ${couvreur(p)} » de l'encart` : p.regle === "interdit" ? "Interdite : ne peut pas aller dans l'encart" : dansEncart(encart, p.lien) >= 0 ? "Dans l'encart : décocher pour la mettre dans le corps de la page" : "Mettre dans l'encart"}
                    onchange={() => reglerEncart(basculerEncart(encart, p))} />
           </span>
           <span>

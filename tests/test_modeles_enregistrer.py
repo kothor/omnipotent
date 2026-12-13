@@ -137,3 +137,39 @@ def test_la_page_attend_enregistrer():
     assert "enregistrerModele(" in page and "barre-edition" in page and ">Enregistrer<" in page and ">Annuler<" in page
     assert "garder(" in page and "beforeunload" in page  # quitter avec des changements : on demande
     assert "export function garder" in (SRC / "route.svelte.js").read_text(encoding="utf-8")
+
+
+NAISSANCE = "Personnages:Naissance"
+
+
+def test_details_des_lignes_de_l_encart_attendent_aussi_enregistrer(client):
+    """Ce qu'une ligne de lien montre de chaque fiche liée (#76) part avec le reste, d'un bloc."""
+    m = client.get("/api/modeles/Personnage").json()
+    ligne = next(x for x in m["encart"]["lignes"] if x["cle"] == NAISSANCE)
+    assert ligne["lien"] and ligne["details"] is None  # l'écran sait ce qui est enregistré
+    d = client.get("/api/modeles/Personnage/encart/details", params={"cle": NAISSANCE}).json()
+    assert d["par_defaut"] and d["defaut"] == d["choisis"]  # pour « ↺ Affichage par défaut » sans appel
+    lignes = [{**x, "details": ["nom"]} if x["cle"] == NAISSANCE else x for x in m["encart"]["lignes"]]
+    corps = {"regles": {"Personnages:Culture": "obligatoire"},
+             "encart": [{k: v for k, v in x.items() if k in ("cle", "libelle", "details")} for x in lignes]}
+    r = client.post("/api/modeles/Personnage/enregistrer", json=corps)
+    assert r.status_code == 200, r.text
+    assert next(x for x in r.json()["encart"]["lignes"] if x["cle"] == NAISSANCE)["details"] == ["nom"]
+    assert client.get("/api/modeles/Personnage/encart/details", params={"cle": NAISSANCE}).json()["choisis"] == ["nom"]
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node absent")
+def test_details_en_attente_dans_l_ecran():
+    enregistre = {"propre": True, "lignes": [{"cle": "n", "libelle": "Naissance", "details": None}]}
+    r = _node(f"""
+      const E = {json.dumps(enregistre)};
+      let att = m.attenteVide();
+      att = m.noterEncart(att, E, [{{cle: "n", libelle: "Naissance", details: ["nom"]}}]);
+      const r = [m.resumeAttente(att), m.corpsEnregistrement(att).encart];
+      att = m.noterEncart(att, E, [{{cle: "n", libelle: "Naissance", details: null}}]);  // ↺ par défaut
+      r.push(att.encart === undefined);
+      console.log(JSON.stringify(r));""")
+    assert r == [["l'encart"], [{"cle": "n", "libelle": "Naissance", "details": ["nom"]}], True]
+    page = (SRC / "Modele.svelte").read_text(encoding="utf-8")
+    debut = page.index("function reglerDetails")
+    assert "api." not in page[debut:page.index("\n  }\n", debut)]  # pas d'envoi au clic
