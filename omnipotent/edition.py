@@ -223,8 +223,9 @@ def chercher(cx: sqlite3.Connection, texte: str, type_code: str | None = None, l
     sql = ("SELECT r.objet_id, bm25(recherche, 0, 10, 1) AS score FROM recherche r "
            "JOIN objet o ON o.id = r.objet_id WHERE recherche MATCH ? AND o.supprime_le IS NULL")
     params: list = [requete]
-    if type_code:
-        types = _sous_types(cx, resoudre_type(cx, type_code))
+    if type_code:  # un type, ou plusieurs séparés par des virgules (« Faction,Lieu »), sous-types compris
+        codes = type_code if isinstance(type_code, (list, tuple)) else type_code.split(",")
+        types = sorted({t for c in codes if c.strip() for t in _sous_types(cx, resoudre_type(cx, c))})
         sql += f" AND o.type_id IN ({','.join('?' * len(types))})"
         params += types
     cond, p = condition_univers(cx, univers)
@@ -250,9 +251,21 @@ def chercher(cx: sqlite3.Connection, texte: str, type_code: str | None = None, l
                 len(nom) if dans_le_nom else 0)
 
     resultats.sort(key=rang)  # tri stable : à rang égal, l'ordre de pertinence de la recherche
+    resultats = resultats[:limite]
+    racines: dict[str, str] = {}  # « racine » : type racine (Événement pour un Événement ponctuel)
     for r in resultats:
         del r["_source"]
-    return resultats[:limite]
+        if r["type"] not in racines:
+            racines[r["type"]] = _code_racine(cx, r["type"])
+        r["racine"] = racines[r["type"]]
+    return resultats
+
+
+def _code_racine(cx: sqlite3.Connection, code: str) -> str:
+    r = cx.execute("SELECT objet_id FROM type WHERE code=?", (code,)).fetchone()
+    if not r:
+        return code
+    return cx.execute("SELECT code FROM type WHERE objet_id=?", (ascendance(cx, r[0])[-1],)).fetchone()[0]
 
 
 CANDIDATS_RECHERCHE = 300
@@ -741,7 +754,13 @@ def lister_champs(cx: sqlite3.Connection, type_code: str) -> list[dict]:
 
 
 def lister_types_relation(cx: sqlite3.Connection, pour: str | None = None) -> list[dict]:
-    """Types de relation, avec le nombre d'usages ; ``pour`` = un objet : ceux que son type utilise déjà."""
+    """Types de relation, avec le nombre d'usages ; ``pour`` = un objet : ceux que son type utilise déjà.
+
+    Avec ``pour``, chaque type de relation dit aussi vers quels types de fiches il mène déjà (« cibles » :
+    types racines, du plus fréquent au moins fréquent, avec leur nombre). L'interface s'en sert pour
+    restreindre les fiches proposées quand on choisit un type de lien, et pour deviner le type de lien
+    quand on choisit d'abord la fiche.
+    """
     if pour:  # compter d'abord les liens des objets de ce type (index), puis nommer les types de relation
         type_id = cx.execute("SELECT type_id FROM objet WHERE id=?", (resoudre(cx, pour),)).fetchone()[0]
         types = _sous_types(cx, ascendance(cx, type_id)[-1])  # toute la famille du type (racine comprise)
@@ -755,8 +774,31 @@ def lister_types_relation(cx: sqlite3.Connection, pour: str | None = None) -> li
                "LEFT JOIN relation r ON r.type_relation_id = t.id GROUP BY t.id ORDER BY t.code")
         params = []
     # « calcule » : lien calculé (voir omnipotent/calculs.py), qui ne se saisit pas à la main
-    return [{"code": r[0], "libelle": r[1], "libelle_inverse": r[2], "symetrique": bool(r[3]), "usages": r[4],
-             "calcule": bool(r[5])} for r in cx.execute(sql, params)]
+    liste = [{"code": r[0], "libelle": r[1], "libelle_inverse": r[2], "symetrique": bool(r[3]), "usages": r[4],
+              "calcule": bool(r[5])} for r in cx.execute(sql, params)]
+    if pour:
+        cibles = _cibles_par_type_relation(cx, types)
+        for t in liste:
+            t["cibles"] = cibles.get(t["code"], [])
+    return liste
+
+
+def _cibles_par_type_relation(cx: sqlite3.Connection, types_source: list[str]) -> dict[str, list[dict]]:
+    """Pour les fiches de ces types : vers quels types (racines) mène chaque type de relation, et combien."""
+    lignes = cx.execute(
+        "SELECT t.code, c.type_id, count(*) FROM objet s JOIN relation r ON r.source_id = s.id "
+        "JOIN objet c ON c.id = r.cible_id JOIN type_relation t ON t.id = r.type_relation_id "
+        f"WHERE s.type_id IN ({','.join('?' * len(types_source))}) GROUP BY t.code, c.type_id", types_source)
+    racines: dict[str, str] = {}
+    comptes: dict[str, dict[str, int]] = {}
+    for code, type_id, n in lignes:
+        if type_id not in racines:
+            racine = ascendance(cx, type_id)[-1]
+            racines[type_id] = cx.execute("SELECT code FROM type WHERE objet_id=?", (racine,)).fetchone()[0]
+        par_type = comptes.setdefault(code, {})
+        par_type[racines[type_id]] = par_type.get(racines[type_id], 0) + n
+    return {code: [{"type": t, "n": n} for t, n in sorted(v.items(), key=lambda x: (-x[1], x[0]))]
+            for code, v in comptes.items()}
 
 
 def lister_termes(cx: sqlite3.Connection, axe: str) -> list[str]:

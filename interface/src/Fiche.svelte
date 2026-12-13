@@ -4,6 +4,7 @@
   import { aller } from "./route.svelte.js";
   import Recherche from "./Recherche.svelte";
   import Pastille from "./Pastille.svelte";
+  import { typesCibles, nouveauLien } from "./liens.js";
   import { dateFr, horodatage, differences, nombreFr } from "./format.js";
   import { calendrier } from "./calendrier.svelte.js";
   import { GREGORIEN, creerCalendrier, convertirSaisie, calendrierActif } from "./calendriers.js";
@@ -41,7 +42,11 @@
   let axes = $state([]);
   let termes = $state([]);
   let typesRelation = $state([]);
-  let nouveauLien = $state({ relation: "", cible: null });
+  // type de lien choisi dans la liste : un simple filtre (facultatif) des fiches proposées
+  let filtreLien = $state("");
+  const saisissables = $derived(typesRelation.filter((t) => !t.calcule));
+  // types de fiches vers lesquels mène déjà le type de lien choisi (vide : pas de restriction)
+  let cibles = $derived(typesCibles(saisissables, filtreLien));
   let confirmerSuppression = $state(false);
 
   // prévient le reste de l'interface (comptes, corbeille, état de synchronisation)
@@ -141,6 +146,8 @@
     d.classer = form.aClasser.map((c) => c.ref);
     d.declasser = form.aDeclasser;
     d.delier = form.aDelier.map((x) => ({ relation: x.relation, cible: x.cible }));
+    const sansType = form.aLier.find((x) => !x.relation);
+    if (sansType) { erreur = `Choisir le type du lien vers « ${sansType.cible.nom} » (liste « À ajouter »).`; message = ""; return; }
     d.lier = form.aLier.map((x) => ({ relation: x.relation, cible: x.cible.id, sources: d.sources, extrait: d.extrait }));
     if (!enAttente.length && !d.sources.length) { edition = false; return; }  // rien de changé : on referme
     // tout part d'un bloc : si une partie est refusée, rien n'est écrit et le formulaire reste ouvert
@@ -167,13 +174,15 @@
     else form.aDelier.push({ cle: cleLien(g.type_relation, o.id), relation: g.type_relation, cible: o.id, nom: o.nom });
   };
   const lienRetire = (g, o) => edition && form.aDelier?.some((x) => x.cle === cleLien(g.type_relation, o.id));
-  function lier() {
-    if (!nouveauLien.relation || !nouveauLien.cible) return;
-    const t = typesRelation.find((x) => x.code === nouveauLien.relation);
-    if (!form.aLier.some((x) => x.relation === nouveauLien.relation && x.cible.id === nouveauLien.cible.id))
-      form.aLier.push({ relation: nouveauLien.relation, libelle: t?.libelle ?? nouveauLien.relation, cible: nouveauLien.cible });
-    nouveauLien = { relation: nouveauLien.relation, cible: null };
+  // Choisir une fiche l'ajoute aussitôt à la liste « À ajouter » (type de lien : voir liens.js)
+  function lier(cible) {
+    const lien = nouveauLien(saisissables, filtreLien, cible);
+    const deja = Object.values(f.relations).find((g) => g.type_relation === lien.relation && g.objets.some((o) => o.id === cible.id));
+    if (deja) { erreur = `« ${cible.nom} » est déjà dans « ${libelleLien(lien.relation)} ».`; return; }
+    erreur = "";
+    if (!form.aLier.some((x) => x.cible.id === cible.id && x.relation === lien.relation)) form.aLier.push(lien);
   }
+  const libelleLien = (code) => typesRelation.find((x) => x.code === code)?.libelle ?? code;
   const retirerLienAjoute = (x) => form.aLier.splice(form.aLier.indexOf(x), 1);
   // ce qui attend « Enregistrer », en clair (barre du bas)
   let enAttente = $derived.by(() => {
@@ -405,20 +414,19 @@
     {#if edition}
       {#if form.aLier.length}
         <p class="a-ajouter-liste">À ajouter :
-          {#each form.aLier as x}<span class="puce a-ajouter">{x.libelle} : {x.cible.nom}<button class="x" title="Ne pas ajouter" onclick={() => retirerLienAjoute(x)}>×</button></span>{/each}
+          {#each form.aLier as x}<span class="puce a-ajouter">{#if !x.aChoisir}{libelleLien(x.relation)}{:else}<select class="type-a-choisir" bind:value={x.relation} title="Type de lien à choisir avant d'enregistrer">
+              <option value="">Type de lien ?</option>
+              {#each x.possibles as t}<option value={t.code}>{t.libelle}</option>{/each}
+            </select>{/if} : {x.cible.nom}<button class="x" title="Ne pas ajouter" onclick={() => retirerLienAjoute(x)}>×</button></span>{/each}
         </p>
       {/if}
       <div class="outils">
-        <select bind:value={nouveauLien.relation}>
-          <option value="">Type de lien…</option>
-          {#each typesRelation.filter((t) => !t.calcule) as t}<option value={t.code}>{t.libelle} ({t.code})</option>{/each}
+        <!-- facultatif : restreint les fiches proposées ; choisir une fiche l'ajoute aussitôt à « À ajouter » -->
+        <select bind:value={filtreLien} title="Facultatif : ne proposer que les fiches que ce type de lien relie d'habitude">
+          <option value="">Tous les types de lien</option>
+          {#each saisissables as t}<option value={t.code}>{t.libelle} ({t.code})</option>{/each}
         </select>
-        {#if nouveauLien.cible}
-          <span class="puce">{nouveauLien.cible.nom}<button class="x" onclick={() => (nouveauLien.cible = null)}>×</button></span>
-        {:else}
-          <Recherche placeholder="Fiche liée…" onchoisir={(r) => (nouveauLien.cible = r)} />
-        {/if}
-        <button onclick={lier} disabled={!nouveauLien.relation || !nouveauLien.cible}>Ajouter le lien</button>
+        <Recherche placeholder="Ajouter un lien vers…" type={cibles} onchoisir={lier} />
       </div>
     {/if}
   {/if}
