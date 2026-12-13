@@ -5,12 +5,12 @@ B = "21220a9fc3ca80c782fde2380cef5b4b"
 
 
 def test_lien_markdown():
-    assert extraire_ids(f"Irak (../Worldbuilding/Factions/Irak%20{A}.md)") == [A]
+    assert extraire_ids(f"Tuta (../Worldbuilding/Factions/Tuta%20{A}.md)") == [A]
 
 
 def test_lien_url_et_titre_avec_parentheses():
     cellule = (f"Mexique (porfiriat) (../Worldbuilding/Factions/Mexique%20(porfiriat)%20{A}.md), "
-               f"Arabe (https://app.notion.com/p/Arabe-{B}?pvs=21)")
+               f"Zotim (https://app.notion.com/p/Zotim-{B}?pvs=21)")
     assert extraire_ids(cellule) == [A, B]
 
 

@@ -23,5 +23,5 @@ def test_echantillon_complet():
     pages = list(export.pages())
     assert len(pages) == 100
     assert {"Histoire", "Factions", "Personnages"} <= set(export.colonnes)
-    guerre = next(p for p in pages if p.titre == "Guerre civile russe")
+    guerre = next(p for p in pages if p.titre == "Guerre dozoni rosum")
     assert guerre.base == "Histoire" and guerre.proprietes["Type"] == "Événement prolongé"
