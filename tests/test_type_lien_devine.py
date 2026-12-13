@@ -97,3 +97,24 @@ def test_l_interface_suit_le_serveur():
     assert r["z"] == 2  # le serveur n'a rien vu : tous les types, comme avant
     fiche = (SRC / "Fiche.svelte").read_text(encoding="utf-8")
     assert "lienDevine(saisissables, cible, await api.typeLien(id, cible.id))" in fiche
+
+
+def test_un_niveau_trop_maigre_ne_fait_pas_douter(client):
+    """Kothor : « Naissance de Cao Kun » sur Nestor Makhno demandait encore le type. Parmi les naissances qui ne
+    portent pas le nom de la fiche, trop peu d'exemples (9 contre 6) : ce niveau ne tranche pas, mais toutes
+    les naissances ensemble, si (Naissance presque toujours). Le niveau plus large décide."""
+    def perso(nom):
+        return client.post("/api/objets", json={"type": "Personnage", "nom": nom}).json()["id"]
+
+    def lier(fiche, relation, cible):
+        r = client.post(f"/api/objets/{fiche}/enregistrer", json={"lier": [{"relation": relation, "cible": cible}]})
+        assert r.status_code == 200, r.text
+
+    for i in range(10):  # des naissances « à leur nom », liées en Naissance
+        p = perso(f"Personne Wuxo{i}")
+        lier(p, "Personnages:Naissance", _evenement(client, f"Naissance de Wuxo{i}", "Naissance"))
+    autre = perso("Personne Zelda")  # deux naissances d'autres gens : une Naissance, une participation
+    lier(autre, "Personnages:Naissance", _evenement(client, "Événement test D", "Naissance"))
+    lier(autre, "~Histoire:Personnages", _evenement(client, "Événement test E", "Naissance"))
+    r = _devine(client, _id(client, "Talike Panipo"), _evenement(client, "Événement test F", "Naissance"))
+    assert r["relation"] == "Personnages:Naissance" and r["selon"] == "sous-type et sorte", r

@@ -907,8 +907,9 @@ def deviner_type_lien(cx: sqlite3.Connection, ref: str, cible_ref: str,
 
     On regarde ce que les fiches du même type (famille) font d'habitude vers des fiches qui ressemblent le plus à
     la cible : même sous-type et même sorte (« Naissance de Makhno » : Événement ponctuel, sorte Naissance),
-    puis même sorte, puis même sous-type, puis même type racine ; le premier niveau qui a des liens décide.
-    Un type de lien qui fait au moins ``DOMINANT`` des liens de ce niveau est choisi ; s'il n'y en a qu'un, aussi.
+    puis même sorte, puis même sous-type, puis même type racine.
+    Un type de lien qui fait au moins ``DOMINANT`` des liens d'un niveau est choisi (le premier niveau net
+    l'emporte) ; si aucun niveau n'est net, on demande, parmi les types du niveau le plus précis.
     Les liens que Notion avait en double (A → B et B → A, ex. Naissance + Histoire:Personnages) ne comptent que
     dans le sens où la fiche les porte, pour ne pas faire croire à un choix.
 
@@ -931,6 +932,7 @@ def deviner_type_lien(cx: sqlite3.Connection, ref: str, cible_ref: str,
                ("sorte", lambda t, so, nm: t in famille_c and so == sortes),
                ("sous-type", lambda t, so, nm: t == type_c),
                ("type", lambda t, so, nm: t in famille_c)]
+    doute = None
     for selon, garde in niveaux:
         if "sorte" in selon and not sortes:
             continue
@@ -943,9 +945,12 @@ def deviner_type_lien(cx: sqlite3.Connection, ref: str, cible_ref: str,
         possibles = sorted(({"code": k, "libelle": permis[k]["libelle"], "n": n} for k, n in comptes.items()),
                            key=lambda x: (-x["n"], x["libelle"]))
         total = sum(x["n"] for x in possibles)
-        relation = possibles[0]["code"] if possibles[0]["n"] >= DOMINANT * total else ""
-        return {"relation": relation, "possibles": possibles, "selon": selon}
-    return {"relation": "", "possibles": [], "selon": ""}
+        if possibles[0]["n"] >= DOMINANT * total:
+            return {"relation": possibles[0]["code"], "possibles": possibles, "selon": selon}
+        # pas net à ce niveau (souvent faute d'exemples : 9 naissances d'un autre que la fiche contre 6) :
+        # un niveau plus large peut trancher ; sinon, c'est ce niveau-ci, le plus précis, qu'on propose
+        doute = doute or {"relation": "", "possibles": possibles, "selon": selon}
+    return doute or {"relation": "", "possibles": [], "selon": ""}
 
 
 _PROFILS: dict = {}
