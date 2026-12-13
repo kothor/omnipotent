@@ -187,6 +187,7 @@ CONFIG = {
     # suivie d'un symbole (« #9b59b6 ⇄ » pour les icônes Notion « transfers » colorées). Valeur par défaut :
     # celle choisie ensuite (python -m omnipotent pastille …) l'emporte. Un sous-univers sans pastille prend
     # celle de son parent.
+    "libelles_types": {"Événement": "Histoire"},  # nom affiché (listes, fiches), comme la base Notion
     "pastilles_univers": {
         "Thanarchy": "🟣", "Divergence : Thanarchy": "#9b59b6 ⇄",
         "Eternal Crisis": "🔴", "Divergence : Eternal Crisis": "#dd2e44 ⇄",

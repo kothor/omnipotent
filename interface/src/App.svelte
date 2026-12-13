@@ -173,14 +173,14 @@
           {#if t.enfants.length}
             <button class="pli" onclick={() => (ouverts[t.code] = !ouverts[t.code])}>{ouverts[t.code] ? "▾" : "▸"}</button>
           {:else}<span class="pli"></span>{/if}
-          <a href={"#/type/" + encodeURIComponent(t.code)} class:actif={route.page === "type" && route.param === t.code}>{t.code}</a>
+          <a href={"#/type/" + encodeURIComponent(t.code)} class:actif={route.page === "type" && route.param === t.code}>{t.libelle ?? t.code}</a>
           <span class="discret">{t.total}</span>
         </div>
         {#if ouverts[t.code]}
           {#each t.enfants.filter((e) => e.objets) as e (e.code)}
             <div class="type sous">
               <span class="pli"></span>
-              <a href={"#/type/" + encodeURIComponent(e.code)} class:actif={route.page === "type" && route.param === e.code}>{e.code}</a>
+              <a href={"#/type/" + encodeURIComponent(e.code)} class:actif={route.page === "type" && route.param === e.code}>{e.libelle ?? e.code}</a>
               <span class="discret">{e.objets}</span>
             </div>
           {/each}
