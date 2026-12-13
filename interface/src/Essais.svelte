@@ -37,7 +37,7 @@
     {:else if liste === null && !erreur}
       <p>Recherche des PR ouvertes…</p>
     {:else if liste}
-      {#if liste.remarque}<p class="discret">Liste incomplète : {liste.remarque}</p>{/if}
+      {#if liste.remarque}<p class="discret">{liste.remarque}</p>{/if}
       {#if liste.prs.length}
         <ul class="liste-essais">
           {#each liste.prs as pr (pr.numero)}
