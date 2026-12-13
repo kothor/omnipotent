@@ -258,7 +258,7 @@
              role="list">
       <h3>{TITRES[regle]} <span class="discret">{AIDES[regle]}</span></h3>
       {#if visibles.length}
-        <div class="ligne-propriete entete discret"><span>Propriété</span><span>{m.parent ? "Origine" : ""}</span><span class="nombre">Fiches</span><span class="au-plus" title="Au moins combien de fois chaque fiche doit avoir la propriété">{regle === "interdit" ? "" : "Au moins"}</span><span class="au-plus" title="Au plus combien de fois une fiche peut avoir la propriété">{regle === "interdit" ? "" : "Au plus"}</span><span class="case-encart" title="Cocher pour mettre la propriété dans l'encart des fiches">Encart</span><span></span></div>
+        <div class="ligne-propriete entete discret"><span>Propriété</span><span>{m.parent ? "Origine" : ""}</span><span class="nombre">Fiches</span><span class="au-plus" title="Au moins combien de fois chaque fiche doit avoir la propriété">{regle === "obligatoire" ? "Au moins" : ""}</span><span class="au-plus" title="Au plus combien de fois une fiche peut avoir la propriété">{regle === "interdit" ? "" : "Au plus"}</span><span class="case-encart" title="Cocher pour mettre la propriété dans l'encart des fiches">Encart</span><span></span></div>
       {:else if !groupes.caches[regle]}
         <p class="discret vide">Aucune. Glisser une ligne ici.</p>
       {/if}
@@ -277,21 +277,21 @@
           </span>
           <span class="nombre">{nombre(p.fiches)}</span>
           <span class="au-plus" role="presentation" onpointerenter={() => (dansChamp = p.lien)} onpointerleave={() => (dansChamp = null)}>
-            {#if regle !== "interdit"}
-              <input type="number" step="1" inputmode="numeric"
+            {#if regle === "obligatoire"}
+              <input type="text" inputmode="numeric" autocomplete="off"
                      class:propre={!!p.minimum_propre || (p.minimum > 0 && !!p.propre)} value={p.minimum ?? 0}
                      disabled={envoi} title={titreMinimum(p)} aria-label={`Au moins, pour ${p.libelle}`}
-                     onfocus={() => (saisie = p.lien)} onblur={() => (saisie = null)}
+                     onfocus={(e) => { saisie = p.lien; e.currentTarget.select(); }} onblur={() => (saisie = null)}
                      onkeydown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") { e.currentTarget.value = p.minimum ?? 0; e.currentTarget.blur(); } }}
                      onchange={(e) => minimiser(p, e.currentTarget)} />{#if p.minimum_impose > 1}<span class="verrou" title={titreMinimum(p)}>🔒</span>{/if}
             {/if}
           </span>
           <span class="au-plus" role="presentation" onpointerenter={() => (dansChamp = p.lien)} onpointerleave={() => (dansChamp = null)}>
             {#if regle !== "interdit"}
-              <input type="number" step="1" inputmode="numeric"
+              <input type="text" inputmode="numeric" autocomplete="off"
                      class:propre={!!p.maximum_propre} value={p.maximum_propre ?? ""} placeholder={limiteGrise(p)}
                      disabled={envoi} title={titreLimite(p)} aria-label={`Au plus, pour ${p.libelle}`}
-                     onfocus={() => (saisie = p.lien)} onblur={() => (saisie = null)}
+                     onfocus={(e) => { saisie = p.lien; e.currentTarget.select(); }} onblur={() => (saisie = null)}
                      onkeydown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") { e.currentTarget.value = p.maximum_propre ?? ""; e.currentTarget.blur(); } }}
                      onchange={(e) => limiter(p, e.currentTarget)} />{#if p.maximum_impose}<span class="verrou" title={titreLimite(p)}>🔒</span>{/if}
             {/if}

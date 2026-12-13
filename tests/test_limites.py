@@ -180,5 +180,8 @@ def test_colonne_au_plus_dans_l_interface():
     # l'écran envoie {limites} ou {minimums} tel quel : l'API attend ces clés au premier niveau du corps
     api = (SRC / "api.js").read_text(encoding="utf-8")
     assert "/limites`, corps)" in api and "envoyerBornes({ limites:" in page and "envoyerBornes({ minimums:" in page
+    # « Au moins » seulement pour les obligatoires ; cases texte (« ∞ », « -1 », vide), tout sélectionné au clic
+    assert '{regle === "obligatoire" ? "Au moins" : ""}' in page and page.count('type="text" inputmode="numeric"') == 2
+    assert "e.currentTarget.select()" in page
     css = (SRC / "style.css").read_text(encoding="utf-8")  # les colonnes restent dans le bloc, alignées
     assert ".bloc-regle { min-width: 0; overflow-x: auto; }" in css and "minmax(140px, 1fr) minmax(0, 200px)" in css
