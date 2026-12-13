@@ -468,6 +468,9 @@ def _commandes_edition(sous) -> None:
     c.add_argument("--remplace", default="", metavar="T1,T2",
                    help="avec --reprendre-axe : modèles dont les fiches peuvent aussi passer dans un sous-modèle")
     c.add_argument("--sauf", default="", metavar="TERME,…", help="avec --reprendre-axe : termes gardés en classement")
+    c.add_argument("--encart", metavar="P1,P2",
+                   help="propriétés de l'encart, dans l'ordre (« axe:univers », « ~code », « sorte:periode »…) ; "
+                        "« herite » : reprendre l'encart du modèle parent")
     c.add_argument("--auteur", default="Claude")
     ajouter("calendriers", "calendriers déclarés et univers qui les utilisent")
     c = ajouter("calendrier", "créer ou modifier un calendrier, le donner à des univers")
@@ -550,6 +553,10 @@ def _modele(cx, a) -> tuple[object, str]:
             lien, regle = (y.strip() for y in x.rsplit("=", 1))
             regles[lien] = None if regle in ("herite", "hérité", "héritée") else regle
         ed.Edition(cx, a.auteur).regler_liens(a.type, regles)
+    if a.encart is not None:
+        herite = a.encart.strip() in ("herite", "hérité", "hérite")
+        cles = None if herite else [x.strip() for x in a.encart.split(",") if x.strip()]
+        ed.Edition(cx, a.auteur).regler_encart(a.type, cles)
     try:
         m = modeles.modele(cx, a.type)
     except modeles.ErreurModele as e:
@@ -562,6 +569,9 @@ def _modele(cx, a) -> tuple[object, str]:
         origine = "posée ici" if x["propre"] else f"héritée de {x['herite_de']}" if x["herite_de"] else "par défaut"
         lignes.append(f"{x['lien']} « {x['libelle']} » : {x['regle']} ({origine}) — {x['fiches']} fiches"
                       + (f", {x['defauts']} EN DÉFAUT" if x["defauts"] else ""))
+    enc = m["encart"]
+    lignes.append("Encart" + (f" (hérité de {enc['herite_de']})" if enc["herite_de"] else "") + " : "
+                  + (", ".join(f"{x['libelle']} [{x['cle']}]" for x in enc["lignes"]) or "vide"))
     return m, "\n".join(lignes)
 
 

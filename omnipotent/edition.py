@@ -470,7 +470,8 @@ def encart(cx: sqlite3.Connection, o: str, f: dict) -> list[dict]:
     d'entrées, chacune d'une sorte : ``lien`` (fiches liées par ce type de lien ; un lien daté —
     naissance, apparition… — donne « date · lieu »), ``inverse`` (fiches qui lient celle-ci ;
     ``compte`` : leur nombre seulement), ``axe`` (classements sur cet axe), ``champ``, ``periode``
-    (dates de la fiche), ``duree`` (années entre début et fin), ``univers``. ``max`` : nombre de
+    (dates de la fiche), ``duree`` (années entre début et fin), ``univers``, ``modele`` (le modèle de
+    la fiche). Elle se règle dans l'écran des modèles (colonne « Dans l'encart »). ``max`` : nombre de
     lignes visibles (4 par défaut) ; la liste est donnée en entier (jusqu'à ENCART_PLAFOND) et
     l'interface fait défiler le reste. Renvoie [{libelle, valeurs: [[{texte, id?, date?}…]…], max, reste}] ;
     une entrée vide n'est pas montrée.
@@ -528,6 +529,9 @@ def encart(cx: sqlite3.Connection, o: str, f: dict) -> list[dict]:
             if bornes:
                 valeurs = [[{"texte": texte_duree(bornes)}]]
             total = len(valeurs)
+        elif e.get("sorte") == "modele":  # le modèle de la fiche (« Guerre », « Parti politique »…)
+            valeurs = [[{"texte": libelles_types(cx).get(f["type"], f["type"])}]]
+            total = 1
         elif e.get("sorte") == "univers":
             valeurs = [[{"texte": u, "pastille": f.get("pastilles", {}).get(u)}] for u in f["univers"]]
             total = len(valeurs)
@@ -1002,6 +1006,9 @@ def resumer_changement(cx: sqlite3.Connection, action: str, avant: str | dict | 
         if reg_a.get(lien) != reg_b.get(lien):
             res.append(f"règle « {modeles.libelle_lien(cx, lien)} » : "
                        f"{reg_b.get(lien) or 'héritée'}" + (f" (avant : {reg_a[lien]})" if lien in reg_a else ""))
+    if a.get("encart") != b.get("encart"):
+        res.append("encart : " + (", ".join(lib or cle for cle, lib in b["encart"]) or "vide")
+                   if "encart" in b else "encart : celui du modèle parent")
     if a.get("modele_parent") != b.get("modele_parent"):
         res.append(f"sous-modèle de : {b.get('modele_parent') or '(aucun : modèle racine)'}")
     src_a = {tuple(c) for c in a.get("citations", [])}
@@ -1049,6 +1056,9 @@ class Edition:
                 "citations": [[c["source_id"], c["localisation"]] for c in f["citations"]]}
         if f["fichiers"]:  # seulement s'il y en a : les photos des autres fiches ne changent pas
             etat["fichiers"] = [[x["chemin"], x["legende"]] for x in f["fichiers"]]
+        encart_ = modeles.encart_propre(self.cx, o)  # fiche d'un type : l'encart de son modèle, s'il en a un
+        if encart_ is not None:
+            etat["encart"] = [[modeles.cle_entree(e), e.get("libelle", "")] for e in encart_]
         regles = modeles.regles_propres(self.cx, o)  # fiche d'un type : les règles de son modèle
         if regles:
             etat["regles_liens"] = regles
@@ -1599,6 +1609,29 @@ class Edition:
             if apres != avant:
                 self._historiser(tid, "modification", avant, apres)
             self._retirer_conflits(tid)
+            return tid
+        return self._transaction(faire)
+
+    def regler_encart(self, type_code: str, lignes: list | None) -> str:
+        """L'encart d'un modèle : les propriétés qui vont dans l'encart de ses fiches, dans l'ordre (clés comme
+        pour les règles, ou {cle, libelle}). None : le modèle reprend l'encart de son parent. Une ligne
+        d'historique sur la fiche du modèle."""
+        def faire() -> str:
+            try:
+                tid = modeles._type_id(self.cx, type_code)
+                if lignes is None:
+                    if not modeles._types(self.cx)[tid]["parent"]:
+                        raise ErreurEdition("un modèle racine n'a pas de parent dont reprendre l'encart")
+                    texte = None
+                else:
+                    texte = json.dumps(modeles.nouvel_encart(self.cx, tid, lignes), ensure_ascii=False)
+            except modeles.ErreurModele as e:
+                raise ErreurEdition(str(e)) from None
+            avant = self._etat(tid)
+            self.cx.execute("UPDATE type SET encart=? WHERE objet_id=?", (texte, tid))
+            apres = self._etat(tid)
+            if apres != avant:
+                self._historiser(tid, "modification", avant, apres)
             return tid
         return self._transaction(faire)
 

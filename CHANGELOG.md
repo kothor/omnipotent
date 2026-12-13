@@ -1,6 +1,7 @@
 # Journal des changements
 
 ## v0.0.2 (en cours)
+- Encart choisi dans l'écran des modèles (demandé par Kothor) : une colonne « Encart » à cocher range une propriété dans l'encart des fiches, le reste va dans le corps de la page ; l'ordre se change en glissant les lignes de l'encart, à droite, et un clic sur un nom le renomme. Lignes calculées en plus : Dates, Durée, Modèle. Un sous-modèle prend l'encart de son parent tant qu'on ne change pas le sien (« ↺ » pour y revenir), et le réglage n'est plus écrasé par `organiser`.
 - Totaux des modèles (demandé par Kothor) : l'arbre des modèles compte les fiches des sous-modèles (Histoire 25 750 et non 2), et l'adresse d'un modèle accepte son nom affiché (« Histoire »).
 - Modèles en arbre (demandé par Kothor) : un seul élément « modèle » rangé en arbre. Chaque modèle dit, pour ses
   classements, ses champs et ses liens, s'ils sont obligatoires, facultatifs ou interdits, et ses sous-modèles en
