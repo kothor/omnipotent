@@ -1,6 +1,7 @@
 # Journal des changements
 
 ## v0.0.2 (en cours)
+- Garde-fou d'envoi (demandé par Kothor) : depuis la ligne de commande (le cloud), un envoi qui modifierait plus de 500 fiches s'arrête sans rien envoyer ni perdre, et explique pourquoi ; `--massif` pour le confirmer. Évite les relectures complètes imprévues sur le PC.
 - La liste « Événement » s'appelle « Histoire » (demandé par Kothor) : comme la base Notion, dans la barre de gauche, en titre de la liste, sur les fiches et dans « Nouvelle fiche ». Le nom reste modifiable depuis la fiche du type.
 - Sécurité de « Essayer une PR » (le dépôt est public, n'importe qui peut y ouvrir une PR) : seules les PR écrites par Kothor ou Claude, depuis une branche du dépôt lui-même (pas d'une copie), sont proposées ; les autres sont masquées (leur nombre est indiqué). Juste avant l'essai, omnipotent revérifie la PR auprès de GitHub et que le code téléchargé est bien celui annoncé ; sinon l'essai est refusé et rien n'est lancé. Sans réponse de GitHub, aucune PR n'est proposée. Les commentaires « À tester » d'inconnus sont ignorés. Le serveur (normal et d'essai) n'écoute que sur le PC (127.0.0.1), jamais sur le réseau.
 - Listes : pastilles d'univers, brouillons à part, très grandes dates lisibles (demandé par Kothor) : chaque ligne commence par la pastille de couleur de son univers (son nom au survol), aussi en tête de fiche et à côté du choix d'univers ; les brouillons sont masqués des listes et rangés dans un onglet « Mes brouillons » ; les dates très anciennes s'affichent « il y a 2,86 milliards d'années ».
