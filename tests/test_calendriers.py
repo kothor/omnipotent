@@ -126,3 +126,20 @@ def test_ligne_de_commande_et_api(tmp_path, capsys):
     assert "Grégorien : 7 novembre 1917" in sortie and "Julien : 25 octobre 1917" in sortie
     client = TestClient(creer_app(base, auteur="Kothor"))
     assert client.get("/api/calendriers").json()[0]["nom"] == "Julien"
+
+
+def test_gregorien_declare_pas_en_double(tmp_path, capsys):
+    """Le grégorien déclaré comme fiche (calendrier par défaut des Univers réels) ne s'affiche qu'une fois."""
+    base = tmp_path / "t.db"
+    c = ouvrir(base)
+    importer(c, Export(ICI / "echantillon"))
+    _univers(c)
+    c.close()
+    args = ["--base", str(base)]
+    assert main([*args, "calendrier", "Grégorien", "--definition", json.dumps(cal.GREGORIEN),
+                 "--pour", "Univers réels", "--par-defaut"]) == 0
+    assert main([*args, "calendrier", "Julien", "--definition", json.dumps(JULIEN), "--pour", "Univers réels"]) == 0
+    capsys.readouterr()
+    assert main([*args, "date", "1917-11-07"]) == 0
+    sortie = capsys.readouterr().out
+    assert sortie.count("Grégorien :") == 1 and "Julien : 25 octobre 1917" in sortie

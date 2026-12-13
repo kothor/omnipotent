@@ -444,7 +444,9 @@ def _edition(a) -> int:
         try:
             secondes, precision = cal.lire_date(cx, a.date)
             liste = (cal.de_la_fiche(cx, ed.resoudre(cx, a.fiche)) if a.fiche else
-                     [cal.gregorien()] + [cal.trouver(cx, c["nom"])[1] for c in cal.lister(cx)])
+                     [cal.trouver(cx, c["nom"])[1] for c in cal.lister(cx)])
+            if not a.fiche and not any(c.nom.casefold() in ("grégorien", "gregorien") for c in liste):
+                liste.insert(0, cal.gregorien())  # le grégorien intégré, s'il n'est pas déclaré
         except ValueError as e:
             raise ed.ErreurEdition(str(e)) from None
         sortie = [{"calendrier": c.nom, "texte": c.afficher(secondes, precision)} for c in liste]
