@@ -37,7 +37,7 @@ Proposition du 10/12/2026, écrite sans relire la base. Les versions des outils 
 9. **Vues** : filtres, tris, vues enregistrées, filtre par univers et par ligne temporelle (avec l'héritage d'avant la divergence).
 10. **Champs calculés** : la Sorte et les formules essentielles, recodées en Python et testées sur l'échantillon.
 11. **Exports** : CSV par base ou par vue, Markdown par fiche.
-12. **Sauvegarde** : copie datée automatique de la base.
+12. **Sauvegarde** : copie datée automatique de la base. Fait (copies zip quotidiennes dans `omnipotent-copies`, page « Copies de sauvegarde », restauration).
 13. **Recette** : comparer les comptes (fiches, liens, sortes) avec Notion, corriger, puis basculer.
 
 ## Calendrier révisé : échéance du 23/12 (décidé le 12/12)
