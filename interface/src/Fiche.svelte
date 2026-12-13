@@ -4,6 +4,7 @@
   import { aller } from "./route.svelte.js";
   import Recherche from "./Recherche.svelte";
   import Pastille from "./Pastille.svelte";
+  import Fichiers from "./Fichiers.svelte";
   import { dateFr, horodatage, differences, nombreFr } from "./format.js";
   import { calendrier } from "./calendrier.svelte.js";
   import { GREGORIEN, creerCalendrier, convertirSaisie, calendrierActif } from "./calendriers.js";
@@ -266,6 +267,8 @@
       </details>
     {/if}
   {/if}
+
+  <Fichiers {f} {edition} onchange={charger} />
 
   {#if edition}
     <form class="edition" onsubmit={(e) => { e.preventDefault(); enregistrer(); }}>

@@ -16,8 +16,9 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
+from starlette.concurrency import run_in_threadpool
 
-from omnipotent import calendriers, presence, vues
+from omnipotent import calendriers, fichiers, presence, vues
 from omnipotent import edition as ed
 from omnipotent.base import ouvrir
 from omnipotent.essai import ErreurEssai, Essais, info_essai
@@ -63,6 +64,10 @@ class Creation(BaseModel):
     extrait: str | None = None
     etat: str = "validée"
     creer_champ: bool = False
+
+
+class Retrait(BaseModel):
+    chemin: str
 
 
 class Modification(BaseModel):
@@ -180,14 +185,20 @@ class Travail:
 
 def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str = "Kothor",
               recuperer_au_demarrage: bool = False, arreter=None, sauvegarde_auto: float | None = None,
-              poste: str | None = None, surveillance: float = 120, essais: Essais | None = None) -> FastAPI:
+              poste: str | None = None, surveillance: float = 120, essais: Essais | None = None,
+              fichiers_lecture: list[Path] = ()) -> FastAPI:
     """``recuperer_au_demarrage`` : lance la récupération dès l'ouverture (l'interface affiche l'avancement).
     ``arreter`` : fonction qui arrête le serveur (bouton « Quitter »).
     ``sauvegarde_auto`` : toutes les N secondes, synchronise s'il y a des changements pas encore envoyés.
     ``poste`` (« pc ») : pose la marque de présence à l'ouverture (après la récupération) et la retire
     en quittant ; toutes les ``surveillance`` secondes, regarde si un autre poste travaille (cloud).
-    ``essais`` : permet d'essayer la version d'une PR sur une copie de la base (bouton « Essayer une PR »)."""
+    ``essais`` : permet d'essayer la version d'une PR sur une copie de la base (bouton « Essayer une PR »).
+    ``fichiers_lecture`` : autres dossiers où lire les fichiers joints (une version d'essai lit ceux des
+    vraies données, sans jamais y écrire)."""
     base = Path(base)
+    # fichiers joints (images…) : avec les données, pour qu'ils voyagent avec la synchronisation
+    dossier_fichiers = (Path(donnees) if donnees is not None else base.parent) / fichiers.DOSSIER
+    dossiers_fichiers = [dossier_fichiers, *map(Path, fichiers_lecture)]
     app = FastAPI(title="omnipotent", docs_url="/api/docs", openapi_url="/api/openapi.json")
     travail = Travail()
     app.state.travail = travail
@@ -383,6 +394,33 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
     @app.post("/api/objets/{ref}/restaurer")
     def restaurer(ref: str):
         return {"id": ecrire(lambda e: e.restaurer(ref))}
+
+    # fichiers joints -------------------------------------------------------------------------------
+    @app.get("/api/fichiers/{chemin:path}")
+    def lire_fichier(chemin: str):
+        f = fichiers.trouver(dossiers_fichiers, chemin)
+        if f is None:
+            raise HTTPException(404, "fichier introuvable (pas encore récupéré ?)")
+        # le navigateur ne doit jamais l'exécuter comme une page (une image SVG peut contenir du code)
+        return FileResponse(f, media_type=fichiers.type_mime(f.name) or "application/octet-stream",
+                            headers={"Content-Security-Policy": "sandbox", "X-Content-Type-Options": "nosniff",
+                                     "Cache-Control": "max-age=31536000, immutable"})
+
+    @app.post("/api/objets/{ref}/fichiers")
+    async def joindre(ref: str, request: Request, nom: str, legende: str | None = None):
+        contenu = await request.body()  # le fichier lui-même, tel quel (pas de formulaire)
+
+        def faire():
+            try:
+                chemin = fichiers.ranger(dossier_fichiers, contenu, nom)
+            except fichiers.ErreurFichier as e:
+                raise ed.ErreurEdition(str(e)) from None
+            return {"id": ecrire(lambda e: e.joindre(ref, chemin, nom, legende)), "chemin": chemin}
+        return await run_in_threadpool(faire)  # l'écriture peut attendre la fin d'une synchronisation
+
+    @app.post("/api/objets/{ref}/fichiers/retirer")
+    def detacher(ref: str, d: Retrait):
+        return {"id": ecrire(lambda e: e.detacher(ref, d.chemin))}
 
     @app.get("/api/corbeille")
     def corbeille():
