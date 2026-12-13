@@ -1,0 +1,1 @@
+- Univers dans la barre de gauche (demandé par Kothor) : le sélecteur d'univers disparaît ; les univers apparaissent à gauche comme les types, en arbre, avec leur nombre de fiches. Un clic ouvre la liste de toutes les fiches de cet univers (tous types, sous-univers compris).
