@@ -198,6 +198,6 @@ aside.encart .defile-compte { display: block; font-size: 12px; }
 .lien-modele { font-size: 14px; font-weight: normal; margin-left: 10px; }
 table.modele tr:hover td { cursor: default; }
 table.modele tr.change td { background: var(--accent-clair); }
-table.modele tr.defaut td:last-child button { color: var(--erreur); }
+table.modele button.alerte { color: var(--erreur); }
 table.modele tr.fiches-defaut td { background: var(--panneau); }
 ul.arbre-modeles { list-style: none; padding: 0; line-height: 1.7; }

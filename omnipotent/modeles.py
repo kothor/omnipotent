@@ -190,7 +190,7 @@ def modele(cx: sqlite3.Connection, type_code: str) -> dict:
                 "regle": regle_, "propre": propres.get(tid, {}).get(cle),
                 "herite_de": types[ou]["code"] if ou and ou != tid else None,
                 "heritee": heritee, "heritee_de": types[heritee_de]["code"] if heritee_de else None,
-                "fiches": n_ont, "defauts": defauts,
+                "fiches": n_ont, "sans": sum(totaux.values()) - n_ont, "defauts": defauts,
             })
     parent = types[tid]["parent"]
     return {
@@ -205,6 +205,50 @@ def modele(cx: sqlite3.Connection, type_code: str) -> dict:
     }
 
 
+def _condition_lien(sym: bool, sens: str) -> str:
+    """Condition SQL « la fiche o a ce lien » (paramètre :tr), liens vers la corbeille exclus."""
+    if sym:
+        return ("(EXISTS (SELECT 1 FROM relation r JOIN objet x ON x.id = r.cible_id WHERE r.source_id = o.id "
+                "AND r.type_relation_id = :tr AND x.supprime_le IS NULL) OR EXISTS (SELECT 1 FROM relation r "
+                "JOIN objet x ON x.id = r.source_id WHERE r.cible_id = o.id AND r.type_relation_id = :tr "
+                "AND x.supprime_le IS NULL))")
+    ici, autre = ("source_id", "cible_id") if sens == "sortant" else ("cible_id", "source_id")
+    return (f"EXISTS (SELECT 1 FROM relation r JOIN objet x ON x.id = r.{autre} WHERE r.{ici} = o.id "
+            "AND r.type_relation_id = :tr AND x.supprime_le IS NULL)")
+
+
+def _liste(cx: sqlite3.Connection, union: str, params: dict, limite: int) -> dict:
+    total = cx.execute(f"SELECT count(*) FROM ({union})", params).fetchone()[0]
+    lignes = cx.execute(
+        f"SELECT d.id, d.regle, t.code, (SELECT texte FROM nom WHERE objet_id = d.id AND sorte = 'principal' "
+        f"ORDER BY id LIMIT 1) AS nom FROM ({union}) d JOIN objet o ON o.id = d.id JOIN type t ON t.objet_id = o.type_id "
+        f"ORDER BY nom COLLATE NOCASE LIMIT {int(limite)}", params).fetchall()
+    return {"total": total, "fiches": [{"id": r[0], "regle": r[1], "type": r[2], "nom": r[3] or r[0]} for r in lignes]}
+
+
+def fiches_lien(cx: sqlite3.Connection, type_code: str, lien: str, avec: bool,
+                limite: int = LIMITE_FICHES) -> dict:
+    """Les fiches du type (sous-types compris) qui ont ce lien (``avec``), ou qui ne l'ont pas : pour voir, avant
+    de rendre un lien interdit ou obligatoire, quelles fiches seraient en défaut."""
+    types, propres = _types(cx), _regles_propres(cx)
+    tid = _type_id(cx, type_code)
+    tr, sens = lire_lien(cx, lien)
+    sym = bool(cx.execute("SELECT symetrique FROM type_relation WHERE id=?", (tr,)).fetchone()[0])
+    morceaux, params = [], {"tr": tr}
+    condition = _condition_lien(sym, sens) if avec else f"NOT {_condition_lien(sym, sens)}"
+    par_regle: dict[str, list[str]] = {}
+    for t in _descendance(types, tid):
+        par_regle.setdefault(_effective(types, propres, t, (tr, sens))[0], []).append(t)
+    for regle_, ids in par_regle.items():
+        noms = []
+        for i, t in enumerate(ids):
+            params[f"{regle_[0]}{i}"] = t
+            noms.append(f":{regle_[0]}{i}")
+        morceaux.append(f"SELECT o.id, '{regle_}' AS regle FROM objet o WHERE o.supprime_le IS NULL "
+                        f"AND o.type_id IN ({','.join(noms)}) AND {condition}")
+    return _liste(cx, " UNION ALL ".join(morceaux), params, limite)
+
+
 def fiches_en_defaut(cx: sqlite3.Connection, type_code: str, lien: str, limite: int = LIMITE_FICHES) -> dict:
     """Les fiches du type (sous-types compris) qui ne respectent pas la règle de ce lien, selon leur type."""
     types, propres = _types(cx), _regles_propres(cx)
@@ -216,15 +260,7 @@ def fiches_en_defaut(cx: sqlite3.Connection, type_code: str, lien: str, limite: 
         r_t = _effective(types, propres, t, (tr, sens))[0]
         if r_t in par_regle:
             par_regle[r_t].append(t)
-    if sym:
-        a_le_lien = ("(EXISTS (SELECT 1 FROM relation r JOIN objet x ON x.id = r.cible_id WHERE r.source_id = o.id "
-                     "AND r.type_relation_id = :tr AND x.supprime_le IS NULL) OR EXISTS (SELECT 1 FROM relation r "
-                     "JOIN objet x ON x.id = r.source_id WHERE r.cible_id = o.id AND r.type_relation_id = :tr "
-                     "AND x.supprime_le IS NULL))")
-    else:
-        ici, autre = ("source_id", "cible_id") if sens == "sortant" else ("cible_id", "source_id")
-        a_le_lien = (f"EXISTS (SELECT 1 FROM relation r JOIN objet x ON x.id = r.{autre} WHERE r.{ici} = o.id "
-                     "AND r.type_relation_id = :tr AND x.supprime_le IS NULL)")
+    a_le_lien = _condition_lien(bool(sym), sens)
     morceaux, params = [], {"tr": tr}
     for regle_, ids in par_regle.items():
         if not ids:
@@ -238,13 +274,7 @@ def fiches_en_defaut(cx: sqlite3.Connection, type_code: str, lien: str, limite: 
                         f"AND o.type_id IN ({','.join(noms)}) AND {condition}")
     if not morceaux:
         return {"total": 0, "fiches": []}
-    union = " UNION ALL ".join(morceaux)
-    total = cx.execute(f"SELECT count(*) FROM ({union})", params).fetchone()[0]
-    lignes = cx.execute(
-        f"SELECT d.id, d.regle, t.code, (SELECT texte FROM nom WHERE objet_id = d.id AND sorte = 'principal' "
-        f"ORDER BY id LIMIT 1) AS nom FROM ({union}) d JOIN objet o ON o.id = d.id JOIN type t ON t.objet_id = o.type_id "
-        f"ORDER BY nom COLLATE NOCASE LIMIT {int(limite)}", params).fetchall()
-    return {"total": total, "fiches": [{"id": r[0], "regle": r[1], "type": r[2], "nom": r[3] or r[0]} for r in lignes]}
+    return _liste(cx, " UNION ALL ".join(morceaux), params, limite)
 
 
 def deduire(cx: sqlite3.Connection) -> dict[str, dict[str, str]]:

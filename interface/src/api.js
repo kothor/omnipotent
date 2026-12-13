@@ -36,6 +36,7 @@ export const api = {
   tousTypesRelation: () => appel("GET", "/api/types-relation"),
   modele: (type) => appel("GET", `/api/modeles/${encodeURIComponent(type)}`),
   defautsModele: (type, lien) => appel("GET", `/api/modeles/${encodeURIComponent(type)}/defauts?${q({ lien })}`),
+  fichesLien: (type, lien, avec) => appel("GET", `/api/modeles/${encodeURIComponent(type)}/fiches?${q({ lien, avec: avec ? "true" : "false" })}`),
   reglerModele: (type, regles) => appel("POST", `/api/modeles/${encodeURIComponent(type)}/regles`, { regles }),
   creer: (d) => appel("POST", "/api/objets", d),
   modifier: (id, d) => appel("PATCH", `/api/objets/${encodeURIComponent(id)}`, d),

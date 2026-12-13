@@ -395,6 +395,10 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
     def defauts(code: str, lien: str):
         return modeles.fiches_en_defaut(cx(), code, lien)
 
+    @app.get("/api/modeles/{code}/fiches")
+    def fiches_lien(code: str, lien: str, avec: bool = True):
+        return modeles.fiches_lien(cx(), code, lien, avec)
+
     @app.post("/api/modeles/{code}/regles")
     def regler(code: str, d: Regles):
         ecrire(lambda e: e.regler_liens(code, d.regles))

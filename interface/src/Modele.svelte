@@ -43,11 +43,19 @@
     envoi = false;
   }
 
-  async function basculer(l) {
-    if (ouverts[l.lien]) { delete ouverts[l.lien]; return; }
-    ouverts[l.lien] = "chargement";
-    try { ouverts[l.lien] = await api.defautsModele(type, l.lien); } catch (e) { delete ouverts[l.lien]; erreur = e.message; }
+  // listes dépliées sous une ligne : « avec » (fiches qui ont le lien), « sans », « defaut » (en défaut)
+  const cle = (l, quoi) => l.lien + "|" + quoi;
+  const TITRES = { avec: "Fiches qui ont ce lien", sans: "Fiches qui n'ont pas ce lien", defaut: "Fiches en défaut" };
+  async function basculer(l, quoi) {
+    const k = cle(l, quoi);
+    if (ouverts[k]) { delete ouverts[k]; return; }
+    ouverts[k] = "chargement";
+    try {
+      ouverts[k] = quoi === "defaut" ? await api.defautsModele(type, l.lien) : await api.fichesLien(type, l.lien, quoi === "avec");
+    } catch (e) { delete ouverts[k]; erreur = e.message; }
   }
+  const depliees = (l) => ["defaut", "sans", "avec"].filter((q) => ouverts[cle(l, q)]);
+  const nombre = (n) => n.toLocaleString("fr");
 </script>
 
 {#if erreur}<p class="erreur">{erreur}</p>{/if}
@@ -73,7 +81,7 @@
   </div>
 
   <table class="liste modele">
-    <thead><tr><th>Lien</th><th>Règle</th><th>Fiches qui l'ont</th><th>En défaut</th></tr></thead>
+    <thead><tr><th>Lien</th><th>Règle</th><th>Fiches qui l'ont</th><th>Qui ne l'ont pas</th><th>En défaut</th></tr></thead>
     <tbody>
       {#each visibles.lignes as l (l.lien)}
         <tr class:change={l.lien in changements} class:defaut={l.defauts}>
@@ -88,28 +96,31 @@
               {#each CHOIX as c}<option value={c}>{c[0].toUpperCase() + c.slice(1)}</option>{/each}
             </select>
           </td>
-          <td>{l.fiches.toLocaleString("fr")}</td>
-          <td>
-            {#if l.defauts}
-              <button class="lien" onclick={() => basculer(l)}>{ouverts[l.lien] ? "▾" : "▸"} {l.defauts.toLocaleString("fr")} fiche{l.defauts > 1 ? "s" : ""}</button>
-            {:else}<span class="discret">—</span>{/if}
-          </td>
+          {#each [["avec", l.fiches], ["sans", l.sans], ["defaut", l.defauts]] as [quoi, n] (quoi)}
+            <td>
+              {#if n}
+                <button class="lien" class:alerte={quoi === "defaut"} onclick={() => basculer(l, quoi)}
+                        title={TITRES[quoi]}>{ouverts[cle(l, quoi)] ? "▾" : "▸"} {nombre(n)}</button>
+              {:else}<span class="discret">—</span>{/if}
+            </td>
+          {/each}
         </tr>
-        {#if ouverts[l.lien]}
-          <tr class="fiches-defaut"><td colspan="4">
-            {#if ouverts[l.lien] === "chargement"}<span class="discret">Chargement…</span>
+        {#each depliees(l) as quoi (quoi)}
+          {@const o = ouverts[cle(l, quoi)]}
+          <tr class="fiches-defaut"><td colspan="5">
+            <strong>{TITRES[quoi]}</strong>
+            {#if o === "chargement"}<span class="discret">Chargement…</span>
             {:else}
               <ul class="resultats">
-                {#each ouverts[l.lien].fiches as f (f.id)}
-                  <li><a href={"#/objet/" + f.id}>{f.nom}</a> <span class="discret">{f.type} · {f.regle === "interdit" ? "a ce lien, interdit" : "n'a pas ce lien, obligatoire"}</span></li>
+                {#each o.fiches as f (f.id)}
+                  <li><a href={"#/objet/" + f.id}>{f.nom}</a> <span class="discret">{f.type}{quoi === "defaut"
+                    ? " · " + (f.regle === "interdit" ? "a ce lien, interdit" : "n'a pas ce lien, obligatoire") : ""}</span></li>
                 {/each}
               </ul>
-              {#if ouverts[l.lien].total > ouverts[l.lien].fiches.length}
-                <p class="discret">… et {ouverts[l.lien].total - ouverts[l.lien].fiches.length} autres.</p>
-              {/if}
+              {#if o.total > o.fiches.length}<p class="discret">… et {nombre(o.total - o.fiches.length)} autres.</p>{/if}
             {/if}
           </td></tr>
-        {/if}
+        {/each}
       {/each}
     </tbody>
   </table>

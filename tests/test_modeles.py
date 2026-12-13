@@ -187,3 +187,28 @@ def test_page_modele_dans_l_interface():
     assert "#/modele/" in (SRC / "Liste.svelte").read_text(encoding="utf-8")
     page = (SRC / "Modele.svelte").read_text(encoding="utf-8")
     assert "reglerModele" in page and "defautsModele" in page and "Enregistrer" in page
+    assert "fichesLien" in page and "Qui ne l'ont pas" in page
+
+
+def test_fiches_qui_ont_ou_n_ont_pas_le_lien_avant_de_choisir(cx):
+    """Avant de rendre un lien obligatoire (ou interdit), voir quelles fiches ne l'ont pas (ou l'ont)."""
+    x = _lien(modeles.modele(cx, "Faction"), "Factions:Apparition")
+    assert x["fiches"] + x["sans"] == 70 and x["sans"] > 0 and x["defauts"] == 0
+    sans = modeles.fiches_lien(cx, "Faction", "Factions:Apparition", avec=False, limite=3)
+    avec = modeles.fiches_lien(cx, "Faction", "Factions:Apparition", avec=True)
+    assert (sans["total"], avec["total"]) == (x["sans"], x["fiches"]) and len(sans["fiches"]) == 3
+    assert not {f["id"] for f in avec["fiches"]} & {f["id"] for f in sans["fiches"]}
+    # ce sont exactement les fiches qui seraient en défaut si le lien devenait obligatoire
+    ed.Edition(cx, "Kothor").regler_lien("Faction", "Factions:Apparition", "obligatoire")
+    defaut = modeles.fiches_en_defaut(cx, "Faction", "Factions:Apparition")
+    tous_sans = modeles.fiches_lien(cx, "Faction", "Factions:Apparition", avec=False)
+    assert {f["id"] for f in defaut["fiches"]} == {f["id"] for f in tous_sans["fiches"]}
+
+
+def test_api_fiches_sans_le_lien(tmp_path):
+    base = tmp_path / "test.db"
+    importer(ouvrir(base), Export(ICI / "echantillon"))
+    client = TestClient(creer_app(base, auteur="Kothor"))
+    r = client.get("/api/modeles/Faction/fiches", params={"lien": "Factions:Apparition", "avec": "false"}).json()
+    sans = _lien(client.get("/api/modeles/Faction").json(), "Factions:Apparition")["sans"]
+    assert r["total"] == sans > 0
