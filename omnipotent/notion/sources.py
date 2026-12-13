@@ -19,7 +19,8 @@ from dataclasses import dataclass
 
 SECTION = re.compile(r"^(#+) (Sources[^\n]*)\n(.*?)(?=^#|\Z)", re.MULTILINE | re.DOTALL)
 ELEMENT = re.compile(r"^(?:\d+\.|-) ")
-LIEN = re.compile(r"\[([^\]]*)\]\((https?://[^)\s]+)\)")
+# l'adresse peut contenir des parenthèses équilibrées (…/wiki/Siege_of_Danzig_(1945))
+LIEN = re.compile(r"\[([^\]]*)\]\((https?://(?:[^()\s]|\([^()\s]*\))+)\)")
 WIKIDATA = re.compile(r"\bWikidata\b[^\n]{0,15}?\b(Q\d+)\b")
 NOTION = re.compile(r"https?://(?:app\.notion\.com|www\.notion\.so)/")
 # une citation : « … », suivie éventuellement de sa traduction (« … ») et d'un repère court (art. 4)

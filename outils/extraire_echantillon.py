@@ -15,6 +15,7 @@ import io
 import re
 import sys
 import zipfile
+from collections import Counter
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -75,8 +76,21 @@ def main(export, sortie, departs, plafond=30):
         if not titres:
             continue
         lignes = list(csv.reader(io.StringIO(texte(nom_csv).lstrip("﻿"))))
-        noms_retenus = {re.sub(r" [0-9a-f]{32}\.md$", "", t) for t in titres}
-        gardees = [lignes[0]] + [ligne for ligne in lignes[1:] if ligne and ligne[0] in noms_retenus]
+        # une ligne par page retenue : par l'ID quand la base en a un, sinon par le titre (autant de lignes que
+        # de pages retenues de ce titre : une autre fiche du même nom n'a pas sa page dans l'échantillon)
+        ids = {re.search(r"([0-9a-f]{32})\.md$", t).group(1) for t in titres}
+        restants = Counter(re.sub(r" [0-9a-f]{32}\.md$", "", t) for t in titres)
+        col_id = lignes[0].index("ID") if "ID" in lignes[0] else None
+        gardees = [lignes[0]]
+        for ligne in lignes[1:]:
+            if not ligne:
+                continue
+            if col_id is not None:
+                if ligne[col_id] in ids:
+                    gardees.append(ligne)
+            elif restants[ligne[0]] > 0:
+                restants[ligne[0]] -= 1
+                gardees.append(ligne)
         dest = sortie / nom_csv
         with dest.open("w", encoding="utf-8", newline="") as f:
             csv.writer(f).writerows(gardees)
