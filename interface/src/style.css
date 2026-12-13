@@ -135,6 +135,8 @@ button.supprimer:hover { color: var(--erreur); border-color: var(--erreur); }
   border-radius: 50%; margin-right: 3px; vertical-align: middle; font-size: 9px; line-height: 1; color: #fff;
   cursor: default; flex: none; }
 .pastille.symbole { width: 16px; height: 16px; font-size: 11px; }
+.pastille.emoji { width: auto; height: auto; background: none; font-size: 12px; color: inherit; }
+.pastille.vide { border: 1px solid var(--discret, #999); box-sizing: border-box; }
 .liste .col-pastilles { width: 1%; white-space: nowrap; padding-right: 0; }
 .badge.univers .pastille { margin-right: 5px; }
 ul.vie { list-style: none; padding: 0; margin: 8px 0 0; }

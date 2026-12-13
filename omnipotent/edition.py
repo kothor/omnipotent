@@ -134,12 +134,16 @@ def univers_precis(cx: sqlite3.Connection, ids: list[str]) -> dict[str, list[str
     return res
 
 
-PASTILLE = re.compile(r"^(#[0-9a-fA-F]{3,8}|[a-zA-Z]+)(?:\s+(\S.{0,3}))?$")
+# une couleur (« #9b59b6 », « purple ») éventuellement suivie d'un symbole, ou un émoji seul (« 🟣 »)
+PASTILLE = re.compile(r"^(?:(#[0-9a-fA-F]{3,8}|[a-zA-Z]+)(?:\s+(\S.{0,3}))?|[^\sa-zA-Z0-9#]{1,4})$")
 
 
 def pastilles_univers(cx: sqlite3.Connection) -> dict[str, str]:
-    """{libellé de l'univers: pastille} ; un univers sans pastille prend celle de son parent le plus proche."""
-    termes = {r[0]: (r[1], r[2], r[3]) for r in cx.execute(
+    """{libellé de l'univers: pastille} ; sans pastille enregistrée, celle de CONFIG["pastilles_univers"]
+    (icônes Notion), sinon celle de son parent le plus proche."""
+    from omnipotent.notion.importer import CONFIG
+    defaut = CONFIG.get("pastilles_univers", {})
+    termes = {r[0]: (r[1], r[2], r[3] or defaut.get(r[1])) for r in cx.execute(
         "SELECT t.id, t.libelle, t.parent_id, t.pastille FROM terme t JOIN axe a ON a.id = t.axe_id WHERE a.code = ?",
         (AXE_UNIVERS,))}
     res = {}
@@ -154,7 +158,7 @@ def pastilles_univers(cx: sqlite3.Connection) -> dict[str, str]:
 
 
 def poser_pastille(cx: sqlite3.Connection, univers: str, pastille: str | None) -> None:
-    """Change la pastille d'un univers (« #c0392b », « #c0392b ☭ », « vert » ; vide : celle du parent)."""
+    """Change la pastille d'un univers (« 🟣 », « #c0392b », « #c0392b ☭ » ; vide : celle par défaut)."""
     pastille = (pastille or "").strip() or None
     if pastille and not PASTILLE.match(pastille):
         raise ErreurEdition(f"pastille illisible : « {pastille} » (attendu une couleur, par ex. #c0392b, "

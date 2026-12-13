@@ -83,7 +83,7 @@ def main(argv: list[str] | None = None) -> int:
     sous.add_parser("organiser", help="ranger les catégories Notion par axe (univers…), dater et nommer les liens")
     pas = sous.add_parser("pastille", help="voir ou changer la pastille d'un univers (couleur, symbole)")
     pas.add_argument("univers", nargs="?", help="sans univers : liste les pastilles")
-    pas.add_argument("pastille", nargs="?", help="« #c0392b », « #c0392b ☭ » ; vide (\"\") : celle du parent")
+    pas.add_argument("pastille", nargs="?", help="« 🟣 », « #c0392b », « #c0392b ☭ » ; vide (\"\") : celle par défaut")
     rac = sous.add_parser("raccourci", help="Windows : raccourci « omnipotent » avec le logo")
     rac.add_argument("--sans-bureau", action="store_true", help="seulement dans le dossier d'omnipotent")
     _commandes_edition(sous)

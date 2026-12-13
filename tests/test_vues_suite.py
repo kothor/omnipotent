@@ -87,11 +87,26 @@ def test_pastilles_posees_par_organiser_sans_ecraser_un_choix(cx_univers):
     assert r["pastilles"] == 0 and ed.pastilles_univers(cx)["Thanarchy"] == "#000000"
 
 
-def test_sous_univers_sans_pastille_prend_celle_du_parent(cx_univers):
-    cx = cx_univers
-    ed.poser_pastille(cx, "Thanarchy", "")
-    assert ed.pastilles_univers(cx)["Thanarchy"] == "#5d6d7e"
-    assert {u["libelle"]: u["pastille"] for u in ed.lister_univers(cx)}["Thanarchy"] == "#5d6d7e"
+def test_sans_pastille_enregistree_celle_de_notion_sinon_celle_du_parent(cx):
+    _concepts(cx)
+    organiser(cx, {**CONFIG, "pastilles_univers": {}})  # rien d'enregistré (ex. base d'une version d'essai)
+    cx.execute("INSERT INTO terme (id, axe_id, parent_id, libelle) VALUES ('terme:x', 'axe:univers', "
+               "'terme:categories-notion:Thanarchy', 'Sous-Thanarchy')")
+    p = ed.pastilles_univers(cx)
+    assert p["Thanarchy"] == CONFIG["pastilles_univers"]["Thanarchy"] == "🟣"  # icône de la page Notion
+    assert p["Sous-Thanarchy"] == "🟣"  # héritée
+    assert "Univers réels" not in p
+    ed.poser_pastille(cx, "Thanarchy", "#123456")
+    assert ed.pastilles_univers(cx)["Sous-Thanarchy"] == "#123456"
+    ed.poser_pastille(cx, "Thanarchy", "")  # vide : retour à la pastille par défaut
+    assert ed.pastilles_univers(cx)["Thanarchy"] == "🟣"
+    assert {u["libelle"]: u["pastille"] for u in ed.lister_univers(cx)}["Thanarchy"] == "🟣"
+
+
+def test_pastille_emoji_ou_couleur_acceptee(cx_univers):
+    for p in ("🔵", "#9b59b6 ⇄", "purple"):
+        ed.poser_pastille(cx_univers, "Thanarchy", p)
+        assert ed.pastilles_univers(cx_univers)["Thanarchy"] == p
 
 
 def test_pastille_illisible_ou_univers_inconnu_refuses(cx_univers):
