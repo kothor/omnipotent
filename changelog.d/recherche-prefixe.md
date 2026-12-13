@@ -1,1 +1,0 @@
-- Recherche plus efficace (demandé par Kothor) : la grande barre de recherche trouve les fiches dès le début d'un mot (« révolution bolch » propose déjà « Révolution bolchevique »), et montre d'abord les fiches dont le nom correspond, les pages web (sources) passant en dernier au lieu de remplir la liste.
