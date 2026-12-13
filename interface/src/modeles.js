@@ -86,4 +86,17 @@ export function deplacerEncart(lignes, de, vers) {
 }
 
 // Ce que l'API attend : les clés dans l'ordre, avec le libellé choisi.
-export const lignesAEnvoyer = (lignes) => lignes.map((l) => ({ cle: l.cle, libelle: l.libelle }));
+// ``details`` n'est envoyé que s'il change (sinon le serveur garde le réglage de la ligne).
+export const lignesAEnvoyer = (lignes) => lignes.map((l) => (l.details !== undefined
+  ? { cle: l.cle, libelle: l.libelle, details: l.details } : { cle: l.cle, libelle: l.libelle }));
+
+// Déplier une ligne de lien : cocher ou décocher ce qu'elle montre de chaque fiche liée (ajouté à la fin).
+export function basculerDetail(choisis, cle) {
+  return choisis.includes(cle) ? choisis.filter((c) => c !== cle) : [...choisis, cle];
+}
+
+// Propriétés proposées en dépliant : celles déjà montrées d'abord, dans leur ordre, puis les autres.
+export function detailsOrdonnes(proprietes, choisis) {
+  const rang = (p) => (choisis.includes(p.cle) ? choisis.indexOf(p.cle) : choisis.length);
+  return [...proprietes].sort((a, b) => rang(a) - rang(b));
+}
