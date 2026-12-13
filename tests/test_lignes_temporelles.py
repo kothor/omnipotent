@@ -177,3 +177,16 @@ def test_divergence_sans_date(cx):
     assert "Culture réelle sans date" in _noms(cx, "Thanarchy", "Culture")
     assert "Mort de Poutou" in _noms(cx, "Thanarchy")
     assert {u["libelle"]: u for u in ed.lister_univers(cx)}["Thanarchy"]["divergence"] is None
+
+
+def test_filtre_de_colonne_univers_avec_heritage(cx):
+    """Sans sélecteur à gauche : le filtre de colonne « Univers a : Thanarchy » garde l'héritage."""
+    from omnipotent import vues
+
+    ed.Edition(cx, "Test").declarer_ligne("Thanarchy", "Univers réels", "2015-01-11")
+    filtre = [{"sorte": "axe", "code": "univers", "op": "a", "valeur": "Thanarchy"}]
+    noms = {x["nom"] for x in vues.tableau(cx, "Événement", filtres=filtre)["lignes"]}
+    assert {"Mort de Poutou", "Séisme de 1990"} <= noms and "Séisme de 2023" not in noms
+    sauf = [{**filtre[0], "op": "na_pas"}]
+    noms = {x["nom"] for x in vues.tableau(cx, "Événement", filtres=sauf)["lignes"]}
+    assert "Séisme de 2023" in noms and "Séisme de 1990" not in noms
