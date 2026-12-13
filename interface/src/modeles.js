@@ -66,3 +66,24 @@ export function aAjouter(liens, ajoutees = [], texte = "") {
 export function deposable(p, regle) {
   return !!p && p.regle !== regle && (!p.imposee || p.imposee === regle);
 }
+
+// Encart du modèle : liste ordonnée de lignes {cle, libelle} (cle = clé de propriété, comme ``p.lien``).
+export const dansEncart = (lignes, cle) => lignes.findIndex((l) => l.cle === cle);
+
+// Cocher une propriété l'ajoute à la fin de l'encart ; décocher la retire.
+export function basculerEncart(lignes, p) {
+  return dansEncart(lignes, p.lien) >= 0 ? lignes.filter((l) => l.cle !== p.lien)
+    : [...lignes, { cle: p.lien, libelle: p.libelle }];
+}
+
+// Glisser la ligne ``de`` à la place ``vers`` (les autres se décalent).
+export function deplacerEncart(lignes, de, vers) {
+  if (de === vers || de < 0 || vers < 0 || de >= lignes.length || vers >= lignes.length) return lignes;
+  const res = [...lignes];
+  const [l] = res.splice(de, 1);
+  res.splice(vers, 0, l);
+  return res;
+}
+
+// Ce que l'API attend : les clés dans l'ordre, avec le libellé choisi.
+export const lignesAEnvoyer = (lignes) => lignes.map((l) => ({ cle: l.cle, libelle: l.libelle }));

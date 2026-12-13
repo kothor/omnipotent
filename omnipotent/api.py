@@ -59,6 +59,10 @@ class Regles(BaseModel):
     regles: dict[str, str | None]  # {propriété (« code », « ~code », « axe:code », « champ:code »): règle, ou None}
 
 
+class Encart(BaseModel):
+    lignes: list[str | dict[str, str]] | None  # propriétés de l'encart dans l'ordre ({cle, libelle?}) ; None : hérité
+
+
 class NouveauModele(BaseModel):
     nom: str
     parent: str | None = None
@@ -458,6 +462,11 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
     @app.post("/api/modeles/{code}/regles")
     def regler(code: str, d: Regles):
         ecrire(lambda e: e.regler_liens(code, d.regles))
+        return modele(code)
+
+    @app.post("/api/modeles/{code}/encart")
+    def regler_encart(code: str, d: Encart):
+        ecrire(lambda e: e.regler_encart(code, d.lignes))
         return modele(code)
 
     @app.post("/api/modeles")

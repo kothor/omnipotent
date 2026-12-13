@@ -125,11 +125,13 @@ def poser_sans_reciproque(cx: sqlite3.Connection, codes: list[str]) -> int:
 
 
 def poser_encarts(cx: sqlite3.Connection, encarts: dict[str, list]) -> int:
-    """Encart de chaque type ({code du type: [entrées…]}), rangé dans le catalogue des types."""
+    """Encart de départ de chaque type ({code du type: [entrées…]}), rangé dans le catalogue des types, posé
+    seulement là où il n'y en a pas encore : ensuite, l'encart se règle dans l'écran des modèles (colonne
+    « Dans l'encart ») et ce réglage n'est plus écrasé."""
     n = 0
     for code, entrees in encarts.items():
         texte = json.dumps(entrees, ensure_ascii=False)
-        n += cx.execute("UPDATE type SET encart=? WHERE code=? AND encart IS NOT ?", (texte, code, texte)).rowcount
+        n += cx.execute("UPDATE type SET encart=? WHERE code=? AND encart IS NULL", (texte, code)).rowcount
     return n
 
 
