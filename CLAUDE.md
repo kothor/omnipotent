@@ -14,8 +14,9 @@ tout est fait pour que deux PR menées en parallèle ne se gênent pas.
   le résultat attendu : elle s'affiche dans le bandeau de « Essayer une PR », donc garder ce titre exact),
   résultat des tests, **« ## Texte proposé pour la fusion »**.
 - Dans « À tester », **écrire dans chaque étape faisable les actions qui la font**, entre accents graves, dans
-  l'ordre : la version d'essai affiche un bouton par étape, qui joue **une action par clic** (1/3, 2/3…), et
-  « Tout faire », qui joue toutes les actions de toutes les étapes. Actions :
+  l'ordre : la version d'essai affiche par étape un bouton qui joue **une action par clic** (0/3, 1/3…), un
+  bouton ▶▶ qui joue toutes les actions de l'étape (s'il y en a plusieurs), et « Tout faire » pour toutes les
+  étapes. Actions :
   `ouvrir: Nom exact de la fiche` · `liste: Type` · `chercher: texte` · `cliquer: Texte du bouton ou du lien`
   · `filtrer: Colonne = valeur` (dans une liste ouverte ; `Nom` = la recherche) · `page: #/adresse`.
   Exemple : « 1. Ouvrir la fiche : l'encart est en haut à droite. `ouvrir: Nestor Makhno` ». Une étape à
