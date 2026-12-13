@@ -1,0 +1,1 @@
+- Âge à la mort exact (demandé par Kothor) : l'âge tient compte du mois et du jour (Makhno : 45 ans, et non plus 46) ; quand une des dates n'est connue qu'à l'année, l'encart dit « 44 ou 45 ans ».
