@@ -23,6 +23,7 @@
   let glisseEncart = $state(-1); // ligne de l'encart qu'on fait glisser (son rang)
   let cibleEncart = $state(-1);  // rang où elle irait
   let renomme = $state(-1);      // ligne de l'encart dont on change le libellé
+  let dansChamp = $state(null);  // propriété dont la souris est sur une case « Au moins » / « Au plus »
   let saisie = $state(null);     // propriété dont on tape la limite « au plus » (sa ligne ne se glisse plus)
   let deplie = $state(null);     // ligne de lien de l'encart dépliée : {cle, modele, proprietes, choisis} ou "chargement"
 
@@ -263,7 +264,7 @@
       {/if}
       {#each visibles as p (p.lien)}
         <div class="ligne-propriete" class:heritee={!!m.parent && !p.propre} class:glissee={glisse?.lien === p.lien}
-             draggable={!envoi && saisie !== p.lien} role="listitem"
+             draggable={!envoi && saisie !== p.lien && dansChamp !== p.lien} role="listitem"
              title={p.imposee ? `Imposé par « ${nomType(p.heritee_de)} » : ne peut aller que vers un bloc plus strict` : "Glisser vers un autre bloc"}
              ondragstart={(e) => { glisse = p; e.dataTransfer.effectAllowed = "move"; }}
              ondragend={() => { glisse = null; survol = null; }}>
@@ -275,7 +276,7 @@
             {/if}
           </span>
           <span class="nombre">{nombre(p.fiches)}</span>
-          <span class="au-plus">
+          <span class="au-plus" role="presentation" onpointerenter={() => (dansChamp = p.lien)} onpointerleave={() => (dansChamp = null)}>
             {#if regle !== "interdit"}
               <input type="number" step="1" inputmode="numeric"
                      class:propre={!!p.minimum_propre || (p.minimum > 0 && !!p.propre)} value={p.minimum ?? 0}
@@ -285,7 +286,7 @@
                      onchange={(e) => minimiser(p, e.currentTarget)} />{#if p.minimum_impose > 1}<span class="verrou" title={titreMinimum(p)}>🔒</span>{/if}
             {/if}
           </span>
-          <span class="au-plus">
+          <span class="au-plus" role="presentation" onpointerenter={() => (dansChamp = p.lien)} onpointerleave={() => (dansChamp = null)}>
             {#if regle !== "interdit"}
               <input type="number" step="1" inputmode="numeric"
                      class:propre={!!p.maximum_propre} value={p.maximum_propre ?? ""} placeholder={limiteGrise(p)}

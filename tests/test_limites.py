@@ -177,3 +177,8 @@ def test_colonne_au_plus_dans_l_interface():
                                          0, None, "e", "2", "∞", True]
     page = (SRC / "Modele.svelte").read_text(encoding="utf-8")
     assert "limiterModele" in page and "Au plus" in page and "Au moins" in page and "en a ${f.nombre}" in page
+    # l'écran envoie {limites} ou {minimums} tel quel : l'API attend ces clés au premier niveau du corps
+    api = (SRC / "api.js").read_text(encoding="utf-8")
+    assert "/limites`, corps)" in api and "envoyerBornes({ limites:" in page and "envoyerBornes({ minimums:" in page
+    css = (SRC / "style.css").read_text(encoding="utf-8")  # les colonnes restent dans le bloc, alignées
+    assert ".bloc-regle { min-width: 0; overflow-x: auto; }" in css and "minmax(140px, 1fr) minmax(0, 200px)" in css

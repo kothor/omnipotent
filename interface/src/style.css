@@ -233,7 +233,7 @@ ul.arbre-modeles { list-style: none; padding: 0; line-height: 1.7; }
 .bloc-regle.survol { outline: 2px dashed var(--accent); background: var(--accent-clair); }
 .bloc-regle h3 { margin: 4px 0 6px; font-size: 1.05em; }
 .bloc-regle h3 .discret { font-weight: normal; font-size: 0.85em; margin-left: 6px; }
-.ligne-propriete { display: grid; grid-template-columns: minmax(200px, 1fr) 220px 70px 62px 62px 56px 150px; align-items: center;
+.ligne-propriete { display: grid; grid-template-columns: minmax(140px, 1fr) minmax(0, 200px) 64px 58px 58px 52px minmax(96px, 140px); align-items: center;
   gap: 0 12px; padding: 4px 6px; border-top: 1px solid var(--bord); border-radius: 3px; cursor: grab; }
 .ligne-propriete:hover { background: var(--fond); }
 .ligne-propriete.entete { cursor: default; font-size: 0.8em; border-top: none; padding-bottom: 2px; }
@@ -242,7 +242,9 @@ ul.arbre-modeles { list-style: none; padding: 0; line-height: 1.7; }
 .ligne-propriete.heritee .nom { color: var(--discret); }
 .ligne-propriete .poignee { color: var(--bord); margin-right: 6px; }
 .ligne-propriete:hover .poignee { color: var(--discret); }
-.ligne-propriete .origine { color: var(--discret); font-size: 0.85em; }
+.ligne-propriete .origine { color: var(--discret); font-size: 0.85em; min-width: 0; overflow-wrap: anywhere; }
+.blocs-modele { min-width: 0; }
+.bloc-regle { min-width: 0; overflow-x: auto; }
 .ligne-propriete .nombre { text-align: right; font-variant-numeric: tabular-nums; }
 .ligne-propriete .fiches-defaut { grid-column: 1 / -1; padding: 4px 12px; background: var(--fond); border-radius: 4px; cursor: default; }
 .bloc-regle .vide { margin: 0; }
