@@ -49,7 +49,7 @@ def test_lien_entrant_interdit_plus_propose(base):
     perso = _id(client, "Talike Panipo")
     entrants = {c for c in _codes(client, perso) if c.startswith("~")}
     assert entrants
-    interdit = sorted(entrants)[0]
+    interdit = min(entrants)
     client.post("/api/modeles/Personnage/regles", json={"regles": {interdit: "interdit"}})
     assert interdit not in _codes(client, perso)
 
