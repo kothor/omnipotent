@@ -18,6 +18,7 @@ import uuid
 from omnipotent import calculs, calendriers
 from omnipotent.organisation import AXE_UNIVERS, descendants
 from omnipotent.temps import Instant, formater_date
+from omnipotent.titres_web import nom_illisible, titre_depuis_url
 
 ESPACE = uuid.UUID("6f6d6e69-706f-7465-6e74-2d6e6f74696f")  # le même que l'import (sources par URL)
 MAINTENANT = "strftime('%Y-%m-%dT%H:%M:%SZ','now')"
@@ -979,7 +980,7 @@ class Edition:
             if not self.cx.execute("SELECT 1 FROM objet WHERE id=?", (sid,)).fetchone():
                 type_page = resoudre_type(self.cx, "Page web")
                 self.cx.execute("INSERT INTO objet (id, type_id) VALUES (?,?)", (sid, type_page))
-                self.cx.execute("INSERT INTO nom (objet_id, texte) VALUES (?,?)", (sid, ref))
+                self.cx.execute("INSERT INTO nom (objet_id, texte) VALUES (?,?)", (sid, titre_depuis_url(ref)))
                 self.cx.execute("INSERT OR IGNORE INTO champ (id, type_id, code, libelle, nature) "
                                 "VALUES ('champ:Source:url', 'type:Source', 'url', 'url', 'texte')")
                 self.cx.execute("INSERT INTO valeur (objet_id, champ_id, texte) VALUES (?, 'champ:Source:url', ?)",
@@ -1177,6 +1178,31 @@ class Edition:
             self._recalculer(calculs.concernes(self.cx, o), deja_historisee=o)
             self._historiser(o, "restauration", avant, self._etat(o))
             return o
+        return self._transaction(faire)
+
+    def titrer_sources(self, appliquer: bool = False) -> list[dict]:
+        """Sources web dont le nom n'est que l'adresse (ou le nom du site) : titre lisible déduit de l'adresse.
+        Sans `appliquer`, ne change rien et renvoie seulement la liste {id, avant, apres}."""
+        def faire() -> list[dict]:
+            res = []
+            for o, nom, url in self.cx.execute(
+                    "SELECT o.id, n.texte, v.texte FROM objet o "
+                    "JOIN nom n ON n.objet_id=o.id AND n.sorte='principal' "
+                    "JOIN valeur v ON v.objet_id=o.id AND v.champ_id='champ:Source:url' "
+                    "WHERE o.supprime_le IS NULL ORDER BY o.id").fetchall():
+                if not url or not nom_illisible(nom, url):
+                    continue
+                titre = titre_depuis_url(url)
+                if titre != nom and titre != url:
+                    res.append({"id": o, "avant": nom, "apres": titre})
+            if appliquer:
+                for r in res:
+                    avant = self._etat(r["id"])
+                    self.cx.execute("UPDATE nom SET texte=? WHERE objet_id=? AND sorte='principal' AND texte=?",
+                                    (r["apres"], r["id"], r["avant"]))
+                    self._rafraichir_recherche(r["id"])
+                    self._historiser(r["id"], "modification", avant, self._etat(r["id"]))
+            return res
         return self._transaction(faire)
 
     def recalculer(self) -> int:
