@@ -27,7 +27,8 @@ tout est fait pour que deux PR menées en parallèle ne se gênent pas.
   « Talike Panipo »), qui n'existent pas chez lui. Vérifier le nom exact avec `python -m omnipotent chercher`
   sur une copie des données.
 - Avant d'annoncer la PR à Kothor : la remettre à jour sur main (`git merge origin/main`), attendre la CI verte
-  (Linux, Windows, interface), puis lui expliquer simplement : ouvrir le lien, bouton vert « Merge pull
+  (Linux, interface ; Windows seulement si la PR touche au lanceur, à la synchro ou aux scripts, voir
+  `outils/ci_windows.py`), puis lui expliquer simplement : ouvrir le lien, bouton vert « Merge pull
   request », puis « Confirm merge » ; et la rubrique « À tester ».
 
 ## Fichiers à ne pas modifier dans une PR (conflits)

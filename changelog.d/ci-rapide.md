@@ -1,0 +1,1 @@
+- Vérifications GitHub plus rapides (demandé par Kothor) : les tests sous Windows ne tournent plus que pour les PR qui touchent au lanceur, à la synchronisation, aux fichiers ou aux scripts, et toujours sur main après une fusion ; l'interface reste construite pour « Essayer une PR ».
