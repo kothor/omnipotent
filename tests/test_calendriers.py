@@ -93,7 +93,7 @@ def test_calendriers_des_univers_et_des_fiches(cx):
     terres = e.creer("Événement", "An 0", champs={"début": "Impérial:0"}, classements=["univers:Terres"])
     assert ed.fiche(cx, terres)["dates_calendriers"]["debut"][0]["texte"] == "An 0 (années terrestres)"
     # sans univers : grégorien
-    assert cal.de_la_fiche(cx, ed.resoudre(cx, "Mort de Nestor Makhno"))[0].nom == "Grégorien"
+    assert cal.de_la_fiche(cx, ed.resoudre(cx, "Mort de Talike Panipo"))[0].nom == "Grégorien"
     with pytest.raises(ed.ErreurEdition, match="calendrier inconnu"):
         e.creer("Événement", "X", champs={"début": "Maya:12"})
     with pytest.raises(ed.ErreurEdition, match="illisible|positifs"):
