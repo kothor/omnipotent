@@ -167,3 +167,51 @@ def test_tres_grandes_dates_lisibles():
         "il y a 2,86 milliards d'années", "il y a 65 millions d'années", "il y a 1,5 million d'années",
         "il y a 52 000 ans", "-9999", "7 novembre 1917", "novembre 1917", "an 2,3 millions",
         "Année 3 du calendrier lunaire"]
+
+
+# -- la migration des pastilles s'applique en place --------------------------------------------------
+
+def test_migration_pastille_en_place_sans_tout_relire(tmp_path, monkeypatch):
+    """Sur le PC, la nouvelle version ajoute la colonne des pastilles à la base existante (sans la relire) ;
+    une pastille changée dans le cloud arrive ensuite par la mise à jour partielle."""
+    import omnipotent.base as b
+    import omnipotent.synchro as s
+    from tests.test_synchro import git
+
+    git("init", "-q", "--bare", "-b", "main", str(tmp_path / "depot.git"))
+    for poste in ("pc", "cloud"):
+        git("clone", "-q", str(tmp_path / "depot.git"), str(tmp_path / poste))
+    toutes = b.migrations()
+    monkeypatch.setattr(b, "migrations", lambda: [m for m in toutes if m[0] < 7])  # ancienne version du code
+    import omnipotent.organisation as org
+    monkeypatch.setattr(org, "poser_pastilles", lambda cx, p: 0)
+    cx = b.ouvrir(tmp_path / "cloud.db")
+    importer(cx, Export(ICI / "echantillon"))
+    _concepts(cx)
+    organiser(cx, CONFIG)
+    cx.close()
+    s.envoyer(tmp_path / "cloud", tmp_path / "cloud.db", "Import initial", auteur="Claude")
+    s.recuperer(tmp_path / "pc", tmp_path / "pc.db")
+    assert b.ouvrir(tmp_path / "pc.db").execute("PRAGMA user_version").fetchone()[0] == 6
+    monkeypatch.undo()  # nouvelle version du code (cette PR)
+
+    def interdit(*a, **k):
+        raise AssertionError("tout relire n'aurait pas dû être nécessaire")
+    monkeypatch.setattr(s, "lire", interdit)
+    pc = b.ouvrir(tmp_path / "pc.db")  # migration 0007 appliquée en place
+    assert pc.execute("PRAGMA user_version").fetchone()[0] >= 7
+    assert ed.pastilles_univers(pc)["Thanarchy"] == "🟣"  # icône Notion, sans rien relire
+    nb = pc.execute("SELECT count(*) FROM objet").fetchone()[0]
+    pc.close()
+    assert not s.recuperer(tmp_path / "pc", tmp_path / "pc.db")  # rien de nouveau : rien à relire
+
+    cloud = b.ouvrir(tmp_path / "cloud.db")
+    ed.poser_pastille(cloud, "Thanarchy", "#123456")
+    cloud.close()
+    s.envoyer(tmp_path / "cloud", tmp_path / "cloud.db", "pastille", auteur="Claude")
+    etapes = []
+    assert s.recuperer(tmp_path / "pc", tmp_path / "pc.db", progres=lambda e, f, n: etapes.append(e))
+    assert "Mise à jour des catalogues" in etapes
+    pc = b.ouvrir(tmp_path / "pc.db")
+    assert ed.pastilles_univers(pc)["Thanarchy"] == "#123456"
+    assert pc.execute("SELECT count(*) FROM objet").fetchone()[0] == nb
