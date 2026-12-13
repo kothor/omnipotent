@@ -237,7 +237,8 @@ def tableau(cx: sqlite3.Connection, type_code: str, colonnes: list[dict] | None 
                     cellule["objets"].append({"id": r[1], "nom": ed.nom_principal(cx, r[1])})
         for ligne in resultat:
             ligne["valeurs"].append(valeurs.get(ligne["id"]))
-    return {"total": total, "colonnes": colonnes, "lignes": resultat, "brouillons": nb_brouillons}
+    return {"total": total, "colonnes": colonnes, "lignes": resultat, "brouillons": nb_brouillons,
+            "libelle": ed.libelles_types(cx).get(type_code, type_code)}
 
 
 # -- vues enregistrées --------------------------------------------------------------------------------

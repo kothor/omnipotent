@@ -128,37 +128,59 @@ def interface_construite(code: Path, sha: str, api=None, telecharger=None) -> by
     return None
 
 
+# Le dépôt est public : n'importe qui peut ouvrir une PR (depuis une copie du dépôt, « fork »). Essayer une
+# PR lance son code sur le PC : seules les PR de confiance sont proposées et acceptées, c'est-à-dire
+# écrites par ces comptes ET dont la branche est dans le dépôt lui-même (pas dans une copie).
+AUTEURS_DE_CONFIANCE = {"kothor", "claude", "claude[bot]"}
+
+
+def de_confiance(pr: dict, depot: tuple[str, str]) -> bool:
+    """La PR (réponse de l'API GitHub) vient-elle d'un auteur de confiance, depuis le dépôt lui-même ?"""
+    auteur = ((pr.get("user") or {}).get("login") or "").lower()
+    branche = ((pr.get("head") or {}).get("repo") or {}).get("full_name") or ""
+    return auteur in AUTEURS_DE_CONFIANCE and branche.lower() == f"{depot[0]}/{depot[1]}".lower()
+
+
 def prs_ouvertes(code: Path, api=_api_github) -> dict:
-    """{"prs": [{numero, titre, auteur, maj, brouillon}], "complet": bool, "remarque": str}."""
+    """{"prs": [{numero, titre, auteur, maj, brouillon}], "complet": bool, "remarque": str}.
+
+    Seulement les PR de confiance (voir ``de_confiance``). Sans réponse de GitHub, aucune : on ne peut
+    pas savoir d'où vient une PR, donc on n'en propose pas."""
     code = Path(code)
-    url = _git(code, "config", "--get", "remote.origin.url").strip()
-    depot = depot_github(url)
-    remarque = ""
-    if depot:
-        try:
-            liste = api(f"/repos/{depot[0]}/{depot[1]}/pulls?state=open&per_page=50&sort=created&direction=desc",
-                        jeton(code))
-            return {"complet": True, "remarque": "", "prs": [
-                {"numero": p["number"], "titre": p["title"], "auteur": (p.get("user") or {}).get("login", ""),
-                 "maj": p.get("updated_at", ""), "brouillon": bool(p.get("draft"))} for p in liste]}
-        except (urllib.error.URLError, OSError, ValueError, KeyError, TypeError) as e:
-            remarque = f"GitHub n'a pas donné la liste ({e})"
-    # repli : les références des PR, moins celles déjà dans main (fusionnées)
-    refs = _git(code, "ls-remote", "origin", "refs/pull/*/head", timeout=60)
+    depot = depot_github(_git(code, "config", "--get", "remote.origin.url").strip())
+    if not depot:
+        return {"prs": [], "complet": False, "remarque": "le dépôt d'origine n'est pas sur GitHub."}
     try:
-        dans_main = set(_git(code, "rev-list", "origin/main").split())
-    except ErreurEssai:
-        dans_main = set()
-    prs = []
-    for ligne in refs.splitlines():
-        sha, _, ref = ligne.partition("\t")
-        m = re.fullmatch(r"refs/pull/(\d+)/head", ref.strip())
-        if m and sha not in dans_main:
-            prs.append({"numero": int(m.group(1)), "titre": "", "auteur": "", "maj": "", "brouillon": False})
-    prs.sort(key=lambda p: -p["numero"])
-    return {"prs": prs[:15], "complet": False,
-            "remarque": (remarque + " : " if remarque else "")
-            + "titres indisponibles, et la liste peut contenir des PR fermées sans être fusionnées."}
+        liste = api(f"/repos/{depot[0]}/{depot[1]}/pulls?state=open&per_page=50&sort=created&direction=desc",
+                    jeton(code))
+    except (urllib.error.URLError, OSError, ValueError, KeyError, TypeError) as e:
+        return {"prs": [], "complet": False, "remarque": (
+            f"GitHub n'a pas donné la liste ({e}). Sans elle, impossible de vérifier qui a écrit les PR : "
+            "par prudence, aucune n'est proposée. Réessaie quand la connexion revient.")}
+    sures = [p for p in liste if de_confiance(p, depot)]
+    masquees = len(liste) - len(sures)
+    return {"complet": True, "masquees": masquees,
+            "remarque": (f"{masquees} PR masquée(s) : écrite(s) par quelqu'un d'autre que Kothor ou Claude, "
+                         "ou venant d'une copie du dépôt. Leur code ne sera pas lancé sur ce PC.") if masquees else "",
+            "prs": [{"numero": p["number"], "titre": p["title"], "auteur": (p.get("user") or {}).get("login", ""),
+                     "maj": p.get("updated_at", ""), "brouillon": bool(p.get("draft"))} for p in sures]}
+
+
+def verifier_pr(code: Path, numero: int, api=_api_github) -> str:
+    """Vérifie juste avant l'essai que la PR est de confiance ; renvoie le commit (sha) attendu."""
+    depot = depot_github(_git(Path(code), "config", "--get", "remote.origin.url").strip())
+    if not depot:
+        raise ErreurEssai("le dépôt d'origine n'est pas sur GitHub : impossible de vérifier la PR")
+    try:
+        pr = api(f"/repos/{depot[0]}/{depot[1]}/pulls/{numero}", jeton(Path(code)))
+    except (urllib.error.URLError, OSError, ValueError) as e:
+        raise ErreurEssai(f"GitHub ne répond pas ({e}) : impossible de vérifier la PR, essai annulé") from e
+    if not de_confiance(pr, depot):
+        raise ErreurEssai(f"PR #{numero} refusée : elle n'a pas été écrite par Kothor ou Claude dans ce dépôt. "
+                          "Son code n'est pas lancé sur ce PC.")
+    if pr.get("state") != "open":
+        raise ErreurEssai(f"la PR #{numero} n'est plus ouverte")
+    return (pr.get("head") or {}).get("sha") or ""
 
 
 _TITRE = re.compile(r"^\s{0,3}(#{1,6})\s*(.*?)\s*#*\s*$")
@@ -196,6 +218,8 @@ def a_tester(code: Path, numero: int, api=None) -> list[dict]:
         if t := section_a_tester(pr.get("body")):
             res.append({"source": "Description de la PR", "texte": t})
         for c in api(f"/repos/{depot[0]}/{depot[1]}/issues/{numero}/comments?per_page=100", j):
+            if ((c.get("user") or {}).get("login") or "").lower() not in AUTEURS_DE_CONFIANCE:
+                continue  # dépôt public : un commentaire d'inconnu n'est pas affiché
             if t := section_a_tester(c.get("body")):
                 qui = (c.get("user") or {}).get("login", "?")
                 res.append({"source": f"Commentaire de {qui} ({(c.get('created_at') or '')[:10]})", "texte": t})
@@ -280,8 +304,14 @@ class Essais:
             self._etape("Arrêt d'un essai précédent")
             self.fermer(garder_etat=True)
             dossier = self.dossier / f"pr-{numero}"
+            self._etape(f"Vérification de la PR #{numero} (qui l'a écrite)")
+            attendu = verifier_pr(self.code, numero, self.api)
             self._etape(f"Téléchargement du code de la PR #{numero}")
             _git(self.code, "fetch", "-q", "origin", f"+refs/pull/{numero}/head:refs/omnipotent-essai/pr-{numero}")
+            recu = _git(self.code, "rev-parse", f"refs/omnipotent-essai/pr-{numero}").strip()
+            if attendu and recu != attendu:
+                raise ErreurEssai("le code téléchargé n'est pas celui que GitHub annonce pour la PR (elle vient "
+                                  "peut-être de changer) : réessayer")
             archive = self.dossier / f"pr-{numero}.zip"
             self.dossier.mkdir(parents=True, exist_ok=True)
             _git(self.code, "archive", "--format=zip", "-o", str(archive), f"refs/omnipotent-essai/pr-{numero}")
