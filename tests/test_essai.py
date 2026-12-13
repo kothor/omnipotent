@@ -175,8 +175,10 @@ def test_a_tester_lu_dans_la_description_et_les_commentaires(depots, monkeypatch
     adresse_github(depots)
     monkeypatch.setattr(es, "jeton", lambda code: None)
     assert es.a_tester(depots, 7, faux_github) == [
-        {"source": "Description de la PR", "texte": "1. Ouvrir **Panipo**."},
-        {"source": "Commentaire de kothor (2026-12-12)", "texte": "- Aussi la corbeille"}]
+        {"source": "Description de la PR", "texte": "1. Ouvrir **Panipo**.",
+         "etapes": [{"texte": "Ouvrir **Panipo**.", "actions": [], "morceaux": [{"texte": "Ouvrir **Panipo**."}]}]},
+        {"source": "Commentaire de kothor (2026-12-12)", "texte": "- Aussi la corbeille",
+         "etapes": [{"texte": "Aussi la corbeille", "actions": [], "morceaux": [{"texte": "Aussi la corbeille"}]}]}]
 
     def hors_ligne(chemin, jeton):
         raise urllib.error.URLError("pas d'internet")
@@ -369,3 +371,56 @@ def test_telechargement_suit_la_redirection_sans_le_jeton(monkeypatch):
     assert es._telecharger_github("/repos/k/o/actions/artifacts/9/zip", "jeton") == b"ZIP"
     assert vus == [("api", "https://api.github.com/repos/k/o/actions/artifacts/9/zip", "Bearer jeton"),
                    ("stockage", "https://stockage/zip?sig=1", None)]
+
+
+def test_etapes_a_tester_avec_actions():
+    e = es.etapes("1. Ouvrir la fiche **Talike Panipo** : l'encart est à droite. `ouvrir: Talike Panipo`\n"
+                  "2. Regarder les couleurs.\n"
+                  "- Ouvrir les factions `liste: Faction`, filtrer `Filtrer : Nom = ra`, puis `cliquer: Colonnes`.\n"
+                  "3. Cliquer sur Modifier,\n"
+                  "   puis vérifier le champ. `cliquer: Modifier`\n"
+                  "Texte hors liste, ignoré. `liste: Faction`\n"
+                  "4. Une action inconnue reste du texte. `voler: loin`")
+    assert [x["actions"] for x in e] == [
+        [{"verbe": "ouvrir", "argument": "Talike Panipo"}],
+        [],
+        [{"verbe": "liste", "argument": "Faction"}, {"verbe": "filtrer", "argument": "Nom = ra"},
+         {"verbe": "cliquer", "argument": "Colonnes"}],
+        [{"verbe": "cliquer", "argument": "Modifier"}],
+        []]
+    assert [x["texte"] for x in e] == [
+        "Ouvrir la fiche **Talike Panipo** : l'encart est à droite.", "Regarder les couleurs.",
+        "Ouvrir les factions, filtrer, puis.", "Cliquer sur Modifier, puis vérifier le champ.",
+        "Une action inconnue reste du texte. `voler: loin`"]
+
+
+def test_etapes_gardent_les_actions_a_leur_place_pour_en_faire_des_liens():
+    e = es.etapes("1. Ouvrir les factions `liste: Faction`, filtrer `filtrer: Nom = ra`, puis `cliquer: Colonnes`.\n"
+                  "2. Regarder les couleurs.")
+    assert e[0]["morceaux"] == [{"texte": "Ouvrir les factions "}, {"action": 0}, {"texte": ", filtrer "},
+                                {"action": 1}, {"texte": ", puis "}, {"action": 2}, {"texte": "."}]
+    assert e[1]["morceaux"] == [{"texte": "Regarder les couleurs."}]
+
+
+def test_a_tester_donne_les_etapes(depots, monkeypatch):
+    adresse_github(depots)
+    monkeypatch.setattr(es, "jeton", lambda code: None)
+    r = es.a_tester(depots, 7, faux_github)
+    assert all("etapes" in x for x in r) and r[0]["etapes"][0]["texte"] == r[0]["texte"].removeprefix("1. ")
+
+
+def test_etapes_recalculees_si_la_version_qui_lance_l_essai_est_plus_ancienne(monkeypatch):
+    # sur le PC, c'est la version de main (sans les étapes) qui lit « À tester » et lance l'essai
+    monkeypatch.setenv(es.VARIABLE, json.dumps({"numero": 44, "titre": "T", "retour": "http://x/", "a_tester": [
+        {"source": "Description de la PR", "texte": "1. Ouvrir la fiche. `ouvrir: Talike Panipo`"}]}))
+    r = es.info_essai()["a_tester"][0]
+    assert r["etapes"] == [{"texte": "Ouvrir la fiche.", "actions": [{"verbe": "ouvrir", "argument": "Talike Panipo"}],
+                            "morceaux": [{"texte": "Ouvrir la fiche. "}, {"action": 0}]}]
+
+
+def test_etapes_sans_morceaux_recalculees(monkeypatch):
+    # une version un peu plus ancienne donne des étapes avec actions mais sans morceaux (liens)
+    monkeypatch.setenv(es.VARIABLE, json.dumps({"numero": 44, "titre": "T", "retour": "http://x/", "a_tester": [
+        {"source": "Description de la PR", "texte": "1. Ouvrir. `ouvrir: Talike Panipo`",
+         "etapes": [{"texte": "Ouvrir.", "actions": [{"verbe": "ouvrir", "argument": "Talike Panipo"}]}]}]}))
+    assert es.info_essai()["a_tester"][0]["etapes"][0]["morceaux"] == [{"texte": "Ouvrir. "}, {"action": 0}]

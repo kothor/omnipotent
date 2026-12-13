@@ -95,12 +95,17 @@ export function nombreFr(v) {
 
 // Petit Markdown (rubrique « À tester » venue de GitHub) → HTML sûr : le texte est échappé d'abord,
 // puis listes (« - », « 1. »), **gras**, `code` et liens http(s).
-export function petitMarkdown(texte) {
-  const echapper = (t) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-  const enLigne = (t) => echapper(t)
+// gras, code et liens d'un bout de texte (sans paragraphe), espaces gardés
+export function markdownEnLigne(t) {
+  const echapper = (x) => x.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  return echapper(t ?? "")
     .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
     .replace(/`([^`]+)`/g, "<code>$1</code>")
     .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+}
+
+export function petitMarkdown(texte) {
+  const enLigne = markdownEnLigne;
   let html = "", liste = null;
   const fermer = () => { if (liste) { html += `</${liste}>`; liste = null; } };
   for (const brute of (texte ?? "").split("\n")) {

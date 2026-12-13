@@ -47,7 +47,14 @@ def info_essai() -> dict | None:
         d = json.loads(texte)
     except ValueError:
         return None
-    return d if isinstance(d, dict) else None
+    if not isinstance(d, dict):
+        return None
+    # la rubrique « À tester » est lue par la version qui lance l'essai (souvent plus ancienne) : les étapes
+    # sont recalculées ici, avec le code de la PR essayée, si elle ne les a pas données
+    for r in d.get("a_tester") or []:
+        if isinstance(r, dict) and not all("morceaux" in e for e in r.get("etapes") or [{}]):
+            r["etapes"] = etapes(r.get("texte") or "")
+    return d
 
 
 def _git(code: Path, *args: str, entree: str | None = None, timeout: float = 120) -> str:
@@ -204,6 +211,41 @@ def section_a_tester(texte: str | None) -> str:
     return "\n".join(lignes[debut:]).strip() if debut is not None else ""
 
 
+VERBES = ("ouvrir", "liste", "chercher", "cliquer", "filtrer", "page")
+_ACTION = re.compile(r"`\s*(" + "|".join(VERBES) + r")\s*:\s*([^`]*?)\s*`", re.IGNORECASE)
+_ETAPE = re.compile(r"^\s{0,3}(?:[-*]|\d+[.)])\s+(.*)$")
+
+
+def etapes(section: str) -> list[dict]:
+    """Les étapes (éléments de liste) d'une rubrique « À tester », avec leurs actions entre accents graves,
+    dans l'ordre : « Ouvrir les factions `liste: Faction`, filtrer `filtrer: Nom = anarch` » →
+    ``actions`` = [{"verbe": "liste", "argument": "Faction"}, {"verbe": "filtrer", "argument": "Nom = anarch"}]
+    et ``morceaux`` = le texte de l'étape coupé autour des actions, laissées à leur place :
+    [{"texte": "Ouvrir les factions "}, {"action": 0}, {"texte": ", filtrer "}, {"action": 1}].
+    L'interface affiche chaque action comme un lien qui la joue. ``texte`` = l'étape sans ses actions.
+    Une étape sans action (à regarder) a ``actions`` vide et un seul morceau de texte."""
+    brutes: list[str] = []
+    for ligne in (section or "").split("\n"):
+        if m := _ETAPE.match(ligne):
+            brutes.append(m.group(1).strip())
+        elif brutes and ligne.startswith("   ") and ligne.strip():  # suite de l'étape précédente
+            brutes[-1] += " " + ligne.strip()
+    res = []
+    for brute in brutes:
+        actions, morceaux, debut = [], [], 0
+        for a in _ACTION.finditer(brute):
+            if brute[debut:a.start()]:
+                morceaux.append({"texte": brute[debut:a.start()]})
+            morceaux.append({"action": len(actions)})
+            actions.append({"verbe": a.group(1).lower(), "argument": a.group(2)})
+            debut = a.end()
+        if brute[debut:]:
+            morceaux.append({"texte": brute[debut:]})
+        texte = re.sub(r"\s+([,.)])", r"\1", re.sub(r"\s{2,}", " ", _ACTION.sub("", brute))).strip()
+        res.append({"texte": texte.rstrip(" ,;") if actions else texte, "actions": actions, "morceaux": morceaux})
+    return res
+
+
 def a_tester(code: Path, numero: int, api=None) -> list[dict]:
     """Rubriques « À tester » de la PR : sa description, puis ses commentaires qui en ont une
     (du plus ancien au plus récent). Liste vide si GitHub ne répond pas."""
@@ -216,13 +258,14 @@ def a_tester(code: Path, numero: int, api=None) -> list[dict]:
         pr = api(f"/repos/{depot[0]}/{depot[1]}/pulls/{numero}", j)
         res = []
         if t := section_a_tester(pr.get("body")):
-            res.append({"source": "Description de la PR", "texte": t})
+            res.append({"source": "Description de la PR", "texte": t, "etapes": etapes(t)})
         for c in api(f"/repos/{depot[0]}/{depot[1]}/issues/{numero}/comments?per_page=100", j):
             if ((c.get("user") or {}).get("login") or "").lower() not in AUTEURS_DE_CONFIANCE:
                 continue  # dépôt public : un commentaire d'inconnu n'est pas affiché
             if t := section_a_tester(c.get("body")):
                 qui = (c.get("user") or {}).get("login", "?")
-                res.append({"source": f"Commentaire de {qui} ({(c.get('created_at') or '')[:10]})", "texte": t})
+                res.append({"source": f"Commentaire de {qui} ({(c.get('created_at') or '')[:10]})", "texte": t,
+                            "etapes": etapes(t)})
         return res
     except (ErreurEssai, urllib.error.URLError, OSError, ValueError, KeyError, TypeError, AttributeError):
         return []
