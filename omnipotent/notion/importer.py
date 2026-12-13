@@ -216,6 +216,7 @@ class Rapport:
     paires_inverses: list = field(default_factory=list)
     preserves: list = field(default_factory=list)
     sources: int = 0
+    sources_retirees: int = 0
 
     def markdown(self) -> str:
         r = self.resume()
@@ -236,7 +237,7 @@ class Rapport:
             "objets": self.objets, "relations": self.relations, "sources": self.sources,
             "liens_non_resolus": sum(self.liens_non_resolus.values()),
             "paires_inverses": len(self.paires_inverses), "ecarts_inverses": len(self.ecarts_inverses),
-            "objets_preserves": len(self.preserves),
+            "objets_preserves": len(self.preserves), "sources_retirees": self.sources_retirees,
         }
 
 
@@ -317,6 +318,7 @@ class Importeur:
                 self._importer_page(p, colonnes_relation.get(p.base, set()))
             self._hierarchie_concepts(pages)
             self._relations(pages, colonnes_relation)
+            self._sources_orphelines()
             organiser(cx, CONFIG, transaction=False)
             self._recherche()
             cx.execute("COMMIT")
@@ -422,7 +424,11 @@ class Importeur:
             annee = _entier(pr.get(cle_annee)) if pr.get(cle_annee, "").strip() else repli
             if annee is None:
                 continue
-            d = date_notion(annee, _entier(pr.get(cle_mois)), _entier(pr.get(cle_jour)))
+            mois, jour = _entier(pr.get(cle_mois)), _entier(pr.get(cle_jour))
+            if jour and not mois:  # jour sans mois : la date reste à l'année, le jour est gardé tel quel
+                self.cx.execute("INSERT INTO valeur (objet_id, champ_id, texte, nombre) VALUES (?,?,?,?)",
+                                (o, self._champ(tid("Événement"), cle_jour, "nombre"), str(jour), jour))
+            d = date_notion(annee, mois, jour)
             giga, reste = d.instant.en_paire()
             champ = self._champ(tid("Événement"), borne, "date")
             self.cx.execute("INSERT INTO valeur (objet_id, champ_id, date_giga, date_reste, date_precision) "
@@ -457,6 +463,19 @@ class Importeur:
                 "INSERT INTO citation (source_id, cible_table, cible_id, localisation, commentaire, rang) "
                 "VALUES (?, 'objet', ?, ?, 'cité dans la note', ?)", (self._source_web(url, titre), o, url, rang))
         return note
+
+    def _sources_orphelines(self) -> None:
+        """Pages web créées par un import précédent et plus citées par personne (adresse corrigée depuis)."""
+        orphelines = [r[0] for r in self.cx.execute(
+            "SELECT o.id FROM objet o WHERE o.type_id=? AND o.id LIKE 'source:%' "
+            "AND NOT EXISTS (SELECT 1 FROM citation c WHERE c.source_id=o.id) "
+            "AND NOT EXISTS (SELECT 1 FROM historique h WHERE h.ligne_id=o.id AND h.auteur != ?)",
+            (tid("Page web"), AUTEUR))]
+        for o in orphelines:
+            for table in ("nom", "valeur", "classement", "note"):
+                self.cx.execute(f"DELETE FROM {table} WHERE objet_id=?", (o,))
+            self.cx.execute("DELETE FROM objet WHERE id=?", (o,))
+        self.rapport.sources_retirees = len(orphelines)
 
     def _hierarchie_concepts(self, pages: list[Page]) -> None:
         for p in pages:

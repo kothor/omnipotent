@@ -57,3 +57,11 @@ Mesuré sur l'export complet : 313 795 liens, dont **99,81 % pointent vers une p
 - Faire : pages imbriquées sur plusieurs niveaux ; importée comme base ordinaire.
 
 Le détail colonne par colonne (taux de remplissage, valeurs distinctes, exemple) est dans `docs/annexe-colonnes.txt`.
+
+## Comparaison du 13/12/2026 et second export
+
+L'export complet n'a pas toutes les sous-pages de Faire : 3 648 manquent, et l'export « Faire » seul du 10/12
+(`a4bf5d95…zip`) les contient. On importe donc les deux : `python -m omnipotent importer <complet.zip> <faire.zip>`
+(une page présente dans les deux est prise dans le premier). Les pages .md omettent certaines colonnes (ex.
+« Année 1 (365) ») : les CSV « _all » font foi pour vérifier. `python -m omnipotent comparer <mêmes zips>` contrôle
+fiche par fiche (titre, sous-type, catégories, liens, valeurs, dates) et écrit `rapport-comparaison.md`.
