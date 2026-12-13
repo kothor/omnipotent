@@ -49,3 +49,10 @@ def test_api_types_avec_libelle(tmp_path):
     client = TestClient(creer_app(base, None, "Kothor"))
     assert {t["code"]: t["libelle"] for t in client.get("/api/types").json()}["Événement"] == "Histoire"
     assert client.post("/api/tableau", json={"type": "Événement", "limite": 1}).json()["libelle"] == "Histoire"
+
+
+def test_badge_de_la_fiche_avec_la_famille(cx):
+    e = ed.Edition(cx, "Kothor")
+    assert ed.fiche(cx, e.creer("Événement ponctuel", "Essai ponctuel"))["type_libelle"] == "Histoire · ponctuel"
+    assert ed.fiche(cx, e.creer("Événement", "Essai simple"))["type_libelle"] == "Histoire"
+    assert ed.fiche(cx, e.creer("Personnage", "Essai perso"))["type_libelle"] == "Personnage"

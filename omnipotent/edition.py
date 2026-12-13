@@ -549,7 +549,7 @@ def fiche(cx: sqlite3.Connection, o: str, limite_relations: int | None = 50, ent
                                       "AND ligne_id=? ORDER BY id DESC LIMIT 5", (o,))]
     resultat = {
         "id": o, "notion_id": obj["notion_id"], "type": type_de(cx, o), "_type_id": obj["type_id"],
-        "type_libelle": libelles_types(cx).get(type_de(cx, o), type_de(cx, o)),
+        "type_libelle": libelle_famille(cx, obj["type_id"]),
         "noms": [{"texte": r[0], "sorte": r[1]} for r in cx.execute(
             "SELECT texte, sorte FROM nom WHERE objet_id=? ORDER BY sorte != 'principal', id", (o,))],
         "etat_redaction": obj["etat_redaction"], "statut_canonique": obj["statut_canonique"],
@@ -613,6 +613,22 @@ def libelles_types(cx: sqlite3.Connection) -> dict[str, str]:
                                 "ORDER BY sorte != 'principal', id LIMIT 1) FROM type t"):
         res[code] = nom if nom and nom != code else defaut.get(code, code)
     return res
+
+
+def libelle_famille(cx: sqlite3.Connection, type_id: str) -> str:
+    """Nom affiché du type d'une fiche, avec sa famille : « Histoire · ponctuel » pour un Événement ponctuel,
+    « Histoire » pour un Événement, « Personnage » pour un Personnage."""
+    libelles = libelles_types(cx)
+    codes = [r[0] for t in ascendance(cx, type_id) for r in cx.execute("SELECT code FROM type WHERE objet_id=?", (t,))]
+    if not codes:
+        return ""
+    racine, code = libelles.get(codes[-1], codes[-1]), codes[0]
+    if len(codes) == 1:
+        return racine
+    precis = libelles.get(code, code)
+    if precis.startswith(codes[-1] + " "):  # « Événement ponctuel » → « ponctuel »
+        precis = precis[len(codes[-1]) + 1:]
+    return f"{racine} · {precis}"
 
 
 def lister_types(cx: sqlite3.Connection, univers: str | None = None) -> list[dict]:
