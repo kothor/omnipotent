@@ -1,6 +1,7 @@
 # Journal des changements
 
 ## v0.0.2 (en cours)
+- Copies gardées par sorte (demandé par Kothor) : on garde les 6 dernières copies quotidiennes plus une par semaine sur les 4 semaines d'avant, les 5 dernières faites à la demande et les 5 dernières faites avant une restauration (20 au plus) ; dès qu'une copie est faite, la plus ancienne de la même sorte est effacée.
 - Plafond des copies du jour (demandé par Kothor) : au plus 5 copies de sauvegarde pour le jour en cours (les plus récentes), même en cliquant souvent sur « Faire une copie maintenant » ; environ 15 copies au plus en tout.
 - Restauration rapide des copies (demandé par Kothor) : restaurer une copie de sauvegarde ne réécrit plus que les fiches qui ont changé depuis, et ne met la base à jour que pour elles : quelques secondes au lieu de plusieurs minutes.
 - Tests en parallèle (demandé par Kothor) : la vérification automatique de GitHub lance les tests sur tous les cœurs à la fois et répartit Windows sur 3 machines ; une PR qui touche aux fichiers est vérifiée en 2 à 3 minutes au lieu d'une dizaine, sans rien vérifier de moins.
