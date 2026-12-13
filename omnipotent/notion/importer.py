@@ -183,6 +183,18 @@ CONFIG = {
             {"sorte": "univers", "libelle": "Univers"},
         ],
     },
+    # pastille de chaque univers (couleur CSS, éventuellement suivie d'un symbole : « #c0392b ☭ »), posée
+    # seulement s'il n'en a pas encore : celle choisie ensuite (python -m omnipotent pastille …) reste.
+    # Un sous-univers sans pastille prend celle de son parent.
+    "pastilles_univers": {
+        "Univers réels": "#5d6d7e", "Univers virtuels": "#839192",
+        "Thanarchy": "#c0392b", "Divergence : Thanarchy": "#e67e22",
+        "Les Terres de l’Aube": "#f1c40f",
+        "Eternal Crisis": "#6c3483", "Divergence : Eternal Crisis": "#a569bd",
+        "Altercracy": "#2471a3", "Pseudo histoire": "#7fb3d5",
+        "Ouroboros": "#229954", "Antigenesis": "#1abc9c", "Nexus": "#d35400", "<Univers karmique>": "#f5b7b1",
+        "Canon incertain": "#d5d8dc", "Échéance": "#873600",
+    },
 }
 
 TYPES_SYSTEME = ["Type", "Source", "Ligne temporelle"]

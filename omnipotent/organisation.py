@@ -115,6 +115,13 @@ def poser_encarts(cx: sqlite3.Connection, encarts: dict[str, list]) -> int:
     return n
 
 
+def poser_pastilles(cx: sqlite3.Connection, pastilles: dict[str, str]) -> int:
+    """Pastille des univers ({libellé: pastille}), posée seulement là où il n'y en a pas encore."""
+    return sum(cx.execute("UPDATE terme SET pastille=? WHERE libelle=? AND pastille IS NULL AND axe_id IN "
+                          "(SELECT id FROM axe WHERE code=?)", (p, libelle, AXE_UNIVERS)).rowcount
+               for libelle, p in pastilles.items())
+
+
 def organiser(cx: sqlite3.Connection, config: dict, transaction: bool = True) -> dict:
     """Applique toute l'organisation (import, ou base existante par ``python -m omnipotent organiser``)."""
     if transaction:
@@ -123,7 +130,8 @@ def organiser(cx: sqlite3.Connection, config: dict, transaction: bool = True) ->
         resultat = {"axes": ranger_categories(cx, config.get("axes_categories", {}), config.get("lien_parent_concepts")),
                     "roles": poser_roles(cx, config.get("roles_temps", {})),
                     "libelles": poser_libelles(cx, config.get("libelles_liens", {})),
-                    "encarts": poser_encarts(cx, config.get("encarts", {}))}
+                    "encarts": poser_encarts(cx, config.get("encarts", {})),
+                    "pastilles": poser_pastilles(cx, config.get("pastilles_univers", {}))}
     except BaseException:
         if transaction:
             cx.execute("ROLLBACK")

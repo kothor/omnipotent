@@ -10,7 +10,13 @@ Une colonne est un dictionnaire ``{"sorte": …, "code": …}`` :
 - ``{"sorte": "lien", "code": "Personnages:Culture"}`` : les fiches liées par ce type de relation
   (``"sens": "entrant"`` pour les liens qui arrivent sur la fiche) ;
 - ``{"sorte": "axe", "code": "sorte"}`` : les termes de cet axe de classement ;
-- ``{"sorte": "etat"}`` : état de rédaction ; ``{"sorte": "type"}`` : sous-type.
+- ``{"sorte": "etat"}`` : état de rédaction ; ``{"sorte": "type"}`` : sous-type ;
+- ``{"sorte": "univers"}`` : les noms des univers de la fiche, les plus précis.
+
+Chaque ligne porte aussi ``univers`` : [{libelle, pastille}], montré en pastilles au début de la ligne.
+
+Les brouillons (état « brouillon ») sont masqués, sauf si on les demande (``brouillons=True``, vue
+« Mes brouillons ») ou si un filtre porte sur l'état ; le tableau donne leur nombre (``brouillons``).
 
 Un filtre est une colonne plus ``"op"`` (contient, egal, vide, non_vide, avant, apres, a, na_pas) et ``"valeur"``.
 Le tri : ``{"colonne": <colonne ou null pour le nom>, "sens": "asc" | "desc"}`` ; seules les colonnes champ,
@@ -21,7 +27,7 @@ import json
 import sqlite3
 
 from omnipotent import edition as ed
-from omnipotent.organisation import descendants
+from omnipotent.organisation import AXE_UNIVERS, descendants
 from omnipotent.temps import analyser_date
 
 NB_LIES = 5  # fiches liées montrées par cellule (le total est donné)
@@ -39,6 +45,7 @@ def colonnes_disponibles(cx: sqlite3.Connection, type_code: str) -> list[dict]:
     res: list[dict] = []
     if len(types) > 1:
         res.append({"sorte": "type", "libelle": "Sous-type"})
+    res.append({"sorte": "univers", "libelle": "Univers (noms)"})
     res.append({"sorte": "etat", "libelle": "État"})
     for c in ed.lister_champs(cx, type_code):
         res.append({"sorte": "champ", "code": c["code"], "libelle": c["code"], "nature": c["nature"]})
@@ -57,13 +64,14 @@ def colonnes_disponibles(cx: sqlite3.Connection, type_code: str) -> list[dict]:
     for r in cx.execute(
             "SELECT a.code, a.libelle, count(*) FROM classement c JOIN terme t ON t.id = c.terme_id "
             f"JOIN axe a ON a.id = t.axe_id JOIN objet o ON o.id = c.objet_id WHERE o.type_id IN ({marques}) "
-            "GROUP BY a.id ORDER BY a.libelle", types):
+            "AND a.code != ? GROUP BY a.id ORDER BY a.libelle", (*types, AXE_UNIVERS)):  # univers : colonne à part
         res.append({"sorte": "axe", "code": r[0], "libelle": r[1] or r[0]})
     return res
 
 
 def colonnes_par_defaut(cx: sqlite3.Connection, type_code: str) -> list[dict]:
-    """Vue « Toutes » : la sorte s'il y a des sous-types, et les champs de date."""
+    """Vue « Toutes » : la sorte s'il y a des sous-types, et les champs de date (l'univers est toujours là,
+    en pastille au début de chaque ligne)."""
     dispo = colonnes_disponibles(cx, type_code)
     return [{k: v for k, v in c.items() if k in ("sorte", "code", "sens")} for c in dispo
             if c["sorte"] == "type" or (c["sorte"] == "champ" and c.get("nature") == "date")]
@@ -78,6 +86,8 @@ def _champ_ids(cx, types: list[str], code: str) -> list[str]:
 def _condition(cx, types: list[str], f: dict) -> tuple[str, list]:
     """Condition SQL (sur l'objet « o ») d'un filtre."""
     sorte, op, valeur = f.get("sorte"), f.get("op", "contient"), f.get("valeur") or ""
+    if sorte == "univers":  # les univers sont les termes d'un axe
+        sorte, f = "axe", {**f, "code": AXE_UNIVERS}
     like = "%" + valeur.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
     if sorte == "etat":
         return ("o.etat_redaction = ?", [valeur]) if op == "egal" else ("o.etat_redaction LIKE ? ESCAPE '\\'", [like])
@@ -131,8 +141,12 @@ def _condition(cx, types: list[str], f: dict) -> tuple[str, list]:
 
 def tableau(cx: sqlite3.Connection, type_code: str, colonnes: list[dict] | None = None, tri: dict | None = None,
             filtres: list[dict] = (), recherche: str | None = None, decalage: int = 0, limite: int = 100,
-            univers: str | None = None) -> dict:
-    """Une page du tableau : total, puis pour chaque fiche son nom et la valeur de chaque colonne."""
+            univers: str | None = None, brouillons: bool = False) -> dict:
+    """Une page du tableau : total, puis pour chaque fiche son nom et la valeur de chaque colonne.
+
+    ``brouillons`` : ne montrer que les brouillons (vue « Mes brouillons ») ; sinon ils sont masqués, sauf
+    si un filtre porte sur l'état. ``brouillons`` dans le résultat : combien la liste en compte (masqués ou non).
+    """
     types = _types(cx, type_code)
     colonnes = colonnes_par_defaut(cx, type_code) if colonnes is None else colonnes
     where = [f"o.type_id IN ({','.join('?' * len(types))})", "o.supprime_le IS NULL"]
@@ -147,6 +161,13 @@ def tableau(cx: sqlite3.Connection, type_code: str, colonnes: list[dict] | None 
     cond, p = ed.condition_univers(cx, univers)  # univers choisi dans la barre de gauche
     where.append(cond)
     params += p
+    avant_etat = " AND ".join(where)
+    nb_brouillons = cx.execute(f"SELECT count(*) FROM objet o WHERE {avant_etat} AND o.etat_redaction = 'brouillon'",
+                               params).fetchone()[0]
+    if brouillons:
+        where.append("o.etat_redaction = 'brouillon'")
+    elif not any(f.get("sorte") == "etat" for f in filtres):
+        where.append("o.etat_redaction != 'brouillon'")
     clause = " AND ".join(where)
     total = cx.execute(f"SELECT count(*) FROM objet o WHERE {clause}", params).fetchone()[0]
 
@@ -171,7 +192,11 @@ def tableau(cx: sqlite3.Connection, type_code: str, colonnes: list[dict] | None 
                         f"ORDER BY {ordre} LIMIT ? OFFSET ?", [*params, *tri_params, limite, decalage]).fetchall()
     ids = [r[0] for r in lignes]
     codes_types = dict(cx.execute("SELECT objet_id, code FROM type").fetchall())
-    resultat = [{"id": r[0], "nom": r[1] or r[0], "valeurs": []} for r in lignes]
+    pastilles = ed.pastilles_univers(cx)
+    leurs_univers = ed.univers_precis(cx, ids)
+    resultat = [{"id": r[0], "nom": r[1] or r[0], "valeurs": [],
+                 "univers": [{"libelle": u, "pastille": pastilles.get(u)} for u in leurs_univers.get(r[0], [])]}
+                for r in lignes]
     marques = ",".join("?" * len(ids))
     for c in colonnes:
         valeurs: dict[str, object] = {}
@@ -181,6 +206,8 @@ def tableau(cx: sqlite3.Connection, type_code: str, colonnes: list[dict] | None 
             valeurs = {r[0]: r[3] for r in lignes}
         elif c["sorte"] == "type":
             valeurs = {r[0]: codes_types.get(r[2], "") for r in lignes}
+        elif c["sorte"] == "univers":
+            valeurs = leurs_univers
         elif c["sorte"] == "champ":
             champs = _champ_ids(cx, types, c["code"])
             if champs:
@@ -204,7 +231,7 @@ def tableau(cx: sqlite3.Connection, type_code: str, colonnes: list[dict] | None 
                     cellule["objets"].append({"id": r[1], "nom": ed.nom_principal(cx, r[1])})
         for ligne in resultat:
             ligne["valeurs"].append(valeurs.get(ligne["id"]))
-    return {"total": total, "colonnes": colonnes, "lignes": resultat}
+    return {"total": total, "colonnes": colonnes, "lignes": resultat, "brouillons": nb_brouillons}
 
 
 # -- vues enregistrées --------------------------------------------------------------------------------

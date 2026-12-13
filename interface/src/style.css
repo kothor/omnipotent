@@ -131,6 +131,12 @@ button.supprimer:hover { color: var(--erreur); border-color: var(--erreur); }
 .periode { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 4px; }
 .periode .dates { font-size: 16px; font-weight: 600; }
 .badge.univers { text-decoration: none; }
+.pastille { display: inline-flex; align-items: center; justify-content: center; width: 11px; height: 11px;
+  border-radius: 50%; margin-right: 3px; vertical-align: middle; font-size: 9px; line-height: 1; color: #fff;
+  cursor: default; flex: none; }
+.pastille.symbole { width: 16px; height: 16px; font-size: 11px; }
+.liste .col-pastilles { width: 1%; white-space: nowrap; padding-right: 0; }
+.badge.univers .pastille { margin-right: 5px; }
 ul.vie { list-style: none; padding: 0; margin: 8px 0 0; }
 ul.vie li { margin: 2px 0; }
 ul.chrono { list-style: none; padding: 0; margin: 4px 0 4px 4px; }
