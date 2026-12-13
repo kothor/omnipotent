@@ -16,6 +16,10 @@ import re
 from pathlib import Path
 
 DOSSIER = "fichiers"
+ATTENTE = "fichiers-en-attente"  # à côté de la base : envoyés mais pas encore enregistrés (mode Modifier)
+# seulement des images (choix de Kothor) ; pas de SVG, qui peut contenir du code
+IMAGES = {".png": b"\x89PNG\r\n\x1a\n", ".jpg": b"\xff\xd8\xff", ".jpeg": b"\xff\xd8\xff", ".gif": b"GIF8",
+          ".webp": b"RIFF", ".bmp": b"BM", ".avif": None}
 TAILLE_MAX = 20 * 1024 * 1024  # GitHub refuse au-delà de 100 Mo et avertit dès 50 Mo : on reste bien en dessous
 CHEMIN = re.compile(r"^[0-9a-f]{2}/[0-9a-f]{20,64}(\.[a-z0-9]{1,8})?$")
 SCHEMA = "fichier:"
@@ -44,8 +48,26 @@ def type_mime(nom: str) -> str | None:
     return mimetypes.guess_type(nom)[0]
 
 
+def verifier_image(contenu: bytes, nom: str) -> None:
+    """Refuse ce qui n'est pas une image (d'après l'extension, et le début du contenu)."""
+    ext = extension(nom)
+    if ext not in IMAGES:
+        raise ErreurFichier(f"« {nom} » n'est pas une image : seuls les formats "
+                            f"{', '.join(e[1:] for e in IMAGES)} sont acceptés")
+    signature = IMAGES[ext]
+    if ext == ".avif":
+        ok = contenu[4:8] == b"ftyp"
+    elif ext == ".webp":
+        ok = contenu.startswith(signature) and contenu[8:12] == b"WEBP"
+    else:
+        ok = contenu.startswith(signature)
+    if contenu and not ok:
+        raise ErreurFichier(f"« {nom} » ne contient pas une image {ext[1:]} lisible")
+
+
 def ranger(dossier: str | Path, contenu: bytes, nom: str) -> str:
     """Écrit le contenu dans ``dossier`` (le dossier des fichiers) s'il n'y est pas déjà ; renvoie son chemin."""
+    verifier_image(contenu, nom)
     if not contenu:
         raise ErreurFichier("le fichier est vide")
     if len(contenu) > TAILLE_MAX:
@@ -59,6 +81,19 @@ def ranger(dossier: str | Path, contenu: bytes, nom: str) -> str:
         temporaire.write_bytes(contenu)
         temporaire.replace(cible)
     return relatif
+
+
+def deplacer(depuis: Path, vers: Path, relatif: str) -> None:
+    """Range un fichier en attente (mode Modifier) dans le dossier des données, une fois enregistré."""
+    cible = Path(vers) / relatif
+    source = Path(depuis) / relatif
+    if cible.exists() or not source.is_file():
+        return
+    cible.parent.mkdir(parents=True, exist_ok=True)
+    temporaire = cible.with_name(cible.name + ".partiel")
+    temporaire.write_bytes(source.read_bytes())
+    temporaire.replace(cible)
+    source.unlink(missing_ok=True)
 
 
 def trouver(dossiers: list[Path], relatif: str) -> Path | None:

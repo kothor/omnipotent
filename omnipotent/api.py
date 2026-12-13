@@ -6,6 +6,7 @@ la machine elle-même (127.0.0.1) : rien n'est exposé au réseau.
 """
 
 import hashlib
+import shutil
 import threading
 import time
 import traceback
@@ -94,10 +95,18 @@ class Lien(BaseModel):
     extrait: str | None = None
 
 
+class Jointure(BaseModel):
+    chemin: str
+    nom: str = ""
+    legende: str | None = None
+
+
 class Enregistrement(Modification):
     """Un « Enregistrer » du mode Modifier : les changements de la fiche et ceux de ses liens, d'un bloc."""
     lier: list[Lien] = []
     delier: list[Lien] = []
+    joindre: list[Jointure] = []  # images envoyées dans le formulaire (en attente), jointes à l'enregistrement
+    detacher: list[str] = []
 
 
 class Tableau(BaseModel):
@@ -204,7 +213,11 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
     base = Path(base)
     # fichiers joints (images…) : avec les données, pour qu'ils voyagent avec la synchronisation
     dossier_fichiers = (Path(donnees) if donnees is not None else base.parent) / fichiers.DOSSIER
-    dossiers_fichiers = [dossier_fichiers, *map(Path, fichiers_lecture)]
+    # images choisies dans le mode Modifier, pas encore enregistrées : à côté de la base, hors des données
+    # (« Annuler » les laisse là, elles ne partent jamais) ; le dossier est vidé à chaque lancement
+    dossier_attente = base.parent / fichiers.ATTENTE
+    shutil.rmtree(dossier_attente, ignore_errors=True)
+    dossiers_fichiers = [dossier_fichiers, dossier_attente, *map(Path, fichiers_lecture)]
     app = FastAPI(title="omnipotent", docs_url="/api/docs", openapi_url="/api/openapi.json")
     travail = Travail()
     app.state.travail = travail
@@ -387,11 +400,17 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
 
     @app.post("/api/objets/{ref}/enregistrer")
     def enregistrer(ref: str, d: Enregistrement):
-        modif = d.model_dump(exclude={"lier", "delier"}, exclude_defaults=True)
+        modif = d.model_dump(exclude={"lier", "delier", "joindre", "detacher"}, exclude_defaults=True)
         if "type" in modif:
             modif["type_code"] = modif.pop("type")
+        for x in d.joindre:
+            if fichiers.trouver([dossier_attente, dossier_fichiers], x.chemin) is None:
+                raise ed.ErreurEdition(f"image « {x.nom or x.chemin} » introuvable : l'ajouter à nouveau")
         o = ecrire(lambda e: e.enregistrer(ref, modif, [x.model_dump() for x in d.lier],
-                                           [x.model_dump() for x in d.delier]))
+                                           [x.model_dump() for x in d.delier],
+                                           [x.model_dump() for x in d.joindre], d.detacher))
+        for x in d.joindre:  # enregistré : l'image rejoint les données (et partira à la synchronisation)
+            fichiers.deplacer(dossier_attente, dossier_fichiers, x.chemin)
         return {"id": o}
 
     @app.post("/api/objets/{ref}/liens")
@@ -420,6 +439,16 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
         return FileResponse(f, media_type=fichiers.type_mime(f.name) or "application/octet-stream",
                             headers={"Content-Security-Policy": "sandbox", "X-Content-Type-Options": "nosniff",
                                      "Cache-Control": "max-age=31536000, immutable"})
+
+    @app.post("/api/fichiers")
+    async def deposer(request: Request, nom: str):
+        """Une image choisie dans le mode Modifier : gardée en attente, jointe seulement par « Enregistrer »."""
+        contenu = await request.body()
+        try:
+            chemin = fichiers.ranger(dossier_attente, contenu, nom)
+        except fichiers.ErreurFichier as e:
+            raise ed.ErreurEdition(str(e)) from None
+        return {"chemin": chemin, "url": fichiers.URL + chemin, "legende": nom, "image": True}
 
     @app.post("/api/objets/{ref}/fichiers")
     async def joindre(ref: str, request: Request, nom: str, legende: str | None = None):

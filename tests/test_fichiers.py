@@ -67,7 +67,7 @@ def test_image_affichee_dans_la_note_pas_repetee(cx, tmp_path):
 def test_fichier_trop_gros_ou_vide_refuse(tmp_path, monkeypatch):
     monkeypatch.setattr(fichiers, "TAILLE_MAX", 10)
     with pytest.raises(fichiers.ErreurFichier, match="au plus"):
-        fichiers.ranger(tmp_path, b"x" * 11, "gros.png")
+        fichiers.ranger(tmp_path, PNG, "gros.png")
     with pytest.raises(fichiers.ErreurFichier, match="vide"):
         fichiers.ranger(tmp_path, b"", "vide.png")
     assert not list(tmp_path.rglob("*.png"))
@@ -171,4 +171,51 @@ def test_interface_affiche_les_fichiers_joints():
     fiche = (RACINE / "interface" / "src" / "Fiche.svelte").read_text(encoding="utf-8")
     assert "<Fichiers {f} {edition}" in fiche
     composant = (RACINE / "interface" / "src" / "Fichiers.svelte").read_text(encoding="utf-8")
-    assert "dans_la_note" in composant and "/fichiers/retirer" in composant
+    assert "dans_la_note" in composant and "aJoindre" in composant and "aDetacher" in composant
+    assert 'accept={FORMATS}' in composant
+    assert "d.joindre" in fiche and "d.detacher" in fiche  # envoyés par « Enregistrer », pas avant
+
+
+def test_seules_les_images_sont_acceptees(tmp_path):
+    for nom, contenu in (("notes.txt", b"bonjour"), ("carte.svg", b"<svg/>"), ("rapport.pdf", b"%PDF-1.4"),
+                         ("faux.png", b"pas une image"), ("sans-extension", PNG)):
+        with pytest.raises(fichiers.ErreurFichier):
+            fichiers.ranger(tmp_path, contenu, nom)
+    assert not any(tmp_path.rglob("*"))
+    jpg = b"\xff\xd8\xff\xe0" + b"\x00" * 20
+    assert fichiers.ranger(tmp_path, jpg, "photo.JPG").endswith(".jpg")
+
+
+def test_annuler_n_ajoute_rien_enregistrer_joint(client):
+    c, t = client
+    r = c.post("/api/fichiers", params={"nom": "carte.png"}, content=PNG)
+    assert r.status_code == 200, r.text
+    chemin = r.json()["chemin"]
+    assert c.get(r.json()["url"]).content == PNG  # aperçu dans le formulaire
+    # rien n'est joint ni rangé dans les données tant qu'on n'a pas enregistré (« Annuler » s'arrête là)
+    assert c.get("/api/objets/Talike Panipo").json()["fichiers"] == []
+    assert not (t / "donnees" / "fichiers").exists()
+    # « Enregistrer » : jointe, rangée dans les données, plus en attente
+    r = c.post("/api/objets/Talike Panipo/enregistrer",
+               json={"joindre": [{"chemin": chemin, "nom": "carte.png", "legende": "carte.png"}]})
+    assert r.status_code == 200, r.text
+    assert [x["chemin"] for x in c.get("/api/objets/Talike Panipo").json()["fichiers"]] == [chemin]
+    assert (t / "donnees" / "fichiers" / chemin).read_bytes() == PNG
+    assert not (t / fichiers.ATTENTE / chemin).exists()
+    # retirer passe aussi par « Enregistrer »
+    r = c.post("/api/objets/Talike Panipo/enregistrer", json={"detacher": [chemin]})
+    assert r.status_code == 200, r.text
+    assert c.get("/api/objets/Talike Panipo").json()["fichiers"] == []
+    # une image refusée (pas une image) : message clair
+    r = c.post("/api/fichiers", params={"nom": "notes.txt"}, content=b"bonjour")
+    assert r.status_code == 400 and "pas une image" in r.json()["detail"]
+
+
+def test_images_en_attente_effacees_au_lancement(tmp_path):
+    base = tmp_path / "test.db"
+    importer(ouvrir(base), Export(ICI / "echantillon"))
+    restes = tmp_path / fichiers.ATTENTE / "ab"
+    restes.mkdir(parents=True)
+    (restes / "vieux.png").write_bytes(PNG)
+    creer_app(base, None, auteur="Kothor")
+    assert not (tmp_path / fichiers.ATTENTE).exists()

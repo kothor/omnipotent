@@ -1140,7 +1140,7 @@ class Edition:
         return self._transaction(faire)
 
     def enregistrer(self, ref: str, modification: dict | None = None, lier: list[dict] = (),
-                    delier: list[dict] = ()) -> str:
+                    delier: list[dict] = (), joindre: list[dict] = (), detacher: list[str] = ()) -> str:
         """Tout ce qu'un « Enregistrer » de l'interface envoie, appliqué d'un bloc : les changements de la
         fiche (arguments de ``modifier``), puis les liens retirés, puis les liens ajoutés ({relation, cible,
         sources, extrait}). Si une partie échoue, rien n'est gardé. Une seule ligne d'historique par fiche."""
@@ -1152,13 +1152,17 @@ class Edition:
                     try:
                         self.modifier(o, **modification)
                     except ErreurEdition as e:  # seulement des liens à changer : pas une erreur
-                        if str(e) != "rien à modifier" or not (lier or delier):
+                        if str(e) != "rien à modifier" or not (lier or delier or joindre or detacher):
                             raise
                 for d in delier:
                     self.delier(o, d["relation"], d["cible"])
                 for d in lier:
                     self.lier(o, d["relation"], d["cible"], d.get("sources") or [], d.get("extrait"))
-                if not (modification or lier or delier):
+                for chemin in detacher:
+                    self.detacher(o, chemin)
+                for d in joindre:  # {chemin, nom, legende} : fichiers déjà rangés (``fichiers.ranger``)
+                    self.joindre(o, d["chemin"], d.get("nom") or "", d.get("legende"))
+                if not (modification or lier or delier or joindre or detacher):
                     raise ErreurEdition("rien à modifier")
             finally:
                 self._regroupees = None

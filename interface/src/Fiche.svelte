@@ -86,7 +86,7 @@
       champs: Object.fromEntries(f.champs.map((c) => [c.champ, c.valeur])),
       axe: "", terme: "", source: "", extrait: "", calendriers: {}, initiaux: {},
       // classements et liens changés : rien n'est écrit avant « Enregistrer » (« Annuler » les oublie)
-      aClasser: [], aDeclasser: [], aRetirerAlias: [], aLier: [], aDelier: [],
+      aClasser: [], aDeclasser: [], aRetirerAlias: [], aLier: [], aDelier: [], aJoindre: [], aDetacher: [],
     };
     edition = true;
     const [c, a, t] = await Promise.all([api.champs(f.type), api.axes(), api.typesRelation(id)]);
@@ -143,6 +143,8 @@
     d.declasser = form.aDeclasser;
     d.delier = form.aDelier.map((x) => ({ relation: x.relation, cible: x.cible }));
     d.lier = form.aLier.map((x) => ({ relation: x.relation, cible: x.cible.id, sources: d.sources, extrait: d.extrait }));
+    d.joindre = form.aJoindre.map((x) => ({ chemin: x.chemin, nom: x.legende, legende: x.legende }));
+    d.detacher = form.aDetacher;
     if (!enAttente.length && !d.sources.length) { edition = false; return; }  // rien de changé : on referme
     // tout part d'un bloc : si une partie est refusée, rien n'est écrit et le formulaire reste ouvert
     action(async () => { await api.enregistrer(id, d); edition = false; signaler(); }, "Modifications enregistrées.");
@@ -191,6 +193,8 @@
     n(form.aClasser.length + form.aDeclasser.length, "classement", "classements");
     n(form.aLier.length, "lien ajouté", "liens ajoutés");
     n(form.aDelier.length, "lien retiré", "liens retirés");
+    n(form.aJoindre.length, "image ajoutée", "images ajoutées");
+    n(form.aDetacher.length, "image retirée", "images retirées");
     return r;
   });
   let sources = $derived(f ? f.citations.filter((c) => !["non retenue", "provenance"].includes(c.role)) : []);
@@ -317,7 +321,7 @@
     {/if}
   {/if}
 
-  <Fichiers {f} {edition} onchange={charger} />
+  <Fichiers {f} {edition} {form} />
 
   {#if edition}
     <form id="form-edition" class="edition" onsubmit={(e) => { e.preventDefault(); enregistrer(); }}>
