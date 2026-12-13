@@ -23,7 +23,7 @@ TOUCHE_WINDOWS = [
     ".github/workflows/*",
     "outils/ci_windows.py",
     "tests/test_synchro.py", "tests/test_donnees.py", "tests/test_conflits.py", "tests/test_sans_fenetre.py",
-    "tests/test_raccourci.py", "tests/test_essai.py", "tests/test_presence.py",
+    "tests/test_raccourci.py", "tests/test_essai.py", "tests/test_presence.py", "tests/test_garde_fou_envoi.py",
 ]
 
 
