@@ -22,6 +22,7 @@
     univers: [["a", "est dans l'univers"], ["na_pas", "n'est pas dans l'univers"], ["vide", "n'a pas d'univers"]],
     etat: [["egal", "est"]],
     type: [["contient", "contient"]],
+    divergence: [["egal", "est"]],  // calculé par les dates : oui, non, sans date
   };
   const sansValeur = (op) => ["vide", "non_vide"].includes(op);
 
@@ -187,6 +188,7 @@
     {#each v as u}<span class="puce univers">{u}</span>{/each}
   {:else if c.sorte === "type"}{sorte(v, type)}
   {:else if c.sorte === "etat"}<span class="badge etat-{v.replace(' ', '-')}">{v}</span>
+  {:else if c.sorte === "divergence"}<span class="badge divergence-{v.replace(' ', '-')}">{v}</span>
   {:else if /^https?:\/\//.test(v)}<a href={v} target="_blank" rel="noreferrer" onclick={(e) => e.stopPropagation()}>{v}</a>
   {:else if /^-?\d+(-\d\d){0,2}$/.test(v)}<span class="date" title={dateFr(v) !== v ? v : ""}>{dateFr(v)}</span>
   {:else}{v}{/if}
@@ -244,7 +246,7 @@
     <div>
       <h3>Disponibles</h3>
       {#each [["champ", "Champs"], ["lien", "Liens"], ["axe", "Classements"], ["etat", "Autres"]] as [s, titre]}
-        {@const liste = dispo.filter((d) => (s === "etat" ? ["etat", "type"].includes(d.sorte) : d.sorte === s) && !def.colonnes.some((x) => cle(x) === cle(d)))}
+        {@const liste = dispo.filter((d) => (s === "etat" ? ["etat", "type", "divergence"].includes(d.sorte) : d.sorte === s) && !def.colonnes.some((x) => cle(x) === cle(d)))}
         {#if liste.length}
           <p class="discret groupe">{titre}</p>
           {#each liste as d}<button class="puce ajout" onclick={() => basculer(d)}>+ {d.libelle}</button>{/each}
@@ -267,6 +269,8 @@
         {#if !sansValeur(f.op)}
           {#if f.sorte === "etat"}
             <select bind:value={f.valeur} onchange={changer}><option></option><option>brouillon</option><option>à relire</option><option>validée</option></select>
+          {:else if f.sorte === "divergence"}
+            <select bind:value={f.valeur} onchange={changer}><option></option><option>oui</option><option>non</option><option>sans date</option></select>
           {:else if ["univers", "axe"].includes(f.sorte)}
             <!-- les termes possibles, au lieu de devoir les taper exactement -->
             <select bind:value={f.valeur} onchange={changer}>
