@@ -1,6 +1,7 @@
 # Journal des changements
 
 ## v0.0.2 (en cours)
+- Une seule zone « Liens et classements » (demandé par Kothor) : en mode Modifier, une seule recherche propose les termes (Champ, Univers…) et les fiches ; la page d'un terme (le concept « Altération ») classe la fiche ; le type de lien est choisi tout seul quand un type l'emporte nettement ; un lien qui arrive d'une autre fiche (Ukraine → Makhno) se retire aussi depuis cette fiche.
 - « Parallèles » de Géographie dans les deux sens (demandé par Kothor) : un lieu et son équivalent dans un autre univers (Paris ↔ Paris (26)) n'ont plus qu'un lien « Parallèles », valable des deux côtés ; les 38 paires en double sont fusionnées, et le modèle des types n'a plus qu'une ligne « Parallèles ».
 - Liens proposés selon le modèle du type (demandé par Kothor) : en mode Modifier, les types de lien interdits par le modèle du type de la fiche ne sont plus proposés (plus d'« Apparition » sur une culture), et ceux que le modèle autorise le sont même si aucune fiche ne les a encore. Un lien interdit est aussi refusé à l'enregistrement, avec un message qui dit quel modèle l'interdit.
 - Univers Thanarchy calculé (demandé par Kothor) : choisir Thanarchy dans la barre de gauche (ou le filtre « est dans l'univers Thanarchy ») montre aussi, sans tag, tout ce qui existait le 11/01/2015 dans les Univers réels. Prépare le retrait du tag « Divergence : Thanarchy ».

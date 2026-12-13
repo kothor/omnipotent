@@ -268,7 +268,36 @@ def chercher(cx: sqlite3.Connection, texte: str, type_code: str | None = None, l
         if r["type"] not in racines:
             racines[r["type"]] = _code_racine(cx, r["type"])
         r["racine"] = racines[r["type"]]
+    # une fiche qui est la page d'un terme de classement (le concept « Altération » du champ « Altération ») :
+    # la choisir en mode Modifier classe la fiche au lieu de la lier
+    if resultats:
+        ids = [r["id"] for r in resultats]
+        pages = {o: (f"{code}:{terme}", axe) for o, code, terme, axe in cx.execute(
+            "SELECT t.objet_id, a.code, t.libelle, a.libelle FROM terme t JOIN axe a ON a.id = t.axe_id "
+            f"WHERE t.objet_id IN ({','.join('?' * len(ids))})", ids)}
+        for r in resultats:
+            if r["id"] in pages:
+                r["classement"], r["axe"] = pages[r["id"]]
     return resultats
+
+
+def chercher_termes(cx: sqlite3.Connection, texte: str, axe: str | None = None, limite: int = 20) -> list[dict]:
+    """Termes de classement (tous les axes, ou celui-ci) dont le nom contient le texte, accents et casse ignorés :
+    le nom exact d'abord, puis ceux qui commencent par le texte, puis les autres. Sert à la zone unique « Liens
+    et classements » du mode Modifier, qui propose termes et fiches dans la même recherche."""
+    voulu = _sans_accents(texte.strip())
+    if not voulu:
+        return []
+    sql = ("SELECT a.code, a.libelle, t.libelle, t.objet_id FROM terme t JOIN axe a ON a.id = t.axe_id"
+           + (" WHERE a.code = ?" if axe else ""))
+    trouves = []
+    for code, axe_libelle, terme, objet_id in cx.execute(sql, (axe,) if axe else ()):
+        nom = _sans_accents(terme)
+        if voulu in nom:
+            trouves.append(((nom != voulu, not nom.startswith(voulu), len(nom), nom, code),
+                            {"ref": f"{code}:{terme}", "axe_code": code, "axe": axe_libelle, "terme": terme,
+                             "page": objet_id}))
+    return [t for _, t in sorted(trouves, key=lambda x: x[0])[:limite]]
 
 
 def _code_racine(cx: sqlite3.Connection, code: str) -> str:

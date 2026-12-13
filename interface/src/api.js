@@ -28,6 +28,7 @@ export const api = {
   axes: () => appel("GET", "/api/axes"),
   calendriers: () => appel("GET", "/api/calendriers"),
   termes: (axe) => appel("GET", `/api/axes/${encodeURIComponent(axe)}/termes`),
+  chercherTermes: (texte, axe) => appel("GET", `/api/termes?${q({ q: texte, axe })}`),
   chercher: (texte, type, univers) => appel("GET", `/api/chercher?${q({ q: texte, type, univers })}`),
   lister: (type, decalage, filtre) => appel("GET", `/api/objets?${q({ type, decalage, limite: 100, filtre })}`),
   fiche: (id, tout) => appel("GET", `/api/objets/${encodeURIComponent(id)}?${q({ tout: tout ? "true" : "" })}`),
