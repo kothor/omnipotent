@@ -15,7 +15,7 @@ import sqlite3
 import unicodedata
 import uuid
 
-from omnipotent import calculs, calendriers
+from omnipotent import calculs, calendriers, fichiers
 from omnipotent.organisation import AXE_UNIVERS, descendants
 from omnipotent.temps import Instant, formater_date
 from omnipotent.titres_web import nom_illisible, titre_depuis_url
@@ -337,6 +337,7 @@ def note_affichee(cx: sqlite3.Connection, markdown: str) -> str:
     """
     if not markdown:
         return markdown or ""
+    markdown = fichiers.note_avec_adresses(markdown)
     ids = {m.group(3).replace("-", "") for m in ID_NOTION_NU.finditer(markdown)}
     if not ids:
         return markdown
@@ -647,10 +648,20 @@ def fiche(cx: sqlite3.Connection, o: str, limite_relations: int | None = 50, ent
         "citations": citations,
         "historique": historique, "modifie_le": obj["modifie_le"], "supprime_le": obj["supprime_le"],
     }
+    resultat["fichiers"] = fichiers_joints(cx, o, resultat["note"])
     resultat["dates_calendriers"] = calendriers.dates_de_la_fiche(cx, o)
     resultat["encart"] = encart(cx, o, resultat) if avec_encart else []
     del resultat["_type_id"]
     return resultat
+
+
+def fichiers_joints(cx: sqlite3.Connection, o: str, note: str = "") -> list[dict]:
+    """Les fichiers joints à la fiche ; ``dans_la_note`` : la note l'affiche déjà (la page ne le répète pas)."""
+    affiches = fichiers.dans_la_note(note)
+    return [{"chemin": r["chemin"], "type_mime": r["type_mime"], "legende": r["legende"],
+             "url": fichiers.URL + r["chemin"], "image": (r["type_mime"] or "").startswith("image/"),
+             "dans_la_note": r["chemin"] in affiches}
+            for r in cx.execute("SELECT chemin, type_mime, legende FROM piece_jointe WHERE objet_id=? ORDER BY id", (o,))]
 
 
 def fiche_en_texte(f: dict) -> str:
@@ -681,6 +692,10 @@ def fiche_en_texte(f: dict) -> str:
                 lignes.append(f"- {libelle} : {noms}" + (f" … et {reste} autres (--tout)" if reste else ""))
     if f["note"]:
         lignes += ["\n## Note", f["note"]]
+    if f.get("fichiers"):
+        lignes.append("\n## Fichiers joints")
+        lignes += [f"- {x['legende'] or '(sans légende)'} : fichier:{x['chemin']}"
+                   + (" (affiché dans la note)" if x["dans_la_note"] else "") for x in f["fichiers"]]
     if f["citations"]:
         lignes.append("\n## Sources")
         for c in f["citations"]:
@@ -827,6 +842,11 @@ def resumer_changement(cx: sqlite3.Connection, action: str, avant: str | dict | 
     ids_a, ids_b = {o for o, _ in liens_a}, {o for o, _ in liens_b}
     res += [f"lien ajouté : {k} → {_nom_ou_id(cx, o)}" for o, k in sorted(liens_b) if o not in ids_a]
     res += [f"lien retiré : {k} → {_nom_ou_id(cx, o)}" for o, k in sorted(liens_a) if o not in ids_b]
+    fic_a = {c[0]: c[1] for c in a.get("fichiers", [])}
+    fic_b = {c[0]: c[1] for c in b.get("fichiers", [])}
+    res += [f"fichier joint : {fic_b[c] or c}" for c in fic_b if c not in fic_a]
+    res += [f"fichier retiré : {fic_a[c] or c}" for c in fic_a if c not in fic_b]
+    res += [f"légende : {fic_b[c] or '(aucune)'}" for c in fic_b if c in fic_a and fic_a[c] != fic_b[c]]
     src_a = {tuple(c) for c in a.get("citations", [])}
     src_b = {tuple(c) for c in b.get("citations", [])}
     res += [f"source ajoutée : {c[1] or _nom_ou_id(cx, c[0])}" for c in sorted(src_b - src_a, key=str)]
@@ -865,11 +885,14 @@ class Edition:
     def _etat(self, o: str) -> dict:
         """Photo compacte de l'objet pour l'historique (sans les relations entrantes)."""
         f = fiche(self.cx, o, limite_relations=None, entrantes=False, avec_encart=False)
-        return {"type": f["type"], "noms": f["noms"], "etat_redaction": f["etat_redaction"],
+        etat = {"type": f["type"], "noms": f["noms"], "etat_redaction": f["etat_redaction"],
                 "supprimee": bool(f["supprime_le"]),
                 "champs": f["champs"], "classements": f["classements"], "note": f["note"],
                 "relations": self._liens_sortants(o),
                 "citations": [[c["source_id"], c["localisation"]] for c in f["citations"]]}
+        if f["fichiers"]:  # seulement s'il y en a : les photos des autres fiches ne changent pas
+            etat["fichiers"] = [[x["chemin"], x["legende"]] for x in f["fichiers"]]
+        return etat
 
     def _liens_sortants(self, o: str) -> dict[str, list[str]]:
         """Tous les liens sortants par libellé, même ceux que la fiche range ailleurs (le lieu de mort est
@@ -1118,7 +1141,7 @@ class Edition:
         return self._transaction(faire)
 
     def enregistrer(self, ref: str, modification: dict | None = None, lier: list[dict] = (),
-                    delier: list[dict] = ()) -> str:
+                    delier: list[dict] = (), joindre: list[dict] = (), detacher: list[str] = ()) -> str:
         """Tout ce qu'un « Enregistrer » de l'interface envoie, appliqué d'un bloc : les changements de la
         fiche (arguments de ``modifier``), puis les liens retirés, puis les liens ajoutés ({relation, cible,
         sources, extrait}). Si une partie échoue, rien n'est gardé. Une seule ligne d'historique par fiche."""
@@ -1130,13 +1153,17 @@ class Edition:
                     try:
                         self.modifier(o, **modification)
                     except ErreurEdition as e:  # seulement des liens à changer : pas une erreur
-                        if str(e) != "rien à modifier" or not (lier or delier):
+                        if str(e) != "rien à modifier" or not (lier or delier or joindre or detacher):
                             raise
                 for d in delier:
                     self.delier(o, d["relation"], d["cible"])
                 for d in lier:
                     self.lier(o, d["relation"], d["cible"], d.get("sources") or [], d.get("extrait"))
-                if not (modification or lier or delier):
+                for chemin in detacher:
+                    self.detacher(o, chemin)
+                for d in joindre:  # {chemin, nom, legende} : fichiers déjà rangés (``fichiers.ranger``)
+                    self.joindre(o, d["chemin"], d.get("nom") or "", d.get("legende"))
+                if not (modification or lier or delier or joindre or detacher):
                     raise ErreurEdition("rien à modifier")
             finally:
                 self._regroupees = None
@@ -1214,6 +1241,38 @@ class Edition:
             self.cx.execute("UPDATE objet SET supprime_le=NULL WHERE id=?", (o,))
             self._recalculer(calculs.concernes(self.cx, o), deja_historisee=o)
             self._historiser(o, "restauration", avant, self._etat(o))
+            return o
+        return self._transaction(faire)
+
+    def joindre(self, ref: str, chemin: str, nom: str = "", legende: str | None = None,
+                type_mime: str | None = None) -> str:
+        """Joint à la fiche un fichier déjà rangé dans le dossier des fichiers (``fichiers.ranger``).
+        ``nom`` : son nom d'origine, qui donne le type (image…) et la légende par défaut."""
+        if not fichiers.CHEMIN.match(chemin or ""):
+            raise ErreurEdition(f"chemin de fichier invalide : {chemin}")
+
+        def faire() -> str:
+            o = resoudre(self.cx, ref)
+            self._pas_supprime(o)
+            if self.cx.execute("SELECT 1 FROM piece_jointe WHERE objet_id=? AND chemin=?", (o, chemin)).fetchone():
+                raise ErreurEdition(f"ce fichier est déjà joint à « {nom_principal(self.cx, o)} »")
+            avant = self._etat(o)
+            self.cx.execute("INSERT INTO piece_jointe (objet_id, chemin, type_mime, legende) VALUES (?,?,?,?)",
+                            (o, chemin, type_mime or fichiers.type_mime(nom or chemin),
+                             (legende if legende is not None else nom).strip() or None))
+            self._historiser(o, "modification", avant, self._etat(o))
+            return o
+        return self._transaction(faire)
+
+    def detacher(self, ref: str, chemin: str) -> str:
+        """Retire un fichier joint de la fiche (le fichier reste dans les données : l'historique y renvoie)."""
+        def faire() -> str:
+            o = resoudre(self.cx, ref)
+            self._pas_supprime(o)
+            avant = self._etat(o)
+            if not self.cx.execute("DELETE FROM piece_jointe WHERE objet_id=? AND chemin=?", (o, chemin)).rowcount:
+                raise ErreurEdition(f"aucun fichier « {chemin} » joint à « {nom_principal(self.cx, o)} »")
+            self._historiser(o, "modification", avant, self._etat(o))
             return o
         return self._transaction(faire)
 
