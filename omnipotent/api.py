@@ -377,7 +377,7 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
 
     @app.get("/api/objets/{ref}/types-relation")
     def types_relation(ref: str):
-        return [t for t in ed.lister_types_relation(cx(), ref) if t["usages"]]
+        return [t for t in ed.lister_types_relation(cx(), ref, entrants=True) if t["usages"]]
 
     @app.get("/api/types-relation")
     def tous_types_relation():
