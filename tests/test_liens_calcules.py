@@ -133,3 +133,20 @@ def test_historique_montre_le_lieu_calcule(cx):
     lieu = _nouveau_lieu(e, "Ville test")
     e.lier("Mort de Talike Panipo", "Histoire:Géographie", lieu)
     assert "lien ajouté : Lieu de mort → Ville test" in ed.historique(cx, perso, 1)[0]["resume"]
+
+
+def test_base_existante_migree_sans_organiser(tmp_path, monkeypatch):
+    """Une base d'avant (migrations jusqu'à 0007) reçoit les calculs à l'ouverture, sans « organiser »."""
+    import omnipotent.base as b
+    import omnipotent.organisation as org
+    toutes = b.migrations()
+    monkeypatch.setattr(b, "migrations", lambda: [m for m in toutes if m[0] < 8])
+    monkeypatch.setattr(org, "poser_calculs", lambda cx, c: 0)
+    base = tmp_path / "o.db"
+    c = b.ouvrir(base)
+    importer(c, Export(ICI / "echantillon"))
+    c.close()
+    monkeypatch.setattr(b, "migrations", lambda: toutes)
+    c = b.ouvrir(base)
+    assert {t["code"] for t in ed.lister_types_relation(c) if t["calcule"]} == {
+        "Personnages:Lieu de naissance", "Personnages:Lieu de mort"}
