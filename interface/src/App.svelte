@@ -6,7 +6,7 @@
   import Fiche from "./Fiche.svelte";
   import Nouveau from "./Nouveau.svelte";
   import Essais from "./Essais.svelte";
-  import { petitMarkdown } from "./format.js";
+  import ATester from "./ATester.svelte";
   import { univers, choisirUnivers } from "./univers.svelte.js";
 
   let etat = $state(null);
@@ -137,15 +137,7 @@
     Tes changements ne seront pas gardés (copie de ta base, rien n'est synchronisé).
     <a class="bouton" href={etat.essai.retour + "?fermer-essai=1"}>Fermer l'essai et revenir</a>
     {#if etat.essai.a_tester?.length}
-      <details class="a-tester" open>
-        <summary>À tester</summary>
-        {#each etat.essai.a_tester as r}
-          <div class="rubrique">
-            {#if etat.essai.a_tester.length > 1}<div class="source">{r.source} :</div>{/if}
-            {@html petitMarkdown(r.texte)}
-          </div>
-        {/each}
-      </details>
+      <ATester rubriques={etat.essai.a_tester} />
     {:else}
       <span class="discret">(La PR ne dit pas quoi tester : pas de rubrique « À tester » sur GitHub.)</span>
     {/if}
