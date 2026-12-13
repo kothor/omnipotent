@@ -1,1 +1,0 @@
-- Existait à la divergence, calculé (demandé par Kothor) : dans les listes, une colonne et un filtre « Existait à la divergence : Thanarchy » (oui, non, sans date) calculés par les dates d'apparition, de naissance, de disparition et de mort, au lieu du tag « Divergence : Thanarchy ». Commande `divergence` pour comparer le calcul au tag avant de le retirer.
