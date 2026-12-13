@@ -1,1 +1,0 @@
-- Consigne « À tester » (demandé par Kothor) : les étapes nomment des fiches de la vraie base, pas les noms inventés de l'échantillon des tests.
