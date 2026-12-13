@@ -458,6 +458,11 @@ def _commandes_edition(sous) -> None:
                    help="poser une règle : obligatoire, facultatif, interdit ou herite ; « ~code » = lien entrant")
     c.add_argument("--deduire", action="store_true",
                    help="règles de départ déduites des fiches (types racines sans règle) ; --appliquer pour les poser")
+    c.add_argument("--deduire-vers", action="store_true",
+                   help="vers quelles fiches va chaque lien, déduit des fiches (types racines) ; --appliquer pour poser")
+    c.add_argument("--vers", action="append", default=[], metavar="LIEN=TYPE[:SORTE],…",
+                   help="poser les cibles d'un lien (ex. Personnages:Naissance=Événement:Naissance) ; "
+                        "« LIEN=herite » pour revenir aux cibles du type parent")
     c.add_argument("--appliquer", action="store_true")
     c.add_argument("--tout", action="store_true", help="montrer aussi les liens jamais utilisés")
     c.add_argument("--auteur", default="Claude")
@@ -504,8 +509,22 @@ def _modele(cx, a) -> tuple[object, str]:
                   f"{sum(r == 'interdit' for r in regles.values())} interdits" for t, regles in sortie.items()]
         fin = "règles posées." if a.appliquer else "rien n'est posé (relancer avec --appliquer)."
         return sortie, "\n".join(lignes + [f"{len(sortie)} types racines : {fin}"])
+    if a.deduire_vers:
+        sortie = ed.Edition(cx, a.auteur).deduire_vers(a.appliquer)
+        lignes = [f"{t} : {lien} → {modeles.texte_vers(v)}" for t, liens in sortie.items() for lien, v in liens.items()]
+        fin = "cibles posées." if a.appliquer else "rien n'est posé (relancer avec --appliquer)."
+        return sortie, "\n".join(lignes + [f"{sum(len(x) for x in sortie.values())} liens : {fin}"])
     if not a.type:
         raise ed.ErreurEdition("préciser le type (ou --deduire)")
+    if a.vers:
+        vers = {}
+        for x in a.vers:
+            if "=" not in x:
+                raise ed.ErreurEdition(f"--vers attend LIEN=TYPE[:SORTE],…, reçu « {x} »")
+            lien, cibles = (y.strip() for y in x.rsplit("=", 1))
+            vers[lien] = None if cibles in ("herite", "hérité") else [
+                dict(zip(("type", "sorte"), (z.strip() for z in c.split(":", 1)))) for c in cibles.split(",") if c.strip()]
+        ed.Edition(cx, a.auteur).regler_liens(a.type, {}, vers)
     if a.regle:
         regles = {}
         for x in a.regle:
@@ -525,7 +544,8 @@ def _modele(cx, a) -> tuple[object, str]:
             continue
         origine = "posée ici" if x["propre"] else f"héritée de {x['herite_de']}" if x["herite_de"] else "par défaut"
         lignes.append(f"{x['lien']} « {x['libelle']} » : {x['regle']} ({origine}) — {x['fiches']} fiches"
-                      + (f", {x['defauts']} EN DÉFAUT" if x["defauts"] else ""))
+                      + (f", {x['defauts']} EN DÉFAUT" if x["defauts"] else "")
+                      + (f" ; vers : {modeles.texte_vers(x['vers'])}" if x["vers"] else ""))
     return m, "\n".join(lignes)
 
 

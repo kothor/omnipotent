@@ -1,0 +1,1 @@
+- Colonne « Vers » dans les modèles (demandé par Kothor) : pour chaque lien d'un type, les fiches qu'il vise (ex. Naissance → Événement de sorte Naissance), pré-remplies d'après les fiches et modifiables dans la page Modèle. En ajoutant un lien, le type de lien vient de là : un seul possible, il est pris ; sinon on demande, parmi ceux qui conviennent.

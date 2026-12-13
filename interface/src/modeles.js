@@ -19,3 +19,12 @@ export function lignesVisibles(liens, { filtre = "", tout = false, changements =
     || a.libelle.localeCompare(b.libelle, "fr"));
   return { lignes, caches: trouves.length - lignes.length };
 }
+
+// Colonne « Vers » : vers quelles fiches va un lien. Une cible : {type, sorte?}.
+export const texteCible = (v) => v.type + (v.sorte ? ` (${v.sorte})` : "");
+const meme = (a, b) => a.type === b.type && (a.sorte ?? "") === (b.sorte ?? "");
+export function ajouterCible(liste, v) {
+  const x = v.sorte ? { type: v.type, sorte: v.sorte } : { type: v.type };
+  return liste.some((y) => meme(y, x)) ? liste : [...liste, x];
+}
+export const retirerCible = (liste, v) => liste.filter((y) => !meme(y, v));

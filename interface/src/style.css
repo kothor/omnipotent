@@ -205,3 +205,6 @@ table.modele tr.change td { background: var(--accent-clair); }
 table.modele button.alerte { color: var(--erreur); }
 table.modele tr.fiches-defaut td { background: var(--panneau); }
 ul.arbre-modeles { list-style: none; padding: 0; line-height: 1.7; }
+td.vers { font-size: 12px; }
+td.vers .puce { margin: 1px 2px; }
+.ajout-vers select { font-size: 12px; max-width: 12em; }

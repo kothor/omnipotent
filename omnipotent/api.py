@@ -56,7 +56,8 @@ def version_code() -> str:
 
 
 class Regles(BaseModel):
-    regles: dict[str, str | None]  # {lien (« code » ou « ~code »): règle, ou None = héritée}
+    regles: dict[str, str | None] = {}  # {lien (« code » ou « ~code »): règle, ou None = héritée}
+    vers: dict[str, list[dict] | None] = {}  # {lien: cibles [{type, sorte?}], ou None = héritées}
 
 
 class Creation(BaseModel):
@@ -425,6 +426,10 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
         c = cx()
         return ed.historique(c, ed.resoudre(c, ref))
 
+    @app.get("/api/objets/{ref}/type-lien")
+    def type_lien(ref: str, cible: str):
+        return ed.type_lien(cx(), ref, cible)  # d'après les cibles (« vers ») du modèle du type
+
     @app.get("/api/objets/{ref}/types-relation")
     def types_relation(ref: str):
         return ed.types_relation_proposes(cx(), ref)  # selon le modèle du type de la fiche
@@ -446,7 +451,7 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
 
     @app.post("/api/modeles/{code}/regles")
     def regler(code: str, d: Regles):
-        ecrire(lambda e: e.regler_liens(code, d.regles))
+        ecrire(lambda e: e.regler_liens(code, d.regles, d.vers))
         return modele(code)
 
     @app.get("/api/types-relation")

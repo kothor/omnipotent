@@ -4,7 +4,7 @@
   import { aller } from "./route.svelte.js";
   import Recherche from "./Recherche.svelte";
   import Pastille from "./Pastille.svelte";
-  import { typesCibles, nouveauLien } from "./liens.js";
+  import { typesCibles, nouveauLien, lienDevine } from "./liens.js";
   import Fichiers from "./Fichiers.svelte";
   import { dateFr, horodatage, differences, nombreFr } from "./format.js";
   import { calendrier } from "./calendrier.svelte.js";
@@ -213,10 +213,16 @@
     if (dejaLie(x.relation, x.cible)) retirerLienAjoute(x);
   }
   // Choisir une fiche l'ajoute aussitôt à la liste « À ajouter » (type de lien : voir liens.js)
-  function lier(cible) {
+  async function lier(cible) {
     const filtre = saisissables.some((t) => t.code === filtreLien) ? filtreLien : "";
     if (!filtre && cible.classement) return classer(...cible.classement.split(/:(.*)/s).slice(0, 2));
-    const lien = nouveauLien(saisissables, filtre, cible);
+    // sans filtre, le type de lien vient du modèle du type (colonne « Vers » de la page Modèle)
+    let lien;
+    if (filtre) lien = nouveauLien(saisissables, filtre, cible);
+    else {
+      try { lien = lienDevine(saisissables, cible, await api.typeLien(id, cible.id)); }
+      catch { lien = nouveauLien(saisissables, "", cible); }
+    }
     if (dejaLie(lien.relation, cible)) return;
     avisLien = "";
     if (!form.aLier.some((x) => x.cible.id === cible.id && x.relation === lien.relation)) form.aLier.push(lien);

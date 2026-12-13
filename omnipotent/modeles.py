@@ -11,6 +11,7 @@ signalée : nombre de fiches en défaut et leur liste. Chaque fiche est jugée s
 type (un sous-type qui a changé la règle n'est pas compté avec son parent).
 """
 
+import json
 import sqlite3
 
 REGLES = ("obligatoire", "facultatif", "interdit")
@@ -202,6 +203,7 @@ def modele(cx: sqlite3.Connection, type_code: str) -> dict:
     """Le modèle d'un type : chaque lien possible (dans les deux sens) avec sa règle, d'où elle vient,
     combien de fiches du type (sous-types compris) ont ce lien et combien sont en défaut."""
     types, propres, trs = _types(cx), _regles_propres(cx), _types_relation(cx)
+    propres_vers = _vers_propres(cx)
     tid = _type_id(cx, type_code)
     famille = _descendance(types, tid)
     usages, totaux = _usages(cx, famille), _totaux(cx, famille)
@@ -212,6 +214,7 @@ def modele(cx: sqlite3.Connection, type_code: str) -> dict:
             regle_, ou = _effective(types, propres, tid, cle)
             parent = types[tid]["parent"]  # ce qui s'appliquerait sans règle posée ici
             heritee, heritee_de = _effective(types, propres, parent, cle) if parent else (PAR_DEFAUT, None)
+            vers, vers_de = _vers_effectif(types, propres_vers, tid, cle)
             n_ont = sum(usages.get((t, tr, sens), 0) for t in famille)
             defauts = 0
             for t in famille:  # chaque fiche est jugée selon la règle de son propre type
@@ -229,6 +232,10 @@ def modele(cx: sqlite3.Connection, type_code: str) -> dict:
                 "herite_de": types[ou]["code"] if ou and ou != tid else None,
                 "heritee": heritee, "heritee_de": types[heritee_de]["code"] if heritee_de else None,
                 "fiches": n_ont, "sans": sum(totaux.values()) - n_ont, "defauts": defauts,
+                # vers quelles fiches va ce lien (« Événement (Naissance) ») : sert à choisir le type de lien
+                "vers": vers, "vers_propre": propres_vers.get(tid, {}).get(cle),
+                "vers_herite_de": types[vers_de]["code"] if vers_de and vers_de != tid else None,
+                "vers_heritees": _vers_effectif(types, propres_vers, parent, cle)[0] if parent else [],
             })
     parent = types[tid]["parent"]
     return {
@@ -334,4 +341,148 @@ def deduire(cx: sqlite3.Connection) -> dict[str, dict[str, str]]:
             for sens in (("sortant",) if x["symetrique"] else ("sortant", "entrant")):
                 regles[code_lien(x["code"], sens)] = "facultatif" if (tr, sens) in utilises else "interdit"
         res[d["code"]] = regles
+    return res
+
+
+# -- « vers » : vers quelles fiches va chaque lien -----------------------------------------------------------
+# Chaque élément : {"type": code d'un type (ses sous-types compris), "sorte": libellé de l'axe sorte, facultatif}.
+# Sert à choisir le type de lien quand on lie une fiche à une autre : seuls les liens dont une cible correspond
+# sont proposés, les plus précis d'abord (une sorte précise l'emporte sur un type seul).
+SEUIL_SORTE = 0.9  # pré-remplissage : une sorte qui fait 90 % des fiches visées devient la cible
+
+
+def _vers_propres(cx: sqlite3.Connection) -> dict[str, dict[tuple[str, str], list[dict]]]:
+    res: dict[str, dict[tuple[str, str], list[dict]]] = {}
+    for tid, tr, sens, vers in cx.execute("SELECT type_id, type_relation_id, sens, vers FROM vers_lien"):
+        res.setdefault(tid, {})[(tr, sens)] = json.loads(vers)
+    return res
+
+
+def vers_propres(cx: sqlite3.Connection, type_id: str) -> dict[str, list[dict]]:
+    """Cibles posées sur ce type (sans héritage), par code de lien : sert à l'historique de la fiche du type."""
+    return {code_lien(code, sens): json.loads(vers) for code, sens, vers in cx.execute(
+        "SELECT t.code, v.sens, v.vers FROM vers_lien v JOIN type_relation t ON t.id = v.type_relation_id "
+        "WHERE v.type_id = ? ORDER BY t.code, v.sens", (type_id,))}
+
+
+def _vers_effectif(types, propres, tid: str, cle: tuple[str, str]) -> tuple[list[dict], str | None]:
+    """(cibles, type où elles sont posées ; None = rien de posé)."""
+    for t in _ascendance(types, tid):
+        if cle in propres.get(t, {}):
+            return propres[t][cle], t
+    return [], None
+
+
+def texte_vers(vers: list[dict]) -> str:
+    """« Événement (Naissance), Culture » ; « aucune » pour une liste vide."""
+    return ", ".join(v["type"] + (f" ({v['sorte']})" if v.get("sorte") else "") for v in vers) or "aucune"
+
+
+def verifier_vers(cx: sqlite3.Connection, vers: list[dict]) -> list[dict]:
+    """Liste de cibles nettoyée (types et sortes vérifiés, doublons retirés, ordre stable)."""
+    propre = []
+    for v in vers:
+        code = (v.get("type") or "").strip()
+        r = cx.execute("SELECT code FROM type WHERE code = ? COLLATE NOCASE", (code,)).fetchone()
+        if not r:
+            raise ErreurModele(f"type inconnu : « {code} »")
+        x = {"type": r[0]}
+        sorte = (v.get("sorte") or "").strip()
+        if sorte:
+            s = cx.execute("SELECT t.libelle FROM terme t JOIN axe a ON a.id = t.axe_id WHERE a.code = 'sorte' "
+                           "AND t.libelle = ? COLLATE NOCASE", (sorte,)).fetchone()
+            if not s:
+                raise ErreurModele(f"sorte inconnue : « {sorte} »")
+            x["sorte"] = s[0]
+        if x not in propre:
+            propre.append(x)
+    return propre
+
+
+def _precision(types: dict[str, dict], cible_type: str, cible_sortes: set[str], v: dict, codes: dict) -> tuple | None:
+    """Si la fiche (type, sortes) correspond à la cible ``v`` : sa précision (sorte précisée, profondeur du type) ;
+    sinon None."""
+    tid = codes.get(v["type"])
+    if tid is None or tid not in _ascendance(types, cible_type):
+        return None
+    if v.get("sorte") and v["sorte"] not in cible_sortes:
+        return None
+    return (1 if v.get("sorte") else 0, len(_ascendance(types, tid)))
+
+
+def liens_vers(cx: sqlite3.Connection, type_id: str, cible: str, liens: list[str]) -> list[str]:
+    """Parmi ``liens`` (codes, « ~code » pour l'autre sens), ceux que le modèle du type ``type_id`` fait aller
+    vers la fiche ``cible``, en ne gardant que les plus précis (« Naissance » vers un Événement de sorte
+    Naissance l'emporte sur « Événements » vers tout Événement). Liste vide : aucun ne correspond."""
+    types, propres = _types(cx), _vers_propres(cx)
+    codes = {d["code"]: t for t, d in types.items()}
+    cible_type = cx.execute("SELECT type_id FROM objet WHERE id=?", (cible,)).fetchone()[0]
+    sortes = {r[0] for r in cx.execute(
+        "SELECT t.libelle FROM classement k JOIN terme t ON t.id = k.terme_id JOIN axe a ON a.id = t.axe_id "
+        "WHERE k.objet_id = ? AND a.code = 'sorte'", (cible,))}
+    meilleurs: dict[str, tuple] = {}
+    for lien in liens:
+        try:
+            cle = lire_lien(cx, lien)
+        except ErreurModele:
+            continue
+        vers, _ = _vers_effectif(types, propres, type_id, cle)
+        precisions = [p for v in vers if (p := _precision(types, cible_type, sortes, v, codes)) is not None]
+        if precisions:
+            meilleurs[lien] = max(precisions)
+    if not meilleurs:
+        return []
+    haut = max(meilleurs.values())
+    return [lien for lien in liens if meilleurs.get(lien) == haut]
+
+
+def deduire_vers(cx: sqlite3.Connection) -> dict[str, dict[str, list[dict]]]:
+    """Cibles de départ déduites des fiches, pour les types racines : pour chaque lien que leurs fiches ont, les
+    types racines des fiches visées (au moins 2 liens, ou le seul type visé) ; si 90 % des fiches visées d'un
+    type ont la même sorte (autre que « Autre »), la cible précise cette sorte (« Naissance » → Événement
+    (Naissance)). Les liens qui ont déjà des cibles posées ne changent pas. Renvoie {type: {lien: cibles}}."""
+    types, propres, regles_posees = _types(cx), _vers_propres(cx), _regles_propres(cx)
+    racine_de = {t: _ascendance(types, t)[-1] for t in types}
+    sorte_de: dict[str, set[str]] = {}
+    for o, s in cx.execute("SELECT k.objet_id, t.libelle FROM classement k JOIN terme t ON t.id = k.terme_id "
+                           "JOIN axe a ON a.id = t.axe_id WHERE a.code = 'sorte'"):
+        sorte_de.setdefault(o, set()).add(s)
+    res: dict[str, dict[str, list[dict]]] = {}
+    for tid, d in sorted(types.items(), key=lambda x: x[1]["code"]):
+        if d["parent"]:
+            continue
+        famille = _descendance(types, tid)
+        place = ",".join("?" * len(famille))
+        vus: dict[tuple[str, str], dict[str, list[str]]] = {}  # (tr, sens) → {racine visée: [fiches visées]}
+        for ici, autre, sens in (("source_id", "cible_id", "sortant"), ("cible_id", "source_id", "entrant")):
+            for tr, sym, a, at in cx.execute(
+                    f"SELECT r.type_relation_id, t.symetrique, x.id, x.type_id FROM relation r "
+                    f"JOIN objet o ON o.id = r.{ici} JOIN objet x ON x.id = r.{autre} "
+                    f"JOIN type_relation t ON t.id = r.type_relation_id WHERE o.type_id IN ({place}) "
+                    f"AND o.supprime_le IS NULL AND x.supprime_le IS NULL AND t.calcul IS NULL", famille):
+                vus.setdefault((tr, "sortant" if sym else sens), {}).setdefault(racine_de[at], []).append(a)
+        regles = {}
+        for (tr, sens), par_racine in vus.items():
+            if (tr, sens) in propres.get(tid, {}):
+                continue
+            code = cx.execute("SELECT code FROM type_relation WHERE id=?", (tr,)).fetchone()[0]
+            if _effective(types, regles_posees, tid, (tr, sens))[0] == "interdit":
+                continue
+            cibles = []
+            for racine, fiches in sorted(par_racine.items(), key=lambda x: (-len(x[1]), types[x[0]]["code"])):
+                if len(fiches) < 2 and len(par_racine) > 1:
+                    continue  # un lien isolé vers un type inhabituel : sans doute une erreur, pas une règle
+                compte: dict[str, int] = {}
+                for f in fiches:
+                    for s in sorte_de.get(f, ()):
+                        compte[s] = compte.get(s, 0) + 1
+                sorte = max(compte, key=compte.get) if compte else None
+                x = {"type": types[racine]["code"]}
+                if sorte and sorte != "Autre" and compte[sorte] >= SEUIL_SORTE * len(fiches):
+                    x["sorte"] = sorte
+                cibles.append(x)
+            if cibles:
+                regles[code_lien(code, sens)] = cibles
+        if regles:
+            res[d["code"]] = regles
     return res

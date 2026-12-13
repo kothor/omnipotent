@@ -53,3 +53,12 @@ export function fusionnerResultats(termes, fiches) {
   }
   return res;
 }
+
+// Le lien à ajouter d'après le modèle du type de la fiche (/api/objets/{id}/type-lien : les liens dont une
+// cible « vers » correspond à la fiche choisie, ex. Naissance → Événement (Naissance)) : le seul qui correspond,
+// sinon à choisir parmi ceux qui correspondent ; aucun : comme avant (nouveauLien).
+export function lienDevine(types, cible, devine) {
+  if (!devine?.possibles?.length) return nouveauLien(types, "", cible);
+  const possibles = devine.possibles.map((p) => types.find((t) => t.code === p.code) ?? p);
+  return { relation: devine.relation, cible, possibles, aChoisir: !devine.relation };
+}

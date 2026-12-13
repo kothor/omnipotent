@@ -898,6 +898,19 @@ def types_relation_proposes(cx: sqlite3.Connection, ref: str) -> list[dict]:
     return liste
 
 
+def type_lien(cx: sqlite3.Connection, ref: str, cible_ref: str) -> dict:
+    """Type de lien à prendre pour lier ``ref`` à ``cible_ref``, d'après le modèle du type de la fiche : les liens
+    dont une cible (« vers ») correspond à la fiche choisie, les plus précis seulement. Un seul : il est pris ;
+    plusieurs : à choisir parmi eux ; aucun : à choisir parmi tous les liens proposés.
+    Renvoie {"relation": code ou "", "possibles": [{code, libelle}]}."""
+    o, c = resoudre(cx, ref), resoudre(cx, cible_ref)
+    proposes = [t for t in types_relation_proposes(cx, o) if not t.get("calcule")]
+    type_id = cx.execute("SELECT type_id FROM objet WHERE id=?", (o,)).fetchone()[0]
+    codes = modeles.liens_vers(cx, type_id, c, [t["code"] for t in proposes])
+    possibles = [{"code": t["code"], "libelle": t["libelle"]} for t in proposes if t["code"] in codes]
+    return {"relation": possibles[0]["code"] if len(possibles) == 1 else "", "possibles": possibles}
+
+
 def _cibles_par_type_relation(cx: sqlite3.Connection, types_ici: list[str],
                               entrants: bool = False) -> dict[str, list[dict]]:
     """Pour les fiches de ces types : vers quels types (racines) mène chaque type de relation, et combien.
@@ -996,6 +1009,12 @@ def resumer_changement(cx: sqlite3.Connection, action: str, avant: str | dict | 
         if reg_a.get(lien) != reg_b.get(lien):
             res.append(f"règle « {modeles.libelle_lien(cx, lien)} » : "
                        f"{reg_b.get(lien) or 'héritée'}" + (f" (avant : {reg_a[lien]})" if lien in reg_a else ""))
+    ver_a, ver_b = a.get("vers_liens", {}), b.get("vers_liens", {})
+    for lien in sorted(set(ver_a) | set(ver_b)):
+        if ver_a.get(lien) != ver_b.get(lien):
+            res.append(f"« {modeles.libelle_lien(cx, lien)} » vers : "
+                       + (modeles.texte_vers(ver_b[lien]) if lien in ver_b else "hérité")
+                       + (f" (avant : {modeles.texte_vers(ver_a[lien])})" if lien in ver_a else ""))
     src_a = {tuple(c) for c in a.get("citations", [])}
     src_b = {tuple(c) for c in b.get("citations", [])}
     res += [f"source ajoutée : {c[1] or _nom_ou_id(cx, c[0])}" for c in sorted(src_b - src_a, key=str)]
@@ -1044,6 +1063,9 @@ class Edition:
         regles = modeles.regles_propres(self.cx, o)  # fiche d'un type : les règles de son modèle
         if regles:
             etat["regles_liens"] = regles
+        vers = modeles.vers_propres(self.cx, o)  # … et vers quelles fiches vont ses liens
+        if vers:
+            etat["vers_liens"] = vers
         return etat
 
     def _liens_sortants(self, o: str) -> dict[str, list[str]]:
@@ -1550,8 +1572,10 @@ class Edition:
         « ~ » si les fiches du type en sont la cible. Inscrit dans l'historique de la fiche du type."""
         return self.regler_liens(type_code, {lien: regle})
 
-    def regler_liens(self, type_code: str, regles: dict[str, str | None]) -> str:
-        """Plusieurs règles d'un même type à la fois (une seule ligne d'historique)."""
+    def regler_liens(self, type_code: str, regles: dict[str, str | None],
+                     vers: dict[str, list[dict] | None] | None = None) -> str:
+        """Plusieurs règles d'un même type à la fois (une seule ligne d'historique). ``vers`` : {lien: cibles}
+        (voir ``modeles.liens_vers`` ; None = cibles héritées du type parent)."""
         def faire() -> str:
             try:
                 tid = modeles._type_id(self.cx, type_code)
@@ -1560,9 +1584,17 @@ class Edition:
                     if regle is not None and regle not in modeles.REGLES:
                         raise ErreurEdition(f"règle inconnue : « {regle} » (au choix : {', '.join(modeles.REGLES)})")
                     a_poser[modeles.lire_lien(self.cx, lien)] = regle
+                cibles = {modeles.lire_lien(self.cx, lien): (None if v is None else modeles.verifier_vers(self.cx, v))
+                          for lien, v in (vers or {}).items()}
             except modeles.ErreurModele as e:
                 raise ErreurEdition(str(e)) from None
             avant = self._etat(tid)
+            for (tr, sens), v in cibles.items():
+                self.cx.execute("DELETE FROM vers_lien WHERE type_id=? AND type_relation_id=? AND sens=?",
+                                (tid, tr, sens))
+                if v is not None:
+                    self.cx.execute("INSERT INTO vers_lien (type_id, type_relation_id, sens, vers) VALUES (?,?,?,?)",
+                                    (tid, tr, sens, json.dumps(v, ensure_ascii=False)))
             for (tr, sens), regle in a_poser.items():
                 self.cx.execute("DELETE FROM regle_lien WHERE type_id=? AND type_relation_id=? AND sens=?",
                                 (tid, tr, sens))
@@ -1616,6 +1648,12 @@ class Edition:
                 self.cx.execute("UPDATE relation SET source_id=?, cible_id=? WHERE id=?", (cib, src, rid))
             self.cx.execute("UPDATE type_relation SET symetrique=1, libelle_inverse=NULL, sans_reciproque=0 "
                             "WHERE id=?", (tr,))
+            for t in [x[0] for x in self.cx.execute(  # un lien symétrique : une seule liste de cibles aussi
+                    "SELECT DISTINCT type_id FROM vers_lien WHERE type_relation_id=? AND sens='entrant'", (tr,))]:
+                self.cx.execute("UPDATE OR IGNORE vers_lien SET sens='sortant' WHERE type_id=? AND "
+                                "type_relation_id=? AND sens='entrant'", (t, tr))
+                self.cx.execute("DELETE FROM vers_lien WHERE type_id=? AND type_relation_id=? AND sens='entrant'",
+                                (t, tr))
             for t in types_regles:  # un lien symétrique n'a qu'une règle, celle du sens « sortant »
                 self.cx.execute("UPDATE OR IGNORE regle_lien SET sens='sortant' WHERE type_id=? AND "
                                 "type_relation_id=? AND sens='entrant'", (t, tr))
@@ -1627,6 +1665,15 @@ class Edition:
                     self._historiser(o, "modification", etat, apres)
             return bilan
         return self._transaction(faire)
+
+    def deduire_vers(self, appliquer: bool = False) -> dict[str, dict[str, list[dict]]]:
+        """Cibles de départ des liens déduites des fiches (voir ``modeles.deduire_vers``), posées si ``appliquer``
+        (une ligne d'historique par type)."""
+        proposees = modeles.deduire_vers(self.cx)
+        if appliquer:
+            for type_code, vers in proposees.items():
+                self.regler_liens(type_code, {}, vers)
+        return proposees
 
     def deduire_regles(self, appliquer: bool = False) -> dict[str, dict[str, str]]:
         """Règles de départ déduites des fiches (voir ``modeles.deduire``), posées si ``appliquer``."""
