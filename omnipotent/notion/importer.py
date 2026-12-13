@@ -93,6 +93,9 @@ CONFIG = {
     # liens qui ne vont que dans un sens : si A → B existe, B → A est refusé (« l'OTAN a pour membres les
     # États-Unis » exclut « les États-Unis ont pour membre l'OTAN »)
     "liens_sans_reciproque": ["Factions:Membres"],
+    # liens qui valent dans les deux sens, même si Notion les range à sens unique (un lieu et son équivalent
+    # dans un autre univers : Paris ↔ Paris (26)) ; « symetriser » convertit une base déjà importée
+    "liens_symetriques": ["Géographie:Parallèles"],
     # libellés des liens, à l'endroit et à l'envers (le nom de colonne Notion reste dans le code du lien) ;
     # None garde le libellé lu dans Notion
     "libelles_liens": {
@@ -563,7 +566,8 @@ class Importeur:
                 continue
             maitre = inverse_de.get((base, cle))
             libelle_inverse = maitre[1] if maitre else None
-            symetrique = 1 if maitre and maitre[0] == base and maitre[1] == cle else 0
+            symetrique = 1 if ((maitre and maitre[0] == base and maitre[1] == cle)
+                               or f"{base}:{cle}" in CONFIG.get("liens_symetriques", [])) else 0
             trid = f"rel:{base}:{cle}"
             self.cx.execute(
                 "INSERT OR IGNORE INTO type_relation (id, code, libelle, libelle_inverse, symetrique) "

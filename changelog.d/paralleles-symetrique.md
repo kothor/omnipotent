@@ -1,0 +1,1 @@
+- « Parallèles » de Géographie dans les deux sens (demandé par Kothor) : un lieu et son équivalent dans un autre univers (Paris ↔ Paris (26)) n'ont plus qu'un lien « Parallèles », valable des deux côtés ; les 38 paires en double sont fusionnées, et le modèle des types n'a plus qu'une ligne « Parallèles ».
