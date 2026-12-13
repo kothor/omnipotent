@@ -171,7 +171,7 @@
 
 {#if f}
   <header class="entete-fiche">
-    <h1>{f.noms[0]?.texte ?? f.id}</h1>
+    <h1 class="titre-fiche">{#each f.univers ?? [] as u}<Pastille univers={u} pastille={f.pastilles?.[u]} />{/each}{f.noms[0]?.texte ?? f.id}</h1>
     <div class="meta">
       <span class="badge">{f.type}</span>
       <span class="badge etat-{f.etat_redaction.replace(' ', '-')}">{f.etat_redaction}</span>

@@ -1,6 +1,7 @@
 """Vues, suite : brouillons masqués (onglet « Mes brouillons »), pastilles des univers, très grandes dates lisibles."""
 
 import json
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -215,3 +216,38 @@ def test_migration_pastille_en_place_sans_tout_relire(tmp_path, monkeypatch):
     pc = b.ouvrir(tmp_path / "pc.db")
     assert ed.pastilles_univers(pc)["Thanarchy"] == "#123456"
     assert pc.execute("SELECT count(*) FROM objet").fetchone()[0] == nb
+
+
+# -- retours de Kothor sur la première version -------------------------------------------------------
+
+def test_creer_un_brouillon_depuis_l_interface(tmp_path):
+    base = tmp_path / "o.db"
+    c = ouvrir(base)
+    importer(c, Export(ICI / "echantillon"))
+    c.close()
+    client = TestClient(creer_app(base, None, "Kothor"))
+    # exactement ce qu'envoie « Nouvelle fiche »
+    r = client.post("/api/objets", json={"type": "Événement", "nom": "test", "note": None, "etat": "brouillon",
+                                         "sources": [], "extrait": None})
+    assert r.status_code == 200, r.text
+    assert client.get(f"/api/objets/{r.json()['id']}").json()["etat_redaction"] == "brouillon"
+    t = client.post("/api/tableau", json={"type": "Événement", "brouillons": True}).json()
+    assert [x["nom"] for x in t["lignes"]] == ["test"]
+
+
+def test_erreur_inattendue_lisible_au_lieu_de_internal_server_error(tmp_path, monkeypatch):
+    base = tmp_path / "o.db"
+    ouvrir(base).close()
+
+    def panne(*a, **k):
+        raise RuntimeError("panne imprévue")
+    monkeypatch.setattr(ed.Edition, "creer", panne)
+    client = TestClient(creer_app(base, None, "Kothor"), raise_server_exceptions=False)
+    r = client.post("/api/objets", json={"type": "Événement", "nom": "test"})
+    assert r.status_code == 500
+    assert "RuntimeError" in r.json()["detail"] and "panne imprévue" in r.json()["detail"]
+
+
+def test_pastille_devant_le_nom_de_la_fiche():
+    fiche = (ICI.parent / "interface" / "src" / "Fiche.svelte").read_text(encoding="utf-8")
+    assert re.search(r'<h1 class="titre-fiche">\{#each f\.univers[^}]*\}<Pastille', fiche)

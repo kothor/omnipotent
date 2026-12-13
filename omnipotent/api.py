@@ -8,6 +8,7 @@ la machine elle-même (127.0.0.1) : rien n'est exposé au réseau.
 import hashlib
 import threading
 import time
+import traceback
 from datetime import datetime
 from pathlib import Path
 
@@ -271,6 +272,14 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
     @app.exception_handler(ErreurEssai)
     async def erreur(_: Request, e: Exception):
         return JSONResponse(status_code=400, content={"detail": str(e)})
+
+    @app.exception_handler(Exception)
+    async def erreur_inattendue(_: Request, e: Exception):
+        """Une erreur imprévue : son détail dans omnipotent.log, et un message lisible dans l'interface
+        (au lieu de « Internal Server Error ») pour pouvoir la signaler."""
+        traceback.print_exception(e)
+        return JSONResponse(status_code=500, content={
+            "detail": f"Erreur inattendue ({type(e).__name__} : {e}). Le détail est dans omnipotent.log."})
 
     # lecture -------------------------------------------------------------------------------------
     version = version_code()

@@ -6,7 +6,6 @@
   import Fiche from "./Fiche.svelte";
   import Nouveau from "./Nouveau.svelte";
   import Essais from "./Essais.svelte";
-  import Pastille from "./Pastille.svelte";
   import { petitMarkdown } from "./format.js";
   import { univers, choisirUnivers } from "./univers.svelte.js";
 
@@ -160,7 +159,7 @@
     <a class="logo" href="#/"><img src="/logo.svg" alt="" />omnipotent</a>
     {#if listeUnivers.length}
       <label class="choix-univers" title="N'afficher que les fiches de cet univers (et de ses sous-univers) : comptes, listes, recherche">
-        <span>Univers{#if listeUnivers.find((u) => u.libelle === univers.choix)?.pastille}{" "}<Pastille univers={univers.choix} pastille={listeUnivers.find((u) => u.libelle === univers.choix).pastille} />{/if}</span>
+        <span>Univers</span>
         <select value={univers.choix} onchange={(e) => choisirUnivers(e.currentTarget.value)}>
           <option value="">Tous les univers</option>
           {#each listeUnivers as u}<option value={u.libelle}>{"\u00a0\u00a0".repeat(u.profondeur)}{u.libelle}</option>{/each}
