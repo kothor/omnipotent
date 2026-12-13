@@ -63,6 +63,13 @@ class Encart(BaseModel):
     lignes: list[str | dict[str, str]] | None  # propriétés de l'encart dans l'ordre ({cle, libelle?}) ; None : hérité
 
 
+class EnregistrementModele(BaseModel):
+    """« Enregistrer » de l'écran des modèles : tout ce qui attendait, d'un bloc. ``encart`` absent : inchangé ;
+    null : reprendre celui du parent."""
+    regles: dict[str, str | None] = {}
+    encart: list[str | dict[str, str]] | None = None
+
+
 class NouveauModele(BaseModel):
     nom: str
     parent: str | None = None
@@ -467,6 +474,12 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
     @app.post("/api/modeles/{code}/encart")
     def regler_encart(code: str, d: Encart):
         ecrire(lambda e: e.regler_encart(code, d.lignes))
+        return modele(code)
+
+    @app.post("/api/modeles/{code}/enregistrer")
+    def enregistrer_modele(code: str, d: EnregistrementModele):
+        encart = d.encart if "encart" in d.model_fields_set else ed.INCHANGE
+        ecrire(lambda e: e.enregistrer_modele(code, d.regles, encart))
         return modele(code)
 
     @app.post("/api/modeles")

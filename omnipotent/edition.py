@@ -24,6 +24,9 @@ ESPACE = uuid.UUID("6f6d6e69-706f-7465-6e74-2d6e6f74696f")  # le même que l'imp
 MAINTENANT = "strftime('%Y-%m-%dT%H:%M:%SZ','now')"
 
 
+
+INCHANGE = object()  # ``enregistrer_modele`` : partie à laisser telle quelle
+
 class ErreurEdition(Exception):
     """Demande impossible : référence inconnue ou ambiguë, valeur illisible…"""
 
@@ -1632,6 +1635,27 @@ class Edition:
             apres = self._etat(tid)
             if apres != avant:
                 self._historiser(tid, "modification", avant, apres)
+            return tid
+        return self._transaction(faire)
+
+    def enregistrer_modele(self, type_code: str, regles: dict[str, str | None] | None = None,
+                           encart: list | None | object = INCHANGE) -> str:
+        """Tout ce qu'un « Enregistrer » de l'écran des modèles envoie, appliqué d'un bloc : les règles d'abord
+        (une propriété qu'on autorise peut alors entrer dans l'encart), puis l'encart (None : reprendre celui du
+        parent ; ``INCHANGE`` : ne pas y toucher). Si une partie échoue, rien n'est gardé. Une seule ligne
+        d'historique sur la fiche du modèle."""
+        def faire() -> str:
+            if not regles and encart is INCHANGE:
+                raise ErreurEdition("rien à enregistrer")
+            self._regroupees = {}
+            try:
+                tid = None
+                if regles:
+                    tid = self.regler_liens(type_code, regles)
+                if encart is not INCHANGE:
+                    tid = self.regler_encart(type_code, encart)
+            finally:
+                self._regroupees = None
             return tid
         return self._transaction(faire)
 

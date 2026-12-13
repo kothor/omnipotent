@@ -1,16 +1,22 @@
 <script>
   // Un modèle : ce qu'il demande à ses fiches, en trois blocs (obligatoire, facultatif, interdit). Une propriété
-  // est un classement (Univers…), un champ (début…) ou un lien. Ce qui vient du modèle parent est en gris ; un
-  // clic sur une autre règle la change pour ce modèle (et ses sous-modèles), tout de suite. Seules les propriétés
+  // est un classement (Univers…), un champ (début…) ou un lien. Ce qui vient du modèle parent est en gris ;
+  // glisser une ligne dans un autre bloc change sa règle pour ce modèle (et ses sous-modèles). Comme pour les
+  // fiches, chaque changement (règles, encart) reste EN ATTENTE, marqué, jusqu'à « Enregistrer » dans la barre du
+  // bas, qui envoie tout d'un bloc (une ligne d'historique) ; « Annuler » oublie tout. Seules les propriétés
   // que des fiches ont, ou qui ont une règle, sont montrées ; « + Ajouter une propriété » cherche les autres.
   // La colonne « Encart » range une propriété dans l'encart des fiches (à droite, dans l'ordre choisi en glissant
   // les lignes) ; ce qui n'y est pas va dans le corps de la page. Un sous-modèle prend l'encart de son parent
   // tant qu'on ne change pas le sien.
   import { api } from "./api.js";
-  import { CHOIX, blocs, aAjouter, deposable, dansEncart, basculerEncart, deplacerEncart, lignesAEnvoyer } from "./modeles.js";
+  import { CHOIX, blocs, aAjouter, deposable, dansEncart, basculerEncart, deplacerEncart, attenteVide,
+    appliquerAttente, noterRegle, noterEncart, nombreEnAttente, resumeAttente, corpsEnregistrement } from "./modeles.js";
+  import { garder } from "./route.svelte.js";
 
   let { type } = $props();
-  let m = $state(null);
+  let m = $state(null);           // le modèle tel qu'enregistré
+  let attente = $state(attenteVide()); // changements pas encore enregistrés
+  let message = $state("");
   let erreur = $state("");
   let envoi = $state(false);
   let ajout = $state(null);      // texte cherché dans « Ajouter une propriété » (null : fermé)
@@ -36,33 +42,60 @@
     interdit: "Aucune fiche ne doit l'avoir : refusé à l'enregistrement.",
   };
   const AUTRES = { obligatoire: "obligatoires", facultatif: "facultatives", interdit: "interdites" };
-  const encart = $derived(m?.encart?.lignes ?? []);
-  const groupes = $derived(m ? blocs(m.liens, [...ajoutees, ...encart.map((l) => l.cle)]) : null);
+  const vue = $derived(appliquerAttente(m, attente));  // ce que l'écran montre : l'enregistré + l'attente
+  const nAttente = $derived(nombreEnAttente(attente));
+  const encart = $derived(vue?.encart?.lignes ?? []);
+  const groupes = $derived(vue ? blocs(vue.liens, [...ajoutees, ...encart.map((l) => l.cle)]) : null);
   // début et fin sont montrés par la ligne calculée « Dates » quand elle est dans l'encart (comme sur la fiche)
   const couvert = (p) => ["champ:début", "champ:fin"].includes(p.lien) && dansEncart(encart, "sorte:periode") >= 0;
-  const calculees = $derived((m?.encart?.calculees ?? []).filter((c) => dansEncart(encart, c.cle) < 0));
-  const candidates = $derived(m && ajout !== null ? aAjouter(m.liens, ajoutees, ajout) : []);
+  const calculees = $derived((vue?.encart?.calculees ?? []).filter((c) => dansEncart(encart, c.cle) < 0));
+  const candidates = $derived(vue && ajout !== null ? aAjouter(vue.liens, ajoutees, ajout) : []);
   const nombre = (n) => n.toLocaleString("fr");
   const chemin = $derived(m ? [...(m.ascendance_libelles ?? m.ascendance)].reverse() : []);
 
-  async function regler(p, regle) {
-    envoi = true; erreur = "";
+  // Changer une règle ou l'encart : noté en attente, rien n'est envoyé (aucune attente, aucun recalcul).
+  function regler(p, regle) {
+    attente = noterRegle(attente, p, regle);
+    // une propriété interdite ne peut pas rester dans l'encart : elle en sort aussi (en attente)
+    if (regle === "interdit" && dansEncart(encart, p.lien) >= 0) reglerEncart(encart.filter((l) => l.cle !== p.lien));
+    delete ouverts[p.lien];
+    message = "";
+  }
+
+  function reglerEncart(lignes) {
+    attente = noterEncart(attente, m.encart, lignes);
+    message = "";
+  }
+
+  // « Enregistrer » : tout d'un bloc ; le modèle revient recalculé (fiches en défaut comprises).
+  async function enregistrer() {
+    if (!nAttente || envoi) return;
+    envoi = true; erreur = ""; message = "";
     try {
-      m = await api.reglerModele(type, { [p.lien]: regle });
+      m = await api.enregistrerModele(type, corpsEnregistrement(attente));
+      attente = attenteVide();
       ouverts = {};
+      message = "Modèle enregistré.";
       window.dispatchEvent(new Event("omnipotent:change"));
     } catch (e) { erreur = e.message; }
     envoi = false;
   }
 
-  async function reglerEncart(lignes) {
-    envoi = true; erreur = "";
-    try {
-      m = await api.encartModele(type, lignes === null ? null : lignesAEnvoyer(lignes));
-      window.dispatchEvent(new Event("omnipotent:change"));
-    } catch (e) { erreur = e.message; }
-    envoi = false;
+  function annuler() {
+    attente = attenteVide();
+    ajoutees = []; renomme = -1; erreur = ""; message = "";
   }
+
+  // Quitter le modèle (autre modèle, autre page, fermer l'onglet) avec des changements pas enregistrés : on
+  // demande d'abord.
+  const DEPART = "Des changements de ce modèle ne sont pas enregistrés. Les abandonner ?";
+  $effect(() => {
+    if (!nAttente) return;
+    const avantFermeture = (e) => { e.preventDefault(); e.returnValue = DEPART; };
+    window.addEventListener("beforeunload", avantFermeture);
+    const lacher = garder(() => confirm(DEPART));
+    return () => { window.removeEventListener("beforeunload", avantFermeture); lacher(); };
+  });
 
   function renommer(i, texte) {
     renomme = -1;
@@ -71,15 +104,16 @@
     reglerEncart(encart.map((l, j) => (j === i ? { ...l, libelle } : l)));
   }
 
-  async function ajouter(p) {
+  function ajouter(p) {
     ajoutees = [...ajoutees, p.lien];
     ajout = null;
-    await regler(p, p.regle === "interdit" ? "facultatif" : p.regle);  // l'ajouter, c'est l'autoriser
+    if (p.regle === "interdit") regler(p, "facultatif");  // l'ajouter, c'est l'autoriser
   }
 
   // Sur un modèle racine, rien n'est hérité : pas d'origine à montrer. Sur un sous-modèle : réglé ici, ou
   // hérité du parent (en gris), ou imposé par lui (🔒).
   function origine(p) {
+    if (p.enAttente) return p.propre === null ? `reprendra la règle de ${nomType(m.parent)}` : "changé, à enregistrer";
     if (!m.parent) return "";
     if (p.propre) return `réglé ici (le parent dit : ${p.heritee})`;
     if (p.imposee) return `🔒 imposé par ${nomType(p.heritee_de)}`;
@@ -110,10 +144,10 @@
   {/if}
 
   <div class="modele-et-encart">
-  <aside class="encart-modele" aria-label="Encart des fiches">
-    <div class="encart-titre">Encart</div>
+  <aside class="encart-modele" class:en-attente={vue.encart.enAttente} aria-label="Encart des fiches">
+    <div class="encart-titre">Encart{#if vue.encart.enAttente} <span class="marque-attente">à enregistrer</span>{/if}</div>
     <p class="discret encart-origine">
-      {#if m.encart.herite_de}Celui de « {nomType(m.encart.herite_de)} » : le changer ici en fait un propre à ce modèle.
+      {#if vue.encart.herite_de}Celui de « {nomType(vue.encart.herite_de)} »{vue.encart.enAttente ? "" : " : le changer ici en fait un propre à ce modèle"}.
       {:else if m.parent}Propre à ce modèle.
         <button class="lien" disabled={envoi} onclick={() => reglerEncart(null)} title={`Reprendre l'encart de « ${nomType(m.parent)} »`}>↺ Reprendre celui du parent</button>
       {:else}Les fiches de ce modèle et de ses sous-modèles l'affichent en haut à droite.{/if}
@@ -172,13 +206,17 @@
       {/if}
       {#each visibles as p (p.lien)}
         <div class="ligne-propriete" class:heritee={!!m.parent && !p.propre} class:glissee={glisse?.lien === p.lien}
+             class:en-attente={p.enAttente}
              draggable={!envoi} role="listitem"
              title={p.imposee ? `Imposé par « ${nomType(p.heritee_de)} » : ne peut aller que vers un bloc plus strict` : "Glisser vers un autre bloc"}
              ondragstart={(e) => { glisse = p; e.dataTransfer.effectAllowed = "move"; }}
              ondragend={() => { glisse = null; survol = null; }}>
           <span class="nom"><span class="poignee">⠿</span>{p.libelle}{#if p.precision}&nbsp;<span class="discret">({p.precision})</span>{/if}</span>
           <span class="origine">{origine(p)}
-            {#if p.propre && m.parent && !p.imposee}
+            {#if p.enAttente}
+              <button class="lien" disabled={envoi} onclick={() => regler(p, p.propre_enregistree)}
+                      title="Annuler ce changement (garder la règle enregistrée)">↶</button>
+            {:else if p.propre && m.parent && !p.imposee}
               <button class="lien" disabled={envoi} onclick={() => regler(p, null)}
                       title={`Revenir à la règle de « ${nomType(m.parent)} » (${p.heritee})`}>↺</button>
             {/if}
@@ -191,7 +229,9 @@
                    onchange={() => reglerEncart(basculerEncart(encart, p))} />
           </span>
           <span>
-            {#if p.defauts}
+            {#if p.defauts && p.estime}
+              <span class="alerte discret" title="Estimation : la liste et le compte exact viennent après « Enregistrer »">⚠ ~{nombre(p.defauts)} en défaut</span>
+            {:else if p.defauts}
               <button class="lien alerte" onclick={() => basculer(p)}>⚠ {nombre(p.defauts)} en défaut {ouverts[p.lien] ? "▾" : "▸"}</button>
             {/if}
           </span>
@@ -237,5 +277,12 @@
     {/if}
   </div>
   </div>
+  </div>
+
+  <!-- toujours visible en bas de l'écran : rien n'est écrit avant « Enregistrer » (comme pour les fiches) -->
+  <div class="barre-edition barre-modele" class:a-enregistrer={nAttente > 0}>
+    <span class="discret" class:erreur={!!erreur && nAttente > 0}>{#if envoi}Enregistrement…{:else if erreur && nAttente}Pas enregistré : {erreur}{:else if nAttente}À enregistrer : {resumeAttente(attente).join(", ")}{:else if message}{message}{:else}Aucun changement pour l'instant{/if}</span>
+    <button class="principal" disabled={!nAttente || envoi} onclick={enregistrer}>Enregistrer</button>
+    <button disabled={!nAttente || envoi} onclick={annuler}>Annuler</button>
   </div>
 {/if}

@@ -87,3 +87,70 @@ export function deplacerEncart(lignes, de, vers) {
 
 // Ce que l'API attend : les clés dans l'ordre, avec le libellé choisi.
 export const lignesAEnvoyer = (lignes) => lignes.map((l) => ({ cle: l.cle, libelle: l.libelle }));
+
+// --- Changements en attente (rien n'est écrit avant « Enregistrer ») -------------------------------------
+// ``attente`` : { regles: {propriété: règle, ou null pour reprendre celle du parent}, encart: undefined (pas
+// touché) | null (reprendre celui du parent) | [lignes] }. Le modèle reçu du serveur reste tel quel ; l'écran
+// montre ``appliquerAttente(m, attente)`` : chaque glisser ou case cochée est donc immédiat, sans appel.
+export const attenteVide = () => ({ regles: {}, encart: undefined });
+
+// Fiches qui seraient en défaut avec cette règle (estimation : sans compter les règles des sous-modèles).
+export function defautsEstimes(p, regle) {
+  if (regle === "interdit") return p.fiches;
+  if (regle === "obligatoire") return p.sans ?? 0;
+  return 0;
+}
+
+const memesLignes = (a, b) => a.length === b.length
+  && a.every((l, i) => l.cle === b[i].cle && l.libelle === b[i].libelle && (l.details ?? null) === (b[i].details ?? null));
+
+export function appliquerAttente(m, attente) {
+  if (!m) return m;
+  const liens = m.liens.map((p) => {
+    const base = { ...p, propre_enregistree: p.propre ?? null };
+    if (!(p.lien in attente.regles)) return base;
+    const propre = attente.regles[p.lien];
+    const regle = propre ?? (m.parent ? p.heritee : "facultatif");
+    return { ...base, regle, propre, enAttente: true, defauts: defautsEstimes(p, regle), estime: true };
+  });
+  let encart = m.encart;
+  if (attente.encart === null && m.encart.du_parent) {
+    encart = { ...m.encart, lignes: m.encart.du_parent.lignes, propre: false, herite_de: m.encart.du_parent.herite_de ?? m.parent, enAttente: true };
+  } else if (attente.encart) {
+    encart = { ...m.encart, lignes: attente.encart, propre: true, herite_de: null, enAttente: true };
+  }
+  return { ...m, liens, encart };
+}
+
+// Noter une règle : revenir à ce qui est enregistré retire le changement (rien à enregistrer).
+export function noterRegle(attente, p, regle) {
+  const regles = { ...attente.regles };
+  if ((regle ?? null) === (p.propre_enregistree ?? null)) delete regles[p.lien];
+  else regles[p.lien] = regle ?? null;
+  return { ...attente, regles };
+}
+
+// Noter l'encart (lignes, ou null : celui du parent) ; identique à l'enregistré : plus rien en attente.
+export function noterEncart(attente, encartEnregistre, lignes) {
+  const pareil = lignes === null ? !encartEnregistre.propre
+    : encartEnregistre.propre && memesLignes(lignes, encartEnregistre.lignes);
+  return { ...attente, encart: pareil ? undefined : lignes };
+}
+
+export const nombreEnAttente = (attente) => Object.keys(attente.regles).length + (attente.encart !== undefined ? 1 : 0);
+
+// Ce qui attend « Enregistrer », en clair (barre du bas) : « 2 règles, l'encart ».
+export function resumeAttente(attente) {
+  const r = [];
+  const n = Object.keys(attente.regles).length;
+  if (n) r.push(`${n} règle${n > 1 ? "s" : ""}`);
+  if (attente.encart !== undefined) r.push("l'encart");
+  return r;
+}
+
+// Ce que l'API attend à « Enregistrer » : l'encart n'est envoyé que s'il a changé.
+export function corpsEnregistrement(attente) {
+  const corps = { regles: attente.regles };
+  if (attente.encart !== undefined) corps.encart = attente.encart === null ? null : lignesAEnvoyer(attente.encart);
+  return corps;
+}

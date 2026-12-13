@@ -540,15 +540,25 @@ def encart_du_modele(cx: sqlite3.Connection, type_code: str) -> dict:
     d'où il vient (``herite_de`` : code du modèle parent qui le définit, None s'il est propre au modèle)."""
     tid = _type_id(cx, type_code)
     types = _types(cx)
+
+    def lignes_de(entrees):
+        lignes = []
+        for e in entrees:
+            cle = cle_entree(e)
+            if cle:
+                nom = libelle_propriete(cx, cle)
+                lignes.append({"cle": cle, "libelle": e.get("libelle") or nom, "propriete": nom})
+        return lignes
+
     entrees, ou = encart_effectif(cx, tid)
-    lignes = []
-    for e in entrees:
-        cle = cle_entree(e)
-        if cle:
-            nom = libelle_propriete(cx, cle)
-            lignes.append({"cle": cle, "libelle": e.get("libelle") or nom, "propriete": nom})
-    return {"lignes": lignes, "propre": ou == tid, "herite_de": types[ou]["code"] if ou and ou != tid else None,
-            "calculees": [{"cle": SORTE + k, "libelle": v} for k, v in LIGNES_CALCULEES.items()]}
+    res = {"lignes": lignes_de(entrees), "propre": ou == tid,
+           "herite_de": types[ou]["code"] if ou and ou != tid else None,
+           "calculees": [{"cle": SORTE + k, "libelle": v} for k, v in LIGNES_CALCULEES.items()]}
+    parent = types[tid]["parent"]
+    if parent:  # ce que « Reprendre celui du parent » donnerait, pour le montrer avant « Enregistrer »
+        entrees_p, ou_p = encart_effectif(cx, parent)
+        res["du_parent"] = {"lignes": lignes_de(entrees_p), "herite_de": types[ou_p]["code"] if ou_p else None}
+    return res
 
 
 def nouvel_encart(cx: sqlite3.Connection, type_id: str, lignes: list) -> list[dict]:
