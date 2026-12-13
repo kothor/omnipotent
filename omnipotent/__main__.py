@@ -314,7 +314,8 @@ def _interface(a) -> int:
 
 COMMANDES_EDITION = {"chercher", "lire", "types", "champs", "types-relation", "termes", "historique",
                      "creer", "modifier", "lier", "delier", "supprimer", "restaurer", "corbeille",
-                     "calendriers", "calendrier", "date", "recalculer", "titrer-sources", "joindre", "detacher"}
+                     "calendriers", "calendrier", "date", "recalculer", "reciproques", "titrer-sources", "joindre",
+                     "detacher"}
 
 
 def _commandes_edition(sous) -> None:
@@ -386,6 +387,7 @@ def _commandes_edition(sous) -> None:
     c.add_argument("objet")
     c.add_argument("chemin", help="tel que « lire » l'affiche (fichier:ab/…)")
     c.add_argument("--auteur", default="Claude")
+    ajouter("reciproques", "fiches liées dans les deux sens par un lien qui ne va que dans un sens (Membres…)")
     ajouter("recalculer", "recalculer les liens calculés (lieu de naissance, lieu de mort…)").add_argument(
         "--auteur", default="Claude")
     c = ajouter("titrer-sources", "sources web nommées par leur adresse : titre lisible déduit de l'adresse")
@@ -447,6 +449,10 @@ def _edition(a) -> int:
                           + (f" / inverse « {t['libelle_inverse']} »" if t["libelle_inverse"] else "")
                           + (" (symétrique)" if t["symetrique"] else "") + f" — {t['usages']} liens"
                           for t in sortie if t["usages"] or not a.pour)
+    elif a.commande == "reciproques":
+        sortie = ed.reciproques(cx)
+        texte = "\n".join(f"{p['libelle']} : « {p['a']['nom']} » ↔ « {p['b']['nom']} »  ({p['a']['id']} {p['b']['id']})"
+                          for p in sortie) + f"\n{len(sortie)} paire(s) à corriger." if sortie else "Aucune paire à corriger."
     elif a.commande == "termes":
         sortie = ed.lister_termes(cx, a.axe)
         texte = "\n".join(sortie) or "Aucun terme (axes : categories-notion, sorte…)."

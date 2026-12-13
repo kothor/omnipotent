@@ -817,6 +817,17 @@ def lister_types_relation(cx: sqlite3.Connection, pour: str | None = None, entra
     return liste
 
 
+def reciproques(cx: sqlite3.Connection) -> list[dict]:
+    """Paires de fiches liées dans les deux sens par un lien à sens unique strict (``sans_reciproque``) :
+    à corriger, la saisie refusant désormais d'en créer (voir ``Edition.lier``)."""
+    return [{"lien": r[0], "libelle": r[1], "a": {"id": r[2], "nom": nom_principal(cx, r[2])},
+             "b": {"id": r[3], "nom": nom_principal(cx, r[3])}} for r in cx.execute(
+        "SELECT t.code, t.libelle, r.source_id, r.cible_id FROM relation r "
+        "JOIN type_relation t ON t.id = r.type_relation_id AND t.sans_reciproque "
+        "JOIN relation q ON q.type_relation_id = r.type_relation_id AND q.source_id = r.cible_id "
+        "AND q.cible_id = r.source_id WHERE r.source_id < r.cible_id ORDER BY t.code, r.source_id, r.cible_id")]
+
+
 def _cibles_par_type_relation(cx: sqlite3.Connection, types_ici: list[str],
                               entrants: bool = False) -> dict[str, list[dict]]:
     """Pour les fiches de ces types : vers quels types (racines) mène chaque type de relation, et combien.
@@ -988,6 +999,22 @@ class Edition:
             "INSERT INTO recherche (objet_id, noms, note) SELECT ?, "
             "(SELECT group_concat(texte, ' ') FROM nom WHERE objet_id=?), "
             "coalesce((SELECT markdown FROM note WHERE objet_id=?), '')", (o, o, o))
+
+    def _pas_reciproque(self, tr: str, s: str, c: str) -> None:
+        """Lien à sens unique strict (``type_relation.sans_reciproque``) : refuse B → A quand A → B existe."""
+        libelle, inverse, strict = self.cx.execute(
+            "SELECT libelle, libelle_inverse, sans_reciproque FROM type_relation WHERE id=?", (tr,)).fetchone()
+        if not strict:
+            return
+        if s == c:
+            raise ErreurEdition(f"une fiche ne peut pas se lier à elle-même par « {libelle} »")
+        if self.cx.execute("SELECT 1 FROM relation WHERE type_relation_id=? AND source_id=? AND cible_id=?",
+                           (tr, c, s)).fetchone():
+            ns, nc = nom_principal(self.cx, s), nom_principal(self.cx, c)
+            raise ErreurEdition(
+                f"lien dans l'autre sens déjà présent : « {nc} » a « {ns} » dans « {libelle} »"
+                + (f" (« {ns} » : {inverse} « {nc} »)" if inverse else "")
+                + f". « {libelle} » ne va que dans un sens : retirer d'abord l'autre lien.")
 
     def _pas_calcule(self, tr: str) -> None:
         r = self.cx.execute("SELECT libelle, calcul FROM type_relation WHERE id=?", (tr,)).fetchone()
@@ -1255,6 +1282,7 @@ class Edition:
             if self.cx.execute("SELECT 1 FROM relation WHERE type_relation_id=? AND source_id=? AND cible_id=?",
                                (tr, s, c)).fetchone():
                 raise ErreurEdition("ce lien existe déjà")
+            self._pas_reciproque(tr, s, c)
             avant = self._etat(s)
             ordre = self.cx.execute("SELECT coalesce(max(ordre), -1) + 1 FROM relation WHERE source_id=? "
                                     "AND type_relation_id=?", (s, tr)).fetchone()[0]

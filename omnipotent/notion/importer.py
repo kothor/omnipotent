@@ -90,6 +90,9 @@ CONFIG = {
         "Personnages:Lieu de naissance": ["Personnages:Naissance", "Histoire:Géographie"],
         "Personnages:Lieu de mort": ["Personnages:Mort", "Histoire:Géographie"],
     },
+    # liens qui ne vont que dans un sens : si A → B existe, B → A est refusé (« l'OTAN a pour membres les
+    # États-Unis » exclut « les États-Unis ont pour membre l'OTAN »)
+    "liens_sans_reciproque": ["Factions:Membres"],
     # libellés des liens, à l'endroit et à l'envers (le nom de colonne Notion reste dans le code du lien) ;
     # None garde le libellé lu dans Notion
     "libelles_liens": {
