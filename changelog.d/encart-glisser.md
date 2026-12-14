@@ -1,1 +1,1 @@
-- Modèles : glisser une ligne dans l'encart (demandé par Kothor) : dans ⚙ Modèles, une ligne de propriété se glisse dans le panneau Encart (avant la ligne survolée, ou à la fin), comme si on cochait sa case « Encart » ; le changement attend « Enregistrer ».
+- Modèles : glisser une ligne dans l'encart (demandé par Kothor) : dans ⚙ Modèles, une ligne de propriété se glisse dans le panneau Encart (avant la ligne survolée, ou à la fin), comme si on cochait sa case « Encart », et une ligne de l'encart glissée vers un bloc en sort ; le changement attend « Enregistrer ».

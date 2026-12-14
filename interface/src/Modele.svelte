@@ -11,7 +11,7 @@
   import { api } from "./api.js";
   import { CHOIX, blocs, aAjouter, deposable, dansEncart, basculerEncart, deplacerEncart, attenteVide,
     appliquerAttente, noterRegle, noterEncart, noterLimite, noterMinimum, nombreEnAttente, resumeAttente,
-    corpsEnregistrement, basculerDetail, detailsOrdonnes, entreeEncart, lireLimite, lireMinimum, limiteGrise } from "./modeles.js";
+    corpsEnregistrement, basculerDetail, detailsOrdonnes, entreeEncart, sortieEncart, lireLimite, lireMinimum, limiteGrise } from "./modeles.js";
   import { garder } from "./route.svelte.js";
 
   let { type } = $props();
@@ -305,7 +305,7 @@
         {#each calculees as c (c.cle)}<button class="lien" disabled={envoi} onclick={() => reglerEncart([...encart, { cle: c.cle, libelle: c.libelle }])}>+ {c.libelle}</button>{/each}
       </p>
     {/if}
-    <p class="discret aide-encart">Glisser une ligne pour la déplacer ; cliquer sur son nom pour le changer. On peut aussi y glisser une ligne des blocs.</p>
+    <p class="discret aide-encart">Glisser une ligne pour la déplacer ; cliquer sur son nom pour le changer. On peut aussi y glisser une ligne des blocs, ou l'en sortir en la glissant vers un bloc.</p>
   </aside>
 
   <div class="blocs-modele">
@@ -313,9 +313,11 @@
   {#each CHOIX as regle (regle)}
     {@const visibles = depliees[regle] ? [...groupes[regle], ...groupes.masquees[regle]] : groupes[regle]}
     <section class={"bloc-regle " + regle} class:survol={survol === regle}
-             ondragover={(e) => { if (deposable(glisse, regle)) { e.preventDefault(); survol = regle; } }}
+             ondragover={(e) => { if (deposable(glisse, regle) || glisseEncart >= 0) { e.preventDefault(); survol = regle; } }}
              ondragleave={(e) => { if (!e.currentTarget.contains(e.relatedTarget) && survol === regle) survol = null; }}
-             ondrop={(e) => { e.preventDefault(); const p = glisse; glisse = null; survol = null; if (deposable(p, regle)) regler(p, regle); }}
+             ondrop={(e) => { e.preventDefault(); const p = glisse, de = glisseEncart; glisse = null; survol = null; glisseEncart = -1; cibleEncart = -1;
+               if (de >= 0) reglerEncart(sortieEncart(encart, de));  /* une ligne de l'encart lâchée ici : elle en sort */
+               else if (deposable(p, regle)) regler(p, regle); }}
              role="list">
       <h3>{TITRES[regle]} <span class="discret">{AIDES[regle]}</span></h3>
       {#if visibles.length}
