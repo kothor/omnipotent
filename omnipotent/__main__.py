@@ -21,7 +21,7 @@ Après des modifications : « envoyer "message" » pour les partager.
 
 Corrections en masse (aperçu par défaut, --appliquer pour écrire ; résumé court ; journal TSV dans
 journaux-corrections/) : reclasser, retyper-liens, dedoublonner-liens, supprimer-masse, renommer-type-lien,
-fondre-modeles.
+fondre-modeles, fusionner.
 Filtres communs : --type, --classe, --sauf-classe, --nom, --ids <fichier>, --vides. Exemple :
     python -m omnipotent reclasser "categories-notion:Univers virtuels" --classe "categories-notion:Altercracy"
 
@@ -540,7 +540,7 @@ def _commandes_edition(sous) -> None:
 
 
 COMMANDES_MASSE = {"reclasser", "retyper-liens", "dedoublonner-liens", "supprimer-masse", "renommer-type-lien",
-                   "fondre-modeles"}
+                   "fondre-modeles", "fusionner"}
 
 
 def _commandes_masse(sous) -> None:
@@ -590,6 +590,12 @@ def _commandes_masse(sous) -> None:
     c.add_argument("--sous", metavar="PARENT", help="parent de la cible si elle est créée (défaut : leur parent commun)")
     c.add_argument("--axe", default="sorte", help="axe du classement qui garde l'ancien modèle (défaut : sorte)")
     c.add_argument("--forcer", action="store_true", help="fondre même si des règles des anciens modèles se perdent")
+    c = ajouter("fusionner", "fondre des fiches en double : la gardée reçoit noms, note, liens, sources ; "
+                "l'autre va à la corbeille", filtre=False)
+    c.add_argument("gardee", nargs="?", metavar="GARDEE", help="fiche gardée (identifiant ou nom exact)")
+    c.add_argument("fondues", nargs="*", metavar="FONDUE", help="fiche(s) fondue(s) dans la gardée")
+    c.add_argument("--paires", metavar="FICHIER",
+                   help="paires à fondre : « gardée<TAB>fondue » par ligne (# : commentaire)")
 
 
 def _masse(a) -> int:
@@ -600,7 +606,7 @@ def _masse(a) -> int:
         raise ed.ErreurEdition(f"pas de base {a.base} : lancer d'abord « recuperer »")
     e = ed.Edition(ouvrir(a.base), a.auteur)
     f = None
-    if a.commande not in ("renommer-type-lien", "fondre-modeles"):
+    if a.commande not in ("renommer-type-lien", "fondre-modeles", "fusionner"):
         f = masse.Filtre(a.types, a.classes, a.sauf_classes, a.nom,
                          masse.lire_ids(a.ids) if a.ids else None, a.vides)
     if a.commande == "reclasser":
@@ -611,6 +617,15 @@ def _masse(a) -> int:
         b = masse.dedoublonner(e, a.lien, a.si, f, a.appliquer)
     elif a.commande == "supprimer-masse":
         b = masse.supprimer(e, f, a.appliquer)
+    elif a.commande == "fusionner":
+        paires = masse.lire_paires(a.paires) if a.paires else []
+        if a.gardee:
+            if not a.fondues:
+                raise ed.ErreurEdition("donner la fiche gardée puis la ou les fiches fondues")
+            paires += [(a.gardee, x) for x in a.fondues]
+        if not paires:
+            raise ed.ErreurEdition("donner « GARDEE FONDUE » ou --paires FICHIER")
+        b = masse.fusionner(e, paires, a.appliquer)
     elif a.commande == "fondre-modeles":
         b = masse.fondre_modeles(e, a.anciens, a.dans, a.sous, a.axe, a.forcer, a.appliquer)
     else:

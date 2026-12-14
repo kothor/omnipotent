@@ -1,0 +1,1 @@
+- Fusionner des fiches en double (demandé par Kothor) : nouvelle commande « fusionner » ; la fiche gardée reçoit les autres noms, la note, les liens et les sources de son double, qui part à la corbeille (restaurable).
