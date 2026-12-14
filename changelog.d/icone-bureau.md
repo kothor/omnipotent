@@ -1,0 +1,1 @@
+- Icône du bureau à jour (demandé par Kothor) : la commande « raccourci » donne à l'icône un nom qui change avec le logo et demande à Windows de rafraîchir ses icônes ; le raccourci du bureau prend donc tout de suite le nouveau logo.
