@@ -84,10 +84,14 @@ def main(argv: list[str] | None = None) -> int:
     env.add_argument("message")
     env.add_argument("--auteur", default="Kothor")
     env.add_argument("--massif", action="store_true", help=f"accepter un envoi de plus de {ENVOI_MASSIF} fiches")
+    env.add_argument("--remplacer-tout", action="store_true",
+                     help="laisser la base réécrire des fiches qu'elle n'a pas changées (réimport voulu)")
     syn = sous.add_parser("synchroniser", help="récupérer puis envoyer, message écrit automatiquement")
     syn.add_argument("--message", help="sinon : la liste des fiches changées")
     syn.add_argument("--auteur", default="Kothor")
     syn.add_argument("--massif", action="store_true", help=f"accepter un envoi de plus de {ENVOI_MASSIF} fiches")
+    syn.add_argument("--remplacer-tout", action="store_true",
+                     help="laisser la base réécrire des fiches qu'elle n'a pas changées (réimport voulu)")
     ihm = sous.add_parser("interface", help="ouvrir l'interface dans le navigateur")
     ihm.add_argument("--port", type=int, default=8765)
     ihm.add_argument("--auteur", default="Kothor")
@@ -176,13 +180,18 @@ def main(argv: list[str] | None = None) -> int:
                     print(f"{m['libelle']} depuis {m['depuis']}.")
         elif a.commande == "synchroniser":
             r = synchroniser(a.donnees, a.base, a.auteur, a.message, poste=_poste(a),
-                             maximum=None if a.massif else ENVOI_MASSIF)
+                             maximum=None if a.massif else ENVOI_MASSIF, tout_remplacer=a.remplacer_tout)
             print(("Récupéré. " if r["recupere"] else "") + (f"Envoyé : {r['message']}" if r["envoye"]
                                                               else "Rien à envoyer."))
         elif a.commande == "envoyer":
-            print("Changements envoyés." if envoyer(a.donnees, a.base, a.message, a.auteur, _poste(a),
-                                                     None if a.massif else ENVOI_MASSIF)
-                  else "Aucun changement à envoyer.")
+            bilan: dict = {}
+            if envoyer(a.donnees, a.base, a.message, a.auteur, _poste(a), None if a.massif else ENVOI_MASSIF,
+                       a.remplacer_tout, bilan):
+                print("Changements envoyés. " + bilan["texte"])
+                if bilan["verifie"] is False:
+                    return 1
+            else:
+                print("Aucun changement à envoyer.")
     except (ErreurSynchro, ed.ErreurEdition) as e:
         print(e, file=sys.stderr)
         return 1

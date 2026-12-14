@@ -19,7 +19,7 @@ from pathlib import Path
 
 from omnipotent import fichiers, presence
 from omnipotent.base import ouvrir
-from omnipotent.donnees import CATALOGUES, Progres, _rien, ecrire, lire, mettre_a_jour
+from omnipotent.donnees import CATALOGUES, Progres, _rien, chemin_objet, ecrire, lire, mettre_a_jour
 from omnipotent.processus import lancer
 
 # au-delà, tout relire est plus rapide que de mettre à jour fiche par fiche
@@ -166,6 +166,110 @@ def _ecrire_changes(donnees: Path, base: Path, progres: Progres = _rien) -> None
     cx.close()
 
 
+def _ids_changes(base: Path, dernier: int | None) -> set[str]:
+    """Fiches changées dans la base après le numéro d'historique ``dernier``."""
+    cx = ouvrir(base)
+    ids = {r[0] for r in cx.execute("SELECT DISTINCT ligne_id FROM historique WHERE id > ?", (dernier or 0,))}
+    cx.close()
+    return ids
+
+
+# dossiers que la base réécrit (les fichiers joints et les marques de présence n'en sont pas)
+_DOSSIERS_DE_LA_BASE = ("objets", "catalogues", "historique", "propositions")
+
+
+def _poser_changements(donnees: Path, base: Path, progres: Progres = _rien) -> bool:
+    """Écrit dans le dossier des données (sans enregistrer) ce que la base a de neuf.
+
+    Si le dossier n'est plus sur la version d'où vient la base (il a avancé : ``git checkout origin/main``,
+    envoi d'un autre fil…), réécrire les fiches à partir de la base remettrait les anciennes versions des
+    fiches changées par d'autres. Les changements de la base sont alors écrits sur SA version, puis rejoués
+    par git par-dessus la version actuelle : seules ses propres fiches changent, et si quelqu'un d'autre a
+    changé la même fiche, c'est un conflit (refusé, rien n'est écrasé ni perdu). Renvoie True dans ce cas :
+    la base, elle, reste sur sa version (elle ne contient pas ce que les autres ont changé depuis)."""
+    version, dernier = _lire_repere(base)
+    if (dernier is None or not version or version == _version(donnees)
+            or not _ok(donnees, "cat-file", "-e", f"{version}^{{commit}}")):
+        _ecrire_changes(donnees, base, progres)
+        return False
+    if _changements_hors_fichiers_neufs(donnees):
+        raise ErreurSynchro("Le dossier des données contient des changements pas encore enregistrés : rien n'a "
+                            "été fait (les changements de la base sont gardés).")
+    ids = _ids_changes(base, dernier)
+    retour = _git(donnees, "symbolic-ref", "-q", "--short", "HEAD") if _ok(
+        donnees, "symbolic-ref", "-q", "HEAD") else _version(donnees)
+    commit = ""
+    _git(donnees, "checkout", "-q", "--detach", version)
+    try:
+        cx = ouvrir(base)
+        try:
+            ecrire(cx, donnees, ids, progres)
+        finally:
+            cx.close()
+        _git(donnees, "add", "-A", "--", *_DOSSIERS_DE_LA_BASE)
+        if not _ok(donnees, "diff", "--cached", "--quiet"):
+            _git(donnees, "-c", "user.name=omnipotent", "-c", "user.email=omnipotent@localhost",
+                 "commit", "-q", "-m", "Changements de la base, écrits sur sa version d'origine")
+            commit = _version(donnees)
+    finally:
+        _ok(donnees, "reset", "-q", "--hard")
+        _ok(donnees, "clean", "-fdq", "--", *_DOSSIERS_DE_LA_BASE)
+        _git(donnees, "checkout", "-q", retour)
+    if commit and not _ok(donnees, "cherry-pick", "--no-commit", commit):
+        _ok(donnees, "cherry-pick", "--quit")
+        _ok(donnees, "reset", "-q", "--hard")
+        _ok(donnees, "clean", "-fdq", "--", *_DOSSIERS_DE_LA_BASE)
+        raise ErreurSynchro("Conflit : une fiche changée dans cette base a aussi été changée par quelqu'un d'autre "
+                            "depuis. Rien n'a été écrasé, et les changements restent dans la base ; il faut choisir "
+                            "quelle version garder (demander à Claude).")
+    return True
+
+
+def _apres_enregistrement(donnees: Path, base: Path, sur_l_origine: bool) -> None:
+    """Avance le repère après un enregistrement des changements de la base. Si la base n'était pas sur la
+    version actuelle des données (``sur_l_origine``), elle garde sa version d'origine : la prochaine
+    récupération relira ce que d'autres ont changé depuis, au lieu de croire la base à jour."""
+    _ecrire_repere(donnees, base, _lire_repere(base)[0] if sur_l_origine else None)
+
+
+def _verifier_fiches_attendues(donnees: Path, base: Path, tout_remplacer: bool = False) -> None:
+    """Refuse d'enregistrer des fiches que la base n'a pas changées.
+
+    Garde-fou : réécrire une fiche qu'on n'a pas touchée, c'est remettre l'ancienne version d'une fiche
+    changée par quelqu'un d'autre (base périmée). Rien n'est perdu : les fichiers sont remis comme avant,
+    les changements restent dans la base. ``tout_remplacer`` : voulu (réimport…), on laisse passer."""
+    if tout_remplacer or not base.exists():
+        return
+    _, dernier = _lire_repere(base)
+    if dernier is None:
+        return  # base sans repère (import tout neuf) : elle remplace tout, c'est son rôle
+    attendues = {chemin_objet(donnees, i).relative_to(donnees).as_posix() for i in _ids_changes(base, dernier)}
+    fiches = [c for c in _git(donnees, "diff", "--cached", "--name-only", "--no-renames", "-z", "--", "objets")
+              .split("\0") if c]
+    en_trop = [c for c in fiches if c not in attendues]
+    if not en_trop:
+        return
+    noms = []
+    cx = ouvrir(base)
+    for chemin in en_trop[:5]:
+        try:
+            ident = json.loads((donnees / chemin).read_text(encoding="utf-8"))["objet"]["id"]
+        except (OSError, ValueError, KeyError, TypeError):
+            noms.append(chemin)
+            continue
+        r = cx.execute("SELECT texte FROM nom WHERE objet_id=? ORDER BY sorte != 'principal', id", (ident,)).fetchone()
+        noms.append(r[0] if r else ident)
+    cx.close()
+    _git(donnees, "reset", "-q", "--hard", "HEAD")
+    _ok(donnees, "clean", "-fdq", "--", *_DOSSIERS_DE_LA_BASE)
+    raise ErreurSynchro(
+        f"Refusé : cet envoi réécrirait {len(en_trop)} fiche{'s' if len(en_trop) > 1 else ''} que cette base n'a pas "
+        f"changée{'s' if len(en_trop) > 1 else ''} ({', '.join(noms)}{', …' if len(en_trop) > len(noms) else ''}) : "
+        "la base est sans doute périmée, et cela remettrait d'anciennes versions par-dessus le travail d'autres. "
+        "Rien n'a été envoyé ni perdu ; les changements restent dans la base. Si c'est voulu (base qui doit "
+        "remplacer toutes les données) : --remplacer-tout.")
+
+
 def _lire_repere(base: Path) -> tuple[str, int | None]:
     lignes = _repere(base).read_text(encoding="utf-8").split() if _repere(base).exists() else []
     return (lignes[0] if lignes else ""), (int(lignes[1]) if len(lignes) > 1 else None)
@@ -186,8 +290,9 @@ def _enregistrer_changements_locaux(donnees: Path, base: Path) -> None:
     _, connus = _lire_repere(base)
     if connus is not None and connus == _changements(base):
         return
-    _ecrire_changes(donnees, base)
+    _poser_changements(donnees, base)
     _git(donnees, "add", "-A")
+    _verifier_fiches_attendues(donnees, base)
     if not _ok(donnees, "diff", "--cached", "--quiet"):
         _git(donnees, "-c", "user.name=omnipotent", "-c", "user.email=omnipotent@localhost",
              "commit", "-q", "-m", "Changements locaux pas encore envoyés")
@@ -295,13 +400,18 @@ def _verifier_ampleur(donnees: Path, maximum: int | None) -> None:
 
 
 def envoyer(donnees: str | Path, base: str | Path, message: str, auteur: str = "Kothor",
-            poste: str | None = None, maximum: int | None = None) -> bool:
+            poste: str | None = None, maximum: int | None = None, tout_remplacer: bool = False,
+            bilan: dict | None = None) -> bool:
     """Écrit les fichiers, puis commit et push s'il y a des changements. Renvoie True si envoyé.
     ``poste`` : sa marque de présence, s'il en a une, est remise à l'heure au passage. ``maximum`` : nombre
-    de fiches au-delà duquel l'envoi est refusé (garde-fou de la ligne de commande)."""
+    de fiches au-delà duquel l'envoi est refusé (garde-fou de la ligne de commande). ``tout_remplacer`` : laisser
+    la base réécrire des fiches qu'elle n'a pas changées (voulu : réimport…). ``bilan`` : rempli avec le compte
+    rendu de l'envoi (voir ``bilan_envoi``)."""
     donnees, base = Path(donnees), Path(base)
-    _ecrire_changes(donnees, base)
+    attendues = non_envoyes(base) + len(_fiches_deja_enregistrees(donnees))
+    sur_l_origine = _poser_changements(donnees, base)
     _git(donnees, "add", "-A")
+    _verifier_fiches_attendues(donnees, base, tout_remplacer)
     _verifier_ampleur(donnees, maximum)
     if not _ok(donnees, "diff", "--cached", "--quiet"):  # vrais changements seulement
         if presence.rafraichir(donnees, poste):
@@ -310,14 +420,72 @@ def envoyer(donnees: str | Path, base: str | Path, message: str, auteur: str = "
              "commit", "-q", "-m", message)
     elif not _en_avance(donnees):
         return False
+    distant = _distant_connu(donnees)
     if _a_une_origine(donnees):
         try:
             _git(donnees, "push", "-q", "-u", "origin", _branche(donnees))
         except ErreurSynchro as e:
             raise ErreurSynchro("L'envoi a été refusé : l'autre côté a envoyé des changements entre-temps. "
                                 "Lancer « recuperer », puis « envoyer » à nouveau.\n" + str(e)) from e
-    _ecrire_repere(donnees, base)
+    _apres_enregistrement(donnees, base, sur_l_origine)
+    if bilan is not None:
+        bilan.update(bilan_envoi(donnees, base, distant, attendues))
     return True
+
+
+def _fiches_deja_enregistrees(donnees: Path) -> list[str]:
+    """Fichiers de fiches des enregistrements locaux pas encore envoyés (récupération avec des changements…)."""
+    distant = _distant_connu(donnees)
+    if not distant or not _en_avance(donnees):
+        return []
+    return [c for c in _git(donnees, "diff", "--name-only", "--no-renames", "-z", distant, "HEAD", "--", "objets")
+            .split("\0") if c]
+
+
+def _distant_connu(donnees: Path) -> str:
+    """Dernière version connue du dépôt partagé (avant un envoi) ; vide s'il n'y en a pas."""
+    if not _a_une_origine(donnees) or not _ok(donnees, "symbolic-ref", "-q", "HEAD"):
+        return ""
+    ref = f"origin/{_branche(donnees)}"
+    return _git(donnees, "rev-parse", ref) if _ok(donnees, "rev-parse", "--verify", "-q", ref) else ""
+
+
+def bilan_envoi(donnees: str | Path, base: str | Path, avant: str, attendues: int) -> dict:
+    """Compte rendu d'un envoi, vérifié sur ce qui est parti : fiches touchées depuis la version ``avant``
+    du dépôt partagé (leurs noms, au plus 10), nombre ``attendues`` (fiches changées dans la base), et si le
+    dépôt partagé a bien reçu cette version (``verifie``). ``texte`` : le tout en une phrase."""
+    donnees, base = Path(donnees), Path(base)
+    version = _version(donnees)
+    args = ["diff", "--name-only", "--no-renames", "-z", avant, version, "--", "objets"] if avant else \
+        ["ls-tree", "-r", "--name-only", "-z", version, "--", "objets"]
+    fiches = [c for c in _git(donnees, *args).split("\0") if c]
+    noms = []
+    if fiches and base.exists():
+        cx = ouvrir(base)
+        for chemin in fiches[:10]:
+            try:
+                ident = json.loads(_git(donnees, "show", f"{version}:{chemin}"))["objet"]["id"]
+            except (ErreurSynchro, ValueError, KeyError, TypeError):
+                noms.append(f"{chemin} (effacée)")
+                continue
+            r = cx.execute("SELECT texte FROM nom WHERE objet_id=? ORDER BY sorte != 'principal', id",
+                           (ident,)).fetchone()
+            noms.append(r[0] if r else ident)
+        cx.close()
+    verifie = None
+    if _a_une_origine(donnees):
+        sortie = _git(donnees, "ls-remote", "origin", f"refs/heads/{_branche(donnees)}")
+        verifie = sortie.split()[0] == version if sortie else False
+    n = len(fiches)
+    texte = (f"{n} fiche{'s' if n > 1 else ''} envoyée{'s' if n > 1 else ''} ({attendues} changée"
+             f"{'s' if attendues > 1 else ''} dans la base)")
+    if noms:
+        texte += " : " + ", ".join(noms) + (", …" if n > len(noms) else "")
+    texte += f". Version {version[:10]}"
+    texte += {True: ", bien reçue par le dépôt partagé.", False: " : PAS retrouvée sur le dépôt partagé !",
+              None: " (pas de dépôt partagé)."}[verifie]
+    return {"fiches": n, "attendues": attendues, "noms": noms, "version": version, "verifie": verifie,
+            "texte": texte}
 
 
 def message_automatique(base: str | Path) -> str:
@@ -339,7 +507,8 @@ def message_automatique(base: str | Path) -> str:
 
 
 def enregistrer_localement(donnees: str | Path, base: str | Path, auteur: str = "Kothor", message: str | None = None,
-                           progres: Progres = _rien, poste: str | None = None, maximum: int | None = None) -> bool:
+                           progres: Progres = _rien, poste: str | None = None, maximum: int | None = None,
+                           tout_remplacer: bool = False) -> bool:
     """Enregistre (commit, sans envoi) les changements de la base pas encore envoyés, sous le bon auteur et
     avec le bon message (par défaut, la liste des fiches changées). Renvoie True si un enregistrement a été fait.
     Ensuite, la version actuelle des données contient tout ce que la base a de neuf (copie de sauvegarde…)."""
@@ -349,8 +518,9 @@ def enregistrer_localement(donnees: str | Path, base: str | Path, auteur: str = 
     message = message or message_automatique(base)
     progres("Enregistrement des changements", 0, 0)
     avant = _version(donnees)
-    _ecrire_changes(donnees, base)
+    sur_l_origine = _poser_changements(donnees, base)
     _git(donnees, "add", "-A")
+    _verifier_fiches_attendues(donnees, base, tout_remplacer)
     _verifier_ampleur(donnees, maximum)
     if _ok(donnees, "diff", "--cached", "--quiet"):
         return False
@@ -358,19 +528,21 @@ def enregistrer_localement(donnees: str | Path, base: str | Path, auteur: str = 
         _git(donnees, "add", "-A")
     _git(donnees, "-c", f"user.name={auteur}", "-c", "user.email=omnipotent@localhost",
          "commit", "-q", "-m", message)
-    if _lire_repere(base)[0] == avant:
-        # la base correspond exactement à cette nouvelle version : rien à relire de ce côté
-        _ecrire_repere(donnees, base)
+    if sur_l_origine or _lire_repere(base)[0] == avant:
+        # la base correspond exactement à cette nouvelle version (sauf, si elle était sur une version plus
+        # ancienne, ce que d'autres ont changé depuis, qu'elle relira à la prochaine récupération)
+        _apres_enregistrement(donnees, base, sur_l_origine)
     return True
 
 
 def synchroniser(donnees: str | Path, base: str | Path, auteur: str = "Kothor", message: str | None = None,
-                 progres: Progres = _rien, poste: str | None = None, maximum: int | None = None) -> dict:
+                 progres: Progres = _rien, poste: str | None = None, maximum: int | None = None,
+                 tout_remplacer: bool = False) -> dict:
     """Récupère puis envoie, en une fois : ce que fait le bouton « Synchroniser » (et la sauvegarde
     automatique). Le message, s'il n'est pas donné, est écrit à partir des fiches changées."""
     donnees, base = Path(donnees), Path(base)
     message = message or message_automatique(base) if base.exists() else (message or "Synchronisation")
-    enregistrer_localement(donnees, base, auteur, message, progres, poste, maximum)
+    enregistrer_localement(donnees, base, auteur, message, progres, poste, maximum, tout_remplacer)
     for essai in range(2):
         recupere = recuperer(donnees, base, progres)
         if not _en_avance(donnees) or not _a_une_origine(donnees):
