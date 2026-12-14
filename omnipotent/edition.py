@@ -1723,6 +1723,33 @@ class Edition:
             return touchees
         return self._transaction(faire)
 
+    def supprimer_type_relation(self, code: str) -> dict:
+        """Retire du catalogue un type de lien qui ne sert à aucun lien (même sur une fiche à la corbeille), ni
+        dans l'encart d'un modèle. Ses règles de modèles (obligatoire, interdit, « au plus N ») partent avec lui.
+        Renvoie {"id", "regles"} (nombre de règles retirées)."""
+        def faire() -> dict:
+            r = self.cx.execute("SELECT id, code FROM type_relation WHERE code = ? COLLATE NOCASE",
+                                (code.strip().removeprefix(INVERSE),)).fetchone()
+            if not r:
+                raise ErreurEdition(f"type de lien inconnu : « {code} » (liste : « types-relation »)")
+            tid, code_ = r
+            n = self.cx.execute("SELECT count(*) FROM relation WHERE type_relation_id=?", (tid,)).fetchone()[0]
+            if n:
+                raise ErreurEdition(f"« {code_} » sert encore à {n} lien(s) : les retirer ou les retyper d'abord "
+                                    f"(« delier {code_} » + filtre, « retyper {code_} AUTRE »)")
+            encarts = [x[0] for x in self.cx.execute(
+                "SELECT t.code FROM type t WHERE t.encart IS NOT NULL AND (instr(t.encart, ?) OR instr(t.encart, ?))",
+                (f'"{code_}"', f'"{INVERSE}{code_}"'))]
+            if encarts:
+                raise ErreurEdition(f"« {code_} » est dans l'encart de : {', '.join(encarts)} (l'en retirer d'abord)")
+            regles = self.cx.execute("DELETE FROM regle_lien WHERE type_relation_id=?", (tid,)).rowcount
+            regles += self.cx.execute("DELETE FROM limite_propriete WHERE nature='lien' AND code IN (?, ?)",
+                                      (tid, code_)).rowcount
+            self.cx.execute("DELETE FROM type_relation_admis WHERE type_relation_id=?", (tid,))
+            self.cx.execute("DELETE FROM type_relation WHERE id=?", (tid,))
+            return {"id": tid, "regles": regles}
+        return self._transaction(faire)
+
     def creer_type_relation(self, code: str, libelle: str, inverse: str | None = None, symetrique: bool = False,
                             sans_reciproque: bool = False, role: str | None = None) -> str:
         """Nouveau type de lien, rangé dans le catalogue (catalogues/type_relation.jsonl). ``inverse`` : son nom

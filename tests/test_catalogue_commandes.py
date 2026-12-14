@@ -64,3 +64,16 @@ def test_les_anciennes_commandes_du_catalogue_ont_disparu(chemin):
     aide = _cli(chemin, "-h")
     for ancienne in ("nouveau-terme", "nouveau-lien", "renommer-type-lien", "fondre-modeles"):
         assert ancienne not in aide
+
+
+def test_type_lien_supprimer_seulement_s_il_ne_sert_pas(chemin):
+    _cli(chemin, "type-lien", "Essai:Vide", "--creer", "Vide de", "--inverse", "Vides")
+    _cli(chemin, "modele", "Faction", "--regle", "Essai:Vide=interdit")
+    sortie = _cli(chemin, "type-lien", "Essai:Vide", "--supprimer")
+    assert "retiré du catalogue" in sortie and "1 règle(s)" in sortie
+    cx = ouvrir(chemin)
+    assert not cx.execute("SELECT 1 FROM type_relation WHERE code='Essai:Vide'").fetchone()
+    assert not cx.execute("SELECT 1 FROM regle_lien WHERE type_relation_id='rel:Essai:Vide'").fetchone()
+    cx.close()
+    assert "sert encore à 4 lien(s)" in _cli(chemin, "type-lien", "Factions:Scission de", "--supprimer", ok=False)
+    assert "inconnu" in _cli(chemin, "type-lien", "Essai:Vide", "--supprimer", ok=False)

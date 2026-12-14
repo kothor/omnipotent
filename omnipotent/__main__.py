@@ -480,11 +480,14 @@ def _commandes_edition(sous) -> None:
     c.add_argument("--doublons", action="store_true",
                    help="fondre les liens en double (même type, mêmes fiches) : sources et dates gardées")
     _options_masse(c)
-    c = ajouter("type-lien", "créer un type de lien (--creer), ou changer ses noms (catalogue)")
+    c = ajouter("type-lien", "créer un type de lien (--creer), changer ses noms, ou le retirer s'il ne sert pas "
+                "(--supprimer) (catalogue)")
     c.add_argument("code", help="identifiant du type de lien, ex. « Empire colonial »")
     c.add_argument("--creer", metavar="LIBELLE", help="le créer, avec ce nom vu depuis la source, ex. « Empire "
                    "colonial de »")
     c.add_argument("--libelle", help="nouveau nom vu depuis la fiche qui porte le lien")
+    c.add_argument("--supprimer", action="store_true",
+                   help="le retirer du catalogue (seulement s'il ne sert à aucun lien ; ses règles partent avec lui)")
     c.add_argument("--inverse", help="nom vu depuis la cible, ex. « Empire colonial »")
     c.add_argument("--symetrique", action="store_true", help="se lit pareil dans les deux sens")
     c.add_argument("--sans-reciproque", action="store_true", help="refuser le même lien dans l'autre sens")
@@ -981,7 +984,14 @@ def _edition(a) -> int:
             texte = f"Calendrier enregistré : {o}"
         elif a.commande == "type-lien":
             from omnipotent import masse
-            if a.creer:
+            if a.supprimer:
+                if a.creer or a.libelle or a.inverse or a.symetrique or a.sans_reciproque or a.role:
+                    raise ed.ErreurEdition("--supprimer s'emploie seul")
+                r = e.supprimer_type_relation(a.code)
+                o = r["id"]
+                texte = f"Type de lien retiré du catalogue : {o}" + (
+                    f" ({r['regles']} règle(s) de modèles retirée(s))" if r["regles"] else "") + " (à envoyer)"
+            elif a.creer:
                 if a.libelle:
                     raise ed.ErreurEdition("--creer donne déjà le nom vu depuis la source (pas de --libelle)")
                 o = e.creer_type_relation(a.code, a.creer, a.inverse, a.symetrique, a.sans_reciproque, a.role)
