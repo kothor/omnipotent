@@ -228,7 +228,7 @@ def _copies(a) -> int:
     return 0
 
 
-MODIFIENT = {"creer", "modifier", "lier", "delier", "supprimer", "restaurer", "pastille", "calendrier",
+MODIFIENT = {"creer", "modifier", "citation", "lier", "delier", "supprimer", "restaurer", "pastille", "calendrier",
              "joindre", "detacher", "nouveau-lien", "nouveau-terme", "nouveau-champ", "retyper"}
 
 
@@ -376,7 +376,7 @@ def _interface(a) -> int:
 
 
 COMMANDES_EDITION = {"chercher", "lire", "types", "champs", "types-relation", "termes", "historique",
-                     "creer", "modifier", "lier", "delier", "supprimer", "restaurer", "corbeille",
+                     "creer", "modifier", "citation", "lier", "delier", "supprimer", "restaurer", "corbeille",
                      "calendriers", "calendrier", "date", "recalculer", "reciproques", "titrer-sources", "joindre",
                      "nouveau-lien", "nouveau-terme", "nouveau-champ", "retyper",
                      "detacher", "modele", "divergence", "symetriser"}
@@ -429,6 +429,13 @@ def _commandes_edition(sous) -> None:
     c.add_argument("--retirer-champ", action="append", default=[])
     c.add_argument("--declasser", action="append", default=[], metavar="AXE:TERME")
     contenu(c)
+    c = ajouter("citation", "changer une citation d'une fiche (localisation, extrait, traduction, commentaire)")
+    c.add_argument("objet")
+    c.add_argument("rang", type=int, help="numéro de la citation dans la fiche (1 = la première, comme « lire »)")
+    for champ in ed.Edition.CHAMPS_CITATION:
+        c.add_argument(f"--{champ}", help="nouveau texte (vide : l'effacer)")
+    c.add_argument("--ajout-commentaire", help="ajoute ce texte à la fin du commentaire")
+    c.add_argument("--auteur", default="Claude")
     for nom, aide in (("lier", "ajouter une relation"), ("delier", "retirer une relation")):
         c = ajouter(nom, aide, ecriture=(nom == "lier"))
         c.add_argument("source")
@@ -883,6 +890,10 @@ def _edition(a) -> int:
             fiches = e.retyper(a.source, a.ancien, a.cible, a.nouveau)
             o = fiches[-1]
             texte = "Lien changé (fiches : " + ", ".join(fiches) + ")"
+        elif a.commande == "citation":
+            o = e.modifier_citation(a.objet, a.rang, a.ajout_commentaire,
+                                    **{k: getattr(a, k) for k in ed.Edition.CHAMPS_CITATION})
+            texte = f"Citation n° {a.rang} modifiée (sur {o})"
         elif a.commande == "lier":
             o = e.lier(a.source, a.relation, a.cible, a.sources, a.extrait)
             texte = f"Lien ajouté (sur {o})"

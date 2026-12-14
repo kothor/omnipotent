@@ -1,0 +1,1 @@
+- Corriger une citation (demandé par Kothor) : nouvelle commande `citation FICHE N` pour changer le commentaire, la localisation, l'extrait ou la traduction d'une source déjà citée sur une fiche, avec historique. Sert à recopier le détail des sources perdu à l'import Notion (sections lues, adresses secondaires).
