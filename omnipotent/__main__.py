@@ -19,6 +19,11 @@ Exemples :
     python -m omnipotent lier <id> "Membres" <id>
 Après des modifications : « envoyer "message" » pour les partager.
 
+Corrections en masse (aperçu par défaut, --appliquer pour écrire ; résumé court ; journal TSV dans
+journaux-corrections/) : reclasser, retyper-liens, dedoublonner-liens, supprimer-masse, renommer-type-lien.
+Filtres communs : --type, --classe, --sauf-classe, --nom, --ids <fichier>, --vides. Exemple :
+    python -m omnipotent reclasser "categories-notion:Univers virtuels" --classe "categories-notion:Altercracy"
+
 Copies de sauvegarde datées (dossier omnipotent-copies, à côté des données ; une par jour à l'ouverture
 de l'interface) : copie, copies (liste), restaurer-copie <nom>.
 
@@ -105,14 +110,18 @@ def main(argv: list[str] | None = None) -> int:
     rac = sous.add_parser("raccourci", help="Windows : raccourci « omnipotent » avec le logo")
     rac.add_argument("--sans-bureau", action="store_true", help="seulement dans le dossier d'omnipotent")
     _commandes_edition(sous)
+    _commandes_masse(sous)
     a = p.parse_args(argv)
     try:
-        if a.commande in MODIFIENT | {"envoyer", "synchroniser", "restaurer-copie"}:
+        if a.commande in MODIFIENT | {"envoyer", "synchroniser", "restaurer-copie"} or (
+                a.commande in COMMANDES_MASSE and a.appliquer):
             _avertir_si_occupe(a)
         if a.commande == "presence":
             return _presence(a)
         if a.commande in COMMANDES_EDITION:
             return _edition(a)
+        if a.commande in COMMANDES_MASSE:
+            return _masse(a)
         if a.commande == "interface":
             return _interface(a)
         if a.commande == "organiser":
@@ -486,6 +495,84 @@ def _commandes_edition(sous) -> None:
     c = ajouter("divergence", "fiches qui existaient à la divergence d'une ligne temporelle (calculé par les dates), "
                 "comparées au tag « Divergence : … »")
     c.add_argument("ligne", nargs="?", help="ligne temporelle (ex. Thanarchy) ; sans : les lignes connues")
+
+
+COMMANDES_MASSE = {"reclasser", "retyper-liens", "dedoublonner-liens", "supprimer-masse", "renommer-type-lien"}
+
+
+def _commandes_masse(sous) -> None:
+    """Corrections en masse (omnipotent/masse.py) : options communes, puis celles de chaque commande."""
+    def ajouter(nom: str, aide: str, filtre: bool = True) -> argparse.ArgumentParser:
+        c = sous.add_parser(nom, help=aide)
+        c.add_argument("--appliquer", action="store_true", help="écrire (sinon : aperçu, rien n'est écrit)")
+        c.add_argument("--auteur", default="Claude")
+        c.add_argument("--json", action="store_true", help="bilan en JSON")
+        c.add_argument("--exemples", type=int, default=5, metavar="N", help="noms de fiches montrés (défaut : 5)")
+        c.add_argument("--journal", default=str(RACINE / "journaux-corrections"), metavar="DOSSIER",
+                       help="dossier du journal TSV (une ligne par changement) ; « - » : pas de journal")
+        if filtre:
+            g = c.add_argument_group("filtre (fiches visées ; pour les liens : la fiche qui porte le lien)")
+            g.add_argument("--type", dest="types", action="append", default=[], metavar="CODE",
+                           help="type, sous-types compris (répétable)")
+            g.add_argument("--classe", dest="classes", action="append", default=[], metavar="AXE:TERME",
+                           help="classée ainsi (répétable : toutes)")
+            g.add_argument("--sauf-classe", dest="sauf_classes", action="append", default=[], metavar="AXE:TERME")
+            g.add_argument("--nom", help="un des noms contient ce texte (majuscules indifférentes)")
+            g.add_argument("--ids", metavar="FICHIER",
+                           help="identifiants, un par ligne (ou 1re colonne d'un TSV, ex. un journal)")
+            g.add_argument("--vides", action="store_true", help="ni note, ni champ, ni lien")
+        return c
+
+    c = ajouter("reclasser", "retirer un classement (tag) des fiches, ou le remplacer (--par)")
+    c.add_argument("ancien", metavar="AXE:TERME")
+    c.add_argument("--par", metavar="AXE:TERME", help="classement mis à la place (sinon : retiré)")
+    c = ajouter("retyper-liens", "changer le type de tous les liens d'un type (dates et sources gardées)")
+    c.add_argument("ancien", help="type actuel (code, libellé ou libellé inverse)")
+    c.add_argument("nouveau", help="nouveau type ; « ~code » : les liens sont aussi retournés")
+    c = ajouter("dedoublonner-liens", "fondre les liens en double ; avec --si : retirer ceux qu'un autre lien double")
+    c.add_argument("lien", nargs="?", help="type de lien (sans : tous les types)")
+    c.add_argument("--si", action="append", default=[], metavar="TYPE",
+                   help="retirer le lien quand ce lien-là relie déjà les mêmes fiches (« ~code » : dans l'autre "
+                        "sens ; répétable)")
+    ajouter("supprimer-masse", "mettre à la corbeille les fiches d'un filtre (restaurables)")
+    c = ajouter("renommer-type-lien", "changer le nom d'un type de lien (catalogue)", filtre=False)
+    c.add_argument("lien", help="code du type de lien")
+    c.add_argument("--libelle", help="nom vu depuis la fiche qui porte le lien")
+    c.add_argument("--inverse", help="nom vu depuis l'autre fiche")
+
+
+def _masse(a) -> int:
+    from datetime import datetime
+
+    from omnipotent import masse
+    if not Path(a.base).exists():
+        raise ed.ErreurEdition(f"pas de base {a.base} : lancer d'abord « recuperer »")
+    e = ed.Edition(ouvrir(a.base), a.auteur)
+    f = None
+    if a.commande != "renommer-type-lien":
+        f = masse.Filtre(a.types, a.classes, a.sauf_classes, a.nom,
+                         masse.lire_ids(a.ids) if a.ids else None, a.vides)
+    if a.commande == "reclasser":
+        b = masse.reclasser(e, a.ancien, a.par, f, a.appliquer)
+    elif a.commande == "retyper-liens":
+        b = masse.retyper_liens(e, a.ancien, a.nouveau, f, a.appliquer)
+    elif a.commande == "dedoublonner-liens":
+        b = masse.dedoublonner(e, a.lien, a.si, f, a.appliquer)
+    elif a.commande == "supprimer-masse":
+        b = masse.supprimer(e, f, a.appliquer)
+    else:
+        b = masse.renommer_type_lien(e, a.lien, a.libelle, a.inverse, a.appliquer)
+    journal = None
+    if a.journal != "-" and (b.lignes or b.refus):
+        journal = masse.ecrire_journal(b, Path(a.journal), datetime.now().astimezone().strftime("%Y-%m-%d_%H%M%S"))
+    if a.json:
+        print(json.dumps(b.en_dict() | {"journal": str(journal) if journal else None}, ensure_ascii=False))
+    else:
+        print(b.resume(a.exemples) + (f"\nJournal : {journal}" if journal else ""))
+        if a.appliquer and b.compte:
+            print("Pour partager : python -m omnipotent envoyer \"<message>\" --auteur Claude"
+                  + (" --massif" if b.fiches > 500 else ""))
+    return 0
 
 
 def _note(a) -> str | None:

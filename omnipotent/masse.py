@@ -1,0 +1,487 @@
+"""Corrections en masse, toutes faites, pour la ligne de commande (Claude dans le cloud surtout).
+
+Elles remplacent les petits scripts écrits à la main pour chaque correction de données :
+
+- ``reclasser``         retirer un classement (tag) de toutes les fiches, ou le remplacer par un autre ;
+- ``retyper_liens``     changer le type de tous les liens d'un type (en gardant dates et sources) ;
+- ``dedoublonner``      fondre les liens en double (même type, mêmes fiches) ou retirer ceux d'un type
+                        quand un autre lien relie déjà les mêmes fiches ;
+- ``supprimer``         mettre à la corbeille les fiches d'un filtre (restaurables) ;
+- ``renommer_type_lien`` changer le nom d'un type de lien (catalogue).
+
+Toutes suivent les mêmes règles :
+
+- un **filtre** de fiches commun (``Filtre`` : type, classement, nom, liste d'identifiants, fiches vides) ;
+  pour les liens, il porte sur la fiche qui porte le lien (sa source) ;
+- **aperçu par défaut** : rien n'est écrit tant que ``appliquer`` n'est pas vrai ;
+- tout ou rien : les changements sont faits dans une seule transaction ;
+- passage par ``Edition`` : une ligne d'historique par fiche changée (donc envoyée par ``envoyer``),
+  liens calculés remis à jour, règles des modèles respectées (une fiche refusée est sautée et comptée) ;
+- un **bilan** (``Bilan``) : un résumé court, et un journal ligne à ligne (fichier TSV) des fiches touchées.
+"""
+
+import csv
+import io
+import sqlite3
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from omnipotent import calculs, modeles
+from omnipotent.edition import (
+    INVERSE,
+    Edition,
+    ErreurEdition,
+    _sous_types,
+    nom_principal,
+    resoudre,
+    resoudre_type,
+    type_de,
+)
+
+# colonnes de date d'un lien : reprises sur le lien gardé quand il n'en a pas
+_DATES = ("debut_giga", "debut_reste", "debut_precision", "debut_horloge",
+          "fin_giga", "fin_reste", "fin_precision", "fin_horloge",
+          "evenement_debut_id", "evenement_fin_id", "selon_id", "statut_canonique")
+
+
+@dataclass
+class Bilan:
+    """Ce qu'une correction a fait (ou ferait, en aperçu)."""
+    commande: str
+    description: str
+    applique: bool
+    lignes: list[tuple[str, str, str, str]] = field(default_factory=list)  # (id, nom, type, changement)
+    refus: list[tuple[str, str, str, str]] = field(default_factory=list)  # (id, nom, type, raison)
+    compte: int = 0  # éléments changés (liens, classements, fiches) : peut dépasser le nombre de fiches
+
+    def noter(self, cx: sqlite3.Connection, o: str, changement: str) -> None:
+        self.lignes.append((o, nom_principal(cx, o), type_de(cx, o), changement))
+
+    def refuser(self, cx: sqlite3.Connection, o: str, raison: str) -> None:
+        self.refus.append((o, nom_principal(cx, o), type_de(cx, o), raison))
+
+    @property
+    def fiches(self) -> int:
+        return len({x[0] for x in self.lignes})
+
+    def resume(self, exemples: int = 5) -> str:
+        """Quelques lignes, quelle que soit la taille de la correction."""
+        etat = "fait" if self.applique else "aperçu, rien n'est écrit (relancer avec --appliquer)"
+        sur = f" sur {self.fiches} fiche(s)" if self.lignes else ""
+        lignes = [f"{self.description} : {self.compte} changement(s){sur} — {etat}."]
+        if self.lignes and exemples:
+            noms = list(dict.fromkeys(x[1] for x in self.lignes))
+            lignes.append("Exemples : " + ", ".join(noms[:exemples])
+                          + (f" (+ {len(noms) - exemples})" if len(noms) > exemples else ""))
+        if self.refus:
+            raisons: dict[str, int] = {}
+            for x in self.refus:
+                raisons[x[3]] = raisons.get(x[3], 0) + 1
+            lignes.append(f"Sautés (refusés) : {len(self.refus)} — " + " ; ".join(
+                f"{r} ({n})" for r, n in sorted(raisons.items(), key=lambda x: -x[1])[:3]))
+        return "\n".join(lignes)
+
+    def tsv(self) -> str:
+        """Le journal : une ligne par changement (id, nom, type, changement), puis les refus."""
+        f = io.StringIO()
+        w = csv.writer(f, delimiter="\t", lineterminator="\n")
+        w.writerow(["id", "nom", "type", "changement"])
+        w.writerows(self.lignes)
+        w.writerows((o, n, t, f"SAUTÉ : {r}") for o, n, t, r in self.refus)
+        return f.getvalue()
+
+    def en_dict(self) -> dict:
+        return {"commande": self.commande, "description": self.description, "applique": self.applique,
+                "changements": self.compte, "fiches": self.fiches, "refus": len(self.refus)}
+
+
+def ecrire_journal(bilan: Bilan, dossier: Path, horodatage: str) -> Path:
+    """Range le journal dans ``dossier`` (créé au besoin) ; renvoie son chemin."""
+    dossier.mkdir(parents=True, exist_ok=True)
+    chemin = dossier / f"{horodatage}_{bilan.commande}{'' if bilan.applique else '_apercu'}.tsv"
+    chemin.write_text(bilan.tsv(), encoding="utf-8")
+    return chemin
+
+
+# -- filtre de fiches -------------------------------------------------------------------------------
+
+@dataclass
+class Filtre:
+    """Fiches visées (hors corbeille). Les critères donnés s'ajoutent (toutes les conditions à la fois).
+
+    ``types`` : codes de types, sous-types compris ; ``classes`` / ``sauf_classes`` : « axe:terme » ;
+    ``nom`` : texte contenu dans un des noms (sans tenir compte des majuscules) ; ``ids`` : identifiants
+    (ou noms exacts) ; ``vides`` : ni note, ni champ, ni lien, ni classement, ni source, ni image ; pas une source citée ailleurs, ni la fiche d'un modèle ou d'un terme."""
+    types: list[str] = field(default_factory=list)
+    classes: list[str] = field(default_factory=list)
+    sauf_classes: list[str] = field(default_factory=list)
+    nom: str | None = None
+    ids: list[str] | None = None
+    vides: bool = False
+
+    def vide(self) -> bool:
+        return not (self.types or self.classes or self.sauf_classes or self.nom or self.ids is not None
+                    or self.vides)
+
+    def condition(self, cx: sqlite3.Connection, e: Edition, alias: str = "o") -> tuple[str, list]:
+        """(SQL, paramètres) à mettre dans un WHERE sur la table ``objet`` nommée ``alias``."""
+        sql, p = [f"{alias}.supprime_le IS NULL"], []
+        if self.types:
+            ids = sorted({t for code in self.types for t in _sous_types(cx, resoudre_type(cx, code))})
+            sql.append(f"{alias}.type_id IN ({','.join('?' * len(ids))})")
+            p += ids
+        for ref in self.classes:
+            sql.append(f"{alias}.id IN (SELECT objet_id FROM classement WHERE terme_id = ?)")
+            p.append(e._terme(ref))
+        for ref in self.sauf_classes:
+            sql.append(f"{alias}.id NOT IN (SELECT objet_id FROM classement WHERE terme_id = ?)")
+            p.append(e._terme(ref))
+        if self.nom:
+            sql.append(f"{alias}.id IN (SELECT objet_id FROM nom WHERE instr(lower(texte), lower(?)) > 0)")
+            p.append(self.nom)
+        if self.ids is not None:
+            ids = sorted({resoudre(cx, i) for i in self.ids})
+            sql.append(f"{alias}.id IN ({','.join('?' * len(ids))})" if ids else "0")
+            p += ids
+        if self.vides:
+            sql.append(
+                f"NOT EXISTS (SELECT 1 FROM note n WHERE n.objet_id = {alias}.id AND trim(n.markdown) != '') "
+                f"AND NOT EXISTS (SELECT 1 FROM valeur v WHERE v.objet_id = {alias}.id) "
+                f"AND NOT EXISTS (SELECT 1 FROM relation r JOIN objet x ON x.id = r.cible_id "
+                f"WHERE r.source_id = {alias}.id AND x.supprime_le IS NULL) "
+                f"AND NOT EXISTS (SELECT 1 FROM relation r JOIN objet x ON x.id = r.source_id "
+                f"WHERE r.cible_id = {alias}.id AND x.supprime_le IS NULL) "
+                f"AND NOT EXISTS (SELECT 1 FROM classement c WHERE c.objet_id = {alias}.id) "
+                f"AND NOT EXISTS (SELECT 1 FROM citation c WHERE c.cible_table = 'objet' AND c.cible_id = {alias}.id) "
+                f"AND NOT EXISTS (SELECT 1 FROM citation c WHERE c.source_id = {alias}.id) "
+                f"AND NOT EXISTS (SELECT 1 FROM piece_jointe j WHERE j.objet_id = {alias}.id) "
+                f"AND NOT EXISTS (SELECT 1 FROM type t WHERE t.objet_id = {alias}.id) "
+                f"AND NOT EXISTS (SELECT 1 FROM terme t WHERE t.objet_id = {alias}.id)")
+        return " AND ".join(sql), p
+
+    def fiches(self, cx: sqlite3.Connection, e: Edition) -> list[str]:
+        sql, p = self.condition(cx, e)
+        return [r[0] for r in cx.execute(f"SELECT o.id FROM objet o WHERE {sql} ORDER BY o.id", p)]
+
+    def texte(self) -> str:
+        morceaux = ([f"type {', '.join(self.types)}"] if self.types else []) \
+            + [f"classées « {c} »" for c in self.classes] + [f"non classées « {c} »" for c in self.sauf_classes] \
+            + ([f"nom contenant « {self.nom} »"] if self.nom else []) \
+            + ([f"{len(self.ids)} fiche(s) listée(s)"] if self.ids is not None else []) \
+            + (["vides"] if self.vides else [])
+        return " ; ".join(morceaux)
+
+
+def lire_ids(chemin: str | Path) -> list[str]:
+    """Identifiants lus dans un fichier : un par ligne, ou la première colonne d'un TSV (un journal de
+    correction convient). Lignes vides, « id » d'en-tête et lignes commençant par « # » ignorées."""
+    ids = []
+    for ligne in Path(chemin).read_text(encoding="utf-8").splitlines():
+        x = ligne.split("\t", 1)[0].strip()
+        if x and x != "id" and not x.startswith("#"):
+            ids.append(x)
+    return ids
+
+
+# -- outils -----------------------------------------------------------------------------------------
+
+def _type_lien(cx: sqlite3.Connection, ref: str) -> tuple[str, bool]:
+    """(identifiant, retourné ?) d'un type de lien donné par son code, « ~code », son libellé ou son libellé
+    inverse ; refuse un nom ambigu (une correction en masse ne devine pas)."""
+    if ref.startswith(INVERSE):
+        r = cx.execute("SELECT id FROM type_relation WHERE code = ? COLLATE NOCASE", (ref[len(INVERSE):],)).fetchone()
+        if r:
+            return r[0], True
+    r = cx.execute("SELECT id FROM type_relation WHERE code = ? COLLATE NOCASE", (ref,)).fetchone()
+    if r:
+        return r[0], False
+    trouves = [(x[0], False) for x in cx.execute("SELECT id FROM type_relation WHERE libelle = ? COLLATE NOCASE",
+                                                 (ref,))]
+    trouves += [(x[0], True) for x in cx.execute(
+        "SELECT id FROM type_relation WHERE libelle_inverse = ? COLLATE NOCASE", (ref,))]
+    if len(trouves) == 1:
+        return trouves[0]
+    if not trouves:
+        raise ErreurEdition(f"type de lien inconnu : « {ref} » (liste : « types-relation »)")
+    codes = ", ".join(cx.execute("SELECT code FROM type_relation WHERE id=?", (t,)).fetchone()[0] for t, _ in trouves)
+    raise ErreurEdition(f"« {ref} » est ambigu, donner le code parmi : {codes}")
+
+
+def _code(cx: sqlite3.Connection, tr: str) -> str:
+    return cx.execute("SELECT code FROM type_relation WHERE id=?", (tr,)).fetchone()[0]
+
+
+def _symetrique(cx: sqlite3.Connection, tr: str) -> bool:
+    return bool(cx.execute("SELECT symetrique FROM type_relation WHERE id=?", (tr,)).fetchone()[0])
+
+
+def _fondre(cx: sqlite3.Connection, garde: int, retire: int) -> None:
+    """Supprime le lien ``retire`` après avoir reporté sur ``garde`` ses sources, ses qualificatifs et ses
+    dates (seulement celles que ``garde`` n'a pas) : rien ne se perd."""
+    cx.execute("UPDATE citation SET cible_id=? WHERE cible_table='relation' AND cible_id=?", (str(garde), str(retire)))
+    cx.execute("INSERT OR IGNORE INTO relation_qualificatif (relation_id, terme_id) "
+               "SELECT ?, terme_id FROM relation_qualificatif WHERE relation_id=?", (garde, retire))
+    for col in _DATES:
+        cx.execute(f"UPDATE relation SET {col} = (SELECT {col} FROM relation WHERE id=?) "
+                   f"WHERE id=? AND {col} IS NULL", (retire, garde))
+    cx.execute("DELETE FROM relation WHERE id=?", (retire,))
+
+
+class _Fiches:
+    """Photos « avant » des fiches touchées, puis historique et liens calculés une fois tout fait."""
+
+    def __init__(self, e: Edition, appliquer: bool):
+        self.e, self.appliquer, self.avant, self.liens = e, appliquer, {}, {}
+
+    def toucher(self, o: str, type_relation: str | None = None) -> None:
+        if not self.appliquer:  # aperçu : pas de photo (coûteuse), rien ne sera historisé
+            return
+        if o not in self.avant:
+            self.avant[o] = self.e._etat(o)
+        if type_relation:
+            self.liens.setdefault(o, set()).add(type_relation)
+
+    def finir(self) -> None:
+        for o, trs in self.liens.items():
+            for tr in trs:
+                self.e._recalculer(calculs.concernes(self.e.cx, o, tr), deja_historisee=o)
+        for o, avant in self.avant.items():
+            apres = self.e._etat(o)
+            if apres != avant:
+                self.e._historiser(o, "modification", avant, apres)
+
+
+def _executer(e: Edition, appliquer: bool, travail) -> None:
+    """Lance ``travail(fiches)`` : en aperçu dans une transaction annulée à la fin (rien n'est écrit, mais les
+    refus des modèles sont bien comptés), sinon dans une transaction gardée si tout réussit."""
+    cx = e.cx
+    if cx.in_transaction:
+        cx.commit()
+    cx.execute("BEGIN")
+    try:
+        fiches = _Fiches(e, appliquer)
+        travail(fiches)
+        if appliquer:
+            fiches.finir()
+            cx.execute("COMMIT")
+        else:
+            cx.execute("ROLLBACK")
+    except BaseException:
+        cx.execute("ROLLBACK")
+        raise
+
+
+# -- corrections ------------------------------------------------------------------------------------
+
+def reclasser(e: Edition, ancien: str, nouveau: str | None = None, filtre: Filtre | None = None,
+              appliquer: bool = False) -> Bilan:
+    """Retire le classement ``ancien`` (« axe:terme ») de toutes les fiches du filtre, ou le remplace par
+    ``nouveau`` (les dates du classement sont gardées ; une fiche qui a déjà ``nouveau`` perd seulement
+    l'ancien). Un remplacement que le modèle de la fiche interdit est sauté."""
+    cx, filtre = e.cx, filtre or Filtre()
+    t_ancien = e._terme(ancien)
+    t_nouveau = e._terme(nouveau) if nouveau else None
+    if t_nouveau == t_ancien:
+        raise ErreurEdition("l'ancien et le nouveau classement sont les mêmes")
+    b = Bilan("reclasser", f"« {ancien} » " + (f"remplacé par « {nouveau} »" if nouveau else "retiré")
+              + (f" ({filtre.texte()})" if not filtre.vide() else ""), appliquer)
+
+    def travail(fiches: _Fiches) -> None:
+        sql, p = filtre.condition(cx, e)
+        for cid, o in cx.execute(f"SELECT c.id, c.objet_id FROM classement c JOIN objet o ON o.id = c.objet_id "
+                                 f"WHERE c.terme_id = ? AND {sql} ORDER BY c.objet_id, c.id",
+                                 (t_ancien, *p)).fetchall():
+            if t_nouveau and not cx.execute("SELECT 1 FROM classement WHERE objet_id=? AND terme_id=?",
+                                            (o, t_nouveau)).fetchone():
+                try:
+                    e._verifier_classement(o, t_nouveau)
+                except (modeles.ErreurModele, ErreurEdition) as err:
+                    b.refuser(cx, o, str(err))
+                    continue
+                fiches.toucher(o)
+                cx.execute("UPDATE classement SET terme_id=? WHERE id=?", (t_nouveau, cid))
+                b.noter(cx, o, f"« {ancien} » → « {nouveau} »")
+            else:
+                fiches.toucher(o)
+                cx.execute("DELETE FROM classement WHERE id=?", (cid,))
+                b.noter(cx, o, f"retiré « {ancien} »" + (f" (a déjà « {nouveau} »)" if t_nouveau else ""))
+            b.compte += 1
+
+    _executer(e, appliquer, travail)
+    return b
+
+
+def retyper_liens(e: Edition, ancien: str, nouveau: str, filtre: Filtre | None = None,
+                  appliquer: bool = False) -> Bilan:
+    """Tous les liens de type ``ancien`` (portés par les fiches du filtre) prennent le type ``nouveau``, en
+    gardant dates et sources. ``nouveau`` donné par « ~code » ou par son libellé inverse : les liens sont aussi
+    retournés. Si le même lien existe déjà avec le nouveau type, l'ancien y est fondu (sources et dates
+    reportées). Un lien que le modèle interdit, ou à sens unique déjà présent dans l'autre sens, est sauté."""
+    cx, filtre = e.cx, filtre or Filtre()
+    t_ancien, inv_a = _type_lien(cx, ancien)
+    t_nouveau, inv_n = _type_lien(cx, nouveau)
+    retourne = inv_a != inv_n
+    for tr in (t_ancien, t_nouveau):
+        e._pas_calcule(tr)
+    if t_ancien == t_nouveau and not retourne:
+        raise ErreurEdition("l'ancien et le nouveau type sont les mêmes")
+    sym = _symetrique(cx, t_nouveau)
+    strict = bool(cx.execute("SELECT sans_reciproque FROM type_relation WHERE id=?", (t_nouveau,)).fetchone()[0])
+    b = Bilan("retyper-liens", f"liens « {_code(cx, t_ancien)} » → « {('~' if retourne else '') + _code(cx, t_nouveau)} »"
+              + (f" ({filtre.texte()})" if not filtre.vide() else ""), appliquer)
+
+    def travail(fiches: _Fiches) -> None:
+        sql, p = filtre.condition(cx, e)
+        for rid, s, c in cx.execute(f"SELECT r.id, r.source_id, r.cible_id FROM relation r "
+                                    f"JOIN objet o ON o.id = r.source_id JOIN objet x ON x.id = r.cible_id "
+                                    f"WHERE r.type_relation_id = ? AND x.supprime_le IS NULL AND {sql} "
+                                    f"ORDER BY r.source_id, r.id", (t_ancien, *p)).fetchall():
+            ns, nc = (c, s) if retourne else (s, c)
+            if sym:
+                ns, nc = min(ns, nc), max(ns, nc)
+            existant = cx.execute("SELECT id FROM relation WHERE type_relation_id=? AND source_id=? AND cible_id=? "
+                                  "AND id != ?", (t_nouveau, ns, nc, rid)).fetchone()
+            if not existant:
+                if strict and cx.execute("SELECT 1 FROM relation WHERE type_relation_id=? AND source_id=? "
+                                         "AND cible_id=?", (t_nouveau, nc, ns)).fetchone():
+                    b.refuser(cx, s, f"« {nom_principal(cx, nc)} » a déjà ce lien dans l'autre sens")
+                    continue
+                try:
+                    modeles.verifier_lien(cx, t_nouveau, ns, nc)
+                except modeles.ErreurModele as err:
+                    b.refuser(cx, s, str(err))
+                    continue
+            fiches.toucher(s, t_ancien)
+            fiches.toucher(ns, t_nouveau)
+            if existant:
+                _fondre(cx, existant[0], rid)
+                b.noter(cx, s, f"lien vers « {nom_principal(cx, c)} » fondu dans le lien « {_code(cx, t_nouveau)} » "
+                               "déjà présent")
+            else:
+                ordre = cx.execute("SELECT coalesce(max(ordre), -1) + 1 FROM relation WHERE source_id=? "
+                                   "AND type_relation_id=?", (ns, t_nouveau)).fetchone()[0]
+                cx.execute("UPDATE relation SET type_relation_id=?, source_id=?, cible_id=?, ordre=? WHERE id=?",
+                           (t_nouveau, ns, nc, ordre, rid))
+                b.noter(cx, s, f"lien vers « {nom_principal(cx, c)} » : « {_code(cx, t_ancien)} » → "
+                               f"« {_code(cx, t_nouveau)} »" + (" (retourné)" if retourne else ""))
+            b.compte += 1
+
+    _executer(e, appliquer, travail)
+    return b
+
+
+def dedoublonner(e: Edition, lien: str | None = None, si: list[str] = (), filtre: Filtre | None = None,
+                 appliquer: bool = False) -> Bilan:
+    """Sans ``si`` : fond les liens en double (même type, mêmes fiches, dans le même sens ou, pour un lien
+    symétrique, dans l'autre), tous types ou seulement ``lien``. Le lien gardé est le plus renseigné (dates)
+    puis le plus ancien ; il reçoit les sources et dates des autres.
+
+    Avec ``si`` (types de lien, « ~code » = dans l'autre sens) : retire chaque lien de type ``lien`` quand un
+    des liens ``si`` relie déjà les mêmes fiches (ex. « Factions » d'un événement qui double « Apparition »
+    de la faction : ``dedoublonner("Histoire:Factions (événements)", ["~Factions:Apparition"])``). Ses
+    sources et dates passent sur le lien qui le double."""
+    cx, filtre = e.cx, filtre or Filtre()
+    tr = None
+    if lien:
+        tr, inv = _type_lien(cx, lien)
+        if inv:
+            raise ErreurEdition("donner le type de lien sans « ~ » (sens dans lequel il est rangé)")
+        e._pas_calcule(tr)
+    elif si:
+        raise ErreurEdition("avec --si, donner le type de lien à retirer")
+    doubleurs = []
+    for ref in si:
+        t, inv = _type_lien(cx, ref)
+        if t == tr and not inv:
+            raise ErreurEdition("un lien ne se double pas lui-même : voir la commande sans --si")
+        doubleurs.append((t, inv, ref))
+    b = Bilan("dedoublonner-liens", ((f"liens « {_code(cx, tr)} » doublés par " + ", ".join(f"« {r} »" for *_, r in doubleurs))
+                                     if doubleurs else f"liens en double ({_code(cx, tr) if tr else 'tous types'})")
+              + (f" ({filtre.texte()})" if not filtre.vide() else ""), appliquer)
+
+    def travail(fiches: _Fiches) -> None:
+        sql, p = filtre.condition(cx, e)
+        cond_type = "r.type_relation_id = ?" if tr else "1"
+        liens = cx.execute(
+            f"SELECT r.id, r.type_relation_id, r.source_id, r.cible_id, t.symetrique FROM relation r "
+            f"JOIN type_relation t ON t.id = r.type_relation_id JOIN objet o ON o.id = r.source_id "
+            f"WHERE {cond_type} AND t.calcul IS NULL AND {sql} "
+            f"ORDER BY r.debut_giga IS NULL, r.fin_giga IS NULL, r.id", ([tr] if tr else []) + p).fetchall()
+        if doubleurs:
+            for rid, t, s, c, _ in liens:
+                for td, inv, ref in doubleurs:
+                    a, z = (c, s) if inv else (s, c)
+                    autre = cx.execute("SELECT id FROM relation WHERE type_relation_id=? AND ((source_id=? AND "
+                                       "cible_id=?) OR ((SELECT symetrique FROM type_relation WHERE id=?) AND "
+                                       "source_id=? AND cible_id=?))", (td, a, z, td, z, a)).fetchone()
+                    if autre:
+                        fiches.toucher(s, t)
+                        _fondre(cx, autre[0], rid)
+                        b.noter(cx, s, f"retiré le lien « {_code(cx, t)} » vers « {nom_principal(cx, c)} » "
+                                       f"(doublé par « {ref} »)")
+                        b.compte += 1
+                        break
+            return
+        gardes: dict[tuple[str, str, str], int] = {}
+        for rid, t, s, c, sym in liens:
+            cle = (t, *sorted((s, c))) if sym else (t, s, c)
+            if cle not in gardes:
+                gardes[cle] = rid
+                continue
+            fiches.toucher(s, t)
+            _fondre(cx, gardes[cle], rid)
+            b.noter(cx, s, f"lien « {_code(cx, t)} » vers « {nom_principal(cx, c)} » en double : fondu")
+            b.compte += 1
+
+    _executer(e, appliquer, travail)
+    return b
+
+
+def supprimer(e: Edition, filtre: Filtre, appliquer: bool = False) -> Bilan:
+    """Met à la corbeille (restaurable) toutes les fiches du filtre, qui doit avoir au moins un critère."""
+    if filtre.vide():
+        raise ErreurEdition("donner au moins un critère (--type, --classe, --nom, --ids, --vides…) : "
+                            "on ne met pas toute la base à la corbeille")
+    b = Bilan("supprimer-masse", f"mise à la corbeille ({filtre.texte()})", appliquer)
+
+    def travail(fiches: _Fiches) -> None:
+        for o in filtre.fiches(e.cx, e):
+            b.noter(e.cx, o, "mise à la corbeille")
+            if appliquer:
+                e.supprimer(o)  # dans la transaction de _executer : historique et liens calculés compris
+            b.compte += 1
+
+    _executer(e, appliquer, travail)
+    return b
+
+
+def renommer_type_lien(e: Edition, ref: str, libelle: str | None = None, inverse: str | None = None,
+                       appliquer: bool = False) -> Bilan:
+    """Change le nom d'un type de lien (vu depuis la source) et/ou son nom inverse (vu depuis la cible).
+    Seul le catalogue change (aucune fiche) : il part avec le prochain « envoyer »."""
+    cx = e.cx
+    tr, _ = _type_lien(cx, ref.removeprefix(INVERSE))
+    ancien_l, ancien_i, sym = cx.execute("SELECT libelle, libelle_inverse, symetrique FROM type_relation WHERE id=?",
+                                         (tr,)).fetchone()
+    libelle = (libelle or "").strip() or None
+    inverse = (inverse or "").strip() or None
+    if not (libelle or inverse):
+        raise ErreurEdition("donner --libelle et/ou --inverse")
+    if sym and inverse:
+        raise ErreurEdition("un lien symétrique n'a pas de nom inverse")
+    for nom in filter(None, (libelle, inverse)):
+        if nom in (ancien_l, ancien_i):
+            continue
+        if cx.execute("SELECT 1 FROM type_relation WHERE id != ?2 AND (code = ?1 COLLATE NOCASE OR libelle = ?1 "
+                      "COLLATE NOCASE OR libelle_inverse = ?1 COLLATE NOCASE)", (nom, tr)).fetchone():
+            raise ErreurEdition(f"« {nom} » nomme déjà un autre type de lien : choisir un autre nom")
+    changements = ([f"nom « {ancien_l} » → « {libelle} »"] if libelle and libelle != ancien_l else []) \
+        + ([f"nom inverse « {ancien_i or ''} » → « {inverse} »"] if inverse and inverse != ancien_i else [])
+    b = Bilan("renommer-type-lien", f"type de lien « {_code(cx, tr)} » : " + (", ".join(changements) or "rien à changer"),
+              appliquer, compte=len(changements))
+    usages = cx.execute("SELECT count(*) FROM relation WHERE type_relation_id=?", (tr,)).fetchone()[0]
+    b.description += f" ({usages} liens l'utilisent)"
+    if appliquer and changements:
+        cx.execute("UPDATE type_relation SET libelle=coalesce(?, libelle), "
+                   "libelle_inverse=coalesce(?, libelle_inverse) WHERE id=?", (libelle, inverse, tr))
+    return b
