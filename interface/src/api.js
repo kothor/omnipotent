@@ -41,6 +41,7 @@ export const api = {
   nouveauModele: (nom, parent) => appel("POST", "/api/modeles", { nom, parent }),
   rangerModele: (type, parent) => appel("POST", `/api/modeles/${encodeURIComponent(type)}/parent`, { parent }),
   reglerModele: (type, regles) => appel("POST", `/api/modeles/${encodeURIComponent(type)}/regles`, { regles }),
+  limiterModele: (type, corps) => appel("POST", `/api/modeles/${encodeURIComponent(type)}/limites`, corps),  // {limites?, minimums?}
   detailsEncart: (type, cle) => appel("GET", `/api/modeles/${encodeURIComponent(type)}/encart/details?${q({ cle })}`),
   encartModele: (type, lignes) => appel("POST", `/api/modeles/${encodeURIComponent(type)}/encart`, { lignes }),
   creer: (d) => appel("POST", "/api/objets", d),

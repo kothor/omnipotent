@@ -59,6 +59,11 @@ class Regles(BaseModel):
     regles: dict[str, str | None]  # {propriété (« code », « ~code », « axe:code », « champ:code »): règle, ou None}
 
 
+class Limites(BaseModel):
+    limites: dict[str, int | None] = {}  # {propriété: « au plus N », ou None pour ne plus avoir de limite propre}
+    minimums: dict[str, int | None] = {}  # {propriété: « au moins N » (0 facultatif, 1 obligatoire…), ou None}
+
+
 class Encart(BaseModel):
     lignes: list[str | dict[str, str | list[str] | None]] | None  # propriétés de l'encart dans l'ordre ({cle, libelle?, details?}) ; None : hérité
 
@@ -462,6 +467,11 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
     @app.post("/api/modeles/{code}/regles")
     def regler(code: str, d: Regles):
         ecrire(lambda e: e.regler_liens(code, d.regles))
+        return modele(code)
+
+    @app.post("/api/modeles/{code}/limites")
+    def limiter(code: str, d: Limites):
+        ecrire(lambda e: e.limiter(code, d.limites, d.minimums))
         return modele(code)
 
     @app.get("/api/modeles/{code}/encart/details")
