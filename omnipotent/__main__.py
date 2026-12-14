@@ -216,7 +216,7 @@ def _copies(a) -> int:
 
 
 MODIFIENT = {"creer", "modifier", "lier", "delier", "supprimer", "restaurer", "pastille", "calendrier",
-             "joindre", "detacher", "nouveau-lien", "retyper"}
+             "joindre", "detacher", "nouveau-lien", "nouveau-terme", "retyper"}
 
 
 def _pastille(a) -> int:
@@ -365,7 +365,7 @@ def _interface(a) -> int:
 COMMANDES_EDITION = {"chercher", "lire", "types", "champs", "types-relation", "termes", "historique",
                      "creer", "modifier", "lier", "delier", "supprimer", "restaurer", "corbeille",
                      "calendriers", "calendrier", "date", "recalculer", "reciproques", "titrer-sources", "joindre",
-                     "nouveau-lien", "retyper",
+                     "nouveau-lien", "nouveau-terme", "retyper",
                      "detacher", "modele", "divergence", "symetriser"}
 
 
@@ -389,7 +389,7 @@ def _commandes_edition(sous) -> None:
     ajouter("types", "lister les types")
     ajouter("champs", "champs d'un type (hérités compris)").add_argument("type")
     ajouter("types-relation", "types de relation").add_argument("--pour", help="objet : ceux de son type")
-    ajouter("termes", "termes d'un axe de classement").add_argument("axe")
+    ajouter("termes", "termes d'un axe de classement (sans axe : la liste des axes)").add_argument("axe", nargs="?")
     c = ajouter("historique", "changements d'un objet")
     c.add_argument("objet")
     c.add_argument("--limite", type=int, default=20)
@@ -429,6 +429,13 @@ def _commandes_edition(sous) -> None:
     c.add_argument("--inverse", help="nom vu depuis la cible, ex. « Empire colonial »")
     c.add_argument("--symetrique", action="store_true", help="se lit pareil dans les deux sens")
     c.add_argument("--sans-reciproque", action="store_true", help="refuser le même lien dans l'autre sens")
+    c.add_argument("--auteur", default="Claude")
+    c = ajouter("nouveau-terme", "créer un terme de classement, et au besoin son axe (catalogue)")
+    c.add_argument("axe", help="code de l'axe, ex. « domaine-technique »")
+    c.add_argument("terme", help="libellé du terme, ex. « Énergie »")
+    c.add_argument("--nouvel-axe", metavar="LIBELLÉ", help="créer l'axe s'il n'existe pas, avec ce nom")
+    c.add_argument("--parent", help="terme du même axe qui regroupe celui-ci")
+    c.add_argument("--definition", help="ce que le terme recouvre")
     c.add_argument("--auteur", default="Claude")
     c = ajouter("retyper", "changer le type d'un lien en gardant ses dates et ses sources")
     c.add_argument("source")
@@ -717,8 +724,12 @@ def _edition(a) -> int:
         texte = "\n".join(f"{p['libelle']} : « {p['a']['nom']} » ↔ « {p['b']['nom']} »  ({p['a']['id']} {p['b']['id']})"
                           for p in sortie) + f"\n{len(sortie)} paire(s) à corriger." if sortie else "Aucune paire à corriger."
     elif a.commande == "termes":
-        sortie = ed.lister_termes(cx, a.axe)
-        texte = "\n".join(sortie) or "Aucun terme (axes : categories-notion, sorte…)."
+        if a.axe:
+            sortie = ed.lister_termes(cx, a.axe)
+            texte = "\n".join(sortie) or "Aucun terme (liste des axes : « termes » sans argument)."
+        else:
+            sortie = [dict(r) for r in cx.execute("SELECT code, libelle FROM axe ORDER BY code")]
+            texte = "\n".join(f"{x['code']} : {x['libelle']}" for x in sortie)
     elif a.commande == "corbeille":
         sortie = ed.corbeille(cx)
         texte = "\n".join(f"{r['supprime_le']}  {r['id']}  [{r['type']}] {r['nom']}" for r in sortie) or "Corbeille vide."
@@ -829,6 +840,9 @@ def _edition(a) -> int:
         elif a.commande == "nouveau-lien":
             o = e.creer_type_relation(a.code, a.libelle, a.inverse, a.symetrique, a.sans_reciproque)
             texte = f"Type de lien créé : {o} (catalogue : à envoyer)"
+        elif a.commande == "nouveau-terme":
+            o = e.creer_terme(a.axe, a.terme, a.parent, a.definition, a.nouvel_axe)
+            texte = f"Terme créé : {o} (catalogue : à envoyer)"
         elif a.commande == "retyper":
             fiches = e.retyper(a.source, a.ancien, a.cible, a.nouveau)
             o = fiches[-1]
