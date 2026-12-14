@@ -41,10 +41,22 @@ CONFIG = {
         "Personnages": "Personnage", "Population": "Population", "Biologie": "Espèce", "Faire": "Ticket",
         "Concepts": "Concept", "Relations (factions)": "Relation entre factions",
         "Relations (personnages)": "Relation entre personnages",
+        "Théorie politique": "Théorie politique",
     },
     "ignorees": {"Œuvres", "Événéments", "Évolution politique"},
     # colonne qui donne le sous-type, par base
-    "sous_type": {"Histoire": "Type", "Géographie": "Type", "Biologie": "Biologie"},
+    "sous_type": {"Histoire": "Type", "Géographie": "Type", "Biologie": "Biologie", "Théorie politique": "Type"},
+    # valeurs de la colonne de sous-type qui donnent un autre modèle que « sous-modèle du même nom » :
+    # [modèle, modèle parent] (parent None : modèle racine, à part de la base)
+    "modeles_par_valeur": {
+        "Théorie politique": {"Fiche de lecture": ["Fiche de lecture", None],
+                              "Concepts": ["Concept politique", "Théorie politique"]},
+    },
+    # valeurs de la colonne de sous-type qui font une fiche brouillon (état « brouillon », modèle de la base)
+    "valeurs_brouillon": {"Théorie politique": ["Brouillons", "Faire"]},
+    # bases dont les sous-pages (pages rangées dans une fiche, pas des lignes de la base) sont des brouillons
+    # du modèle de la base, reliées à leur page par ce lien (l'arborescence de Notion est gardée)
+    "sous_pages_brouillon": {"Théorie politique": "Page mère"},
     # colonnes calculées par des formules Notion : non importées comme faits
     "formules": {"Vérification", "Vérif univers", "Année", "Calcul d'âge", "Durée de période",
                  "Apparition (date)", "Disparition (date)", "Date de naissance", "Date de mort",
@@ -140,6 +152,7 @@ CONFIG = {
         "Faire:Éléments liés": [None, "Tickets"],
         "Faire:Factions liées": [None, "Tickets"],
         "Faire:Géographie liés": ["Lieux liés", None],
+        "Théorie politique:Page mère": [None, "Sous-pages"],
         "Géographie:Parallèles": [None, "Parallèles"], "Factions:Parallèles": [None, "Parallèles"],
         "Personnages:Parallèles": [None, "Parallèles"], "Cultures:Parallèles": [None, "Parallèles"],
         "Histoire:Parallèles": [None, "Parallèles"], "Biologie:Parallèles": [None, "Parallèles"],
@@ -227,6 +240,40 @@ CONFIG = {
 }
 
 TYPES_SYSTEME = ["Type", "Source", "Ligne temporelle"]
+
+
+def pages_meres(pages: list[Page]) -> dict[str, str | None]:
+    """Sous-pages des bases de ``sous_pages_brouillon`` -> identifiant de leur page mère (None si elle manque).
+
+    Notion range les sous-pages d'une page « Titre <id>.md » dans un dossier « Titre » à côté d'elle ; les
+    lignes d'une base intégrée sont un dossier plus bas, sans page pour ce dossier : on remonte."""
+    par_chemin = {re.sub(r" ?[0-9a-f]{32}\.md$", "", p.chemin): p.notion_id for p in pages}
+    meres = {}
+    for p in pages:
+        if p.base not in CONFIG["sous_pages_brouillon"] or not p.chemin.endswith(".md"):
+            continue
+        parties = p.chemin.split("/")
+        if p.base in parties[:-1] and len(parties) - parties.index(p.base) > 2:
+            dossier = parties[:-1]
+            while len(dossier) > parties.index(p.base) + 1 and "/".join(dossier) not in par_chemin:
+                dossier = dossier[:-1]
+            meres[p.notion_id] = par_chemin.get("/".join(dossier))
+    return meres
+
+
+def modele_attendu(p: Page, sous_page: bool) -> tuple[str | None, bool]:
+    """Ce que la colonne de sous-type donne à une page : (modèle nommé autrement que la valeur, ou None ; brouillon).
+
+    Une sous-page (``pages_meres``) est un brouillon du modèle de sa base : la colonne « Type » d'une base
+    intégrée n'est pas un sous-type."""
+    if sous_page:
+        return CONFIG["types"][p.base], True
+    valeur = p.proprietes.get(CONFIG["sous_type"].get(p.base) or "", "").strip()
+    if valeur in CONFIG["valeurs_brouillon"].get(p.base, ()):
+        return CONFIG["types"][p.base], True
+    if valeur in CONFIG["modeles_par_valeur"].get(p.base, {}):
+        return CONFIG["modeles_par_valeur"][p.base][valeur][0], False
+    return None, False
 
 
 def oid(notion_id: str) -> str:
@@ -337,6 +384,7 @@ class Importeur:
             self.connus = {p.notion_id for p in pages}
             self.par_id = {p.notion_id: p for p in pages}
             self.preserves = self._objets_modifies_dans_l_appli()
+            self.meres = pages_meres(pages)
             colonnes_relation = self._detecter_colonnes_relation(pages)
             # 1er passage : créer tous les objets nouveaux, pour que chaque lien trouve sa cible
             # même si elle est lue plus loin (catégories, relations)
@@ -354,6 +402,7 @@ class Importeur:
                 self._importer_page(p, colonnes_relation.get(p.base, set()))
             self._hierarchie_concepts(pages)
             self._relations(pages, colonnes_relation)
+            self._liens_meres()
             self._sources_orphelines()
             organiser(cx, CONFIG, transaction=False)
             self._recherche()
@@ -362,6 +411,24 @@ class Importeur:
             cx.execute("ROLLBACK")
             raise
         return self.rapport
+
+    def _liens_meres(self) -> None:
+        for base, colonne in CONFIG["sous_pages_brouillon"].items():
+            trid = f"rel:{base}:{colonne}"
+            couples = [(f, m) for f, m in sorted(self.meres.items())
+                       if m and self.par_id[f].base == base and oid(f) not in self.preserves]
+            if not couples:
+                continue
+            self.cx.execute("INSERT OR IGNORE INTO type_relation (id, code, libelle) VALUES (?,?,?)",
+                            (trid, f"{base}:{colonne}", colonne))
+            for fille, mere in couples:
+                self.cx.execute("INSERT INTO relation (type_relation_id, source_id, cible_id, ordre) VALUES (?,?,?,0)",
+                                (trid, oid(fille), oid(mere)))
+                self.rapport.relations += 1
+
+    def _existe(self, notion_id: str) -> bool:
+        """Page déjà dans la base (importée avant, par un autre export) : un lien vers elle est résolu."""
+        return self.cx.execute("SELECT 1 FROM objet WHERE notion_id=?", (notion_id,)).fetchone() is not None
 
     def _objets_modifies_dans_l_appli(self) -> set[str]:
         return {r[0] for r in self.cx.execute(
@@ -393,7 +460,14 @@ class Importeur:
         racine = CONFIG["types"][p.base]
         type_id = tid(racine)
         colonne_sous_type = CONFIG["sous_type"].get(p.base)
-        if colonne_sous_type and p.proprietes.get(colonne_sous_type, "").strip():
+        sous_page = p.notion_id in self.meres
+        modele, brouillon = modele_attendu(p, sous_page)
+        if modele and modele != racine:
+            parent = CONFIG["modeles_par_valeur"][p.base][p.proprietes[colonne_sous_type].strip()][1]
+            type_id = self._type(modele, parent)
+            if parent is None:
+                racine = modele
+        elif colonne_sous_type and not modele and p.proprietes.get(colonne_sous_type, "").strip():
             valeurs = [v.strip() for v in p.proprietes[colonne_sous_type].split(",") if v.strip()]
             sous = valeurs[0]
             if len(valeurs) > 1:  # sélection multiple : la première donne le type, le tout reste en champ
@@ -408,6 +482,8 @@ class Importeur:
                        (type_id, o))
         else:
             cx.execute("UPDATE objet SET type_id=? WHERE id=?", (type_id, o))
+        if brouillon:
+            cx.execute("UPDATE objet SET etat_redaction='brouillon' WHERE id=?", (o,))
         cx.execute("INSERT INTO nom (objet_id, texte) VALUES (?,?)", (o, p.titre or "(sans titre)"))
         note = "\n\n".join(x for x in (p.proprietes.get(CONFIG["notes"], "").strip(), p.corps) if x)
         note = self._sources(o, note)
@@ -437,7 +513,7 @@ class Importeur:
             self._dates_evenement(o, type_id, p)
         # autres propriétés -> champs texte (ou nombre)
         ignorees = (relations | CONFIG["formules"] | set(CONFIG["classements_calcules"])
-                    | {CONFIG["categories"], CONFIG["notes"], colonne_sous_type, "Nom",
+                    | {CONFIG["categories"], CONFIG["notes"], None if sous_page else colonne_sous_type, "Nom",
                        "Année 1 (365)", "Année 2 (365)", "Mois 1", "Jour 1", "Mois 2", "Jour 2"})
         for cle, valeur in p.proprietes.items():
             if cle in ignorees or not valeur.strip():
@@ -562,7 +638,7 @@ class Importeur:
         for p in pages:
             for cle in colonnes.get(p.base, ()):
                 for cible in extraire_ids(p.proprietes.get(cle, "")):
-                    if cible in self.connus:
+                    if cible in self.connus or self._existe(cible):
                         liens[(p.base, cle)].append((p.notion_id, cible))
                     else:
                         self.rapport.liens_non_resolus[(p.base, cle)] += 1

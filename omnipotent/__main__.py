@@ -74,6 +74,8 @@ def main(argv: list[str] | None = None) -> int:
     imp = sous.add_parser("importer", help="importer un export Notion")
     imp.add_argument("export", nargs="+", help="un ou plusieurs exports ; une page en double est prise dans le premier")
     imp.add_argument("--rapport", default="rapport-import.md")
+    imp.add_argument("--date", default="2026-12-12", help="date de l'export (AAAA-MM-JJ), pour sa source "
+                                                        "« Export Notion du … » ; par défaut, l'export complet")
     cmp = sous.add_parser("comparer", help="vérifier que la base n'a rien perdu par rapport à l'export Notion")
     cmp.add_argument("export", nargs="+", help="les mêmes exports que pour importer")
     cmp.add_argument("--rapport", default="rapport-comparaison.md")
@@ -154,7 +156,8 @@ def main(argv: list[str] | None = None) -> int:
             from omnipotent.notion.export import Export
             from omnipotent.notion.importer import importer
             # les images de l'export sont rangées avec les données (dossier « fichiers »), qui les synchronise
-            r = importer(ouvrir(a.base), Export(*a.export), dossier_fichiers=Path(a.donnees) / "fichiers")
+            r = importer(ouvrir(a.base), Export(*a.export), dossier_fichiers=Path(a.donnees) / "fichiers",
+                         date_export=a.date)
             # la base ne correspond plus à une version des données : le prochain envoi réécrira tout
             Path(a.base + ".version").unlink(missing_ok=True)
             Path(a.rapport).write_text(r.markdown(), encoding="utf-8")

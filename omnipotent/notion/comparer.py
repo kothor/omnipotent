@@ -15,7 +15,7 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 
 from omnipotent.notion.export import Export, titre_simple
-from omnipotent.notion.importer import AUTEUR, CONFIG, oid
+from omnipotent.notion.importer import AUTEUR, CONFIG, modele_attendu, oid, pages_meres
 from omnipotent.notion.liens import extraire_ids
 from omnipotent.temps import date_notion
 
@@ -49,7 +49,10 @@ class Comparaison:
 
 
 def _norm(t: str | None) -> str:
-    return re.sub(r"\s+", " ", (t or "").replace(" ", " ").replace("\xa0", " ")).strip()
+    # une mention de page dans un texte : le CSV donne son chemin en « .csv », la page en « .md » ; seul
+    # l'identifiant compte
+    t = re.sub(r"\((?:[^()\s]|\([^()]*\))*?%20([0-9a-f]{32})\.(?:md|csv)\)", r"(\1)", t or "")
+    return re.sub(r"\s+", " ", t.replace(" ", " ").replace("\xa0", " ")).strip()
 
 
 def _entier(t: str | None) -> int | None:
@@ -87,6 +90,8 @@ def comparer(cx: sqlite3.Connection, export: Export) -> Comparaison:
                                      "v.date_precision FROM valeur v JOIN champ c ON c.id=v.champ_id"):
         valeurs[o][code] = (texte, g, r, p)
     connus = set(pages)
+    meres = pages_meres(list(pages.values()))
+    etats = dict(q("SELECT id, etat_redaction FROM objet"))
     for nid, page in sorted(pages.items()):
         res.fiches[page.base] += 1
         if nid not in objets:
@@ -99,6 +104,14 @@ def comparer(cx: sqlite3.Connection, export: Export) -> Comparaison:
         if _norm(page.titre or "(sans titre)") not in noms[o] and titre_simple(page.titre) not in noms[o]:
             res.ecarts["Titre différent"].append(f"{page.base} : {page.titre} → {', '.join(noms[o])}")
         props = {**page.proprietes, **lignes.get(nid, {})}
+        modele, brouillon = modele_attendu(page, nid in meres)
+        if brouillon:
+            if etats.get(o) != "brouillon":
+                res.ecarts["Brouillon attendu"].append(f"{page.base} : {page.titre} → {etats.get(o)}")
+            if types.get(type_id) != modele:
+                res.ecarts["Sous-type différent"].append(f"{page.titre} : {modele} → {types.get(type_id)}")
+        if meres.get(nid) and oid(meres[nid]) not in voisins[o]:
+            res.ecarts["Page mère manquante"].append(f"{page.base} : {page.titre}")
         sous_type = CONFIG["sous_type"].get(page.base)
         for cle, valeur in props.items():
             v = (valeur or "").strip()
@@ -107,8 +120,8 @@ def comparer(cx: sqlite3.Connection, export: Export) -> Comparaison:
             if page.base == "Histoire" and cle in COLONNES_DATE:
                 continue
             ids = extraire_ids(v)
-            if cle == sous_type:
-                attendu = v.split(",")[0].strip()
+            if cle == sous_type and nid not in meres:
+                attendu = modele_attendu(page, False)[0] or v.split(",")[0].strip()
                 if types.get(type_id) != attendu:
                     res.ecarts["Sous-type différent"].append(f"{page.titre} : {attendu} → {types.get(type_id)}")
                 continue
