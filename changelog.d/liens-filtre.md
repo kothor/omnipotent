@@ -1,0 +1,1 @@
+- Encore moins de commandes : « retyper » et « delier » marchent pour un lien ou pour tous les liens d'un type (demandé par Kothor) : ils remplacent « retyper-liens » et « dedoublonner-liens » (delier --si, delier --doublons), et on peut maintenant retirer d'un coup les liens d'un type sur une sélection de fiches.

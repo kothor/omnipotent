@@ -55,8 +55,8 @@ La CI avertit (sans échouer) si une PR modifie `CHANGELOG.md` ou `omnipotent/st
 ## Corrections de données en masse : commandes toutes faites
 
 Pour corriger beaucoup de fiches à la fois, **utiliser ces commandes plutôt qu'écrire un script** (moins de
-tokens, moins d'erreurs). `modifier` et `supprimer` visent une fiche (nommée) ou, sans fiche, toutes celles du
-filtre : **un nouveau besoin de correction en masse = une option de plus sur une commande existante, pas une
+tokens, moins d'erreurs). `modifier`, `supprimer`, `delier` et `retyper` visent une fiche ou un lien (nommés) ou, sans eux, tout ce
+qu'un filtre désigne : **un nouveau besoin de correction en masse = une option de plus sur une commande existante, pas une
 nouvelle commande** (Kothor, 14/12). Changer le type d'une fiche : `modifier FICHE --nouveau-type T`. Toutes : **aperçu par défaut** (rien n'est écrit), `--appliquer` pour écrire (tout ou
 rien), résumé de 2-4 lignes, journal TSV (une ligne par fiche changée : id, nom, type, changement) dans
 `journaux-corrections/` (`--journal DOSSIER`, `-` : aucun), `--json` pour un bilan machine, historique sur chaque
@@ -66,9 +66,10 @@ sautée et comptée « Sautés »).
 | Commande | Ce qu'elle fait |
 |---|---|
 | `modifier <filtre> [--classer X] [--declasser X] [--etat E] [--statut S] [--nouveau-type T] [--champ C=V] [--retirer-champ C] [--ajout-note N] [--source S]` | les changements de `modifier` sur toutes les fiches du filtre (sans fiche nommée) ; `--declasser A --classer B` : B remplace A (dates gardées, pas de doublon) ; sans critère, `--declasser A` vise les fiches classées A ; une fiche sans A ou déjà à jour ne compte pas |
-| `retyper-liens ANCIEN NOUVEAU` | tous les liens d'un type prennent un autre type ; `~code` : aussi retournés ; fondu si déjà présent |
-| `dedoublonner-liens [TYPE]` | fond les liens identiques en double (sources et dates reportées sur le lien gardé) |
-| `dedoublonner-liens TYPE --si AUTRE` | retire les liens TYPE quand AUTRE relie déjà les mêmes fiches (`~AUTRE` : dans l'autre sens ; répétable) |
+| `retyper ANCIEN NOUVEAU [filtre]` | tous les liens d'un type prennent un autre type ; `~code` : aussi retournés ; fondu si déjà présent (un seul lien : `retyper SOURCE ANCIEN CIBLE NOUVEAU`) |
+| `delier RELATION <filtre>` | retire les liens d'un type portés par les fiches du filtre (`~code` : ceux qui y arrivent) ; au moins un critère (un seul lien : `delier SOURCE RELATION CIBLE`) |
+| `delier [TYPE] --doublons` | fond les liens identiques en double (sources et dates reportées sur le lien gardé) |
+| `delier TYPE --si AUTRE` | retire les liens TYPE quand AUTRE relie déjà les mêmes fiches (`~AUTRE` : dans l'autre sens ; répétable) |
 | `supprimer <filtre>` | met à la corbeille (restaurable) ; au moins un critère obligatoire |
 | `renommer-type-lien CODE --libelle X --inverse Y` | change les noms d'un type de lien (catalogue seul) |
 | `fondre-modeles M1 M2… --dans CIBLE [--sous PARENT]` | fond des modèles en un (créé au besoin) ; chaque fiche reçoit `sorte:<son ancien modèle>` ; règles communes reprises, règle perdue = refus sans `--forcer` |
@@ -83,7 +84,7 @@ ni champ, ni lien, ni classement, ni source, ni image). Exemples :
 ```
 python -m omnipotent modifier --declasser "univers:Thanarchy" --classe "univers:Univers réels"
 python -m omnipotent modifier --type Faction --nom-contient anarch --etat "à relire"
-python -m omnipotent dedoublonner-liens "Histoire:Factions (événements)" --si "~Factions:Apparition" --si "~Factions:Disparition"
+python -m omnipotent delier "Histoire:Factions (événements)" --si "~Factions:Apparition" --si "~Factions:Disparition"
 python -m omnipotent supprimer --vides --appliquer
 ```
 
