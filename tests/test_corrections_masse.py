@@ -237,3 +237,22 @@ def test_commande_apercu_puis_appliquer_avec_journal(cx, tmp_path):
     assert cx.execute("SELECT count(*) FROM classement WHERE terme_id='terme:essai:Vieux'").fetchone()[0] == 0
     # le journal sert de liste d'identifiants pour une correction suivante
     assert "70 changement(s)" in _cli(tmp_path, "supprimer-masse", "--ids", str(fait))
+
+
+def test_limites_au_plus_respectees(cx):
+    e = ed.Edition(cx, "Claude")
+    a, b = _factions(cx, 2)
+    _classer(cx, [a], "Vieux")
+    _classer(cx, [b], "Vieux")
+    _classer(cx, [b], "Autre")
+    e.limiter("Faction", {"axe:essai": 1})
+    # remplacer dans le même axe ne change pas le nombre de termes : permis même pour b, qui dépasse déjà
+    masse.reclasser(e, "essai:Vieux", "essai:Neuf", appliquer=True)
+    assert _classes(cx, a) == ["Neuf"] and _classes(cx, b) == ["Autre", "Neuf"]
+    # un lien de trop pour la limite du nouveau type est sauté, pas ajouté
+    e.creer_type_relation("Essai:Unique", "Unique", "Unique de")
+    e.limiter("Faction", {"Essai:Unique": 1, "~Essai:Unique": 1})
+    # dans l'échantillon, deux factions ont la même scission d'origine (« FA (1953) ») : une seule passe
+    b_ = masse.retyper_liens(e, "Factions:Scission de", "Essai:Unique", appliquer=True)
+    assert (b_.compte, len(b_.refus)) == (3, 1) and "au plus 1" in b_.refus[0][3]
+    assert len(_liens(cx, "Factions:Scission de")) == 1

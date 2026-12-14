@@ -283,6 +283,10 @@ def reclasser(e: Edition, ancien: str, nouveau: str | None = None, filtre: Filtr
     t_nouveau = e._terme(nouveau) if nouveau else None
     if t_nouveau == t_ancien:
         raise ErreurEdition("l'ancien et le nouveau classement sont les mêmes")
+    axe_de = lambda t: cx.execute("SELECT a.code FROM terme t JOIN axe a ON a.id = t.axe_id WHERE t.id=?",
+                                  (t,)).fetchone()[0]
+    axe_nouveau = axe_de(t_nouveau) if t_nouveau else None
+    meme_axe = axe_nouveau == axe_de(t_ancien)
     b = Bilan("reclasser", f"« {ancien} » " + (f"remplacé par « {nouveau} »" if nouveau else "retiré")
               + (f" ({filtre.texte()})" if not filtre.vide() else ""), appliquer)
 
@@ -294,7 +298,10 @@ def reclasser(e: Edition, ancien: str, nouveau: str | None = None, filtre: Filtr
             if t_nouveau and not cx.execute("SELECT 1 FROM classement WHERE objet_id=? AND terme_id=?",
                                             (o, t_nouveau)).fetchone():
                 try:
-                    e._verifier_classement(o, t_nouveau)
+                    if meme_axe:  # l'ancien terme part : le nombre de termes de l'axe ne change pas
+                        modeles.verifier_propriete(cx, o, modeles.AXE + axe_nouveau)
+                    else:
+                        e._verifier_classement(o, t_nouveau)  # interdit, ou limite « au plus N » dépassée
                 except (modeles.ErreurModele, ErreurEdition) as err:
                     b.refuser(cx, o, str(err))
                     continue
@@ -348,6 +355,8 @@ def retyper_liens(e: Edition, ancien: str, nouveau: str, filtre: Filtre | None =
                     continue
                 try:
                     modeles.verifier_lien(cx, t_nouveau, ns, nc)
+                    modeles.verifier_nombre(cx, ns, (t_nouveau, "sortant"))  # limite « au plus N », deux côtés
+                    modeles.verifier_nombre(cx, nc, (t_nouveau, "sortant" if sym else "entrant"))
                 except modeles.ErreurModele as err:
                     b.refuser(cx, s, str(err))
                     continue
