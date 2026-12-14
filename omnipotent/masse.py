@@ -24,8 +24,10 @@ Toutes suivent les mêmes règles :
 
 import csv
 import io
+import re
 import sqlite3
 from dataclasses import dataclass, field
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 from omnipotent import calculs, modeles
@@ -715,4 +717,63 @@ def fondre_modeles(e: Edition, anciens: list[str], cible: str, parent: str | Non
         _executer(e, appliquer, travail)
     except _Bloque:
         b.applique = False
+    return b
+
+
+# -- dates de création Notion ---------------------------------------------------------------------------
+
+# Identifiant d'une page Notion récente : « 12620a9fc3ca80… » ; les 3 premiers chiffres (hexadécimal) comptent les
+# jours depuis le 1/1/2024 (vérifié sur les vraies pages : 126 → 21/10/2024, 247 → 6/8/2025). Les pages plus
+# anciennes ont un identifiant tiré au hasard : pas de date.
+ID_NOTION_DATE = re.compile(r"^([0-9a-f]{3})20a9fc3ca8")
+EPOQUE_NOTION = date(2024, 1, 1)
+
+
+def date_notion(notion_id: str | None) -> date | None:
+    """Jour de création d'une page Notion lu dans son identifiant ; None si l'identifiant n'en porte pas."""
+    m = ID_NOTION_DATE.match(notion_id or "")
+    return EPOQUE_NOTION + timedelta(days=int(m.group(1), 16)) if m else None
+
+
+MOIS = ("janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre",
+        "novembre", "décembre")
+
+
+def dater_pages_notion(e: Edition, filtre: Filtre | None = None, appliquer: bool = False) -> Bilan:
+    """Provenance Notion de chaque fiche (citation de rôle « provenance », localisation = identifiant de la page) :
+    le jour de création de la page, lu dans son identifiant, va dans le commentaire (« page créée le 22 juin
+    2025 »). Un commentaire déjà écrit, différent, n'est pas remplacé (fiche sautée). La date de la fiche dans
+    omnipotent (celle de l'import) ne change pas."""
+    cx = e.cx
+    b = Bilan("dater-pages-notion", "date de création des pages Notion, sur la provenance", appliquer)
+    cond, params = filtre.condition(cx, e) if filtre and not filtre.vide() else ("o.supprime_le IS NULL", [])
+    lignes = cx.execute(
+        "SELECT c.id, o.id, c.localisation, c.commentaire FROM citation c JOIN objet o ON o.id = c.cible_id "
+        f"WHERE c.cible_table = 'objet' AND c.role = 'provenance' AND c.source_id LIKE 'source:export-notion%' "
+        f"AND {cond} ORDER BY o.id, c.id", params).fetchall()
+    sans = 0
+
+    def travail(fiches: _Fiches) -> None:
+        nonlocal sans
+        for cid, o, localisation, commentaire in lignes:
+            jour = date_notion(localisation)
+            if jour is None or jour > datetime.now(UTC).date():
+                sans += 1
+                continue
+            texte = f"page créée le {jour.day} {MOIS[jour.month - 1]} {jour.year}"
+            if commentaire == texte:
+                continue
+            if commentaire:
+                b.refuser(cx, o, "commentaire de provenance déjà écrit")
+                continue
+            b.noter(cx, o, texte)
+            b.compte += 1
+            if appliquer:
+                cx.execute("UPDATE citation SET commentaire=? WHERE id=?", (texte, cid))
+                # photo réduite : la photo complète de 44 000 fiches prendrait des dizaines de minutes
+                e._historiser(o, "modification", {"provenance": None}, {"provenance": texte})
+
+    _executer(e, appliquer, travail)
+    if sans:
+        b.remarques.append(f"Sans date dans l'identifiant (pages Notion anciennes, lignes de CSV) : {sans}")
     return b

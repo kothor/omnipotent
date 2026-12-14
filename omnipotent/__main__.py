@@ -539,7 +539,7 @@ def _commandes_edition(sous) -> None:
 
 
 COMMANDES_MASSE = {"reclasser", "retyper-liens", "dedoublonner-liens", "supprimer-masse", "renommer-type-lien",
-                   "fondre-modeles"}
+                   "fondre-modeles", "dater-pages-notion"}
 
 
 def _commandes_masse(sous) -> None:
@@ -577,6 +577,8 @@ def _commandes_masse(sous) -> None:
                    help="retirer le lien quand ce lien-là relie déjà les mêmes fiches (« ~code » : dans l'autre "
                         "sens ; répétable)")
     ajouter("supprimer-masse", "mettre à la corbeille les fiches d'un filtre (restaurables)")
+    ajouter("dater-pages-notion", "date de création des pages Notion (lue dans leur identifiant), écrite sur "
+            "la provenance « Export Notion » de chaque fiche")
     c = ajouter("renommer-type-lien", "changer le nom d'un type de lien (catalogue)", filtre=False)
     c.add_argument("lien", help="code du type de lien")
     c.add_argument("--libelle", help="nom vu depuis la fiche qui porte le lien")
@@ -610,6 +612,8 @@ def _masse(a) -> int:
         b = masse.dedoublonner(e, a.lien, a.si, f, a.appliquer)
     elif a.commande == "supprimer-masse":
         b = masse.supprimer(e, f, a.appliquer)
+    elif a.commande == "dater-pages-notion":
+        b = masse.dater_pages_notion(e, f, a.appliquer)
     elif a.commande == "fondre-modeles":
         b = masse.fondre_modeles(e, a.anciens, a.dans, a.sous, a.axe, a.forcer, a.appliquer)
     else:

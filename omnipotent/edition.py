@@ -1158,6 +1158,10 @@ def resumer_changement(cx: sqlite3.Connection, action: str, avant: str | dict | 
                    if "encart" in b else "encart : celui du modèle parent")
     if a.get("modele_parent") != b.get("modele_parent"):
         res.append(f"sous-modèle de : {b.get('modele_parent') or '(aucun : modèle racine)'}")
+    if a.get("provenance") != b.get("provenance") and b.get("provenance"):
+        res.append(f"provenance : {b['provenance']}")
+    if a.get("citation") != b.get("citation") and b.get("citation"):
+        res.append(f"citation n° {b['citation'].get('rang')} modifiée")
     src_a = {tuple(c) for c in a.get("citations", [])}
     src_b = {tuple(c) for c in b.get("citations", [])}
     res += [f"source ajoutée : {c[1] or _nom_ou_id(cx, c[0])}" for c in sorted(src_b - src_a, key=str)]

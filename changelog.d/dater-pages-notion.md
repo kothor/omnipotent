@@ -1,0 +1,1 @@
+- Date des pages Notion (demandé par Kothor) : la ligne « Provenance : Export Notion… » d'une fiche indique le jour où la page Notion a été créée (lu dans son identifiant) ; commande `dater-pages-notion` pour l'écrire sur toutes les fiches.

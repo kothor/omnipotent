@@ -568,7 +568,7 @@
   {/if}
   {#if provenance.length}
     <p class="discret provenance">Provenance :
-      {#each provenance as c, i}{#if i}{", "}{/if}<a href={"#/objet/" + c.source_id}>{c.source}</a>{/each}
+      {#each provenance as c, i}{#if i}{", "}{/if}<a href={"#/objet/" + c.source_id}>{c.source}</a>{#if c.commentaire}{" · " + c.commentaire}{/if}{/each}
     </p>
   {/if}
 

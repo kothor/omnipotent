@@ -70,6 +70,7 @@ sautée et comptée « Sautés »).
 | `supprimer-masse <filtre>` | met à la corbeille (restaurable) ; au moins un critère obligatoire |
 | `renommer-type-lien CODE --libelle X --inverse Y` | change les noms d'un type de lien (catalogue seul) |
 | `fondre-modeles M1 M2… --dans CIBLE [--sous PARENT]` | fond des modèles en un (créé au besoin) ; chaque fiche reçoit `sorte:<son ancien modèle>` ; règles communes reprises, règle perdue = refus sans `--forcer` |
+| `dater-pages-notion [filtre]` | date de création de la page Notion (lue dans son identifiant) écrite sur la provenance « Export Notion » de chaque fiche |
 
 Filtre commun (critères cumulés ; pour les liens, il porte sur la fiche qui porte le lien) : `--type CODE`
 (sous-types compris), `--classe AXE:TERME`, `--sauf-classe AXE:TERME`, `--nom TEXTE` (contenu dans un nom),
