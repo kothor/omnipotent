@@ -40,6 +40,8 @@
   let modifiee = $state(false);       // « Toutes » modifiée : proposer de l'enregistrer
   let minuteur, minuteurSauvegarde;
 
+  // colonne d'une propriété obligatoire du modèle (le serveur les ajoute à la vue « Toutes » et les marque)
+  const obligatoire = (c) => c.obligatoire || dispo.some((d) => d.obligatoire && cle(d) === cle(c));
   const libelle = (c) => dispo.find((d) => cle(d) === cle(c))?.libelle ?? c.code ?? c.sorte;
   const memoire = () => `omnipotent:vue:${type}${dansUnivers ? ":" + dansUnivers : ""}`;
 
@@ -237,7 +239,7 @@
         <div class="ligne-colonne">
           <button class="x" onclick={() => deplacer(i, -1)} disabled={i === 0} title="Monter">↑</button>
           <button class="x" onclick={() => deplacer(i, 1)} disabled={i === def.colonnes.length - 1} title="Descendre">↓</button>
-          <span>{libelle(c)}</span>
+          <span>{libelle(c)}{#if obligatoire(c)}<span class="discret">{" "}(obligatoire)</span>{/if}</span>
           <button class="x" onclick={() => basculer(c)} title="Retirer">×</button>
         </div>
       {/each}
@@ -249,7 +251,7 @@
         {@const liste = dispo.filter((d) => (s === "etat" ? ["etat", "type", "divergence"].includes(d.sorte) : d.sorte === s) && !def.colonnes.some((x) => cle(x) === cle(d)))}
         {#if liste.length}
           <p class="discret groupe">{titre}</p>
-          {#each liste as d}<button class="puce ajout" onclick={() => basculer(d)}>+ {d.libelle}</button>{/each}
+          {#each liste as d}<button class="puce ajout" onclick={() => basculer(d)}>+ {d.libelle}{#if d.obligatoire}{" "}(obligatoire){/if}</button>{/each}
         {/if}
       {/each}
     </div>
@@ -296,7 +298,8 @@
     <th class="col-pastilles" title="Univers"></th>
     <th class="triable" onclick={() => trier(null)}>Nom{fleche(null)}</th>
     {#each page.colonnes as c (cle(c))}
-      <th class:triable={triable(c)} onclick={() => trier(c)} title={triable(c) ? "Trier" : ""}>{libelle(c)}{fleche(c)}</th>
+      <th class:triable={triable(c)} class:obligatoire={obligatoire(c)} onclick={() => trier(c)}
+          title={(obligatoire(c) ? "Obligatoire dans le modèle. " : "") + (triable(c) ? "Trier" : "")}>{libelle(c)}{#if obligatoire(c)}<span class="marque-obligatoire">*</span>{/if}{fleche(c)}</th>
     {/each}
   </tr></thead>
   <tbody>
@@ -304,7 +307,7 @@
       <tr onclick={() => aller("objet", l.id)}>
         <td class="col-pastilles">{#each l.univers as u}<Pastille univers={u.libelle} pastille={u.pastille} />{/each}</td>
         <td><a href={"#/objet/" + l.id}>{l.nom}</a></td>
-        {#each page.colonnes as c, i (cle(c))}<td class="discret">{@render cellule(c, l.valeurs[i])}</td>{/each}
+        {#each page.colonnes as c, i (cle(c))}<td class="discret">{#if c.obligatoire && (l.valeurs[i] == null || l.valeurs[i] === "" || (Array.isArray(l.valeurs[i]) && !l.valeurs[i].length))}<span class="a-remplir" title="Obligatoire dans le modèle : à remplir">à remplir</span>{:else}{@render cellule(c, l.valeurs[i])}{/if}</td>{/each}
       </tr>
     {/each}
   </tbody>
