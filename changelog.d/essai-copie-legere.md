@@ -1,0 +1,1 @@
+- « Essayer une PR » plus léger (demandé par Kothor) : la copie de la base faite pour l'essai garde toutes les fiches mais seulement les 2 000 derniers changements de l'historique, soit environ 245 Mo au lieu de 777 à écrire puis à effacer. La durée de chaque étape de l'essai est notée dans omnipotent.log.

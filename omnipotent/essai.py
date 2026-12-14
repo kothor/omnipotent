@@ -2,7 +2,7 @@
 
 Depuis l'interface (bouton « Essayer une PR »), Kothor choisit une PR dans la liste des PR
 ouvertes. omnipotent télécharge le code de cette PR dans ``essais/pr-N`` (à côté du code
-normal, jamais à sa place), y recopie la base, et lance cette version sur un autre port, sans
+normal, jamais à sa place), y recopie la base (copie légère : l'historique ancien en moins), et lance cette version sur un autre port, sans
 dossier de données : elle ne synchronise rien et n'envoie rien. Ce qu'on y modifie reste dans la
 copie, effacée à la fermeture de l'essai. La version normale continue de tourner pendant ce temps.
 
@@ -315,16 +315,73 @@ def dependances(pyproject: Path) -> list[str]:
         return []
 
 
-def copier_base(source: Path, cible: Path) -> None:
-    """Copie cohérente de la base, même ouverte ailleurs (copie page à page de SQLite)."""
+HISTORIQUE_ESSAI = 2000  # changements de l'historique gardés dans la copie d'essai (les plus récents)
+
+
+def copier_base(source: Path, cible: Path, historique: int | None = None, complete: bool = False) -> None:
+    """Copie cohérente de la base pour un essai, même ouverte ailleurs.
+
+    Copie « légère » : toutes les tables (fiches, liens, recherche…) mais seulement les ``historique``
+    derniers changements de l'historique (``HISTORIQUE_ESSAI`` par défaut), qui pèse à lui seul les deux tiers de la base (chaque modification
+    y garde la fiche entière, avant et après). Bien moins à écrire puis à effacer sur le disque.
+    ``complete=True`` : copie complète, page à page."""
+    source, cible = Path(source), Path(cible)
     cible.parent.mkdir(parents=True, exist_ok=True)
-    src = sqlite3.connect(source)
-    dst = sqlite3.connect(cible)
+    for f in (cible, cible.with_name(cible.name + "-wal"), cible.with_name(cible.name + "-shm")):
+        f.unlink(missing_ok=True)
+    if complete:
+        src = sqlite3.connect(source)
+        dst = sqlite3.connect(cible)
+        try:
+            src.backup(dst)
+        finally:
+            dst.close()
+            src.close()
+        return
+    dst = sqlite3.connect(cible, isolation_level=None)
     try:
-        src.backup(dst)
+        dst.execute("PRAGMA journal_mode=OFF")  # copie neuve : rien à protéger pendant l'écriture
+        dst.execute("PRAGMA synchronous=OFF")
+        dst.execute("ATTACH DATABASE ? AS s", (str(source),))
+        dst.execute("BEGIN")  # une seule lecture de la source : une copie cohérente
+        objets = dst.execute("SELECT type, name, sql FROM s.sqlite_master WHERE sql IS NOT NULL "
+                             "ORDER BY rowid").fetchall()
+        virtuelles = [n for t, n, q in objets if t == "table" and q.upper().startswith("CREATE VIRTUAL")]
+
+        def ombre(nom: str) -> bool:  # table interne d'une table virtuelle (index de la recherche)
+            return any(nom.startswith(v + "_") for v in virtuelles)
+
+        tables = [n for t, n, q in objets if t == "table" and n not in virtuelles and not n.startswith("sqlite_")]
+        for t, n, q in objets:  # les tables virtuelles créent elles-mêmes leurs tables internes
+            if t == "table" and not n.startswith("sqlite_") and not ombre(n):
+                dst.execute(q)
+        for n in tables:
+            nom = n.replace('"', '""')
+            if ombre(n):
+                dst.execute(f'DELETE FROM main."{nom}"')
+            if n == "historique":
+                dst.execute("INSERT INTO main.historique SELECT * FROM s.historique ORDER BY id DESC LIMIT ?",
+                            (max(0, int(HISTORIQUE_ESSAI if historique is None else historique)),))
+            else:
+                dst.execute(f'INSERT INTO main."{nom}" SELECT * FROM s."{nom}"')
+        speciales = {n for (n,) in dst.execute("SELECT name FROM s.sqlite_master WHERE name LIKE 'sqlite_%'")}
+        if "sqlite_sequence" in speciales:
+            dst.execute("DELETE FROM main.sqlite_sequence")
+            dst.execute("INSERT INTO main.sqlite_sequence SELECT * FROM s.sqlite_sequence")
+        for t, n, q in objets:  # index et déclencheurs après les données (plus rapide, et rien ne se déclenche)
+            if t in ("index", "trigger", "view"):
+                dst.execute(q)
+        if "sqlite_stat1" in speciales:
+            dst.execute("ANALYZE sqlite_schema")
+            dst.execute("DELETE FROM main.sqlite_stat1")
+            dst.execute("INSERT INTO main.sqlite_stat1 SELECT * FROM s.sqlite_stat1")
+        version = dst.execute("PRAGMA s.user_version").fetchone()[0]
+        dst.execute(f"PRAGMA main.user_version={int(version)}")
+        dst.execute("COMMIT")
+        dst.execute("DETACH DATABASE s")
+        dst.execute("PRAGMA journal_mode=WAL")
     finally:
         dst.close()
-        src.close()
 
 
 def _python_de(venv: Path) -> Path:
@@ -357,6 +414,8 @@ class Essais:
         self.verrou = threading.Lock()
         self.processus: subprocess.Popen | None = None
         self.etat: dict = {"statut": "aucun"}  # aucun | preparation | lance | erreur
+        self.durees: list[tuple[str, float]] = []  # (étape, secondes) de la dernière préparation
+        self._etape_en_cours: tuple[str, float] | None = None
 
     @property
     def url(self) -> str:
@@ -377,9 +436,25 @@ class Essais:
         return True
 
     def _etape(self, texte: str) -> None:
+        """Passe à l'étape suivante, en notant la durée de la précédente."""
+        maintenant = time.monotonic()
+        if self._etape_en_cours is not None:
+            self.durees.append((self._etape_en_cours[0], maintenant - self._etape_en_cours[1]))
+        self._etape_en_cours = (texte, maintenant)
         self.etat["etape"] = texte
 
+    def _noter_durees(self, numero: int, issue: str) -> None:
+        """Durée de chaque étape de la préparation, dans le journal de la version normale (omnipotent.log, à
+        côté du code) : il reste après la fermeture de l'essai, pour voir ce qui est lent sur le PC."""
+        if self._etape_en_cours is not None:
+            self.durees.append((self._etape_en_cours[0], time.monotonic() - self._etape_en_cours[1]))
+            self._etape_en_cours = None
+        lignes = [f"Essai de la PR #{numero} ({issue}) : préparé en {sum(d for _, d in self.durees):.1f} s"]
+        lignes += [f"  {d:6.1f} s  {texte}" for texte, d in self.durees]
+        print("\n".join(lignes), flush=True)
+
     def _preparer(self, numero: int, titre: str, copier, attente: float) -> None:
+        self.durees, self._etape_en_cours = [], None
         try:
             self._etape("Arrêt d'un essai précédent")
             self.fermer(garder_etat=True)
@@ -446,11 +521,13 @@ class Essais:
                 if self.processus.poll() is not None:
                     raise ErreurEssai("la version d'essai s'est arrêtée au démarrage" + self._fin_journal(dossier))
                 if self._repond():
+                    self._noter_durees(numero, "lancé")
                     self.etat = {"statut": "lance", "numero": numero, "titre": titre, "url": self.url}
                     return
                 time.sleep(0.5)
             raise ErreurEssai("la version d'essai ne répond pas" + self._fin_journal(dossier))
         except Exception as e:  # noqa: BLE001 — affiché tel quel dans l'interface
+            self._noter_durees(numero, "erreur")
             self.fermer(garder_etat=True)
             self.etat = {"statut": "erreur", "numero": numero, "titre": titre, "erreur": str(e)}
 
@@ -472,6 +549,7 @@ class Essais:
 
     def fermer(self, garder_etat: bool = False) -> bool:
         """Arrête la version d'essai et efface sa copie. Renvoie True s'il y avait un essai."""
+        debut = time.monotonic()
         y_avait = self.processus is not None or self._repond()
         try:
             urllib.request.urlopen(urllib.request.Request(self.url + "api/arreter", method="POST"), timeout=5)
@@ -492,6 +570,8 @@ class Essais:
                 _git(self.code, "update-ref", "-d", ref)
         except (ErreurEssai, OSError):
             pass
+        if y_avait:
+            print(f"Essai fermé et sa copie effacée en {time.monotonic() - debut:.1f} s", flush=True)
         if not garder_etat:
             self.etat = {"statut": "aucun"}
         return y_avait
