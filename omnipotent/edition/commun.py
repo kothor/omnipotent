@@ -92,8 +92,9 @@ ETATS = ("brouillon", "à relire", "validée")
 NATURE_BOOLEEN = "booléen"  # case à cocher : valeur « oui », ou pas de valeur
 
 
-# rôles temporels d'un type de lien (colonne type_relation.role_temps, voir migrations/0005_role_temps.sql)
-ROLES_TEMPS = ("debut", "fin", "lieu", "lieu-debut", "lieu-fin")
+# rôles temporels d'un type de lien (colonne type_relation.role_temps, voir migrations/0005_role_temps.sql) ;
+# « precedent » et « interlude » tracent la lignée d'une fiche sur la frise (voir edition/frise.py)
+ROLES_TEMPS = ("debut", "fin", "lieu", "lieu-debut", "lieu-fin", "precedent", "interlude")
 
 
 def _code_racine(cx: sqlite3.Connection, code: str) -> str:

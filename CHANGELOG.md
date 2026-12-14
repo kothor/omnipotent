@@ -1,6 +1,7 @@
 # Journal des changements
 
 ## v0.0.2 (en cours)
+- Frise du temps en bas de l'écran (demandé par Kothor) : toujours visible, elle montre l'histoire de la dernière fiche ouverte. Pour un État : tous ses régimes successifs (liens « Hérite de », « Scission de »), ses interludes (Terreur, Cent-Jours), ses périodes, guerres et événements. Pour un personnage : sa vie et ses événements. Un clic sur un bloc ou un trait ouvre la fiche, et la frise suit. Nouvelle option : `type-lien CODE --role precedent|interlude|aucun` sur un type de lien existant.
 - Listes de nouveau visibles (demandé par Kothor) : depuis l'ajout des jeux de données, toutes les listes affichaient « 0 fiches » et « jeu de données introuvable » ; elles montrent de nouveau les fiches.
 - Code rangé par domaine (demandé par Kothor) : les deux plus gros fichiers d'omnipotent (les commandes et l'édition de la base) sont découpés en petits fichiers par sujet, pour que deux fils qui travaillent en même temps se gênent moins. Rien ne change à l'usage.
 - Encore moins de commandes (3) : le catalogue regroupé (demandé par Kothor) : « terme --creer » remplace « nouveau-terme », « type-lien » remplace « nouveau-lien » et « renommer-type-lien », « modele CIBLE --fondre » remplace « fondre-modeles » ; « type-lien CODE --supprimer » retire un type de lien qui ne sert à rien.
