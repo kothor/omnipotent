@@ -63,40 +63,40 @@ def _classer(cx, ids, terme):
         e.modifier(o, classer=[f"essai:{terme}"])
 
 
-# -- reclasser --------------------------------------------------------------------------------------
+# -- modifier (classements) --------------------------------------------------------------------------------------
 
-def test_reclasser_retire_un_tag_partout_apres_apercu(cx):
+def test_modifier_masse_retire_un_tag_partout_apres_apercu(cx):
     a, b, c = _factions(cx, 3)
     _classer(cx, [a, b], "Vieux")
     e = ed.Edition(cx, "Claude")
-    apercu = masse.reclasser(e, "essai:Vieux")
+    apercu = masse.modifier(e, declasser=["essai:Vieux"])
     assert (apercu.compte, apercu.fiches, apercu.applique) == (2, 2, False)
     assert _classes(cx, a) == ["Vieux"] and _historique(cx, a) == 0  # aperçu : rien n'est écrit
-    fait = masse.reclasser(e, "essai:Vieux", appliquer=True)
+    fait = masse.modifier(e, declasser=["essai:Vieux"], appliquer=True)
     assert fait.compte == 2
     assert _classes(cx, a) == _classes(cx, b) == [] and _classes(cx, c) == []
     assert _historique(cx, a) == _historique(cx, b) == 1 and _historique(cx, c) == 0
 
 
-def test_reclasser_remplace_et_ne_double_pas(cx):
+def test_modifier_masse_remplace_et_ne_double_pas(cx):
     a, b = _factions(cx, 2)
     _classer(cx, [a, b], "Vieux")
     _classer(cx, [b], "Neuf")
-    b_ = masse.reclasser(ed.Edition(cx, "Claude"), "essai:Vieux", "essai:Neuf", appliquer=True)
+    b_ = masse.modifier(ed.Edition(cx, "Claude"), declasser=["essai:Vieux"], classer=["essai:Neuf"], appliquer=True)
     assert _classes(cx, a) == ["Neuf"] and _classes(cx, b) == ["Neuf"]
     assert b_.compte == 2
 
 
-def test_reclasser_seulement_dans_le_filtre(cx):
+def test_modifier_masse_seulement_dans_le_filtre(cx):
     a, b = _factions(cx, 2)
     _classer(cx, [a, b], "Vieux")
     _classer(cx, [a], "Autre")
-    masse.reclasser(ed.Edition(cx, "Claude"), "essai:Vieux", filtre=masse.Filtre(classes=["essai:Autre"]),
+    masse.modifier(ed.Edition(cx, "Claude"), declasser=["essai:Vieux"], filtre=masse.Filtre(classes=["essai:Autre"]),
                     appliquer=True)
     assert _classes(cx, a) == ["Autre"] and _classes(cx, b) == ["Vieux"]
     evenement = ed.resoudre(cx, EVENEMENT)
     _classer(cx, [evenement], "Vieux")
-    masse.reclasser(ed.Edition(cx, "Claude"), "essai:Vieux", filtre=masse.Filtre(types=["Faction"]), appliquer=True)
+    masse.modifier(ed.Edition(cx, "Claude"), declasser=["essai:Vieux"], filtre=masse.Filtre(types=["Faction"]), appliquer=True)
     assert _classes(cx, b) == [] and _classes(cx, evenement) == ["Vieux"]
 
 
@@ -107,9 +107,9 @@ def test_filtre_par_nom_et_par_liste_d_ids(cx, tmp_path):
     journal = tmp_path / "journal.tsv"
     journal.write_text(f"id\tnom\n{a}\tx\n# commentaire\n\n", encoding="utf-8")
     e = ed.Edition(cx, "Claude")
-    masse.reclasser(e, "essai:Vieux", filtre=masse.Filtre(ids=masse.lire_ids(journal)), appliquer=True)
+    masse.modifier(e, declasser=["essai:Vieux"], filtre=masse.Filtre(ids=masse.lire_ids(journal)), appliquer=True)
     assert _classes(cx, a) == [] and _classes(cx, b) == ["Vieux"]
-    masse.reclasser(e, "essai:Vieux", filtre=masse.Filtre(nom=nom_b.upper()), appliquer=True)
+    masse.modifier(e, declasser=["essai:Vieux"], filtre=masse.Filtre(nom=nom_b.upper()), appliquer=True)
     assert _classes(cx, b) == [] and _classes(cx, c) == ["Vieux"]
 
 
@@ -186,7 +186,7 @@ def test_dedoublonner_si_un_autre_lien_relie_deja(cx):
 
 # -- corbeille, catalogue ---------------------------------------------------------------------------
 
-def test_supprimer_masse_exige_un_filtre_et_reste_restaurable(cx):
+def test_supprimer_filtre_exige_un_filtre_et_reste_restaurable(cx):
     e = ed.Edition(cx, "Claude")
     with pytest.raises(ed.ErreurEdition, match="au moins un critère"):
         masse.supprimer(e, masse.Filtre())
@@ -223,10 +223,10 @@ def _cli(tmp_path, *args):
 def test_commande_apercu_puis_appliquer_avec_journal(cx, tmp_path):
     _classer(cx, _factions(cx), "Vieux")
     cx.close()
-    sortie = _cli(tmp_path, "reclasser", "essai:Vieux", "--type", "Faction")
+    sortie = _cli(tmp_path, "modifier", "--declasser", "essai:Vieux", "--type", "Faction")
     assert "aperçu" in sortie and "--appliquer" in sortie
     assert len(sortie.strip().splitlines()) <= 4  # résumé court, même pour 70 fiches
-    sortie = _cli(tmp_path, "reclasser", "essai:Vieux", "--type", "Faction", "--appliquer")
+    sortie = _cli(tmp_path, "modifier", "--declasser", "essai:Vieux", "--type", "Faction", "--appliquer")
     assert "fait" in sortie and "envoyer" in sortie
     journaux = sorted((tmp_path / "j").glob("*.tsv"))
     assert [p.name.endswith("_apercu.tsv") for p in journaux].count(True) == 1
@@ -236,7 +236,7 @@ def test_commande_apercu_puis_appliquer_avec_journal(cx, tmp_path):
     cx = ouvrir(tmp_path / "t.db")
     assert cx.execute("SELECT count(*) FROM classement WHERE terme_id='terme:essai:Vieux'").fetchone()[0] == 0
     # le journal sert de liste d'identifiants pour une correction suivante
-    assert "70 changement(s)" in _cli(tmp_path, "supprimer-masse", "--ids", str(fait))
+    assert "70 changement(s)" in _cli(tmp_path, "supprimer", "--ids", str(fait))
 
 
 def test_limites_au_plus_respectees(cx):
@@ -247,7 +247,7 @@ def test_limites_au_plus_respectees(cx):
     _classer(cx, [b], "Autre")
     e.limiter("Faction", {"axe:essai": 1})
     # remplacer dans le même axe ne change pas le nombre de termes : permis même pour b, qui dépasse déjà
-    masse.reclasser(e, "essai:Vieux", "essai:Neuf", appliquer=True)
+    masse.modifier(e, declasser=["essai:Vieux"], classer=["essai:Neuf"], appliquer=True)
     assert _classes(cx, a) == ["Neuf"] and _classes(cx, b) == ["Autre", "Neuf"]
     # un lien de trop pour la limite du nouveau type est sauté, pas ajouté
     e.creer_type_relation("Essai:Unique", "Unique", "Unique de")
