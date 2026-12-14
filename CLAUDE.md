@@ -68,6 +68,7 @@ sautée et comptée « Sautés »).
 | `dedoublonner-liens [TYPE]` | fond les liens identiques en double (sources et dates reportées sur le lien gardé) |
 | `dedoublonner-liens TYPE --si AUTRE` | retire les liens TYPE quand AUTRE relie déjà les mêmes fiches (`~AUTRE` : dans l'autre sens ; répétable) |
 | `supprimer-masse <filtre>` | met à la corbeille (restaurable) ; au moins un critère obligatoire |
+| `statuer --statut S --etat E <filtre>` | pose un statut canonique (réel, canon, hypothèse, prédiction) et/ou un état de rédaction ; au moins un critère |
 | `renommer-type-lien CODE --libelle X --inverse Y` | change les noms d'un type de lien (catalogue seul) |
 | `fondre-modeles M1 M2… --dans CIBLE [--sous PARENT]` | fond des modèles en un (créé au besoin) ; chaque fiche reçoit `sorte:<son ancien modèle>` ; règles communes reprises, règle perdue = refus sans `--forcer` |
 
