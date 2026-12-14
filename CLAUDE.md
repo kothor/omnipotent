@@ -36,6 +36,12 @@ tout est fait pour que deux PR menées en parallèle ne se gênent pas.
 
 ## Fichiers à ne pas modifier dans une PR (conflits)
 
+- **Où ranger le code** (découpé par domaine pour limiter les conflits ; le test `test_decoupage` refuse un
+  fichier de plus de 1 200 lignes) : une commande ou une option CLI dans `omnipotent/commandes/<domaine>.py`
+  (`lecture`, `fiches`, `liens`, `catalogue`, `en_masse`) ; une lecture de la base dans
+  `omnipotent/edition/<domaine>.py`, une écriture dans `omnipotent/edition/ecrire_<domaine>.py` (méthode
+  d'`Edition`). `omnipotent/__main__.py` ne garde que le lanceur, la synchro, la présence et les copies.
+
 - **`CHANGELOG.md`** : ne pas y toucher. Écrire sa ligne de journal dans un fichier à soi,
   `changelog.d/<sujet>.md` (« - Titre (demandé par Kothor) : ce qui change, en mots simples. »). Après la
   fusion, l'action « Après fusion » la range dans `CHANGELOG.md`.
