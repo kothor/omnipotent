@@ -764,8 +764,11 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
             if chemin.startswith("api/"):
                 raise HTTPException(404)
             fichier = (STATIQUE / chemin).resolve()
+            # logo, page : même nom d'une version à l'autre, donc le navigateur doit redemander s'ils ont
+            # changé (sinon il garde l'ancien logo) ; les fichiers de /assets ont un nom qui change, eux.
+            frais = {"Cache-Control": "no-cache"}
             if chemin and fichier.is_file() and fichier.is_relative_to(STATIQUE.resolve()):
-                return FileResponse(fichier)  # logo, etc.
-            return FileResponse(STATIQUE / "index.html")
+                return FileResponse(fichier, headers=frais)
+            return FileResponse(STATIQUE / "index.html", headers=frais)
 
     return app
