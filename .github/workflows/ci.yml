@@ -36,7 +36,8 @@ jobs:
           echo "$windows"
           linux='{"os": "ubuntu-latest", "python": "3.12"}'
           if [ "$windows" = "windows=true" ]; then
-            # Windows est le plus lent : ses tests sont répartis sur 3 machines à la fois (tests/conftest.py)
+            # Windows est le plus lent : ses tests sont répartis sur 3 machines à la fois, à parts égales
+            # (tests/conftest.py)
             win='"os": "windows-latest", "python": "3.x"'
             echo "matrice=[$linux, {$win, \"tranche\": \"1/3\"}, {$win, \"tranche\": \"2/3\"}, {$win, \"tranche\": \"3/3\"}]" >> "$GITHUB_OUTPUT"
           else
@@ -64,6 +65,18 @@ jobs:
           python-version: ${{ matrix.python }}
           cache: pip
           cache-dependency-path: pyproject.toml
+      - name: Windows plus rapide (fichiers temporaires sur D:, 8 tests à la fois)
+        # le disque C: des machines Windows de GitHub est lent : les tests (dépôts git, copies de la base) y
+        # passent 2 fois plus de temps que sur D: (mesuré le 14/12 : 144 s contre 64 s pour une tranche) ;
+        # ils attendent surtout le disque, donc 8 à la fois sur 4 cœurs vont encore un peu plus vite.
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $d = if (Test-Path 'D:\') { 'D:\tmp' } else { "$env:RUNNER_TEMP\tmp" }
+          New-Item -ItemType Directory -Force $d | Out-Null
+          "TEMP=$d" >> $env:GITHUB_ENV
+          "TMP=$d" >> $env:GITHUB_ENV
+          "PYTEST_XDIST_AUTO_NUM_WORKERS=8" >> $env:GITHUB_ENV
       - run: pip install -e ".[dev]"
       - name: Contrôle du style (ruff)
         run: ruff check .

@@ -49,16 +49,28 @@ def test_le_resume_lit_le_format_des_tests_paralleles():
 
 
 def test_chaque_test_tombe_dans_exactement_une_tranche():
-    from tests.conftest import lire_tranche, tranche_de
+    from tests.conftest import lire_tranche, repartir
 
     noms = [f"tests/test_{i}.py::test_{j}" for i in range(30) for j in range(20)]
     for n in (1, 2, 3, 5):
-        tranches = [tranche_de(nom, n) for nom in noms]
-        assert set(tranches) == set(range(1, n + 1))  # aucune tranche vide sur 600 tests
+        numeros = repartir(noms, n)
+        assert set(numeros) == set(noms)
+        assert set(numeros.values()) == set(range(1, n + 1))  # aucune tranche vide sur 600 tests
     assert lire_tranche("") is None and lire_tranche(None) is None
     assert lire_tranche("2/3") == (2, 3)
     with pytest.raises(ValueError):
         lire_tranche("4/3")
+
+
+def test_les_tests_d_un_meme_fichier_sont_partages_entre_les_tranches():
+    # les tests d'un même fichier ont souvent la même installation lente (dépôts git, import) : les regrouper
+    # sur une machine la rend plus lente que les autres
+    from tests.conftest import repartir
+
+    noms = [f"tests/test_{i}.py::test_{j}" for i in range(7) for j in range(9)]
+    numeros = repartir(list(reversed(noms)), 3)  # l'ordre reçu ne compte pas : seulement les noms
+    for i in range(7):
+        assert sorted(numeros[f"tests/test_{i}.py::test_{j}"] for j in range(9)) == [1, 1, 1, 2, 2, 2, 3, 3, 3]
 
 
 def _tests_collectes(tranche):
@@ -77,7 +89,8 @@ def test_les_tranches_reunies_lancent_tous_les_tests():
     assert len(tous) > 300
     assert set().union(*tranches) == tous
     assert sum(len(t) for t in tranches) == len(tous)  # aucun test lancé deux fois
-    assert all(len(t) > len(tous) / 6 for t in tranches)  # à peu près équilibrées
+    tailles = [len(t) for t in tranches]
+    assert max(tailles) - min(tailles) <= 1  # autant de tests dans chaque tranche, à un près
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="bash de Linux ; vérifié sur la ligne Linux")
@@ -93,3 +106,15 @@ def test_la_ci_repartit_windows_sur_trois_machines():
     assert sorted(m["tranche"] for m in windows) == ["1/3", "2/3", "3/3"]
     assert [m for m in matrice if m["os"] == "ubuntu-latest" and "tranche" not in m]  # Linux : tout, d'un coup
     assert "OMNIPOTENT_TRANCHE: ${{ matrix.tranche }}" in CI
+
+
+def test_windows_ecrit_ses_fichiers_temporaires_sur_le_disque_rapide():
+    # mesuré le 14/12 : le disque C: des machines Windows de GitHub rend une tranche 2 fois plus lente que D:
+    i = CI.index("name: Windows plus rapide")
+    etape = CI[i:CI.index("\n      - ", i)]
+    assert "if: runner.os == 'Windows'" in etape  # Linux reste tel quel
+    for variable in ("TEMP=", "TMP="):
+        assert variable in etape
+    assert "D:\\tmp" in etape
+    assert "PYTEST_XDIST_AUTO_NUM_WORKERS=8" in etape  # « -n auto » lance alors 8 tests à la fois
+    assert i < CI.index("pytest -n auto")
