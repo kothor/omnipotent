@@ -1,6 +1,7 @@
 # Journal des changements
 
 ## v0.0.2 (en cours)
+- Identité visuelle « Brique » (demandé par Kothor) : nouvelle palette charbon, sable et rouge brique (thème sombre et thème beige, plus de fond blanc), titres en Archivo et texte en Atkinson Hyperlegible Next (polices libres livrées avec l'appli, elles marchent hors ligne), nouvelle icône « le coin rouge dans le cercle » pour l'onglet et le raccourci Windows. Toutes les couleurs sont réglées à un seul endroit.
 - Colonnes obligatoires dans les listes (demandé par Kothor) : la vue « Toutes » d'une liste (Faction, Espèce, Histoire…) a une colonne pour chaque propriété obligatoire du modèle, titre en orange avec « * » ; une case vide dit « à remplir ». Les vues enregistrées gardent leurs colonnes, mais ces colonnes y sont aussi marquées et proposées dans « Colonnes ».
 - Propriétés obligatoires visibles dans les fiches (demandé par Kothor) : une fiche montre toujours les propriétés obligatoires de son modèle, même vides (« Culture dominante : à remplir »), dans les champs ou les liens et classements ; un clic sur « à remplir » ouvre le mode Modifier sur cette propriété. En mode Modifier, les champs obligatoires passent en premier et sont marqués.
 - Écarts au modèle dans la fiche (demandé par Kothor) : une fiche qui ne respecte pas le modèle de son type le dit en haut de la page (propriété obligatoire absente, propriété interdite présente, plus que « Au plus » ou moins que « Au moins »), avec un lien vers le modèle qui pose la règle. Aussi dans `python -m omnipotent lire`.

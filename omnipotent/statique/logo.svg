@@ -1,8 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
   <title>omnipotent</title>
-  <circle cx="32" cy="32" r="30" fill="#161a24"/>
-  <circle cx="32" cy="32" r="26" fill="none" stroke="#d9a441" stroke-width="3"/>
-  <ellipse cx="32" cy="32" rx="22" ry="8" fill="none" stroke="#7fb4e6" stroke-width="2.5" transform="rotate(-30 32 32)"/>
-  <circle cx="32" cy="32" r="9" fill="#d9a441"/>
-  <circle cx="49.5" cy="22" r="3.2" fill="#7fb4e6"/>
+  <!-- Identité « Brique » : le coin rouge entre dans le cercle (d'après l'affiche de Lissitzky, 1919).
+       Couleurs = palette sombre de interface/src/style.css (variables fond, texte et accent). -->
+  <rect width="64" height="64" rx="14" fill="#191817"/>
+  <circle cx="39" cy="27" r="18" fill="#efe8dc"/>
+  <polygon points="4,44 46,24 16,60" fill="#e8714f"/>
 </svg>
