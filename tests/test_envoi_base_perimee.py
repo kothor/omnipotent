@@ -50,9 +50,10 @@ def _nom(base, debut):
 
 
 def _sur_la_derniere_version(dossier):
-    """Ce qu'a fait le fil du 14/12 après le refus de son envoi."""
+    """Ce qu'a fait le fil du 14/12 après le refus de son envoi (sans conversion des fins de ligne, comme
+    omnipotent : sous Windows, git les convertirait par défaut et les fichiers paraîtraient modifiés)."""
     git("fetch", "-q", "origin", "main", cwd=dossier)
-    git("checkout", "-q", "-B", "main", "origin/main", cwd=dossier)
+    git("-c", "core.autocrlf=false", "checkout", "-q", "-B", "main", "origin/main", cwd=dossier)
 
 
 def _ce_que_voit_un_autre(t):
