@@ -742,6 +742,7 @@ def fiche(cx: sqlite3.Connection, o: str, limite_relations: int | None = 50, ent
     resultat["dates_calendriers"] = calendriers.dates_de_la_fiche(cx, o)
     resultat["encart"] = encart(cx, o, resultat) if avec_encart else []
     resultat["defauts"] = modeles.defauts_fiche(cx, o)
+    resultat["obligatoires"] = modeles.obligatoires_fiche(cx, o)
     del resultat["_type_id"]
     return resultat
 

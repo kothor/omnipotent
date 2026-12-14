@@ -31,6 +31,15 @@
     && !(cache.sorte.has("univers") && c.axe_code === "univers")) : []);
   let sortantesPage = $derived(f ? Object.entries(f.relations).filter(([, g]) => edition || (!g.role && !cache.lien.has(g.type_relation))) : []);
   let entrantesPage = $derived(f ? Object.entries(f.relations_entrantes).filter(([, g]) => !cache.inverse.has(g.type_relation)) : []);
+  // propriétés obligatoires du modèle que la fiche n'a pas encore : montrées quand même (« à remplir »),
+  // dans les champs ou dans les liens et classements, pour voir ce qu'il reste à remplir
+  let manquants = $derived(f ? (f.obligatoires ?? []).filter((o) => !o.nombre) : []);
+  let champsManquants = $derived(manquants.filter((o) => o.nature === "champ"));
+  let liensManquants = $derived(manquants.filter((o) => o.nature !== "champ"));
+  let obligatoiresChamps = $derived(new Set((f?.obligatoires ?? []).filter((o) => o.nature === "champ").map((o) => o.code)));
+  // en mode Modifier : les champs obligatoires d'abord
+  let champsSaisis = $derived([...champsType.filter((c) => obligatoiresChamps.has(c.code)),
+    ...champsType.filter((c) => !obligatoiresChamps.has(c.code))]);
   // images jointes : affichées dans l'encart (gérées dans « Images » en mode Modifier)
   let images = $derived(f ? (f.fichiers ?? []).filter((x) => x.image) : []);
   let erreur = $state("");
@@ -112,6 +121,25 @@
     axes = a;
     typesRelation = t;  // déjà filtrés par le modèle du type (liens interdits retirés)
   }
+
+  // « à remplir » : ouvre le mode Modifier sur cette propriété (case du champ, ou ajout du lien / classement)
+  async function remplir(o) {
+    if (!edition) await commencerEdition();
+    preparer(o);
+  }
+  function preparer(o) {
+    if (o.nature === "champ") {
+      setTimeout(() => { const x = document.getElementById("champ-" + o.code); x?.scrollIntoView({ block: "center" }); x?.focus(); });
+      return;
+    }
+    const code = o.nature === "axe" ? "axe:" + o.code : o.propriete;
+    filtreLien = o.nature === "axe" ? (axes.some((a) => a.code === o.code) ? code : "")
+      : (saisissables.some((t) => t.code === code) ? code : "");
+    setTimeout(() => { const x = document.querySelector(".outils input"); x?.scrollIntoView({ block: "center" }); x?.focus(); });
+  }
+  // un lien ou un classement obligatoire déjà mis dans « À ajouter »
+  const enCours = (o) => edition && (o.nature === "axe" ? form.aClasser?.some((c) => c.ref.startsWith(o.code + ":"))
+    : form.aLier?.some((x) => x.relation === o.propriete));
 
   async function action(fn, ok) {
     try { await fn(); message = ok; erreur = ""; await charger(); }
@@ -259,6 +287,12 @@
 {/snippet}
 
 <!-- croix de retrait en mode Modifier : barre l'élément ; un second clic (↺) le garde -->
+{#snippet aRemplir(o)}
+  {#if enCours(o)}<span class="discret">à ajouter (voir « À ajouter »)</span>
+  {:else}<button type="button" class="lien remplir" title={"Obligatoire dans le modèle « " + o.modele_libelle + " » : cliquer pour remplir"}
+    onclick={() => remplir(o)}>à remplir</button><span class="discret">{" · obligatoire"}{#if o.minimum > 1}{", au moins " + o.minimum}{/if}</span>{/if}
+{/snippet}
+
 {#snippet croix(retire, basculer)}
   <button class="x" title={retire ? "Garder (ne plus retirer)" : "Retirer (à l'enregistrement)"} onclick={basculer}>{retire ? "↺" : "×"}</button>
 {/snippet}
@@ -398,19 +432,19 @@
       </label>
       {#if champsType.length}
         <fieldset><legend>Champs</legend>
-          {#each champsType as c}
+          {#each champsSaisis as c}
             {#if c.nature === "date"}
-              <label>{c.code} <span class="discret">({calendrierNomme(form.calendriers[c.code]).format})</span>
+              <label>{c.code}{#if obligatoiresChamps.has(c.code)}{" "}<span class="obligatoire" title="Obligatoire dans le modèle">obligatoire</span>{/if} <span class="discret">({calendrierNomme(form.calendriers[c.code]).format})</span>
                 <span class="saisie-date">
                   <select value={form.calendriers[c.code]} onchange={(e) => changerCalendrier(c.code, e.target.value)}
                           title="Calendrier dans lequel la date est écrite">
                     {#each calendriersSaisie as cal (cal.nom)}<option>{cal.nom}</option>{/each}
                   </select>
-                  <input bind:value={form.champs[c.code]} />
+                  <input id={"champ-" + c.code} bind:value={form.champs[c.code]} />
                 </span>
               </label>
             {:else}
-              <label>{c.code} <input bind:value={form.champs[c.code]} /></label>
+              <label>{c.code}{#if obligatoiresChamps.has(c.code)}{" "}<span class="obligatoire" title="Obligatoire dans le modèle">obligatoire</span>{/if} <input id={"champ-" + c.code} class:a-remplir={obligatoiresChamps.has(c.code) && !(form.champs[c.code] ?? "").trim()} bind:value={form.champs[c.code]} /></label>
             {/if}
           {/each}
         </fieldset>
@@ -421,10 +455,11 @@
         <label>Extrait <input bind:value={form.extrait} /></label>
       </fieldset>
     </form>
-  {:else if champsPage.length}
+  {:else if champsPage.length || champsManquants.length}
     <h2>Champs</h2>
     <dl class="champs">
       {#each champsPage as c}<dt>{c.champ}</dt><dd>{#if /^https?:\/\//.test(c.valeur)}<a href={c.valeur} target="_blank" rel="noreferrer">{c.valeur}</a>{:else if /^-?\d+(-\d\d){0,2}$/.test(c.valeur)}{dateFr(c.valeur)}{:else}{c.valeur}{/if}</dd>{/each}
+      {#each champsManquants as o}<dt class="a-remplir">{o.libelle}</dt><dd>{@render aRemplir(o)}</dd>{/each}
     </dl>
   {/if}
 
@@ -440,7 +475,7 @@
 
   <!-- une seule zone pour les classements (termes d'axes : Champ, Univers…) et les liens vers d'autres fiches,
        dans les deux sens : un lien arrivant d'une autre fiche se retire aussi d'ici en mode Modifier -->
-  {#if classementsPage.length || sortantesPage.length || entrantesPage.length || edition}
+  {#if classementsPage.length || sortantesPage.length || entrantesPage.length || liensManquants.length || edition}
     <h2>Liens et classements</h2>
     <!-- classements et liens présentés de la même façon : « Axe : terme, terme » comme « Lien : fiche, fiche » -->
     <ul class="relations">
@@ -460,6 +495,10 @@
           {@render liens(g, edition, INVERSE)}
           {#if g.total > g.objets.length}<button class="lien" onclick={() => { tout = true; charger(); }}>… et {g.total - g.objets.length} autres</button>{/if}
         </li>
+      {/each}
+      <!-- obligatoires dans le modèle, encore vides : montrés quand même -->
+      {#each liensManquants as o (o.propriete)}
+        <li class="a-remplir"><strong>{o.libelle}</strong> : {@render aRemplir(o)}</li>
       {/each}
     </ul>
     {#if edition}

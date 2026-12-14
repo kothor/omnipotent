@@ -716,6 +716,43 @@ def defauts_fiche(cx: sqlite3.Connection, objet: str) -> list[dict]:
     return sorted(res, key=lambda d: (d["libelle"].casefold(), d["propriete"]))
 
 
+def obligatoires_fiche(cx: sqlite3.Connection, objet: str) -> list[dict]:
+    """Les propriétés obligatoires du modèle de cette fiche (règles héritées comprises), remplies ou non : la fiche
+    les montre même vides, pour qu'on voie quoi remplir. Chacune : ``propriete`` (clé : « code », « ~code »,
+    « axe:code », « champ:code »), ``nature`` (« lien », « inverse », « axe », « champ »), ``code`` (sans
+    préfixe), ``libelle``, ``nombre`` (combien la fiche en a), ``minimum`` (le « au moins N », 1 au moins),
+    ``manque`` (moins que le minimum), ``modele`` et ``modele_libelle`` (qui pose la règle). Ordre : par libellé."""
+    r = cx.execute("SELECT type_id FROM objet WHERE id=?", (objet,)).fetchone()
+    types = _types(cx)
+    if not r or r[0] not in types:
+        return []
+    tid = r[0]
+    propres, trs, minimums = _regles_propres(cx), _types_relation(cx), _limites_propres(cx, "minimum")
+    cles = {k for t in _ascendance(types, tid) for k in propres.get(t, {})}
+    from omnipotent.edition import libelles_types
+    noms = libelles_types(cx)
+    res = []
+    for k in cles:
+        texte = texte_cle(trs, k)
+        regle_, ou = _effective(types, propres, tid, k)
+        if not texte or regle_ != "obligatoire":
+            continue
+        mini = _minimum(types, propres, minimums, tid, k)[0]
+        n = nombre(cx, objet, k)
+        if texte.startswith(AXE):
+            nature, code = "axe", texte[len(AXE):]
+        elif texte.startswith(CHAMP):
+            nature, code = "champ", texte[len(CHAMP):]
+        elif texte.startswith(INVERSE):
+            nature, code = "inverse", texte[len(INVERSE):]
+        else:
+            nature, code = "lien", texte
+        res.append({"propriete": texte, "nature": nature, "code": code, "libelle": libelle_propriete(cx, texte),
+                    "nombre": n, "minimum": mini, "manque": n < mini, "modele": types[ou]["code"],
+                    "modele_libelle": noms.get(types[ou]["code"], types[ou]["code"])})
+    return sorted(res, key=lambda d: (d["libelle"].casefold(), d["propriete"]))
+
+
 def deduire(cx: sqlite3.Connection) -> dict[str, dict[str, str]]:
     """Règles de départ déduites des fiches, pour les types racines qui n'ont encore aucune règle : un lien que
     des fiches du type (sous-types compris) ont déjà est facultatif, un lien qu'aucune n'a est interdit.
