@@ -622,6 +622,8 @@ def _commandes_masse(sous) -> None:
     c.add_argument("--correspondances", metavar="FICHIER",
                    help="« fiche<TAB>repère » par ligne, utilisé avant l'extrait")
     c.add_argument("--remplacer", action="store_true", help="changer aussi les citations qui ont déjà un repère")
+    c.add_argument("--fichier", metavar="LEGENDE",
+                   help="plusieurs jeux joints à la source : lequel (sa légende) ; le repère commence par [LEGENDE]")
 
 
 def _masse(a) -> int:
@@ -658,7 +660,7 @@ def _masse(a) -> int:
                          masse.lire_ids(a.ids) if a.ids else None, a.vides)
         b = masse.pointer_citations(e, a.source, [Path(a.donnees) / fichiers.DOSSIER], a.colonne, a.cle, a.dates,
                                     a.repli, masse.lire_correspondances(a.correspondances)
-                                    if a.correspondances else None, a.remplacer, f, a.appliquer)
+                                    if a.correspondances else None, a.remplacer, f, a.appliquer, a.fichier)
     elif a.commande == "fondre-modeles":
         b = masse.fondre_modeles(e, a.anciens, a.dans, a.sous, a.axe, a.forcer, a.appliquer)
     else:
