@@ -443,6 +443,10 @@
                   <input id={"champ-" + c.code} bind:value={form.champs[c.code]} />
                 </span>
               </label>
+            {:else if c.nature === "booléen"}
+              <!-- case à cocher (« en cours ») : « oui » si cochée, rien sinon -->
+              <label class="case-champ"><input id={"champ-" + c.code} type="checkbox" checked={(form.champs[c.code] ?? "") === "oui"}
+                onchange={(e) => (form.champs[c.code] = e.target.checked ? "oui" : "")} /> {c.code}</label>
             {:else}
               <label>{c.code}{#if obligatoiresChamps.has(c.code)}{" "}<span class="obligatoire" title="Obligatoire dans le modèle">obligatoire</span>{/if} <input id={"champ-" + c.code} class:a-remplir={obligatoiresChamps.has(c.code) && !(form.champs[c.code] ?? "").trim()} bind:value={form.champs[c.code]} /></label>
             {/if}

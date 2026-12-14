@@ -216,7 +216,7 @@ def _copies(a) -> int:
 
 
 MODIFIENT = {"creer", "modifier", "lier", "delier", "supprimer", "restaurer", "pastille", "calendrier",
-             "joindre", "detacher", "nouveau-lien", "nouveau-terme", "retyper"}
+             "joindre", "detacher", "nouveau-lien", "nouveau-terme", "nouveau-champ", "retyper"}
 
 
 def _pastille(a) -> int:
@@ -365,7 +365,7 @@ def _interface(a) -> int:
 COMMANDES_EDITION = {"chercher", "lire", "types", "champs", "types-relation", "termes", "historique",
                      "creer", "modifier", "lier", "delier", "supprimer", "restaurer", "corbeille",
                      "calendriers", "calendrier", "date", "recalculer", "reciproques", "titrer-sources", "joindre",
-                     "nouveau-lien", "nouveau-terme", "retyper",
+                     "nouveau-lien", "nouveau-terme", "nouveau-champ", "retyper",
                      "detacher", "modele", "divergence", "symetriser"}
 
 
@@ -429,6 +429,15 @@ def _commandes_edition(sous) -> None:
     c.add_argument("--inverse", help="nom vu depuis la cible, ex. « Empire colonial »")
     c.add_argument("--symetrique", action="store_true", help="se lit pareil dans les deux sens")
     c.add_argument("--sans-reciproque", action="store_true", help="refuser le même lien dans l'autre sens")
+    c.add_argument("--role", choices=ed.ROLES_TEMPS,
+                   help="rôle temporel : « debut » = lien vers l'événement qui commence la fiche et la date "
+                        "(naissance, début d'un événement prolongé), « fin » = celui qui la termine, « lieu »…")
+    c.add_argument("--auteur", default="Claude")
+    c = ajouter("nouveau-champ", "créer un champ d'un modèle (catalogue)")
+    c.add_argument("type", help="modèle (ses sous-modèles en héritent), ex. « Événement »")
+    c.add_argument("code", help="nom du champ, ex. « en cours »")
+    c.add_argument("--nature", choices=ed.NATURES_CHAMP, default="texte",
+                   help="texte, nombre, date, ou booléen (case à cocher)")
     c.add_argument("--auteur", default="Claude")
     c = ajouter("nouveau-terme", "créer un terme de classement, et au besoin son axe (catalogue)")
     c.add_argument("axe", help="code de l'axe, ex. « domaine-technique »")
@@ -838,8 +847,11 @@ def _edition(a) -> int:
             o = e.calendrier(a.nom, definition, a.pour, a.par_defaut)
             texte = f"Calendrier enregistré : {o}"
         elif a.commande == "nouveau-lien":
-            o = e.creer_type_relation(a.code, a.libelle, a.inverse, a.symetrique, a.sans_reciproque)
+            o = e.creer_type_relation(a.code, a.libelle, a.inverse, a.symetrique, a.sans_reciproque, a.role)
             texte = f"Type de lien créé : {o} (catalogue : à envoyer)"
+        elif a.commande == "nouveau-champ":
+            o = e.creer_champ(a.type, a.code, a.nature)
+            texte = f"Champ créé : {o} (catalogue : à envoyer)"
         elif a.commande == "nouveau-terme":
             o = e.creer_terme(a.axe, a.terme, a.parent, a.definition, a.nouvel_axe)
             texte = f"Terme créé : {o} (catalogue : à envoyer)"

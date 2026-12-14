@@ -101,6 +101,7 @@ ul.relations li { margin: 3px 0; line-height: 1.5; }
 .note td, .note th { border: 1px solid var(--bord); padding: 3px 6px; }
 form.edition { display: flex; flex-direction: column; gap: 10px; margin: 12px 0; max-width: 760px; }
 form.edition label { display: flex; flex-direction: column; gap: 3px; }
+form.edition label.case-champ { flex-direction: row; align-items: center; gap: 8px; }
 fieldset { border: 1px solid var(--bord); border-radius: 8px; display: flex; flex-direction: column; gap: 8px; }
 .boutons { display: flex; gap: 8px; }
 .erreur { color: var(--erreur); white-space: pre-wrap; margin: 8px 20px; }

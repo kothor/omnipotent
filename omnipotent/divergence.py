@@ -18,6 +18,7 @@ fin ne suffit pas à dire non).
 import sqlite3
 
 from omnipotent import edition as ed
+from omnipotent import formes
 from omnipotent.organisation import AXE_UNIVERS
 from omnipotent.temps import (
     SECONDES_PAR_GIGA_ANNEE,
@@ -123,6 +124,13 @@ def etats(cx: sqlite3.Connection, libelle: str) -> dict[str, str]:
     d_debut, d_fin = periode(Instant.depuis_paire(li["giga"], li["reste"]).secondes, li["precision"])
     toutes = bornes(cx)
     ponctuels = _types_ponctuels(cx)
+    # seul un événement qui porte sa propre date est ponctuel : un événement prolongé (daté par ses événements
+    # de début et de fin) ou « en cours » dure (voir omnipotent/formes.py)
+    datees = {r[0] for r in cx.execute("SELECT DISTINCT v.objet_id FROM valeur v JOIN champ ch ON ch.id = v.champ_id "
+                                       "WHERE ch.code = ? AND v.date_giga IS NOT NULL", (formes.DEBUT,))}
+    en_cours = {r[0] for r in cx.execute("SELECT v.objet_id, v.texte FROM valeur v JOIN champ ch ON ch.id = v.champ_id "
+                                         "WHERE ch.code = ?", (formes.EN_COURS,))
+                if r[1] and r[1].strip().casefold() in formes.VRAI}
     res = {}
     # jointure depuis le classement : un EXISTS par fiche parcourrait l'index du terme pour chacune (très lent)
     for o, type_id in cx.execute(
@@ -130,7 +138,8 @@ def etats(cx: sqlite3.Connection, libelle: str) -> dict[str, str]:
             "WHERE c.terme_id = ? AND o.supprime_le IS NULL", (li["terme_parent"],)):
         debut, fin = toutes.get(o, (None, None))
         if fin is None and debut is not None:
-            fin = debut if type_id in ponctuels else (debut[0], None)  # sans fin : toujours là, sauf un ponctuel
+            ponctuel = type_id in ponctuels and o in datees and o not in en_cours
+            fin = debut if ponctuel else (debut[0], None)  # sans fin : toujours là, sauf un ponctuel
         if fin is not None and fin[1] is not None and fin[1] <= d_debut:
             res[o] = NON  # fini avant
         elif debut is None:

@@ -678,7 +678,16 @@ def defauts_fiche(cx: sqlite3.Connection, objet: str) -> list[dict]:
     propriété obligatoire absente (``regle`` « obligatoire »), propriété interdite présente (« interdit »), plus
     que « au plus N » (« trop »), moins que « au moins N » (« trop_peu »). Chaque défaut : ``propriete`` (clé),
     ``libelle``, ``regle``, ``nombre`` (combien la fiche en a), ``borne`` (le N, ou None), ``modele`` (code du
-    modèle qui pose la règle), ``modele_libelle`` et ``message`` (phrase prête à afficher). Ordre : par libellé."""
+    modèle qui pose la règle), ``modele_libelle`` et ``message`` (phrase prête à afficher). S'y ajoutent les
+    écarts de forme d'un événement (date ou événement de début, fin ou « en cours » : omnipotent/formes.py).
+    Ordre : par libellé."""
+    from omnipotent import formes
+    res = _defauts_regles(cx, objet)
+    res += formes.defauts(cx, objet, {d["propriete"] for d in res})  # date ou début, fin ou « en cours »
+    return sorted(res, key=lambda d: (d["libelle"].casefold(), d["propriete"]))
+
+
+def _defauts_regles(cx: sqlite3.Connection, objet: str) -> list[dict]:
     r = cx.execute("SELECT type_id FROM objet WHERE id=?", (objet,)).fetchone()
     if not r or not r[0]:
         return []
@@ -724,7 +733,7 @@ def defauts_fiche(cx: sqlite3.Connection, objet: str) -> list[dict]:
         res.append({"propriete": texte, "libelle": libelle, "regle": defaut, "nombre": n, "borne": borne,
                     "modele": types[ou_]["code"] if ou_ else types[tid]["code"],
                     "modele_libelle": nom(ou_ or tid), "message": message})
-    return sorted(res, key=lambda d: (d["libelle"].casefold(), d["propriete"]))
+    return res
 
 
 def obligatoires_fiche(cx: sqlite3.Connection, objet: str) -> list[dict]:

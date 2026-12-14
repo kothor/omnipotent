@@ -32,7 +32,7 @@ import sqlite3
 
 from omnipotent import divergence as dv
 from omnipotent import edition as ed
-from omnipotent import modeles
+from omnipotent import formes, modeles
 from omnipotent.organisation import AXE_UNIVERS, descendants
 from omnipotent.temps import analyser_date
 
@@ -136,6 +136,20 @@ def _champ_ids(cx, types: list[str], code: str) -> list[str]:
         f"SELECT id FROM champ WHERE code = ? AND type_id IN ({','.join('?' * len(chaine))})", (code, *chaine))]
 
 
+def _valeur_sql(cx, ids: list[str], code: str) -> tuple[str, list]:
+    """(expression SQL, paramètres) : id de la valeur du champ (ids ``ids``) de la fiche « o », la première ;
+    pour « début » et « fin » d'un événement prolongé (sans date propre), celle de son événement de début ou de
+    fin (omnipotent/formes.py)."""
+    propre = (f"(SELECT v.id FROM valeur v WHERE v.objet_id = o.id AND v.champ_id IN ({','.join('?' * len(ids))}) "
+              "ORDER BY v.id LIMIT 1)")
+    if code not in formes.ROLES:
+        return propre, list(ids)
+    datees = formes.types_dates(cx) or [""]
+    liee = (f"CASE WHEN o.type_id IN ({','.join('?' * len(datees))}) "
+            f"THEN {formes.sql_valeur_liee('o.id', '?')} END")
+    return f"coalesce({propre}, {liee})", [*ids, *datees, formes.ROLES[code]]
+
+
 def _divergence(cx, code: str, memo: dict) -> dict[str, str]:
     """Calcul « existait à la divergence », fait une seule fois par tableau (filtre et colonne)."""
     if code not in memo:
@@ -162,17 +176,19 @@ def _condition(cx, types: list[str], f: dict, memo: dict | None = None) -> tuple
             return ("0", [])
         dans = f"v.champ_id IN ({','.join('?' * len(ids))})"
         existe = f"EXISTS (SELECT 1 FROM valeur v WHERE v.objet_id = o.id AND {dans}"
+        vid, p = _valeur_sql(cx, ids, f["code"])  # date d'un événement prolongé comprise
         if op == "vide":
-            return ("NOT " + existe + ")", ids)
+            return (f"{vid} IS NULL", p)
         if op == "non_vide":
-            return (existe + ")", ids)
+            return (f"{vid} IS NOT NULL", p)
         if op in ("avant", "apres"):
             try:
                 giga, reste = analyser_date(valeur).instant.en_paire()
             except ValueError as e:
                 raise ed.ErreurEdition(f"filtre : {e}") from None
             cmp = "<" if op == "avant" else ">="
-            return (existe + f" AND (v.date_giga, v.date_reste) {cmp} (?, ?))", [*ids, giga, reste])
+            return (f"EXISTS (SELECT 1 FROM valeur v WHERE v.id = {vid} AND (v.date_giga, v.date_reste) {cmp} (?, ?))",
+                    [*p, giga, reste])
         if op == "egal":
             return (existe + " AND (v.texte = ? COLLATE NOCASE OR v.nombre = ?))", [*ids, valeur, valeur])
         return (existe + " AND v.texte LIKE ? ESCAPE '\\')", [*ids, like])
@@ -251,12 +267,14 @@ def tableau(cx: sqlite3.Connection, type_code: str, colonnes: list[dict] | None 
         ordre = f"(SELECT code FROM type WHERE objet_id = o.type_id) {sens}, " + ordre
     elif col and col.get("sorte") == "champ":
         ids = _champ_ids(cx, types, col["code"]) or [""]
-        sous = (f"(SELECT {{}} FROM valeur v WHERE v.objet_id = o.id AND v.champ_id IN ({','.join('?' * len(ids))}) "
-                "ORDER BY v.id LIMIT 1)")
+        vid, p = _valeur_sql(cx, ids, col["code"])  # date d'un événement prolongé comprise
+
+        def sous(colonne: str) -> str:
+            return f"(SELECT {colonne} FROM valeur v WHERE v.id = {vid})"
         # sans valeur : toujours à la fin ; puis dates, nombres, textes
-        ordre = (f"{sous.format('1')} IS NULL, {sous.format('v.date_giga')} {sens}, {sous.format('v.date_reste')} {sens}, "
-                 f"{sous.format('v.nombre')} {sens}, {sous.format('v.texte')} COLLATE NOCASE {sens}, {ordre}")
-        tri_params = ids * 5
+        ordre = (f"{vid} IS NULL, {sous('v.date_giga')} {sens}, {sous('v.date_reste')} {sens}, "
+                 f"{sous('v.nombre')} {sens}, {sous('v.texte')} COLLATE NOCASE {sens}, {ordre}")
+        tri_params = p * 5
     lignes = cx.execute(f"SELECT o.id, {nom}, o.type_id, o.etat_redaction FROM objet o WHERE {clause} "
                         f"ORDER BY {ordre} LIMIT ? OFFSET ?", [*params, *tri_params, limite, decalage]).fetchall()
     ids = [r[0] for r in lignes]
@@ -283,9 +301,14 @@ def tableau(cx: sqlite3.Connection, type_code: str, colonnes: list[dict] | None 
         elif c["sorte"] == "champ":
             champs = _champ_ids(cx, types, c["code"])
             if champs:
-                for v in cx.execute(f"SELECT * FROM valeur WHERE objet_id IN ({marques}) AND champ_id IN "
-                                    f"({','.join('?' * len(champs))}) ORDER BY id", [*ids, *champs]):
-                    valeurs.setdefault(v["objet_id"], ed._valeur_affichee(v))
+                vid, p = _valeur_sql(cx, champs, c["code"])  # date d'un événement prolongé comprise
+                for v in cx.execute(f"SELECT o.id AS fiche, v.* FROM objet o JOIN valeur v ON v.id = {vid} "
+                                    f"WHERE o.id IN ({marques})", [*p, *ids]):
+                    valeurs[v["fiche"]] = ed._valeur_affichee(v)
+                if c["code"] == formes.FIN:  # pas de fin : peut-être pas fini
+                    for o in ids:
+                        if o not in valeurs and formes.en_cours(cx, o):
+                            valeurs[o] = "en cours"
         elif c["sorte"] == "axe":
             for r in cx.execute("SELECT c.objet_id, t.libelle FROM classement c JOIN terme t ON t.id = c.terme_id "
                                 f"JOIN axe a ON a.id = t.axe_id WHERE a.code = ? AND c.objet_id IN ({marques}) "
