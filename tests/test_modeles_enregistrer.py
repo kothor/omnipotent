@@ -173,3 +173,47 @@ def test_details_en_attente_dans_l_ecran():
     page = (SRC / "Modele.svelte").read_text(encoding="utf-8")
     debut = page.index("function reglerDetails")
     assert "api." not in page[debut:page.index("\n  }\n", debut)]  # pas d'envoi au clic
+
+
+def test_au_moins_et_au_plus_attendent_aussi_enregistrer(client):
+    """Les colonnes « Au moins » / « Au plus » (#77) partent avec le reste, d'un bloc, une ligne d'historique."""
+    avant = len(client.get("/api/objets/type:Personnage/historique").json())
+    r = client.post("/api/modeles/Personnage/enregistrer", json={
+        "regles": {"Personnages:Culture": "obligatoire"},
+        "limites": {NAISSANCE: 1}, "minimums": {"Personnages:Espèce": 1}})
+    assert r.status_code == 200, r.text
+    m = r.json()
+    assert _regle(m, NAISSANCE)["maximum"] == 1
+    assert _regle(m, "Personnages:Espèce")["regle"] == "obligatoire"  # au moins 1 : obligatoire
+    assert _regle(m, "Personnages:Culture")["regle"] == "obligatoire"
+    assert len(client.get("/api/objets/type:Personnage/historique").json()) == avant + 1
+    # tout ou rien : une borne refusée n'enregistre pas la règle envoyée avec
+    r = client.post("/api/modeles/Personnage/enregistrer", json={
+        "regles": {"Personnages:Culture": None}, "limites": {NAISSANCE: 0}})
+    assert r.status_code == 400
+    assert _regle(client.get("/api/modeles/Personnage").json(), "Personnages:Culture")["regle"] == "obligatoire"
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node absent")
+def test_bornes_en_attente_dans_l_ecran():
+    modele = {"parent": None, "encart": {"lignes": [], "propre": True}, "liens": [
+        {"lien": "a", "regle": "facultatif", "propre": None, "fiches": 3, "sans": 7, "defauts": 0,
+         "minimum": 0, "minimum_propre": None, "maximum": None, "maximum_propre": None}]}
+    r = _node(f"""
+      const M = {json.dumps(modele)};
+      let att = m.attenteVide();
+      const p = (a) => m.appliquerAttente(M, a).liens[0];
+      const r = [];
+      att = m.noterLimite(att, p(att), 2);
+      r.push([p(att).maximum, p(att).enAttente, m.resumeAttente(att)]);
+      att = m.noterMinimum(att, p(att), 1);                   // au moins 1 : la ligne passe dans Obligatoires
+      r.push([p(att).regle, p(att).minimum, p(att).defauts, m.nombreEnAttente(att)]);
+      att = m.noterRegle(att, p(att), "interdit");            // glisser ensuite remplace le minimum en attente
+      r.push([p(att).regle, Object.keys(att.minimums)]);
+      att = m.noterLimite(att, p(att), null);                 // retour à l'enregistré
+      r.push(m.corpsEnregistrement(att));
+      console.log(JSON.stringify(r));""")
+    assert r == [[2, True, ["1 borne (au moins / au plus)"]], ["obligatoire", 1, 7, 1],
+                 ["interdit", []], {"regles": {"a": "interdit"}}]
+    page = (SRC / "Modele.svelte").read_text(encoding="utf-8")
+    assert "limiterModele(" not in page  # « Au plus » / « Au moins » : plus d'envoi à la touche Entrée

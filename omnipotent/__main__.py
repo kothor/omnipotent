@@ -456,6 +456,11 @@ def _commandes_edition(sous) -> None:
     c.add_argument("type", nargs="?", help="code du type (Faction, Archipel…)")
     c.add_argument("--regle", action="append", default=[], metavar="LIEN=REGLE",
                    help="poser une règle : obligatoire, facultatif, interdit ou herite ; « ~code » = lien entrant")
+    c.add_argument("--au-plus", action="append", default=[], metavar="PROPRIETE=N",
+                   help="limiter le nombre de fois qu'une fiche peut avoir la propriété (ex. « Personnages:Naissance=1 ») ; "
+                        "« herite » : plus de limite propre")
+    c.add_argument("--au-moins", action="append", default=[], metavar="PROPRIETE=N",
+                   help="au moins N fois : 0 = facultatif, 1 = obligatoire, 2 ou plus ; « herite » : plus de minimum propre")
     c.add_argument("--deduire", action="store_true",
                    help="règles de départ déduites des fiches (types racines sans règle) ; --appliquer pour les poser")
     c.add_argument("--appliquer", action="store_true")
@@ -553,6 +558,22 @@ def _modele(cx, a) -> tuple[object, str]:
             lien, regle = (y.strip() for y in x.rsplit("=", 1))
             regles[lien] = None if regle in ("herite", "hérité", "héritée") else regle
         ed.Edition(cx, a.auteur).regler_liens(a.type, regles)
+    def bornes(valeurs: list[str], option: str) -> dict:
+        res = {}
+        for x in valeurs:
+            cle, _, n = (y.strip() for y in x.rpartition("="))
+            if not cle:
+                raise ed.ErreurEdition(f"{option} attend PROPRIETE=N, reçu « {x} »")
+            if n in ("herite", "hérité", "hérite"):
+                res[cle] = None
+            elif n.isdigit():
+                res[cle] = int(n)
+            else:
+                raise ed.ErreurEdition(f"{option} : « {n} » n'est pas un nombre entier")
+        return res
+
+    if a.au_plus or a.au_moins:
+        ed.Edition(cx, a.auteur).limiter(a.type, bornes(a.au_plus, "--au-plus"), bornes(a.au_moins, "--au-moins"))
     if a.encart is not None:
         herite = a.encart.strip() in ("herite", "hérité", "hérite")
         cles = None if herite else [x.strip() for x in a.encart.split(",") if x.strip()]
@@ -564,11 +585,15 @@ def _modele(cx, a) -> tuple[object, str]:
     lignes = [f"Modèle de {m['type']}" + (f" (hérite de {m['parent']})" if m["parent"] else "")
               + f" : {m['fiches']} fiches, {m['regles_en_defaut']} règles non respectées ({m['defauts']} défauts)"]
     for x in m["liens"]:
-        if not (a.tout or x["fiches"] or x["propre"] or x["regle"] != "facultatif"):
+        if not (a.tout or x["fiches"] or x["propre"] or x["regle"] != "facultatif" or x.get("maximum")):
             continue
         origine = "posée ici" if x["propre"] else f"héritée de {x['herite_de']}" if x["herite_de"] else "par défaut"
-        lignes.append(f"{x['lien']} « {x['libelle']} » : {x['regle']} ({origine}) — {x['fiches']} fiches"
-                      + (f", {x['defauts']} EN DÉFAUT" if x["defauts"] else ""))
+        lignes.append(f"{x['lien']} « {x['libelle']} » : {x['regle']} ({origine})"
+                      + (f", au moins {x['minimum']}" if x.get("minimum", 0) > 1 else "")
+                      + (f", au plus {x['maximum']}" if x.get("maximum") else "") + f" — {x['fiches']} fiches"
+                      + (f", {x['defauts']} EN DÉFAUT" if x["defauts"] else "")
+                      + (f" (dont {x['trop']} au-delà de la limite)" if x.get("trop") else "")
+                      + (f" (dont {x['trop_peu']} sous le minimum)" if x.get("trop_peu") else ""))
     enc = m["encart"]
     lignes.append("Encart" + (f" (hérité de {enc['herite_de']})" if enc["herite_de"] else "") + " : "
                   + (", ".join(f"{x['libelle']} [{x['cle']}]" for x in enc["lignes"]) or "vide"))
