@@ -1,0 +1,1 @@
+- Statut réel / inventé modifiable (demandé par Kothor) : dans le mode Modifier d'une fiche, une liste « Statut » (réel, canon, hypothèse, prédiction) ; en masse, la commande `statuer` pose un statut ou un état de rédaction (brouillon…) sur toutes les fiches d'un filtre.

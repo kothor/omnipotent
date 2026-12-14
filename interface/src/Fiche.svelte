@@ -104,7 +104,7 @@
 
   async function commencerEdition() {
     form = {
-      nom: f.noms[0]?.texte ?? "", alias: "", etat: f.etat_redaction, note: f.note,
+      nom: f.noms[0]?.texte ?? "", alias: "", etat: f.etat_redaction, statut: f.statut_canonique, note: f.note,
       champs: Object.fromEntries(f.champs.map((c) => [c.champ, c.valeur])),
       axe: "", terme: "", source: "", extrait: "", calendriers: {}, initiaux: {},
       // classements et liens changés : rien n'est écrit avant « Enregistrer » (« Annuler » les oublie)
@@ -169,6 +169,7 @@
     if (form.alias.trim()) d.alias = [form.alias.trim()];
     if (form.aRetirerAlias.length) d.retirer_alias = form.aRetirerAlias;
     if (form.etat !== f.etat_redaction) d.etat = form.etat;
+    if (form.statut !== f.statut_canonique) d.statut = form.statut;
     if (form.note !== f.note) d.note = form.note;
     const avant = Object.fromEntries(f.champs.map((c) => [c.champ, c.valeur]));
     d.champs = {}; d.retirer_champs = [];
@@ -265,6 +266,7 @@
     const champs = Object.entries(form.champs).filter(([k, v]) => (v ?? "") !== (form.initiaux[k] ?? avant[k] ?? "")).length;
     if (form.nom !== (f.noms[0]?.texte ?? "")) r.push("nom");
     if (form.etat !== f.etat_redaction) r.push("état");
+    if (form.statut !== f.statut_canonique) r.push("statut");
     if ((form.note ?? "") !== (f.note ?? "")) r.push("note");
     n(champs, "champ", "champs");
     n((form.alias.trim() ? 1 : 0) + form.aRetirerAlias.length, "autre nom", "autres noms");
@@ -435,6 +437,11 @@
       <label>État
         <select bind:value={form.etat}>
           <option>brouillon</option><option>à relire</option><option>validée</option>
+        </select>
+      </label>
+      <label title="Réel : arrivé dans notre monde. Canon : inventé, vrai dans son univers. Hypothèse : canon incertain.">Statut
+        <select bind:value={form.statut}>
+          <option>réel</option><option>canon</option><option>hypothèse</option><option>prédiction</option>
         </select>
       </label>
       {#if champsType.length}

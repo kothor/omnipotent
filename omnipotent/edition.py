@@ -91,6 +91,10 @@ def _sous_types(cx: sqlite3.Connection, type_id: str) -> list[str]:
 
 SANS_UNIVERS = "(sans univers)"
 NATURES_CHAMP = ("texte", "nombre", "date", "booléen")
+# statut canonique d'une fiche : réel (arrivé dans notre monde), canon (inventé, vrai dans son univers),
+# hypothèse (canon incertain), prédiction
+STATUTS = ("réel", "canon", "hypothèse", "prédiction")
+ETATS = ("brouillon", "à relire", "validée")
 NATURE_BOOLEEN = "booléen"  # case à cocher : valeur « oui », ou pas de valeur
 # rôles temporels d'un type de lien (colonne type_relation.role_temps, voir migrations/0005_role_temps.sql)
 ROLES_TEMPS = ("debut", "fin", "lieu", "lieu-debut", "lieu-fin")
@@ -1229,6 +1233,8 @@ class Edition:
                 "champs": f["champs"], "classements": f["classements"], "note": f["note"],
                 "relations": self._liens_sortants(o),
                 "citations": [[c["source_id"], c["localisation"]] for c in f["citations"]]}
+        if f["statut_canonique"] != "réel":  # seulement s'il change : les photos des fiches réelles restent
+            etat["statut"] = f["statut_canonique"]
         if f["fichiers"]:  # seulement s'il y en a : les photos des autres fiches ne changent pas
             etat["fichiers"] = [[x["chemin"], x["legende"]] for x in f["fichiers"]]
         encart_ = modeles.encart_propre(self.cx, o)  # fiche d'un type : l'encart de son modèle, s'il en a un
@@ -1487,7 +1493,10 @@ class Edition:
                  note: str | None = None, ajout_note: str | None = None, champs: dict[str, str] | None = None,
                  retirer_champs: list[str] = (), classer: list[str] = (), declasser: list[str] = (),
                  etat: str | None = None, type_code: str | None = None, sources: list[str] = (),
-                 extrait: str | None = None, creer_champ: bool = False) -> str:
+                 extrait: str | None = None, creer_champ: bool = False, statut: str | None = None) -> str:
+        if statut is not None and statut not in STATUTS:
+            raise ErreurEdition(f"statut inconnu : « {statut} » (au choix : {', '.join(STATUTS)})")
+
         def faire() -> str:
             o = resoudre(self.cx, ref)
             self._pas_supprime(o)
@@ -1535,6 +1544,8 @@ class Edition:
                     raise ErreurEdition(f"la fiche n'est pas classée « {t} »")
             if etat:
                 cx.execute("UPDATE objet SET etat_redaction=? WHERE id=?", (etat, o))
+            if statut:
+                cx.execute("UPDATE objet SET statut_canonique=? WHERE id=?", (statut, o))
             self._citer("objet", o, list(sources), extrait)
             apres = self._etat(o)
             if apres == avant:

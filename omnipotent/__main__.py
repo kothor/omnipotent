@@ -21,7 +21,7 @@ Après des modifications : « envoyer "message" » pour les partager.
 
 Corrections en masse (aperçu par défaut, --appliquer pour écrire ; résumé court ; journal TSV dans
 journaux-corrections/) : reclasser, retyper-liens, dedoublonner-liens, supprimer-masse, renommer-type-lien,
-fondre-modeles, fusionner, pointer-citations.
+fondre-modeles, fusionner, pointer-citations, statuer.
 Filtres communs : --type, --classe, --sauf-classe, --nom, --ids <fichier>, --vides. Exemple :
     python -m omnipotent reclasser "categories-notion:Univers virtuels" --classe "categories-notion:Altercracy"
 
@@ -428,6 +428,7 @@ def _commandes_edition(sous) -> None:
     c.add_argument("--ajout-note", help="ajoute un paragraphe à la fin de la note")
     c.add_argument("--retirer-champ", action="append", default=[])
     c.add_argument("--declasser", action="append", default=[], metavar="AXE:TERME")
+    c.add_argument("--statut", choices=ed.STATUTS, help="statut canonique (réel, canon, hypothèse, prédiction)")
     contenu(c)
     c = ajouter("citation", "changer une citation d'une fiche (localisation, extrait, traduction, commentaire)")
     c.add_argument("objet")
@@ -553,7 +554,7 @@ def _commandes_edition(sous) -> None:
 
 
 COMMANDES_MASSE = {"reclasser", "retyper-liens", "dedoublonner-liens", "supprimer-masse", "renommer-type-lien",
-                   "fondre-modeles", "fusionner", "pointer-citations"}
+                   "fondre-modeles", "fusionner", "pointer-citations", "statuer"}
 
 
 def _commandes_masse(sous) -> None:
@@ -591,6 +592,9 @@ def _commandes_masse(sous) -> None:
                    help="retirer le lien quand ce lien-là relie déjà les mêmes fiches (« ~code » : dans l'autre "
                         "sens ; répétable)")
     ajouter("supprimer-masse", "mettre à la corbeille les fiches d'un filtre (restaurables)")
+    c = ajouter("statuer", "changer le statut canonique (réel, canon…) ou l'état de rédaction des fiches d'un filtre")
+    c.add_argument("--statut", choices=ed.STATUTS, help="statut canonique à poser")
+    c.add_argument("--etat", choices=ed.ETATS, help="état de rédaction à poser")
     c = ajouter("renommer-type-lien", "changer le nom d'un type de lien (catalogue)", filtre=False)
     c.add_argument("lien", help="code du type de lien")
     c.add_argument("--libelle", help="nom vu depuis la fiche qui porte le lien")
@@ -643,6 +647,8 @@ def _masse(a) -> int:
         b = masse.dedoublonner(e, a.lien, a.si, f, a.appliquer)
     elif a.commande == "supprimer-masse":
         b = masse.supprimer(e, f, a.appliquer)
+    elif a.commande == "statuer":
+        b = masse.statuer(e, f, a.statut, a.etat, a.appliquer)
     elif a.commande == "fusionner":
         paires = masse.lire_paires(a.paires) if a.paires else []
         if a.gardee:
@@ -882,7 +888,7 @@ def _edition(a) -> int:
             o = e.modifier(a.objet, nom=a.nom, alias=a.alias, retirer_alias=a.retirer_alias, note=_note(a),
                            ajout_note=a.ajout_note, champs=_champs(a), retirer_champs=a.retirer_champ,
                            classer=a.classer, declasser=a.declasser, etat=a.etat, type_code=a.nouveau_type,
-                           sources=a.sources, extrait=a.extrait, creer_champ=a.creer_champ)
+                           sources=a.sources, extrait=a.extrait, creer_champ=a.creer_champ, statut=a.statut)
             texte = f"Modifié : {o}"
         elif a.commande == "titrer-sources":
             sortie = e.titrer_sources(a.appliquer)

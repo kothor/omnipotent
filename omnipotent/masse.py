@@ -471,6 +471,45 @@ def supprimer(e: Edition, filtre: Filtre, appliquer: bool = False) -> Bilan:
     return b
 
 
+def statuer(e: Edition, filtre: Filtre, statut: str | None = None, etat: str | None = None,
+            appliquer: bool = False) -> Bilan:
+    """Pose un statut canonique (réel, canon, hypothèse, prédiction) et/ou un état de rédaction (brouillon, à relire,
+    validée) sur toutes les fiches du filtre, qui doit avoir au moins un critère. Les fiches qui l'ont déjà ne
+    changent pas (et ne sont pas comptées)."""
+    from omnipotent.edition import ETATS, STATUTS
+    if not statut and not etat:
+        raise ErreurEdition("rien à poser : --statut ou --etat")
+    if statut and statut not in STATUTS:
+        raise ErreurEdition(f"statut inconnu : « {statut} » (au choix : {', '.join(STATUTS)})")
+    if etat and etat not in ETATS:
+        raise ErreurEdition(f"état inconnu : « {etat} » (au choix : {', '.join(ETATS)})")
+    if filtre.vide():
+        raise ErreurEdition("donner au moins un critère (--type, --classe, --nom, --ids…) : "
+                            "on ne change pas le statut de toute la base")
+    quoi = " et ".join(x for x in (f"statut « {statut} »" if statut else "", f"état « {etat} »" if etat else "") if x)
+    b = Bilan("statuer", f"{quoi} ({filtre.texte()})", appliquer)
+
+    def travail(fiches: _Fiches) -> None:
+        for o in filtre.fiches(e.cx, e):
+            avant_s, avant_e = e.cx.execute("SELECT statut_canonique, etat_redaction FROM objet WHERE id=?",
+                                            (o,)).fetchone()
+            changements = []
+            if statut and statut != avant_s:
+                changements.append(f"statut « {avant_s} » → « {statut} »")
+            if etat and etat != avant_e:
+                changements.append(f"état « {avant_e} » → « {etat} »")
+            if not changements:
+                continue
+            b.noter(e.cx, o, " ; ".join(changements))
+            if appliquer:
+                e.modifier(o, statut=statut if statut != avant_s else None,
+                           etat=etat if etat != avant_e else None)  # historique compris
+            b.compte += 1
+
+    _executer(e, appliquer, travail)
+    return b
+
+
 def renommer_type_lien(e: Edition, ref: str, libelle: str | None = None, inverse: str | None = None,
                        appliquer: bool = False) -> Bilan:
     """Change le nom d'un type de lien (vu depuis la source) et/ou son nom inverse (vu depuis la cible).
