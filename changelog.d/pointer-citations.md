@@ -1,1 +1,0 @@
-- Citations reliées à leur ligne (demandé par Kothor) : nouvelle commande `pointer-citations` qui donne à chaque citation d'une source (Archigos…) le repère de sa ligne dans le fichier de données joint ; un clic dans les sources ouvre alors le tableau à cette ligne.

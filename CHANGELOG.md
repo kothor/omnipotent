@@ -1,6 +1,7 @@
 # Journal des changements
 
 ## v0.0.2 (en cours)
+- Citations reliées à leur ligne (demandé par Kothor) : nouvelle commande `pointer-citations` qui donne à chaque citation d'une source (Archigos…) le repère de sa ligne dans le fichier de données joint ; un clic dans les sources ouvre alors le tableau à cette ligne.
 - Univers et lignes temporelles réglables (demandé par Kothor) : nouvelles commandes `terme` (renommer un terme de classement ou le ranger ailleurs, sans toucher aux fiches) et `ligne` (dire de quelle ligne part un univers et à quelle date). Les fiches classées « Passe la divergence » (faits géophysiques, échéances fixées comme les JO) apparaissent aussi dans les lignes qui ont divergé avant elles.
 - Jeux de données joints aux sources (demandé par Kothor) : un fichier de données (CSV, TSV, TAB : Archigos, Correlates of War…) peut être joint à sa fiche Source ; une citation de cette source désigne une ligne (« obsid=TUN-2011-2 », « ligne 12 ») et un clic ouvre le fichier en tableau, la ligne surlignée.
 - Fusionner des fiches en double (demandé par Kothor) : nouvelle commande « fusionner » ; la fiche gardée reçoit les autres noms, la note, les liens et les sources de son double, qui part à la corbeille (restaurable).
