@@ -29,7 +29,7 @@ def test_encart_dit_ce_qu_il_montre_en_entier(cx):
 
 
 def test_liste_trop_longue_reste_dans_la_page(cx, monkeypatch):
-    monkeypatch.setattr(ed, "ENCART_PLAFOND", 5)
+    monkeypatch.setattr(ed.lecture, "ENCART_PLAFOND", 5)  # la constante vit dans edition/lecture.py
     e = ed.Edition(cx, "Claude")
     ev = e.creer("Événement ponctuel", "Grande réunion", champs={"début": "1920"})
     for i in range(7):

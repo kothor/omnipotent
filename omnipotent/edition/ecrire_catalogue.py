@@ -1,0 +1,288 @@
+"""Écritures dans les catalogues : types de lien, champs, termes, lignes temporelles, calendriers."""
+
+from omnipotent import calendriers
+from omnipotent.edition.commun import (
+    INVERSE,
+    NATURES_CHAMP,
+    ROLES_TEMPS,
+    ErreurEdition,
+    _sous_types,
+    ascendance,
+    resoudre_type,
+)
+from omnipotent.edition.univers import (
+    _terme_univers,
+)
+from omnipotent.organisation import AXE_UNIVERS, descendants
+
+
+class EcrireCatalogue:
+    """Partie de ``Edition`` : les catalogues."""
+
+    def supprimer_type_relation(self, code: str) -> dict:
+        """Retire du catalogue un type de lien qui ne sert à aucun lien (même sur une fiche à la corbeille), ni
+        dans l'encart d'un modèle. Ses règles de modèles (obligatoire, interdit, « au plus N ») partent avec lui.
+        Renvoie {"id", "regles"} (nombre de règles retirées)."""
+        def faire() -> dict:
+            r = self.cx.execute("SELECT id, code FROM type_relation WHERE code = ? COLLATE NOCASE",
+                                (code.strip().removeprefix(INVERSE),)).fetchone()
+            if not r:
+                raise ErreurEdition(f"type de lien inconnu : « {code} » (liste : « types-relation »)")
+            tid, code_ = r
+            n = self.cx.execute("SELECT count(*) FROM relation WHERE type_relation_id=?", (tid,)).fetchone()[0]
+            if n:
+                raise ErreurEdition(f"« {code_} » sert encore à {n} lien(s) : les retirer ou les retyper d'abord "
+                                    f"(« delier {code_} » + filtre, « retyper {code_} AUTRE »)")
+            encarts = [x[0] for x in self.cx.execute(
+                "SELECT t.code FROM type t WHERE t.encart IS NOT NULL AND (instr(t.encart, ?) OR instr(t.encart, ?))",
+                (f'"{code_}"', f'"{INVERSE}{code_}"'))]
+            if encarts:
+                raise ErreurEdition(f"« {code_} » est dans l'encart de : {', '.join(encarts)} (l'en retirer d'abord)")
+            regles = self.cx.execute("DELETE FROM regle_lien WHERE type_relation_id=?", (tid,)).rowcount
+            regles += self.cx.execute("DELETE FROM limite_propriete WHERE nature='lien' AND code IN (?, ?)",
+                                      (tid, code_)).rowcount
+            self.cx.execute("DELETE FROM type_relation_admis WHERE type_relation_id=?", (tid,))
+            self.cx.execute("DELETE FROM type_relation WHERE id=?", (tid,))
+            return {"id": tid, "regles": regles}
+        return self._transaction(faire)
+
+    def creer_type_relation(self, code: str, libelle: str, inverse: str | None = None, symetrique: bool = False,
+                            sans_reciproque: bool = False, role: str | None = None) -> str:
+        """Nouveau type de lien, rangé dans le catalogue (catalogues/type_relation.jsonl). ``inverse`` : son nom
+        vu depuis la cible (« Membre de » pour « Membres ») ; un lien symétrique n'en a pas. ``role`` : rôle
+        temporel (``ROLES_TEMPS``) : « debut » pour un lien vers l'événement qui commence la fiche (naissance,
+        apparition, début d'un événement prolongé), qui la date ; « fin » pour celui qui la termine…"""
+        def faire() -> str:
+            if role is not None and role not in ROLES_TEMPS:
+                raise ErreurEdition(f"rôle inconnu : « {role} » (au choix : {', '.join(ROLES_TEMPS)})")
+            if role and symetrique:
+                raise ErreurEdition("un lien symétrique n'a pas de rôle temporel (il n'a pas de sens)")
+            code_, libelle_ = code.strip(), libelle.strip()
+            inverse_ = (inverse or "").strip() or None
+            if not code_ or not libelle_:
+                raise ErreurEdition("le code et le libellé sont obligatoires")
+            if code_.startswith(INVERSE):
+                raise ErreurEdition(f"un code ne commence pas par « {INVERSE} »")
+            if symetrique and (inverse_ or sans_reciproque):
+                raise ErreurEdition("un lien symétrique n'a ni libellé inverse ni sens unique")
+            if self.cx.execute("SELECT 1 FROM type_relation WHERE code = ? COLLATE NOCASE", (code_,)).fetchone():
+                raise ErreurEdition(f"le type de lien « {code_} » existe déjà")
+            for nom in filter(None, (libelle_, inverse_)):
+                if self.cx.execute("SELECT 1 FROM type_relation WHERE code = ?1 COLLATE NOCASE OR libelle = ?1 "
+                                   "COLLATE NOCASE OR libelle_inverse = ?1 COLLATE NOCASE", (nom,)).fetchone():
+                    raise ErreurEdition(f"« {nom} » nomme déjà un autre type de lien : choisir un autre nom")
+            tid = "rel:" + code_
+            self.cx.execute("INSERT INTO type_relation (id, code, libelle, libelle_inverse, symetrique, "
+                            "sans_reciproque, role_temps) VALUES (?,?,?,?,?,?,?)",
+                            (tid, code_, libelle_, inverse_, int(symetrique), int(sans_reciproque), role or None))
+            return tid
+        return self._transaction(faire)
+
+    def creer_champ(self, type_code: str, code: str, nature: str = "texte", libelle: str | None = None) -> str:
+        """Nouveau champ d'un modèle (et de ses sous-modèles), rangé dans le catalogue (catalogues/champ.jsonl).
+        ``nature`` : texte, nombre, date ou booléen (case à cocher : « en cours »…)."""
+        def faire() -> str:
+            if nature not in NATURES_CHAMP:
+                raise ErreurEdition(f"nature inconnue : « {nature} » (au choix : {', '.join(NATURES_CHAMP)})")
+            tid = resoudre_type(self.cx, type_code)
+            code_ = code.strip()
+            if not code_:
+                raise ErreurEdition("le code du champ est obligatoire")
+            famille = set(ascendance(self.cx, tid)) | set(_sous_types(self.cx, tid))
+            if self.cx.execute(f"SELECT 1 FROM champ WHERE code = ? COLLATE NOCASE AND type_id IN "
+                               f"({','.join('?' * len(famille))})", (code_, *famille)).fetchone():
+                raise ErreurEdition(f"le champ « {code_} » existe déjà pour ce modèle (ou un modèle parent ou enfant)")
+            type_code_ = self.cx.execute("SELECT code FROM type WHERE objet_id=?", (tid,)).fetchone()[0]
+            cid = f"champ:{type_code_}:{code_}"
+            self.cx.execute("INSERT INTO champ (id, type_id, code, libelle, nature) VALUES (?,?,?,?,?)",
+                            (cid, tid, code_, (libelle or code_).strip(), nature))
+            return cid
+        return self._transaction(faire)
+
+    def creer_terme(self, axe: str, libelle: str, parent: str | None = None, definition: str | None = None,
+                    nouvel_axe: str | None = None) -> str:
+        """Nouveau terme de classement, rangé dans le catalogue (catalogues/terme.jsonl). ``axe`` : code de l'axe ;
+        s'il n'existe pas, ``nouvel_axe`` (son libellé) le crée. ``parent`` : terme du même axe qui le regroupe."""
+        def faire() -> str:
+            code, libelle_ = axe.strip(), libelle.strip()
+            if not code or not libelle_:
+                raise ErreurEdition("l'axe et le terme sont obligatoires")
+            r = self.cx.execute("SELECT id FROM axe WHERE code = ? COLLATE NOCASE", (code,)).fetchone()
+            if r:
+                if nouvel_axe:
+                    raise ErreurEdition(f"l'axe « {code} » existe déjà : retirer --nouvel-axe")
+                axe_id = r[0]
+            elif nouvel_axe and nouvel_axe.strip():
+                if self.cx.execute("SELECT 1 FROM axe WHERE libelle = ? COLLATE NOCASE",
+                                   (nouvel_axe.strip(),)).fetchone():
+                    raise ErreurEdition(f"« {nouvel_axe.strip()} » nomme déjà un autre axe")
+                axe_id = f"axe:{code}"
+                self.cx.execute("INSERT INTO axe (id, code, libelle) VALUES (?,?,?)", (axe_id, code, nouvel_axe.strip()))
+            else:
+                raise ErreurEdition(f"axe inconnu : « {code} » (pour le créer : --nouvel-axe \"Libellé\")")
+            if any(r[0].casefold() == libelle_.casefold() for r in self.cx.execute(
+                    "SELECT libelle FROM terme WHERE axe_id = ?", (axe_id,))):  # NOCASE ignore les accents : « É »
+                raise ErreurEdition(f"le terme « {libelle_} » existe déjà dans l'axe « {code} »")
+            parent_id = None
+            if parent:
+                p = self.cx.execute("SELECT id FROM terme WHERE axe_id = ? AND libelle = ? COLLATE NOCASE",
+                                    (axe_id, parent.strip())).fetchone()
+                if not p:
+                    raise ErreurEdition(f"terme parent inconnu dans l'axe « {code} » : « {parent.strip()} »")
+                parent_id = p[0]
+            tid = f"terme:{code}:{libelle_}"
+            self.cx.execute("INSERT INTO terme (id, axe_id, parent_id, libelle, definition) VALUES (?,?,?,?,?)",
+                            (tid, axe_id, parent_id, libelle_, (definition or "").strip() or None))
+            return tid
+        return self._transaction(faire)
+
+    def _terme_de_l_axe(self, axe: str, libelle: str) -> tuple[str, str]:
+        """(id du terme, id de l'axe) ; ErreurEdition si l'axe ou le terme n'existe pas."""
+        r = self.cx.execute("SELECT id FROM axe WHERE code = ? COLLATE NOCASE", (axe.strip(),)).fetchone()
+        if not r:
+            raise ErreurEdition(f"axe inconnu : « {axe.strip()} »")
+        t = next((x[0] for x in self.cx.execute("SELECT id, libelle FROM terme WHERE axe_id = ?", (r[0],))
+                  if x[1].casefold() == libelle.strip().casefold()), None)
+        if not t:
+            raise ErreurEdition(f"terme inconnu dans l'axe « {axe.strip()} » : « {libelle.strip()} »")
+        return t, r[0]
+
+    def modifier_terme(self, axe: str, libelle: str, nouveau_libelle: str | None = None,
+                       parent: str | None = None, definition: str | None = None) -> str:
+        """Renomme un terme de classement, le range sous un autre terme du même axe (``parent`` ; « racine » :
+        à la racine) ou change sa définition. Les fiches classées le gardent : son identifiant ne change pas
+        (« Univers réels » devient « Ligne principale » sans toucher aux 34 000 fiches)."""
+        def faire() -> str:
+            tid, axe_id = self._terme_de_l_axe(axe, libelle)
+            if nouveau_libelle is not None:
+                nouveau = nouveau_libelle.strip()
+                if not nouveau:
+                    raise ErreurEdition("le nouveau nom du terme est vide")
+                if any(r[0] != tid and r[1].casefold() == nouveau.casefold() for r in self.cx.execute(
+                        "SELECT id, libelle FROM terme WHERE axe_id = ?", (axe_id,))):
+                    raise ErreurEdition(f"le terme « {nouveau} » existe déjà dans l'axe « {axe.strip()} »")
+                self.cx.execute("UPDATE terme SET libelle = ? WHERE id = ?", (nouveau, tid))
+            if parent is not None:
+                if parent.strip().casefold() == "racine":
+                    parent_id = None
+                else:
+                    parent_id, _ = self._terme_de_l_axe(axe, parent)
+                    if parent_id in descendants(self.cx, tid):
+                        raise ErreurEdition(f"« {parent.strip()} » est « {libelle.strip()} » ou un de ses "
+                                            "sous-termes : un terme ne peut pas se ranger sous lui-même")
+                self.cx.execute("UPDATE terme SET parent_id = ? WHERE id = ?", (parent_id, tid))
+            if definition is not None:
+                self.cx.execute("UPDATE terme SET definition = ? WHERE id = ?", (definition.strip() or None, tid))
+            return tid
+        return self._transaction(faire)
+
+    def regler_ligne(self, univers: str, parente: str | None = None, divergence: str | None = None,
+                     aucune: bool = False) -> str:
+        """Fait d'un univers (terme de l'axe « univers » qui a sa fiche) une ligne temporelle : ``parente``, la
+        ligne dont elle part, et ``divergence``, la date où elle s'en sépare (« 2015-01-11 », « 1750 »). Elle
+        reçoit alors tout ce que sa parente avait à cette date (omnipotent/divergence.py). ``aucune`` : ce
+        n'est plus une ligne qui part d'une autre. Rend l'identifiant de la fiche de la ligne."""
+        def faire() -> str:
+            tid, _ = self._terme_de_l_axe(AXE_UNIVERS, univers)
+            o = self.cx.execute("SELECT objet_id FROM terme WHERE id = ?", (tid,)).fetchone()[0]
+            if not o:
+                raise ErreurEdition(f"« {univers.strip()} » n'a pas de fiche : impossible d'en faire une ligne")
+            avant = self._etat(o)
+            existe = self.cx.execute("SELECT parente_id, divergence_giga, divergence_reste, divergence_precision "
+                                     "FROM ligne_temporelle WHERE objet_id = ?", (o,)).fetchone()
+            parente_id, giga, reste, precision = existe or (None, None, None, None)
+            if aucune:
+                parente_id = giga = reste = precision = None
+            if parente is not None:
+                pid, _ = self._terme_de_l_axe(AXE_UNIVERS, parente)
+                parente_id = self.cx.execute("SELECT objet_id FROM terme WHERE id = ?", (pid,)).fetchone()[0]
+                if not parente_id:
+                    raise ErreurEdition(f"« {parente.strip()} » n'a pas de fiche : ce ne peut pas être une parente")
+                if parente_id == o:
+                    raise ErreurEdition("une ligne ne peut pas partir d'elle-même")
+                anc = parente_id
+                while anc:  # pas de boucle : la parente ne doit pas descendre de cette ligne
+                    anc = (self.cx.execute("SELECT parente_id FROM ligne_temporelle WHERE objet_id = ?",
+                                           (anc,)).fetchone() or (None,))[0]
+                    if anc == o:
+                        raise ErreurEdition(f"« {parente.strip()} » part déjà de « {univers.strip()} » : boucle")
+                if not self.cx.execute("SELECT 1 FROM ligne_temporelle WHERE objet_id = ?", (parente_id,)).fetchone():
+                    self.cx.execute("INSERT INTO ligne_temporelle (objet_id) VALUES (?)", (parente_id,))
+            if divergence is not None:
+                from omnipotent.temps import analyser_date
+                try:
+                    d = analyser_date(divergence)
+                except ValueError as e:
+                    raise ErreurEdition(str(e)) from None
+                giga, reste = d.instant.en_paire()
+                precision = d.precision.value
+            if parente_id is None and giga is not None:
+                raise ErreurEdition("une date de divergence demande une ligne parente (--parente)")
+            if existe:
+                self.cx.execute("UPDATE ligne_temporelle SET parente_id=?, divergence_giga=?, divergence_reste=?, "
+                                "divergence_precision=? WHERE objet_id=?", (parente_id, giga, reste, precision, o))
+            else:
+                self.cx.execute("INSERT INTO ligne_temporelle (objet_id, parente_id, divergence_giga, "
+                                "divergence_reste, divergence_precision) VALUES (?,?,?,?,?)",
+                                (o, parente_id, giga, reste, precision))
+            self._historiser(o, "modification", avant, self._etat(o))
+            return o
+        return self._transaction(faire)
+
+    def calendrier(self, nom: str, definition: dict | None = None, pour: list[str] = (),
+                   par_defaut: bool = False) -> str:
+        """Crée ou modifie un calendrier (sa définition, voir omnipotent/calendriers.py) et le donne aux univers
+        ``pour`` (libellés de l'axe univers) ; ``par_defaut`` : il passe en premier chez eux."""
+        import json as json_
+
+        if definition is not None:
+            try:
+                calendriers.Calendrier.depuis_definition(nom, definition)  # vérifiée avant d'être enregistrée
+            except ValueError as e:
+                raise ErreurEdition(str(e)) from None
+        self.cx.execute("BEGIN")
+        try:
+            calendriers.assurer_catalogue(self)
+            self.cx.execute("COMMIT")
+        except BaseException:
+            self.cx.execute("ROLLBACK")
+            raise
+        try:
+            o = calendriers.trouver(self.cx, nom)[0]
+        except ValueError:
+            o = ""
+        texte = json_.dumps(definition, ensure_ascii=False) if definition is not None else None
+        if not o:
+            if definition is None:
+                raise ErreurEdition(f"nouveau calendrier « {nom} » : donner sa définition (--definition)")
+            o = self.creer("Calendrier", nom, champs={"definition": texte})
+        elif texte is not None:
+            try:
+                self.modifier(o, champs={"definition": texte})
+            except ErreurEdition as e:
+                if "rien à modifier" not in str(e):
+                    raise
+        for u in pour:
+            def lier_univers(u=u) -> None:
+                r = self.cx.execute("SELECT objet_id FROM terme WHERE id=?", (_terme_univers(self.cx, u),)).fetchone()
+                if not r or not r[0]:
+                    raise ErreurEdition(f"l'univers « {u} » n'a pas de fiche à laquelle rattacher un calendrier")
+                source = r[0]
+                avant = self._etat(source)
+                existe = self.cx.execute("SELECT r.id FROM relation r WHERE r.type_relation_id='tr:calendrier' "
+                                         "AND r.source_id=? AND r.cible_id=?", (source, o)).fetchone()
+                bornes = self.cx.execute("SELECT min(ordre), max(ordre) FROM relation WHERE type_relation_id="
+                                         "'tr:calendrier' AND source_id=?", (source,)).fetchone()
+                ordre = ((bornes[0] or 0) - 1) if par_defaut else ((bornes[1] or 0) + 1)
+                if existe:
+                    if not par_defaut:
+                        return
+                    self.cx.execute("UPDATE relation SET ordre=? WHERE id=?", (ordre, existe[0]))
+                else:
+                    self.cx.execute("INSERT INTO relation (type_relation_id, source_id, cible_id, ordre) "
+                                    "VALUES ('tr:calendrier', ?, ?, ?)", (source, o, ordre))
+                apres = self._etat(source)
+                if apres != avant:
+                    self._historiser(source, "modification", avant, apres)
+            self._transaction(lier_univers)
+        return o
