@@ -7,7 +7,7 @@
   const FORMATS = ".png,.jpg,.jpeg,.gif,.webp,.bmp,.avif,.ico";
   let erreur = $state("");
   let envoi = $state(false);
-  const actuels = $derived(edition ? f.fichiers ?? [] : []);
+  const actuels = $derived(edition ? (f.fichiers ?? []).filter((x) => !x.tableau) : []);  // jeux de données : à part
   const ajoutes = $derived(edition ? form?.aJoindre ?? [] : []);
   const retire = (x) => edition && form?.aDetacher?.includes(x.chemin);
 

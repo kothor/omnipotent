@@ -19,7 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
-from omnipotent import calendriers, copies, fichiers, modeles, presence, vues
+from omnipotent import calendriers, copies, fichiers, modeles, presence, tableaux, vues
 from omnipotent import edition as ed
 from omnipotent.base import ouvrir
 from omnipotent.essai import ErreurEssai, Essais, info_essai
@@ -121,6 +121,7 @@ class Modification(BaseModel):
     sources: list[str] = []
     extrait: str | None = None
     creer_champ: bool = False
+    statut: str | None = None  # statut canonique : réel, canon, hypothèse, prédiction
 
 
 class Lien(BaseModel):
@@ -536,7 +537,8 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
         o = ecrire(lambda e: e.modifier(
             ref, nom=d.nom, alias=d.alias, retirer_alias=d.retirer_alias, note=d.note, ajout_note=d.ajout_note,
             champs=d.champs, retirer_champs=d.retirer_champs, classer=d.classer, declasser=d.declasser,
-            etat=d.etat, type_code=d.type, sources=d.sources, extrait=d.extrait, creer_champ=d.creer_champ))
+            etat=d.etat, type_code=d.type, sources=d.sources, extrait=d.extrait, creer_champ=d.creer_champ,
+            statut=d.statut))
         return {"id": o}
 
     @app.post("/api/objets/{ref}/enregistrer")
@@ -581,6 +583,19 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
                             headers={"Content-Security-Policy": "sandbox", "X-Content-Type-Options": "nosniff",
                                      "Cache-Control": "max-age=31536000, immutable"})
 
+    @app.get("/api/tableaux/{chemin:path}")
+    def lire_tableau(chemin: str, repere: str | None = None, debut: int | None = None, nombre: int = 100):
+        """Un jeu de données joint à une source, en tableau ; ``repere`` : la ligne citée (surlignée)."""
+        f = fichiers.trouver(dossiers_fichiers, chemin)
+        if f is None or not tableaux.est_tableau(f.name):
+            raise HTTPException(404, "jeu de données introuvable (pas encore récupéré ?)")
+        try:
+            r = tableaux.extrait(f, repere, debut, nombre)
+        except tableaux.ErreurTableau as e:
+            raise HTTPException(422, str(e)) from None
+        r["fiches"] = ed.fiches_du_fichier(cx(), chemin)
+        return {"chemin": chemin, "url": fichiers.URL + chemin, "repere": repere, **r}
+
     @app.post("/api/fichiers")
     async def deposer(request: Request, nom: str):
         """Une image choisie dans le mode Modifier : gardée en attente, jointe seulement par « Enregistrer »."""
@@ -597,7 +612,7 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
 
         def faire():
             try:
-                chemin = fichiers.ranger(dossier_fichiers, contenu, nom)
+                chemin = fichiers.ranger(dossier_fichiers, contenu, nom, tableaux=True)
             except fichiers.ErreurFichier as e:
                 raise ed.ErreurEdition(str(e)) from None
             return {"id": ecrire(lambda e: e.joindre(ref, chemin, nom, legende)), "chemin": chemin}

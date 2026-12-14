@@ -43,6 +43,8 @@
     ...champsType.filter((c) => !obligatoiresChamps.has(c.code))]);
   // images jointes : affichées dans l'encart (gérées dans « Images » en mode Modifier)
   let images = $derived(f ? (f.fichiers ?? []).filter((x) => x.image) : []);
+  // jeux de données (CSV, TSV, TAB) joints à une source : ouverts en tableau (Tableau.svelte)
+  let jeux = $derived(f ? (f.fichiers ?? []).filter((x) => x.tableau) : []);
   let erreur = $state("");
   let message = $state("");
   let edition = $state(false);
@@ -102,7 +104,7 @@
 
   async function commencerEdition() {
     form = {
-      nom: f.noms[0]?.texte ?? "", alias: "", etat: f.etat_redaction, note: f.note,
+      nom: f.noms[0]?.texte ?? "", alias: "", etat: f.etat_redaction, statut: f.statut_canonique, note: f.note,
       champs: Object.fromEntries(f.champs.map((c) => [c.champ, c.valeur])),
       axe: "", terme: "", source: "", extrait: "", calendriers: {}, initiaux: {},
       // classements et liens changés : rien n'est écrit avant « Enregistrer » (« Annuler » les oublie)
@@ -167,6 +169,7 @@
     if (form.alias.trim()) d.alias = [form.alias.trim()];
     if (form.aRetirerAlias.length) d.retirer_alias = form.aRetirerAlias;
     if (form.etat !== f.etat_redaction) d.etat = form.etat;
+    if (form.statut !== f.statut_canonique) d.statut = form.statut;
     if (form.note !== f.note) d.note = form.note;
     const avant = Object.fromEntries(f.champs.map((c) => [c.champ, c.valeur]));
     d.champs = {}; d.retirer_champs = [];
@@ -263,6 +266,7 @@
     const champs = Object.entries(form.champs).filter(([k, v]) => (v ?? "") !== (form.initiaux[k] ?? avant[k] ?? "")).length;
     if (form.nom !== (f.noms[0]?.texte ?? "")) r.push("nom");
     if (form.etat !== f.etat_redaction) r.push("état");
+    if (form.statut !== f.statut_canonique) r.push("statut");
     if ((form.note ?? "") !== (f.note ?? "")) r.push("note");
     n(champs, "champ", "champs");
     n((form.alias.trim() ? 1 : 0) + form.aRetirerAlias.length, "autre nom", "autres noms");
@@ -283,6 +287,8 @@
 {#snippet source(c)}
   {#if c.localisation?.startsWith("http")}<a href={c.localisation} target="_blank" rel="noreferrer">{c.source}</a>
   {:else}<a href={"#/objet/" + c.source_id}>{c.source}</a>{/if}
+  {#if c.tableau}<span class="discret">{" · "}</span><a class="repere" href={"#/tableau/" + c.tableau + "?" + encodeURIComponent(c.localisation)}
+    title="Ouvrir le jeu de données à cette ligne">ligne : {c.localisation}</a>{/if}
   {#if c.role && !["confirme", "non retenue"].includes(c.role)}<span class="badge">{c.role}</span>{/if}
   {#if c.extrait}<blockquote class="citation">{c.extrait}</blockquote>{/if}
   {#if c.traduction}<blockquote class="traduction">{c.traduction}</blockquote>{/if}
@@ -433,6 +439,11 @@
           <option>brouillon</option><option>à relire</option><option>validée</option>
         </select>
       </label>
+      <label title="Réel : arrivé dans notre monde. Canon : inventé, vrai dans son univers. Hypothèse : canon incertain.">Statut
+        <select bind:value={form.statut}>
+          <option>réel</option><option>canon</option><option>hypothèse</option><option>prédiction</option>
+        </select>
+      </label>
       {#if champsType.length}
         <fieldset><legend>Champs</legend>
           {#each champsSaisis as c}
@@ -544,6 +555,14 @@
       <button type="submit" form="form-edition" class="principal">Enregistrer</button>
       <button type="button" onclick={() => (edition = false)}>Annuler</button>
     </div>
+  {/if}
+
+  {#if jeux.length && !edition}
+    <h2>Jeux de données</h2>
+    <ul class="sources">
+      {#each jeux as x (x.chemin)}<li><a href={"#/tableau/" + x.chemin}>{x.legende ?? x.chemin}</a>
+        <span class="discret">tableau joint ; les citations de cette source désignent une de ses lignes</span></li>{/each}
+    </ul>
   {/if}
 
   {#if f.cite_par_total}

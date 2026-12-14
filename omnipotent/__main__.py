@@ -21,7 +21,7 @@ Après des modifications : « envoyer "message" » pour les partager.
 
 Corrections en masse (aperçu par défaut, --appliquer pour écrire ; résumé court ; journal TSV dans
 journaux-corrections/) : reclasser, retyper-liens, dedoublonner-liens, supprimer-masse, renommer-type-lien,
-fondre-modeles.
+fondre-modeles, fusionner, pointer-citations, statuer.
 Filtres communs : --type, --classe, --sauf-classe, --nom, --ids <fichier>, --vides. Exemple :
     python -m omnipotent reclasser "categories-notion:Univers virtuels" --classe "categories-notion:Altercracy"
 
@@ -229,7 +229,7 @@ def _copies(a) -> int:
 
 
 MODIFIENT = {"creer", "modifier", "citation", "lier", "delier", "supprimer", "restaurer", "pastille", "calendrier",
-             "joindre", "detacher", "nouveau-lien", "nouveau-terme", "nouveau-champ", "retyper"}
+             "joindre", "detacher", "nouveau-lien", "nouveau-terme", "nouveau-champ", "retyper", "terme", "ligne"}
 
 
 def _pastille(a) -> int:
@@ -378,7 +378,7 @@ def _interface(a) -> int:
 COMMANDES_EDITION = {"chercher", "lire", "types", "champs", "types-relation", "termes", "historique",
                      "creer", "modifier", "citation", "lier", "delier", "supprimer", "restaurer", "corbeille",
                      "calendriers", "calendrier", "date", "recalculer", "reciproques", "titrer-sources", "joindre",
-                     "nouveau-lien", "nouveau-terme", "nouveau-champ", "retyper",
+                     "nouveau-lien", "nouveau-terme", "nouveau-champ", "retyper", "terme", "ligne",
                      "detacher", "modele", "divergence", "symetriser"}
 
 
@@ -428,6 +428,7 @@ def _commandes_edition(sous) -> None:
     c.add_argument("--ajout-note", help="ajoute un paragraphe à la fin de la note")
     c.add_argument("--retirer-champ", action="append", default=[])
     c.add_argument("--declasser", action="append", default=[], metavar="AXE:TERME")
+    c.add_argument("--statut", choices=ed.STATUTS, help="statut canonique (réel, canon, hypothèse, prédiction)")
     contenu(c)
     c = ajouter("citation", "changer une citation d'une fiche (localisation, extrait, traduction, commentaire)")
     c.add_argument("objet")
@@ -466,6 +467,19 @@ def _commandes_edition(sous) -> None:
     c.add_argument("--parent", help="terme du même axe qui regroupe celui-ci")
     c.add_argument("--definition", help="ce que le terme recouvre")
     c.add_argument("--auteur", default="Claude")
+    c = ajouter("terme", "renommer un terme de classement, le ranger sous un autre, changer sa définition")
+    c.add_argument("axe", help="code de l'axe, ex. « univers »")
+    c.add_argument("terme", help="libellé actuel du terme, ex. « Univers réels »")
+    c.add_argument("--renommer", metavar="NOUVEAU", help="nouveau libellé (les fiches classées le gardent)")
+    c.add_argument("--parent", help="terme du même axe qui le regroupe ; « racine » : à la racine")
+    c.add_argument("--definition", help="ce que le terme recouvre (vide : aucune)")
+    c.add_argument("--auteur", default="Claude")
+    c = ajouter("ligne", "faire d'un univers une ligne temporelle qui part d'une autre à une date")
+    c.add_argument("univers", help="univers (terme de l'axe « univers »), ex. « Eternal Crisis »")
+    c.add_argument("--parente", help="ligne dont elle part, ex. « Ligne principale »")
+    c.add_argument("--divergence", metavar="DATE", help="date de divergence : AAAA, AAAA-MM ou AAAA-MM-JJ")
+    c.add_argument("--aucune", action="store_true", help="ce n'est plus une ligne qui part d'une autre")
+    c.add_argument("--auteur", default="Claude")
     c = ajouter("retyper", "changer le type d'un lien en gardant ses dates et ses sources")
     c.add_argument("source")
     c.add_argument("ancien", help="type actuel (code, libellé ou libellé inverse)")
@@ -478,7 +492,8 @@ def _commandes_edition(sous) -> None:
         c.add_argument("objet")
         c.add_argument("--auteur", default="Claude")
     ajouter("corbeille", "fiches supprimées")
-    c = ajouter("joindre", "joindre un fichier (image, carte…) à une fiche")
+    c = ajouter("joindre", "joindre un fichier (image, carte…) à une fiche, ou un jeu de données "
+                           "(CSV, TSV, TAB) à une source")
     c.add_argument("objet")
     c.add_argument("fichier", help="chemin du fichier sur le disque")
     c.add_argument("--legende", help="légende (par défaut : le nom du fichier)")
@@ -539,7 +554,7 @@ def _commandes_edition(sous) -> None:
 
 
 COMMANDES_MASSE = {"reclasser", "retyper-liens", "dedoublonner-liens", "supprimer-masse", "renommer-type-lien",
-                   "fondre-modeles", "dater-pages-notion"}
+                   "fondre-modeles", "fusionner", "pointer-citations", "statuer", "dater-pages-notion"}
 
 
 def _commandes_masse(sous) -> None:
@@ -577,6 +592,9 @@ def _commandes_masse(sous) -> None:
                    help="retirer le lien quand ce lien-là relie déjà les mêmes fiches (« ~code » : dans l'autre "
                         "sens ; répétable)")
     ajouter("supprimer-masse", "mettre à la corbeille les fiches d'un filtre (restaurables)")
+    c = ajouter("statuer", "changer le statut canonique (réel, canon…) ou l'état de rédaction des fiches d'un filtre")
+    c.add_argument("--statut", choices=ed.STATUTS, help="statut canonique à poser")
+    c.add_argument("--etat", choices=ed.ETATS, help="état de rédaction à poser")
     ajouter("dater-pages-notion", "date de création des pages Notion (lue dans leur identifiant), écrite sur "
             "la provenance « Export Notion » de chaque fiche")
     c = ajouter("renommer-type-lien", "changer le nom d'un type de lien (catalogue)", filtre=False)
@@ -591,6 +609,27 @@ def _commandes_masse(sous) -> None:
     c.add_argument("--sous", metavar="PARENT", help="parent de la cible si elle est créée (défaut : leur parent commun)")
     c.add_argument("--axe", default="sorte", help="axe du classement qui garde l'ancien modèle (défaut : sorte)")
     c.add_argument("--forcer", action="store_true", help="fondre même si des règles des anciens modèles se perdent")
+    c = ajouter("fusionner", "fondre des fiches en double : la gardée reçoit noms, note, liens, sources ; "
+                "l'autre va à la corbeille", filtre=False)
+    c.add_argument("gardee", nargs="?", metavar="GARDEE", help="fiche gardée (identifiant ou nom exact)")
+    c.add_argument("fondues", nargs="*", metavar="FONDUE", help="fiche(s) fondue(s) dans la gardée")
+    c.add_argument("--paires", metavar="FICHIER",
+                   help="paires à fondre : « gardée<TAB>fondue » par ligne (# : commentaire)")
+    c = ajouter("pointer-citations", "donner aux citations d'une source le repère de leur ligne dans le jeu de "
+                "données joint (« obsid=… »)")
+    c.add_argument("source", help="la fiche Source (identifiant ou nom exact), avec son jeu de données joint")
+    c.add_argument("--colonne", help="colonne où chercher l'extrait de la citation (passages entre « »)")
+    c.add_argument("--cle", help="colonne qui identifie une ligne, écrite dans le repère (défaut : --colonne)")
+    c.add_argument("--date", dest="dates", action="append", default=[], metavar="COLONNE",
+                   help="plusieurs lignes : garder celles où cette colonne commence par une date de la fiche "
+                        "(début ou fin ; répétable)")
+    c.add_argument("--repli", metavar="COLONNE",
+                   help="plusieurs lignes qui ont la même valeur ici (ex. le même dirigeant) : repère sur elle")
+    c.add_argument("--correspondances", metavar="FICHIER",
+                   help="« fiche<TAB>repère » par ligne, utilisé avant l'extrait")
+    c.add_argument("--remplacer", action="store_true", help="changer aussi les citations qui ont déjà un repère")
+    c.add_argument("--fichier", metavar="LEGENDE",
+                   help="plusieurs jeux joints à la source : lequel (sa légende) ; le repère commence par [LEGENDE]")
 
 
 def _masse(a) -> int:
@@ -601,7 +640,7 @@ def _masse(a) -> int:
         raise ed.ErreurEdition(f"pas de base {a.base} : lancer d'abord « recuperer »")
     e = ed.Edition(ouvrir(a.base), a.auteur)
     f = None
-    if a.commande not in ("renommer-type-lien", "fondre-modeles"):
+    if a.commande not in ("renommer-type-lien", "fondre-modeles", "fusionner", "pointer-citations"):
         f = masse.Filtre(a.types, a.classes, a.sauf_classes, a.nom,
                          masse.lire_ids(a.ids) if a.ids else None, a.vides)
     if a.commande == "reclasser":
@@ -612,6 +651,24 @@ def _masse(a) -> int:
         b = masse.dedoublonner(e, a.lien, a.si, f, a.appliquer)
     elif a.commande == "supprimer-masse":
         b = masse.supprimer(e, f, a.appliquer)
+    elif a.commande == "statuer":
+        b = masse.statuer(e, f, a.statut, a.etat, a.appliquer)
+    elif a.commande == "fusionner":
+        paires = masse.lire_paires(a.paires) if a.paires else []
+        if a.gardee:
+            if not a.fondues:
+                raise ed.ErreurEdition("donner la fiche gardée puis la ou les fiches fondues")
+            paires += [(a.gardee, x) for x in a.fondues]
+        if not paires:
+            raise ed.ErreurEdition("donner « GARDEE FONDUE » ou --paires FICHIER")
+        b = masse.fusionner(e, paires, a.appliquer)
+    elif a.commande == "pointer-citations":
+        from omnipotent import fichiers
+        f = masse.Filtre(a.types, a.classes, a.sauf_classes, a.nom,
+                         masse.lire_ids(a.ids) if a.ids else None, a.vides)
+        b = masse.pointer_citations(e, a.source, [Path(a.donnees) / fichiers.DOSSIER], a.colonne, a.cle, a.dates,
+                                    a.repli, masse.lire_correspondances(a.correspondances)
+                                    if a.correspondances else None, a.remplacer, f, a.appliquer, a.fichier)
     elif a.commande == "dater-pages-notion":
         b = masse.dater_pages_notion(e, f, a.appliquer)
     elif a.commande == "fondre-modeles":
@@ -837,7 +894,7 @@ def _edition(a) -> int:
             o = e.modifier(a.objet, nom=a.nom, alias=a.alias, retirer_alias=a.retirer_alias, note=_note(a),
                            ajout_note=a.ajout_note, champs=_champs(a), retirer_champs=a.retirer_champ,
                            classer=a.classer, declasser=a.declasser, etat=a.etat, type_code=a.nouveau_type,
-                           sources=a.sources, extrait=a.extrait, creer_champ=a.creer_champ)
+                           sources=a.sources, extrait=a.extrait, creer_champ=a.creer_champ, statut=a.statut)
             texte = f"Modifié : {o}"
         elif a.commande == "titrer-sources":
             sortie = e.titrer_sources(a.appliquer)
@@ -860,11 +917,14 @@ def _edition(a) -> int:
             if not source.is_file():
                 raise ed.ErreurEdition(f"fichier introuvable : {source}")
             try:
-                chemin = fichiers.ranger(Path(a.donnees) / fichiers.DOSSIER, source.read_bytes(), source.name)
+                chemin = fichiers.ranger(Path(a.donnees) / fichiers.DOSSIER, source.read_bytes(), source.name,
+                                         tableaux=True)
             except fichiers.ErreurFichier as err:
                 raise ed.ErreurEdition(str(err)) from None
             o = e.joindre(a.objet, chemin, source.name, a.legende)
-            texte = f"Image jointe (affichée dans l'encart) : fichier:{chemin}"
+            texte = (f"Jeu de données joint (ses citations désignent une ligne par « colonne=valeur ») : "
+                     f"fichier:{chemin}" if fichiers.est_tableau(source.name)
+                     else f"Image jointe (affichée dans l'encart) : fichier:{chemin}")
         elif a.commande == "detacher":
             o = e.detacher(a.objet, a.chemin.removeprefix("fichier:"))
             texte = f"Fichier retiré (sur {o})"
@@ -890,6 +950,16 @@ def _edition(a) -> int:
         elif a.commande == "nouveau-terme":
             o = e.creer_terme(a.axe, a.terme, a.parent, a.definition, a.nouvel_axe)
             texte = f"Terme créé : {o} (catalogue : à envoyer)"
+        elif a.commande == "terme":
+            if a.renommer is None and a.parent is None and a.definition is None:
+                raise ed.ErreurEdition("rien à changer : --renommer, --parent ou --definition")
+            o = e.modifier_terme(a.axe, a.terme, a.renommer, a.parent, a.definition)
+            texte = f"Terme modifié : {o} (catalogue : à envoyer)"
+        elif a.commande == "ligne":
+            if a.parente is None and a.divergence is None and not a.aucune:
+                raise ed.ErreurEdition("rien à changer : --parente, --divergence ou --aucune")
+            o = e.regler_ligne(a.univers, a.parente, a.divergence, a.aucune)
+            texte = f"Ligne temporelle réglée : {a.univers.strip()} (fiche {o})"
         elif a.commande == "retyper":
             fiches = e.retyper(a.source, a.ancien, a.cible, a.nouveau)
             o = fiches[-1]
