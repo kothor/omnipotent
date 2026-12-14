@@ -316,3 +316,9 @@ aside.encart-modele.en-attente { border-style: dashed; border-color: var(--accen
 .barre-modele.a-enregistrer { border-top-color: var(--accent); box-shadow: 0 -2px 10px rgba(0,0,0,.12); }
 .barre-modele .discret.erreur { color: var(--erreur); }
 aside.encart-modele.survol { border-style: dashed; border-color: var(--accent); background: var(--accent-clair); }
+/* fiche : propriétés obligatoires du modèle encore vides (« à remplir »), même orange que les règles obligatoires */
+.relations li.a-remplir strong, dl.champs dt.a-remplir { color: #c47a1a; }
+button.lien.remplir { color: #c47a1a; font-style: italic; text-decoration: underline dotted; padding: 0; }
+button.lien.remplir:hover { text-decoration: underline; }
+.edition .obligatoire { font-size: 0.75em; color: #c47a1a; border: 1px solid #c47a1a; border-radius: 6px; padding: 0 5px; }
+.edition input.a-remplir { border-color: #c47a1a; box-shadow: inset 3px 0 0 #c47a1a; }
