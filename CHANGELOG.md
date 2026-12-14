@@ -1,6 +1,7 @@
 # Journal des changements
 
 ## v0.0.2 (en cours)
+- Événements ponctuels et prolongés (demandé par Kothor) : un événement prolongé (une guerre…) n'a plus de date écrite dedans ; il est relié à l'événement qui le commence et à celui qui le termine, et ses dates en sont calculées (fiche, listes, tableaux, tri et filtres). Nouvelle case « en cours » pour ce qui n'est pas fini ; la fiche signale « date et événement de début à la fois », « ni date ni événement de début » et « fin manquante ». Commandes : `nouveau-lien --role debut|fin`, `nouveau-champ … --nature booléen`.
 - Icône du bureau à jour (demandé par Kothor) : la commande « raccourci » donne à l'icône un nom qui change avec le logo et demande à Windows de rafraîchir ses icônes ; le raccourci du bureau prend donc tout de suite le nouveau logo.
 - Nouveau logo visible tout de suite (demandé par Kothor) : après une mise à jour, le navigateur redemande le logo et la page au lieu de garder l'ancienne version ; plus besoin de Ctrl+F5.
 - Identité visuelle « Brique » (demandé par Kothor) : nouvelle palette charbon, sable et rouge brique (thème sombre et thème beige, plus de fond blanc), titres en Archivo et texte en Atkinson Hyperlegible Next (polices libres livrées avec l'appli, elles marchent hors ligne), nouvelle icône « le coin rouge dans le cercle » pour l'onglet et le raccourci Windows. Toutes les couleurs sont réglées à un seul endroit.
