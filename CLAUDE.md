@@ -71,8 +71,7 @@ sautée et comptée « Sautés »).
 | `delier [TYPE] --doublons` | fond les liens identiques en double (sources et dates reportées sur le lien gardé) |
 | `delier TYPE --si AUTRE` | retire les liens TYPE quand AUTRE relie déjà les mêmes fiches (`~AUTRE` : dans l'autre sens ; répétable) |
 | `supprimer <filtre>` | met à la corbeille (restaurable) ; au moins un critère obligatoire |
-| `renommer-type-lien CODE --libelle X --inverse Y` | change les noms d'un type de lien (catalogue seul) |
-| `fondre-modeles M1 M2… --dans CIBLE [--sous PARENT]` | fond des modèles en un (créé au besoin) ; chaque fiche reçoit `sorte:<son ancien modèle>` ; règles communes reprises, règle perdue = refus sans `--forcer` |
+| `modele CIBLE --fondre M1,M2… [--sous PARENT]` | fond des modèles en un (créé au besoin) ; chaque fiche reçoit `sorte:<son ancien modèle>` ; règles communes reprises, règle perdue = refus sans `--forcer` |
 | `pointer-citations SOURCE --colonne C --cle K [--date D] [--repli R] [--correspondances F] [--fichier LEGENDE]` | donne aux citations d'une source le repère de leur ligne dans le jeu de données joint (`K=valeur`) : extrait (passages « ») cherché dans C ; plusieurs lignes : date de la fiche dans D, sinon même valeur de R ; ambigu = sauté ; plusieurs jeux joints : `--fichier` dit lequel (repère `[LEGENDE] K=valeur`) |
 | `fusionner GARDEE FONDUE…` ou `--paires FICHIER` | fond des fiches en double : la gardée garde titre, type et valeurs, reçoit les autres noms (alias), la note (« Note de la fiche fondue »), champs et classements manquants, sources, fichiers et liens ; la fondue va à la corbeille ; paire refusée par le modèle (ex. 2 apparitions) = sautée : fondre d'abord les événements liés |
 
@@ -90,8 +89,8 @@ python -m omnipotent supprimer --vides --appliquer
 
 Façon de faire : lancer l'aperçu, lire le résumé (ouvrir le journal seulement en cas de doute), relancer avec
 `--appliquer`, puis `presence` et `envoyer "…" --auteur Claude` (`--massif` au-delà de 500 fiches). Les noms
-de types de lien : `types-relation` ; d'axes et termes : `termes` (les axes), `termes AXE` ; nouvel axe ou terme :
-`nouveau-terme AXE TERME [--nouvel-axe LIBELLÉ] [--parent TERME] [--definition TEXTE]`. Renommer ou déplacer un terme (les fiches le gardent) :
-`terme AXE TERME [--renommer X] [--parent TERME|racine] [--definition TEXTE]` ; ligne temporelle d'un univers :
+de types de lien : `types-relation` ; d'axes et termes : `termes` (les axes), `termes AXE` ; catalogue : un terme, `terme AXE TERME` (`--creer [--nouvel-axe LIBELLÉ]`, `--renommer X` : les fiches le
+gardent, `--parent TERME|racine`, `--definition TEXTE`) ; un type de lien, `type-lien CODE` (`--creer LIBELLE
+[--inverse X] [--symetrique] [--sans-reciproque] [--role R]`, ou `--libelle X --inverse Y` pour le renommer) ; ligne temporelle d'un univers :
 `ligne UNIVERS --parente LIGNE --divergence DATE` (`--aucune` : plus de parente). Un cas que ces commandes ne couvrent pas :
 script avec `Edition` (jamais de SQL brut), et penser à proposer une nouvelle commande.

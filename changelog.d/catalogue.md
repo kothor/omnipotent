@@ -1,0 +1,1 @@
+- Encore moins de commandes (3) : le catalogue regroupé (demandé par Kothor) : « terme --creer » remplace « nouveau-terme », « type-lien » remplace « nouveau-lien » et « renommer-type-lien », « modele CIBLE --fondre » remplace « fondre-modeles ».

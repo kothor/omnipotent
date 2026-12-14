@@ -54,7 +54,7 @@ def test_nouveau_lien_avec_un_role_et_nouveau_champ_booleen(cx):
 def test_commandes_nouveau_lien_role_et_nouveau_champ(tmp_path):
     base = str(tmp_path / "o.db")
     _preparer(ouvrir(base)).close()
-    assert main(["--base", base, "nouveau-lien", "Histoire:Début", "Début", "--inverse", "Début de",
+    assert main(["--base", base, "type-lien", "Histoire:Début", "--creer", "Début", "--inverse", "Début de",
                  "--role", "debut"]) == 0
     assert main(["--base", base, "nouveau-champ", "Événement prolongé", "en cours", "--nature", "booléen"]) == 0
     cx = ouvrir(base)

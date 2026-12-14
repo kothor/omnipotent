@@ -614,7 +614,7 @@ def renommer_type_lien(e: Edition, ref: str, libelle: str | None = None, inverse
             raise ErreurEdition(f"« {nom} » nomme déjà un autre type de lien : choisir un autre nom")
     changements = ([f"nom « {ancien_l} » → « {libelle} »"] if libelle and libelle != ancien_l else []) \
         + ([f"nom inverse « {ancien_i or ''} » → « {inverse} »"] if inverse and inverse != ancien_i else [])
-    b = Bilan("renommer-type-lien", f"type de lien « {_code(cx, tr)} » : " + (", ".join(changements) or "rien à changer"),
+    b = Bilan("type-lien", f"type de lien « {_code(cx, tr)} » : " + (", ".join(changements) or "rien à changer"),
               appliquer, compte=len(changements))
     usages = cx.execute("SELECT count(*) FROM relation WHERE type_relation_id=?", (tr,)).fetchone()[0]
     b.description += f" ({usages} liens l'utilisent)"
@@ -724,7 +724,7 @@ def fondre_modeles(e: Edition, anciens: list[str], cible: str, parent: str | Non
         if len(parents) != 1:
             raise ErreurEdition("les modèles à fondre n'ont pas le même parent : préciser --sous")
         parent = types[parents.pop()]["code"] if None not in parents else None
-    b = Bilan("fondre-modeles", f"{', '.join(codes.values())} fondus dans « {cible} »", appliquer)
+    b = Bilan("modele-fondre", f"{', '.join(codes.values())} fondus dans « {cible} »", appliquer)
 
     def travail(fiches: _Fiches) -> None:
         nonlocal cible_id
