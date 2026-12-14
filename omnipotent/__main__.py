@@ -20,8 +20,9 @@ Exemples :
 Après des modifications : « envoyer "message" » pour les partager.
 
 Corrections en masse (aperçu par défaut, --appliquer pour écrire ; résumé court ; journal TSV dans
-journaux-corrections/) : modifier et supprimer sans fiche nommée (toutes celles du filtre), retyper-liens,
-dedoublonner-liens, renommer-type-lien, fondre-modeles, fusionner, pointer-citations.
+journaux-corrections/) : modifier et supprimer sans fiche nommée (toutes celles du filtre), retyper ANCIEN
+NOUVEAU et delier RELATION (tous les liens d'un type ; delier --si, --doublons), renommer-type-lien,
+fondre-modeles, fusionner, pointer-citations.
 Filtres communs : --type, --classe, --sauf-classe, --nom-contient, --ids <fichier>, --vides. Exemple :
     python -m omnipotent modifier --declasser "categories-notion:Univers virtuels" --classe "categories-notion:Altercracy"
 
@@ -125,10 +126,25 @@ def main(argv: list[str] | None = None) -> int:
             _avertir_si_occupe(a)
         if a.commande == "presence":
             return _presence(a)
-        if a.commande in ("modifier", "supprimer"):
+        if a.commande in ("delier", "retyper"):  # un lien (3 ou 4 noms) ou tous ceux d'un type (1 ou 2)
+            seul = {"delier": 3, "retyper": 4}[a.commande]
+            if len(a.liens) == seul:
+                a.objet = a.liens[0]
+                if a.commande == "delier":
+                    a.source, a.relation, a.cible = a.liens
+                else:
+                    a.source, a.ancien, a.cible, a.nouveau = a.liens
+            elif len(a.liens) <= seul - 2 and not (a.commande == "retyper" and len(a.liens) != 2):
+                return _masse(a)
+            else:
+                raise ed.ErreurEdition(
+                    "delier SOURCE RELATION CIBLE (un lien) ou delier RELATION + filtre, --si ou --doublons"
+                    if a.commande == "delier" else
+                    "retyper SOURCE ANCIEN CIBLE NOUVEAU (un lien) ou retyper ANCIEN NOUVEAU (tous les liens du type)")
+        if a.commande in ("modifier", "supprimer", "delier", "retyper"):
             if a.objet is None:  # sans fiche : toutes celles du filtre
                 return _masse(a)
-            if not _filtre_de(a).vide():
+            if not _filtre_de(a).vide() or (a.commande == "delier" and (a.si or a.doublons)):
                 raise ed.ErreurEdition("donner soit une fiche, soit un filtre (--type, --classe…), pas les deux"
                                       + (" ; pour changer le type de la fiche : --nouveau-type"
                                          if a.commande == "modifier" and a.types else ""))
@@ -449,13 +465,22 @@ def _commandes_edition(sous) -> None:
         c.add_argument(f"--{champ}", help="nouveau texte (vide : l'effacer)")
     c.add_argument("--ajout-commentaire", help="ajoute ce texte à la fin du commentaire")
     c.add_argument("--auteur", default="Claude")
-    for nom, aide in (("lier", "ajouter une relation"), ("delier", "retirer une relation")):
-        c = ajouter(nom, aide, ecriture=(nom == "lier"))
-        c.add_argument("source")
-        c.add_argument("relation", help="code, libellé ou libellé inverse du type de relation")
-        c.add_argument("cible")
-        if nom == "delier":
-            c.add_argument("--auteur", default="Claude")
+    c = ajouter("lier", "ajouter une relation", ecriture=True)
+    c.add_argument("source")
+    c.add_argument("relation", help="code, libellé ou libellé inverse du type de relation")
+    c.add_argument("cible")
+    c = ajouter("delier", "retirer une relation, ou tous les liens d'un type sur les fiches d'un filtre "
+                "(--si : ceux qu'un autre lien double ; --doublons : les liens en double)")
+    c.add_argument("liens", nargs="*", metavar="SOURCE RELATION CIBLE | RELATION",
+                   help="un lien : SOURCE RELATION CIBLE ; en masse : RELATION seule (« ~code » : liens entrants), "
+                        "avec un filtre, --si ou --doublons (sans RELATION : tous les types)")
+    c.add_argument("--auteur", default="Claude")
+    c.add_argument("--si", action="append", default=[], metavar="TYPE",
+                   help="retirer le lien quand ce lien-là relie déjà les mêmes fiches (« ~code » : dans l'autre "
+                        "sens ; répétable)")
+    c.add_argument("--doublons", action="store_true",
+                   help="fondre les liens en double (même type, mêmes fiches) : sources et dates gardées")
+    _options_masse(c)
     c = ajouter("nouveau-lien", "créer un type de lien (catalogue)")
     c.add_argument("code", help="identifiant du type de lien, ex. « Empire colonial »")
     c.add_argument("libelle", help="nom vu depuis la source, ex. « Empire colonial de »")
@@ -492,12 +517,12 @@ def _commandes_edition(sous) -> None:
     c.add_argument("--divergence", metavar="DATE", help="date de divergence : AAAA, AAAA-MM ou AAAA-MM-JJ")
     c.add_argument("--aucune", action="store_true", help="ce n'est plus une ligne qui part d'une autre")
     c.add_argument("--auteur", default="Claude")
-    c = ajouter("retyper", "changer le type d'un lien en gardant ses dates et ses sources")
-    c.add_argument("source")
-    c.add_argument("ancien", help="type actuel (code, libellé ou libellé inverse)")
-    c.add_argument("cible")
-    c.add_argument("nouveau", help="nouveau type ; « ~code » ou libellé inverse : le lien est aussi retourné")
+    c = ajouter("retyper", "changer le type d'un lien (ou de tous les liens d'un type) en gardant dates et sources")
+    c.add_argument("liens", nargs="+", metavar="SOURCE ANCIEN CIBLE NOUVEAU | ANCIEN NOUVEAU",
+                   help="un lien : SOURCE ANCIEN CIBLE NOUVEAU ; tous les liens d'un type (filtre possible) : "
+                        "ANCIEN NOUVEAU ; « ~code » ou libellé inverse pour NOUVEAU : le lien est aussi retourné")
     c.add_argument("--auteur", default="Claude")
+    _options_masse(c)
     for nom, aide in (("supprimer", "mettre une fiche à la corbeille (restaurable), ou toutes celles d'un filtre"),
                       ("restaurer", "sortir une fiche de la corbeille")):
         c = ajouter(nom, aide)
@@ -595,7 +620,7 @@ def _filtre_de(a):
                         masse.lire_ids(a.ids) if a.ids else None, a.vides)
 
 
-COMMANDES_MASSE = {"retyper-liens", "dedoublonner-liens", "renommer-type-lien",
+COMMANDES_MASSE = {"renommer-type-lien",
                    "fondre-modeles", "fusionner", "pointer-citations"}
 
 
@@ -608,14 +633,6 @@ def _commandes_masse(sous) -> None:
         _options_masse(c, filtre)
         return c
 
-    c = ajouter("retyper-liens", "changer le type de tous les liens d'un type (dates et sources gardées)")
-    c.add_argument("ancien", help="type actuel (code, libellé ou libellé inverse)")
-    c.add_argument("nouveau", help="nouveau type ; « ~code » : les liens sont aussi retournés")
-    c = ajouter("dedoublonner-liens", "fondre les liens en double ; avec --si : retirer ceux qu'un autre lien double")
-    c.add_argument("lien", nargs="?", help="type de lien (sans : tous les types)")
-    c.add_argument("--si", action="append", default=[], metavar="TYPE",
-                   help="retirer le lien quand ce lien-là relie déjà les mêmes fiches (« ~code » : dans l'autre "
-                        "sens ; répétable)")
     c = ajouter("renommer-type-lien", "changer le nom d'un type de lien (catalogue)", filtre=False)
     c.add_argument("lien", help="code du type de lien")
     c.add_argument("--libelle", help="nom vu depuis la fiche qui porte le lien")
@@ -677,10 +694,18 @@ def _masse(a) -> int:
                            a.ajout_note, a.sources, a.extrait, a.creer_champ, a.statut, a.appliquer)
     elif a.commande == "supprimer":
         b = masse.supprimer(e, f, a.appliquer)
-    elif a.commande == "retyper-liens":
-        b = masse.retyper_liens(e, a.ancien, a.nouveau, f, a.appliquer)
-    elif a.commande == "dedoublonner-liens":
-        b = masse.dedoublonner(e, a.lien, a.si, f, a.appliquer)
+    elif a.commande == "retyper":
+        b = masse.retyper_liens(e, a.liens[0], a.liens[1], f, a.appliquer)
+    elif a.commande == "delier":
+        lien = a.liens[0] if a.liens else None
+        if a.si or a.doublons:
+            if a.si and a.doublons:
+                raise ed.ErreurEdition("--si ou --doublons, pas les deux")
+            b = masse.dedoublonner(e, lien, a.si, f, a.appliquer)
+        elif lien:
+            b = masse.retirer_liens(e, lien, f, a.appliquer)
+        else:
+            raise ed.ErreurEdition("donner le type de lien à retirer (ou --doublons)")
     elif a.commande == "fusionner":
         paires = masse.lire_paires(a.paires) if a.paires else []
         if a.gardee:

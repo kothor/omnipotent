@@ -434,7 +434,7 @@ def retyper_liens(e: Edition, ancien: str, nouveau: str, filtre: Filtre | None =
         raise ErreurEdition("l'ancien et le nouveau type sont les mêmes")
     sym = _symetrique(cx, t_nouveau)
     strict = bool(cx.execute("SELECT sans_reciproque FROM type_relation WHERE id=?", (t_nouveau,)).fetchone()[0])
-    b = Bilan("retyper-liens", f"liens « {_code(cx, t_ancien)} » → « {('~' if retourne else '') + _code(cx, t_nouveau)} »"
+    b = Bilan("retyper", f"liens « {_code(cx, t_ancien)} » → « {('~' if retourne else '') + _code(cx, t_nouveau)} »"
               + (f" ({filtre.texte()})" if not filtre.vide() else ""), appliquer)
 
     def travail(fiches: _Fiches) -> None:
@@ -504,7 +504,7 @@ def dedoublonner(e: Edition, lien: str | None = None, si: list[str] = (), filtre
         if t == tr and not inv:
             raise ErreurEdition("un lien ne se double pas lui-même : voir la commande sans --si")
         doubleurs.append((t, inv, ref))
-    b = Bilan("dedoublonner-liens", ((f"liens « {_code(cx, tr)} » doublés par " + ", ".join(f"« {r} »" for *_, r in doubleurs))
+    b = Bilan("delier", ((f"liens « {_code(cx, tr)} » doublés par " + ", ".join(f"« {r} »" for *_, r in doubleurs))
                                      if doubleurs else f"liens en double ({_code(cx, tr) if tr else 'tous types'})")
               + (f" ({filtre.texte()})" if not filtre.vide() else ""), appliquer)
 
@@ -540,6 +540,35 @@ def dedoublonner(e: Edition, lien: str | None = None, si: list[str] = (), filtre
             fiches.toucher(s, t)
             _fondre(cx, gardes[cle], rid)
             b.noter(cx, s, f"lien « {_code(cx, t)} » vers « {nom_principal(cx, c)} » en double : fondu")
+            b.compte += 1
+
+    _executer(e, appliquer, travail)
+    return b
+
+
+def retirer_liens(e: Edition, lien: str, filtre: Filtre, appliquer: bool = False) -> Bilan:
+    """Retire tous les liens de type ``lien`` portés par les fiches du filtre (qui doit avoir au moins un
+    critère). « ~code » ou libellé inverse : les liens de ce type qui arrivent sur les fiches du filtre."""
+    cx = e.cx
+    if filtre.vide():
+        raise ErreurEdition("donner au moins un critère (--type, --classe, --nom-contient, --ids…) : on ne retire "
+                            "pas tous les liens d'un type d'un coup (sinon --si ou --doublons)")
+    tr, inv = _type_lien(cx, lien)
+    e._pas_calcule(tr)
+    porte, autre = ("cible_id", "source_id") if inv else ("source_id", "cible_id")
+    b = Bilan("delier", f"liens « {('~' if inv else '') + _code(cx, tr)} » retirés ({filtre.texte()})", appliquer)
+
+    def travail(fiches: _Fiches) -> None:
+        sql, p = filtre.condition(cx, e)
+        for rid, s, c, o, x in cx.execute(f"SELECT r.id, r.source_id, r.cible_id, r.{porte}, r.{autre} "
+                                          f"FROM relation r JOIN objet o ON o.id = r.{porte} "
+                                          f"WHERE r.type_relation_id = ? AND {sql} ORDER BY r.{porte}, r.id",
+                                          (tr, *p)).fetchall():
+            fiches.toucher(s, tr)
+            fiches.toucher(c, tr)
+            cx.execute("DELETE FROM citation WHERE cible_table='relation' AND cible_id=?", (str(rid),))
+            cx.execute("DELETE FROM relation WHERE id=?", (rid,))
+            b.noter(cx, o, f"retiré le lien « {_code(cx, tr)} » {'depuis' if inv else 'vers'} « {nom_principal(cx, x)} »")
             b.compte += 1
 
     _executer(e, appliquer, travail)
