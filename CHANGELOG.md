@@ -1,6 +1,7 @@
 # Journal des changements
 
 ## v0.0.2 (en cours)
+- Modèles : glisser une ligne dans l'encart (demandé par Kothor) : dans ⚙ Modèles, une ligne de propriété se glisse dans le panneau Encart (avant la ligne survolée, ou à la fin), comme si on cochait sa case « Encart », et une ligne de l'encart glissée vers un bloc en sort ; le changement attend « Enregistrer ».
 - Créer un classement (demandé par Kothor) : nouvelle commande `nouveau-terme` pour créer un axe de classement et ses termes (par exemple « Domaine technique » : Énergie, Transports…), rangés dans les données comme les autres ; `termes` sans argument liste les axes.
 - Modèles : bouton Enregistrer (demandé par Kothor) : dans ⚙ Modèles, glisser une règle ou toucher à l'encart ne s'enregistre plus aussitôt (fini le petit blocage à chaque geste) ; les changements restent marqués « à enregistrer » jusqu'au bouton Enregistrer de la barre du bas, qui envoie tout d'un bloc (une ligne d'historique) ; Annuler oublie tout ; quitter le modèle avec des changements demande confirmation.
 - Commandes de corrections en masse (demandé par Kothor) : Claude corrige beaucoup de fiches d'un coup avec des commandes toutes faites (retirer ou remplacer un tag, changer le type de liens, retirer les liens en double, mettre à la corbeille selon un filtre, renommer un type de lien), avec un aperçu avant d'écrire et un journal de chaque fiche touchée. Plus rapide et moins coûteux que des scripts écrits à chaque fois.
