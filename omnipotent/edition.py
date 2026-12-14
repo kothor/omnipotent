@@ -1575,6 +1575,42 @@ class Edition:
             return s
         return self._transaction(faire)
 
+    CHAMPS_CITATION = ("localisation", "extrait", "traduction", "commentaire")
+
+    def modifier_citation(self, ref: str, rang: int, ajout_commentaire: str | None = None, **champs) -> str:
+        """Change une citation d'une fiche (celle qui porte le numéro ``rang`` dans ``lire``) :
+        localisation, extrait, traduction, commentaire (``None`` : inchangé, ``""`` : vidé) ; ``ajout_commentaire``
+        complète le commentaire. La source citée ne change pas. Historique : la citation avant et après."""
+        inconnus = set(champs) - set(self.CHAMPS_CITATION)
+        if inconnus:
+            raise ErreurEdition(f"champ de citation inconnu : {', '.join(sorted(inconnus))}")
+
+        def faire() -> str:
+            o = resoudre(self.cx, ref)
+            self._pas_supprime(o)
+            lignes = self.cx.execute("SELECT * FROM citation WHERE cible_table='objet' AND cible_id=? AND rang=?",
+                                     (o, rang)).fetchall()
+            if len(lignes) != 1:
+                raise ErreurEdition(f"pas de citation n° {rang} sur cette fiche" if not lignes
+                                    else f"plusieurs citations portent le n° {rang} sur cette fiche")
+            ligne = dict(zip([c[0] for c in self.cx.execute("SELECT * FROM citation LIMIT 0").description], lignes[0]))
+            nouveau = {k: (v.strip() or None) for k, v in champs.items() if v is not None}
+            if ajout_commentaire and ajout_commentaire.strip():
+                base = nouveau.get("commentaire", ligne["commentaire"]) or ""
+                nouveau["commentaire"] = (base.rstrip() + " " + ajout_commentaire.strip()).strip()
+            nouveau = {k: v for k, v in nouveau.items() if v != ligne[k]}
+            if not nouveau:
+                raise ErreurEdition("rien à modifier")
+            avant = self._etat(o)
+            avant["citation"] = {k: ligne[k] for k in ("rang", *self.CHAMPS_CITATION)}
+            self.cx.execute(f"UPDATE citation SET {', '.join(k + '=?' for k in nouveau)} WHERE id=?",
+                            (*nouveau.values(), ligne["id"]))
+            apres = self._etat(o)
+            apres["citation"] = {**avant["citation"], **nouveau}
+            self._historiser(o, "modification", avant, apres)
+            return o
+        return self._transaction(faire)
+
     def delier(self, source_ref: str, type_ref: str, cible_ref: str) -> str:
         def faire() -> str:
             s, c = resoudre(self.cx, source_ref), resoudre(self.cx, cible_ref)
