@@ -29,6 +29,7 @@ export function lignesVisibles(liens, { filtre = "", tout = false, changements =
 // interdictions sans fiche ne sont que comptées (il y en a souvent une centaine).
 export function montree(p, ajoutees = []) {
   if (p.fiches > 0 || p.defauts > 0 || p.regle === "obligatoire" || ajoutees.includes(p.lien)) return true;
+  if (p.maximum_propre && p.regle !== "interdit") return true;  // une limite « au plus N » posée ici
   return !!p.propre && p.regle !== "interdit";  // une interdiction sans fiche n'est que comptée
 }
 
@@ -66,6 +67,34 @@ export function aAjouter(liens, ajoutees = [], texte = "") {
 export function deposable(p, regle) {
   return !!p && p.regle !== regle && (!p.imposee || p.imposee === regle);
 }
+
+// Colonne « Au plus » : ce qui est tapé → limite à envoyer (null : pas de limite propre, donc infinie ou celle
+// du parent). Vide, « ∞ » ou un nombre sous le minimum (-1 pour une facultative, 0 pour une obligatoire…) : infinie.
+// Refuse ce qui n'est pas un entier, « au plus 0 » (c'est l'interdire), et ce qui dépasse la limite imposée par le
+// parent (un sous-modèle peut seulement la baisser) : { limite } ou { erreur }.
+export function lireLimite(texte, impose = null, minimum = 0) {
+  const t = String(texte ?? "").trim();
+  if (!t || t === "∞") return { limite: null };
+  if (!/^-?\d+$/.test(t)) return { erreur: "Un nombre entier (sous le minimum, ou vide : infini)." };
+  const n = Number(t);
+  if (n < minimum) return { limite: null };
+  if (n < 1) return { erreur: "Au plus 0, c'est l'interdire : glisser la ligne dans « Interdites »." };
+  if (impose && n > impose) return { erreur: `Au plus ${impose} imposé par le modèle parent : on peut seulement baisser.` };
+  return { limite: n };
+}
+
+// Colonne « Au moins » : 0 = facultative, 1 = obligatoire, 2 ou plus. Vide : plus de minimum propre (null).
+// Un nombre négatif vaut 0 ; sous le minimum imposé par le parent : refusé (on peut seulement monter).
+export function lireMinimum(texte, plancher = 0) {
+  const t = String(texte ?? "").trim();
+  if (!t) return { minimum: null };
+  if (!/^-?\d+$/.test(t)) return { erreur: "Un nombre entier, 0 ou plus." };
+  const n = Math.max(0, Number(t));
+  if (n < plancher) return { erreur: `Au moins ${plancher} imposé par le modèle parent : on peut seulement monter.` };
+  return { minimum: n };
+}
+
+export const limiteGrise = (p) => (p.maximum ? String(p.maximum) : "∞");
 
 // Encart du modèle : liste ordonnée de lignes {cle, libelle} (cle = clé de propriété, comme ``p.lien``).
 export const dansEncart = (lignes, cle) => lignes.findIndex((l) => l.cle === cle);
@@ -105,7 +134,7 @@ export function detailsOrdonnes(proprietes, choisis) {
 // ``attente`` : { regles: {propriété: règle, ou null pour reprendre celle du parent}, encart: undefined (pas
 // touché) | null (reprendre celui du parent) | [lignes] }. Le modèle reçu du serveur reste tel quel ; l'écran
 // montre ``appliquerAttente(m, attente)`` : chaque glisser ou case cochée est donc immédiat, sans appel.
-export const attenteVide = () => ({ regles: {}, encart: undefined });
+export const attenteVide = () => ({ regles: {}, encart: undefined, limites: {}, minimums: {} });
 
 // Fiches qui seraient en défaut avec cette règle (estimation : sans compter les règles des sous-modèles).
 export function defautsEstimes(p, regle) {
@@ -120,11 +149,26 @@ const memesLignes = (a, b) => a.length === b.length
 export function appliquerAttente(m, attente) {
   if (!m) return m;
   const liens = m.liens.map((p) => {
-    const base = { ...p, propre_enregistree: p.propre ?? null };
-    if (!(p.lien in attente.regles)) return base;
-    const propre = attente.regles[p.lien];
-    const regle = propre ?? (m.parent ? p.heritee : "facultatif");
-    return { ...base, regle, propre, enAttente: true, defauts: defautsEstimes(p, regle), estime: true };
+    let q = { ...p, propre_enregistree: p.propre ?? null, minimum_propre_enregistre: p.minimum_propre ?? null,
+      maximum_propre_enregistre: p.maximum_propre ?? null };
+    const bornes = attente.limites ?? {}, minis = attente.minimums ?? {};
+    if (p.lien in attente.regles) {
+      const propre = attente.regles[p.lien];
+      const regle = propre ?? (m.parent ? p.heritee : "facultatif");
+      q = { ...q, regle, propre, enAttente: true };
+    }
+    if (p.lien in minis) {  // « au moins N » : 1 ou plus rend obligatoire, 0 facultative (une interdite le reste)
+      const n = minis[p.lien];
+      const minimum = n ?? p.minimum_impose ?? (q.regle === "obligatoire" ? 1 : 0);
+      const regle = minimum >= 1 ? "obligatoire" : q.regle === "interdit" ? "interdit" : "facultatif";
+      q = { ...q, minimum, minimum_propre: n, regle, propre: regle === p.regle ? q.propre : regle, enAttente: true };
+    }
+    if (p.lien in bornes) {
+      const n = bornes[p.lien];
+      q = { ...q, maximum_propre: n, maximum: n ?? p.maximum_impose ?? null, enAttente: true };
+    }
+    if (q.enAttente && q.regle !== p.regle) q = { ...q, defauts: defautsEstimes(p, q.regle), estime: true };
+    return q;
   });
   let encart = m.encart;
   if (attente.encart === null && m.encart.du_parent) {
@@ -138,9 +182,30 @@ export function appliquerAttente(m, attente) {
 // Noter une règle : revenir à ce qui est enregistré retire le changement (rien à enregistrer).
 export function noterRegle(attente, p, regle) {
   const regles = { ...attente.regles };
+  const minimums = { ...(attente.minimums ?? {}) };
+  delete minimums[p.lien];  // glisser la ligne remplace un « au moins » en attente
   if ((regle ?? null) === (p.propre_enregistree ?? null)) delete regles[p.lien];
   else regles[p.lien] = regle ?? null;
-  return { ...attente, regles };
+  return { ...attente, regles, minimums };
+}
+
+// Noter une borne « au plus » ou « au moins » (null : plus de borne propre) ; comme l'enregistré : retirée.
+export function noterLimite(attente, p, n) {
+  const limites = { ...(attente.limites ?? {}) };
+  if ((n ?? null) === (p.maximum_propre_enregistre ?? null)) delete limites[p.lien];
+  else limites[p.lien] = n ?? null;
+  return { ...attente, limites };
+}
+
+// « Au moins » décide aussi de la règle (0 facultative, 1 ou plus obligatoire) : il remplace un glisser en attente
+// sur la même propriété (et inversement, voir ``noterRegle``).
+export function noterMinimum(attente, p, n) {
+  const minimums = { ...(attente.minimums ?? {}) };
+  const regles = { ...attente.regles };
+  delete regles[p.lien];
+  if ((n ?? null) === (p.minimum_propre_enregistre ?? null)) delete minimums[p.lien];
+  else minimums[p.lien] = n ?? null;
+  return { ...attente, regles, minimums };
 }
 
 // Noter l'encart (lignes, ou null : celui du parent) ; identique à l'enregistré : plus rien en attente.
@@ -150,13 +215,17 @@ export function noterEncart(attente, encartEnregistre, lignes) {
   return { ...attente, encart: pareil ? undefined : lignes };
 }
 
-export const nombreEnAttente = (attente) => Object.keys(attente.regles).length + (attente.encart !== undefined ? 1 : 0);
+const bornesEnAttente = (attente) => new Set([...Object.keys(attente.limites ?? {}), ...Object.keys(attente.minimums ?? {})]).size;
+export const nombreEnAttente = (attente) => Object.keys(attente.regles).length + bornesEnAttente(attente)
+  + (attente.encart !== undefined ? 1 : 0);
 
 // Ce qui attend « Enregistrer », en clair (barre du bas) : « 2 règles, l'encart ».
 export function resumeAttente(attente) {
   const r = [];
   const n = Object.keys(attente.regles).length;
   if (n) r.push(`${n} règle${n > 1 ? "s" : ""}`);
+  const b = bornesEnAttente(attente);
+  if (b) r.push(`${b} borne${b > 1 ? "s" : ""} (au moins / au plus)`);
   if (attente.encart !== undefined) r.push("l'encart");
   return r;
 }
@@ -164,6 +233,8 @@ export function resumeAttente(attente) {
 // Ce que l'API attend à « Enregistrer » : l'encart n'est envoyé que s'il a changé.
 export function corpsEnregistrement(attente) {
   const corps = { regles: attente.regles };
+  if (Object.keys(attente.limites ?? {}).length) corps.limites = attente.limites;
+  if (Object.keys(attente.minimums ?? {}).length) corps.minimums = attente.minimums;
   if (attente.encart !== undefined) corps.encart = attente.encart === null ? null : lignesAEnvoyer(attente.encart);
   return corps;
 }

@@ -59,6 +59,11 @@ class Regles(BaseModel):
     regles: dict[str, str | None]  # {propriété (« code », « ~code », « axe:code », « champ:code »): règle, ou None}
 
 
+class Limites(BaseModel):
+    limites: dict[str, int | None] = {}  # {propriété: « au plus N », ou None pour ne plus avoir de limite propre}
+    minimums: dict[str, int | None] = {}  # {propriété: « au moins N » (0 facultatif, 1 obligatoire…), ou None}
+
+
 class Encart(BaseModel):
     lignes: list[str | dict[str, str | list[str] | None]] | None  # propriétés de l'encart dans l'ordre ({cle, libelle?, details?}) ; None : hérité
 
@@ -68,6 +73,8 @@ class EnregistrementModele(BaseModel):
     null : reprendre celui du parent."""
     regles: dict[str, str | None] = {}
     encart: list[str | dict[str, str | list[str] | None]] | None = None
+    limites: dict[str, int | None] = {}   # « au plus N » (None : plus de limite propre)
+    minimums: dict[str, int | None] = {}  # « au moins N » (0 facultative, 1 obligatoire…)
 
 
 class NouveauModele(BaseModel):
@@ -471,6 +478,11 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
         ecrire(lambda e: e.regler_liens(code, d.regles))
         return modele(code)
 
+    @app.post("/api/modeles/{code}/limites")
+    def limiter(code: str, d: Limites):
+        ecrire(lambda e: e.limiter(code, d.limites, d.minimums))
+        return modele(code)
+
     @app.get("/api/modeles/{code}/encart/details")
     def details_encart(code: str, cle: str):
         return modeles.details_ligne(cx(), code, cle)
@@ -483,7 +495,7 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
     @app.post("/api/modeles/{code}/enregistrer")
     def enregistrer_modele(code: str, d: EnregistrementModele):
         encart = d.encart if "encart" in d.model_fields_set else ed.INCHANGE
-        ecrire(lambda e: e.enregistrer_modele(code, d.regles, encart))
+        ecrire(lambda e: e.enregistrer_modele(code, d.regles, encart, d.limites, d.minimums))
         return modele(code)
 
     @app.post("/api/modeles")
