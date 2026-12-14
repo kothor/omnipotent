@@ -920,7 +920,7 @@ def lire_correspondances(chemin: str | Path) -> dict[str, str]:
 def pointer_citations(e: Edition, source: str, dossiers: list[Path], colonne: str | None = None,
                       cle: str | None = None, dates: list[str] = (), repli: str | None = None,
                       correspondances: dict[str, str] | None = None, remplacer: bool = False,
-                      filtre: Filtre | None = None, appliquer: bool = False) -> Bilan:
+                      filtre: Filtre | None = None, appliquer: bool = False, fichier: str | None = None) -> Bilan:
     """Donne à chaque citation de ``source`` le repère de sa ligne dans le jeu de données joint à la source
     (``tableaux.py``) : « ``cle``=valeur » de la ligne trouvée.
 
@@ -930,20 +930,27 @@ def pointer_citations(e: Edition, source: str, dossiers: list[Path], colonne: st
     colonne ``repli`` (ex. le même dirigeant pour plusieurs mandats), le repère est « ``repli``=valeur ».
     ``correspondances`` (fiche → repère) passe avant l'extrait : cas réglés ailleurs (journaux d'un chantier).
     Une citation qui a déjà un repère n'est changée qu'avec ``remplacer`` ; une ligne introuvable ou ambiguë est
-    sautée (raison au journal), rien n'est deviné."""
+    sautée (raison au journal), rien n'est deviné. Plusieurs jeux joints à la source : ``fichier`` (sa légende)
+    dit lequel, et le repère commence par ``[légende]``."""
     from omnipotent import tableaux
-    from omnipotent.edition import _date_effective, jeu_de_donnees
+    from omnipotent.edition import _date_effective, jeu_de_donnees, jeux_de_donnees
     from omnipotent.fichiers import trouver
 
     cx, filtre = e.cx, filtre or Filtre()
     sid = resoudre(cx, source)
-    chemin = jeu_de_donnees(cx, sid)
+    chemin = jeu_de_donnees(cx, sid, fichier)
     if not chemin:
-        raise ErreurEdition(f"« {nom_principal(cx, sid)} » n'a pas de jeu de données joint (commande « joindre »)")
-    fichier = trouver(dossiers, chemin)
-    if fichier is None:
+        raise ErreurEdition(f"« {nom_principal(cx, sid)} » n'a pas de jeu de données joint "
+                            + (f"de légende « {fichier} »" if fichier else "(commande « joindre »)"))
+    if not fichier and len(jeux_de_donnees(cx, sid)) > 1:
+        raise ErreurEdition(f"« {nom_principal(cx, sid)} » a plusieurs jeux de données joints : dire lequel avec "
+                            "--fichier (sa légende : " + ", ".join(leg or c for c, leg in jeux_de_donnees(cx, sid))
+                            + ")")
+    prefixe = f"[{fichier.strip()}] " if fichier else ""
+    disque = trouver(dossiers, chemin)
+    if disque is None:
         raise ErreurEdition(f"fichier {chemin} introuvable dans les données (pas encore récupéré ?)")
-    entete, lignes = tableaux.lire(fichier)
+    entete, lignes = tableaux.lire(disque)
     index = {c.strip().lower(): i for i, c in reversed(list(enumerate(entete)))}
 
     def col(nom: str | None) -> int | None:
@@ -977,11 +984,14 @@ def pointer_citations(e: Edition, source: str, dossiers: list[Path], colonne: st
 
     def trouver_repere(o: str, extrait: str | None) -> tuple[str | None, str]:
         if o in corr:
+            nomme, rep = tableaux.separer(corr[o])
+            if nomme and (not fichier or nomme.lower() != fichier.strip().lower()):
+                return None, f"correspondance pour un autre fichier ({nomme})"
             try:
-                n = tableaux.trouver(entete, lignes, corr[o])
+                n = tableaux.trouver(entete, lignes, rep)
             except tableaux.ErreurTableau as err:
                 return None, f"correspondance illisible : {err}"
-            return (corr[o], "") if n else (None, f"correspondance « {corr[o]} » : aucune ligne")
+            return (rep, "") if n else (None, f"correspondance « {rep} » : aucune ligne")
         if i_col is None:
             return None, "pas dans les correspondances"
         textes = _GUILLEMETS.findall(extrait or "") or ([extrait.strip()] if (extrait or "").strip() else [])
@@ -1013,6 +1023,7 @@ def pointer_citations(e: Edition, source: str, dossiers: list[Path], colonne: st
             if repere is None:
                 b.refuser(cx, o, raison)
                 continue
+            repere = prefixe + repere
             if repere == loc:
                 continue
             fiches.toucher(o)

@@ -7,7 +7,9 @@ une ligne par un **repère**, écrit dans sa localisation :
 
 - ``obsid=GUA-1978`` : la ou les lignes dont la colonne ``obsid`` vaut ``GUA-1978`` ;
 - ``country_name=Argentina ; date=1955-11-13`` : plusieurs conditions, toutes vraies ;
-- ``ligne 12`` : la 12e ligne de données (l'en-tête n'est pas comptée), pour un fichier sans identifiant.
+- ``ligne 12`` : la 12e ligne de données (l'en-tête n'est pas comptée), pour un fichier sans identifiant ;
+- ``[Intra-StateWarData_v4.1.csv] WarNum=500`` : quand plusieurs jeux sont joints à la même source, le nom
+  du fichier (sa légende) entre crochets, devant le repère, dit lequel (sinon : le dernier joint).
 
 La colonne se reconnaît sans tenir compte des majuscules ; la valeur doit être exacte (espaces autour
 ignorés), sinon elle est cherchée sans tenir compte des majuscules.
@@ -22,6 +24,7 @@ from pathlib import Path
 EXTENSIONS = {".csv": "text/csv", ".tsv": "text/tab-separated-values", ".tab": "text/tab-separated-values"}
 LIGNE = re.compile(r"^\s*ligne\s+(\d+)\s*$", re.IGNORECASE)
 CONDITION = re.compile(r"^\s*([^=;]+?)\s*=\s*(.*?)\s*$")
+FICHIER = re.compile(r"^\s*\[([^\]]+)\]\s*(.*)$", re.DOTALL)
 
 
 class ErreurTableau(Exception):
@@ -77,9 +80,15 @@ def lire(chemin: Path) -> tuple[list[str], list[list[str]]]:
     return _lire(str(chemin), s.st_size, s.st_mtime)
 
 
+def separer(repere: str | None) -> tuple[str | None, str]:
+    """(fichier nommé entre crochets ou None, repère sans lui)."""
+    m = FICHIER.match(repere or "")
+    return (m.group(1).strip(), m.group(2).strip()) if m else (None, (repere or "").strip())
+
+
 def est_repere(localisation: str | None) -> bool:
     """La localisation d'une citation désigne-t-elle une ligne (et non une page web) ?"""
-    loc = (localisation or "").strip()
+    loc = separer(localisation)[1]
     if not loc or re.match(r"https?://", loc):
         return False
     return bool(LIGNE.match(loc)) or all(CONDITION.match(p) for p in loc.split(";") if p.strip())
@@ -87,6 +96,7 @@ def est_repere(localisation: str | None) -> bool:
 
 def trouver(entete: list[str], lignes: list[list[str]], repere: str) -> list[int]:
     """Numéros (à partir de 1, en-tête non comptée) des lignes désignées par le repère."""
+    repere = separer(repere)[1]
     m = LIGNE.match(repere or "")
     if m:
         n = int(m.group(1))

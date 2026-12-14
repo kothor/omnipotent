@@ -1,0 +1,1 @@
+- Plusieurs fichiers de données par source (demandé par Kothor) : une source peut avoir plusieurs fichiers joints (ex. les quatre fichiers de guerres COW) ; la citation dit lequel, et le clic ouvre le bon.
