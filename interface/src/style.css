@@ -58,6 +58,7 @@ textarea { width: 100%; font-family: var(--police-code); font-size: 13px; }
 aside { background: var(--panneau); border-right: 1px solid var(--bord); padding: 12px; position: sticky; top: 0; height: 100vh; overflow-y: auto; }
 .logo { font-family: var(--police-titre); font-stretch: var(--titre-largeur); font-weight: 700; font-size: 19px; display: flex; align-items: center; gap: 8px; margin-bottom: 12px; color: var(--texte); }
 .logo img { width: 26px; height: 26px; }
+aside .au-hasard { display: block; width: 100%; margin: -4px 0 12px; text-align: left; }
 .type { display: flex; align-items: center; gap: 4px; padding: 2px 0; }
 .type a { flex: 1; color: var(--texte); }
 .type a.actif { color: var(--accent); font-weight: 600; }

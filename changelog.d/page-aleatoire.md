@@ -1,0 +1,1 @@
+- Page aléatoire (demandé par Kothor) : un bouton « 🎲 Page aléatoire » sous le logo, en haut à gauche, ouvre une fiche tirée au hasard (hors corbeille, brouillons et éléments spéciaux).

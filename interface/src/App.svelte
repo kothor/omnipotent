@@ -152,6 +152,14 @@
     if (!demarrage) { chargerTypes(); api.etat().then((e) => { if (!suivi) etat = e; }).catch(() => {}); }
   });
 
+  // « Page aléatoire » : une fiche du monde tirée au hasard (dans l'univers choisi, s'il y en a un)
+  async function pageAleatoire() {
+    try {
+      const f = await api.auHasard(univers.choix);
+      if (f) aller("objet", f.id); else synchro.erreur = "Aucune fiche à tirer au hasard.";
+    } catch (e) { synchro.erreur = e.message; }
+  }
+
   async function synchroniser() {
     synchro = { message: "", erreur: "" };
     try { await api.synchroniser(); } catch (e) { synchro.erreur = e.message; return; }
@@ -193,6 +201,8 @@
 <div class="cadre">
   <aside>
     <a class="logo" href="#/"><img src="/logo.svg" alt="" />omnipotent</a>
+    <button class="au-hasard" onclick={pageAleatoire}
+            title="Ouvrir une fiche tirée au hasard (hors corbeille, brouillons et éléments spéciaux)">🎲 Page aléatoire</button>
     <nav>
       <!-- un modèle et, dépliés, ses sous-modèles (à toute profondeur). Fiche ouverte : son modèle est surligné
            (« modele-fiche »), ses ascendants marqués (« chemin-fiche »). -->

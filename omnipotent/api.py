@@ -443,6 +443,10 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
     def chercher(q: str, type: str | None = None, limite: int = 30, univers: str | None = None):
         return ed.chercher(cx(), q, type or None, limite, univers or None)
 
+    @app.get("/api/au-hasard")
+    def au_hasard(univers: str | None = None):
+        return ed.fiche_au_hasard(cx(), univers or None)
+
     @app.get("/api/objets")
     def objets(type: str, decalage: int = 0, limite: int = 100, filtre: str | None = None):
         return ed.lister(cx(), type, decalage, min(limite, 500), filtre)
