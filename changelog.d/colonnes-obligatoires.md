@@ -1,0 +1,1 @@
+- Colonnes obligatoires dans les listes (demandé par Kothor) : la vue « Toutes » d'une liste (Faction, Espèce, Histoire…) a une colonne pour chaque propriété obligatoire du modèle, titre en orange avec « * » ; une case vide dit « à remplir ». Les vues enregistrées gardent leurs colonnes, mais ces colonnes y sont aussi marquées et proposées dans « Colonnes ».

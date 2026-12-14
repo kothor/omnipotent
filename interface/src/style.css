@@ -322,3 +322,7 @@ button.lien.remplir { color: #c47a1a; font-style: italic; text-decoration: under
 button.lien.remplir:hover { text-decoration: underline; }
 .edition .obligatoire { font-size: 0.75em; color: #c47a1a; border: 1px solid #c47a1a; border-radius: 6px; padding: 0 5px; }
 .edition input.a-remplir { border-color: #c47a1a; box-shadow: inset 3px 0 0 #c47a1a; }
+/* listes : colonnes des propriétés obligatoires du modèle (même orange que les règles obligatoires) */
+table.liste th.obligatoire { color: #c47a1a; }
+table.liste .marque-obligatoire { margin-left: 2px; }
+table.liste td .a-remplir { color: #c47a1a; font-style: italic; opacity: .8; }
