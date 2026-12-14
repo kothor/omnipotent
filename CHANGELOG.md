@@ -1,6 +1,7 @@
 # Journal des changements
 
 ## v0.0.2 (en cours)
+- Date des pages Notion (demandé par Kothor) : la ligne « Provenance : Export Notion… » d'une fiche indique le jour où la page Notion a été créée (lu dans son identifiant) ; `modifier --dater-pages-notion` pour l'écrire sur toutes les fiches.
 - Tests Windows plus rapides (demandé par Kothor) : les tests de la CI sous Windows écrivent leurs fichiers temporaires sur le disque rapide de la machine, lancent 8 tests à la fois et se partagent à parts égales entre les 3 morceaux ; chaque morceau Windows prend environ 2 fois moins de temps.
 - Moins de commandes : « modifier » et « supprimer » marchent pour une fiche ou pour toutes celles d'un filtre (demandé par Kothor) : elles remplacent « reclasser », « supprimer-masse » et « statuer » ; une prochaine correction en masse sera une option de plus, pas une nouvelle commande.
 - Plusieurs fichiers de données par source (demandé par Kothor) : une source peut avoir plusieurs fichiers joints (ex. les quatre fichiers de guerres COW) ; la citation dit lequel, et le clic ouvre le bon.
