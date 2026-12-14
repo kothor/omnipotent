@@ -11,7 +11,7 @@
   import { api } from "./api.js";
   import { CHOIX, blocs, aAjouter, deposable, dansEncart, basculerEncart, deplacerEncart, attenteVide,
     appliquerAttente, noterRegle, noterEncart, noterLimite, noterMinimum, nombreEnAttente, resumeAttente,
-    corpsEnregistrement, basculerDetail, detailsOrdonnes, lireLimite, lireMinimum, limiteGrise } from "./modeles.js";
+    corpsEnregistrement, basculerDetail, detailsOrdonnes, entreeEncart, lireLimite, lireMinimum, limiteGrise } from "./modeles.js";
   import { garder } from "./route.svelte.js";
 
   let { type } = $props();
@@ -28,6 +28,7 @@
   let depliees = $state({});     // {règle: true} : propriétés sans fiche montrées
   let glisseEncart = $state(-1); // ligne de l'encart qu'on fait glisser (son rang)
   let cibleEncart = $state(-1);  // rang où elle irait
+  let survolEncart = $state(false); // une ligne de propriété survole l'encart (glisser pour l'y mettre)
   let renomme = $state(-1);      // ligne de l'encart dont on change le libellé
   let dansChamp = $state(null);  // propriété dont la souris est sur une case « Au moins » / « Au plus »
   let saisie = $state(null);     // propriété dont on tape la limite « au plus » (sa ligne ne se glisse plus)
@@ -55,6 +56,15 @@
   const couvreur = (p) => (["champ:début", "champ:fin"].includes(p.lien) && dansEncart(encart, "sorte:periode") >= 0
     ? "Dates" : vue?.encart?.couverts?.[p.lien] ?? null);
   const couvert = (p) => !!couvreur(p);
+  // une ligne de propriété qu'on glisse peut entrer dans l'encart : pas déjà dedans, ni montrée par une autre,
+  // ni interdite (comme la case « Encart »)
+  const peutEntrer = (p) => !!p && dansEncart(encart, p.lien) < 0 && !couvert(p) && p.regle !== "interdit";
+  function deposerDansEncart(e) {
+    e.preventDefault();
+    const p = glisse, rang = cibleEncart;
+    glisse = null; survol = null; survolEncart = false; cibleEncart = -1;
+    if (peutEntrer(p)) reglerEncart(entreeEncart(encart, p, rang));
+  }
   const calculees = $derived((vue?.encart?.calculees ?? []).filter((c) => dansEncart(encart, c.cle) < 0));
   const candidates = $derived(vue && ajout !== null ? aAjouter(vue.liens, ajoutees, ajout) : []);
   const nombre = (n) => n.toLocaleString("fr");
@@ -215,7 +225,10 @@
   {/if}
 
   <div class="modele-et-encart">
-  <aside class="encart-modele" class:en-attente={vue.encart.enAttente} aria-label="Encart des fiches">
+  <aside class="encart-modele" class:en-attente={vue.encart.enAttente} class:survol={survolEncart} aria-label="Encart des fiches"
+         ondragover={(e) => { if (peutEntrer(glisse)) { e.preventDefault(); survolEncart = true; } }}
+         ondragleave={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) { survolEncart = false; cibleEncart = -1; } }}
+         ondrop={deposerDansEncart}>
     <div class="encart-titre">Encart{#if vue.encart.enAttente} <span class="marque-attente">à enregistrer</span>{/if}</div>
     <p class="discret encart-origine">
       {#if vue.encart.herite_de}Celui de « {nomType(vue.encart.herite_de)} »{vue.encart.enAttente ? "" : " : le changer ici en fait un propre à ce modèle"}.
@@ -227,12 +240,14 @@
       <ol class="lignes-encart" ondragleave={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) cibleEncart = -1; }}>
         {#each encart as l, i (l.cle)}
           <li class:glissee={glisseEncart === i} class:cible={cibleEncart === i && glisseEncart !== i}
-              class:avant={cibleEncart === i && glisseEncart > i} class:apres={cibleEncart === i && glisseEncart < i}
+              class:avant={cibleEncart === i && (glisseEncart > i || (glisseEncart < 0 && !!glisse))}
+              class:apres={cibleEncart === i && glisseEncart >= 0 && glisseEncart < i}
               draggable={!envoi && renomme !== i}
               ondragstart={(e) => { glisseEncart = i; e.dataTransfer.effectAllowed = "move"; }}
               ondragend={() => { glisseEncart = -1; cibleEncart = -1; }}
-              ondragover={(e) => { if (glisseEncart >= 0) { e.preventDefault(); cibleEncart = i; } }}
-              ondrop={(e) => { e.preventDefault(); const de = glisseEncart; glisseEncart = -1; cibleEncart = -1; if (de >= 0 && de !== i) reglerEncart(deplacerEncart(encart, de, i)); }}
+              ondragover={(e) => { if (glisseEncart >= 0 || peutEntrer(glisse)) { e.preventDefault(); cibleEncart = i; } }}
+              ondrop={(e) => { if (glisseEncart < 0) return;  /* une propriété glissée : l'encart la reçoit (avant cette ligne) */
+                e.preventDefault(); e.stopPropagation(); const de = glisseEncart; glisseEncart = -1; cibleEncart = -1; if (de !== i) reglerEncart(deplacerEncart(encart, de, i)); }}
               title="Glisser pour changer l'ordre">
             <span class="poignee">⠿</span>
             {#if renomme === i}
@@ -283,18 +298,18 @@
         {/each}
       </ol>
     {:else}
-      <p class="discret vide">Vide : tout va dans le corps de la page. Cocher des lignes dans la colonne « Encart ».</p>
+      <p class="discret vide">Vide : tout va dans le corps de la page. Glisser des lignes ici, ou les cocher dans la colonne « Encart ».</p>
     {/if}
     {#if calculees.length}
       <p class="discret calculees">Lignes calculées :
         {#each calculees as c (c.cle)}<button class="lien" disabled={envoi} onclick={() => reglerEncart([...encart, { cle: c.cle, libelle: c.libelle }])}>+ {c.libelle}</button>{/each}
       </p>
     {/if}
-    <p class="discret aide-encart">Glisser une ligne pour la déplacer ; cliquer sur son nom pour le changer.</p>
+    <p class="discret aide-encart">Glisser une ligne pour la déplacer ; cliquer sur son nom pour le changer. On peut aussi y glisser une ligne des blocs.</p>
   </aside>
 
   <div class="blocs-modele">
-  <p class="discret aide-glisser">Glisser une ligne d'un bloc à l'autre pour changer sa règle. Cocher « Encart » pour la mettre dans l'encart.</p>
+  <p class="discret aide-glisser">Glisser une ligne d'un bloc à l'autre pour changer sa règle. Pour la mettre dans l'encart : la glisser dedans, ou cocher « Encart ».</p>
   {#each CHOIX as regle (regle)}
     {@const visibles = depliees[regle] ? [...groupes[regle], ...groupes.masquees[regle]] : groupes[regle]}
     <section class={"bloc-regle " + regle} class:survol={survol === regle}
