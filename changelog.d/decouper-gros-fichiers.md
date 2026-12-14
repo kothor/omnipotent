@@ -1,1 +1,0 @@
-- Code rangé par domaine (demandé par Kothor) : les deux plus gros fichiers d'omnipotent (les commandes et l'édition de la base) sont découpés en petits fichiers par sujet, pour que deux fils qui travaillent en même temps se gênent moins. Rien ne change à l'usage.
