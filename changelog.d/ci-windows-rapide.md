@@ -1,0 +1,1 @@
+- Tests Windows plus rapides (demandé par Kothor) : les tests de la CI sous Windows écrivent leurs fichiers temporaires sur le disque rapide de la machine, lancent 8 tests à la fois et se partagent à parts égales entre les 3 morceaux ; chaque morceau Windows prend environ 2 fois moins de temps.
