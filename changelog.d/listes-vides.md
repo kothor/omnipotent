@@ -1,0 +1,1 @@
+- Listes de nouveau visibles (demandé par Kothor) : depuis l'ajout des jeux de données, toutes les listes affichaient « 0 fiches » et « jeu de données introuvable » ; elles montrent de nouveau les fiches.
