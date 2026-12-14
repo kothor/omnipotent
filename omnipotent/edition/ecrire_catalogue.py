@@ -46,6 +46,23 @@ class EcrireCatalogue:
             return {"id": tid, "regles": regles}
         return self._transaction(faire)
 
+    def role_type_relation(self, code: str, role: str | None) -> str:
+        """Pose (ou retire, ``role`` vide ou « aucun ») le rôle d'un type de lien existant (``ROLES_TEMPS``) :
+        « precedent » pour « Hérite de », « Scission de » (la frise en tire la lignée), « interlude »…"""
+        def faire() -> str:
+            role_ = None if role in (None, "", "aucun") else role
+            if role_ is not None and role_ not in ROLES_TEMPS:
+                raise ErreurEdition(f"rôle inconnu : « {role} » (au choix : {', '.join(ROLES_TEMPS)}, aucun)")
+            r = self.cx.execute("SELECT id, code, symetrique FROM type_relation WHERE code = ? COLLATE NOCASE",
+                                (code.strip().removeprefix(INVERSE),)).fetchone()
+            if not r:
+                raise ErreurEdition(f"type de lien inconnu : « {code} » (liste : « types-relation »)")
+            if role_ and r[2]:
+                raise ErreurEdition("un lien symétrique n'a pas de rôle (il n'a pas de sens)")
+            self.cx.execute("UPDATE type_relation SET role_temps=? WHERE id=?", (role_, r[0]))
+            return r[0]
+        return self._transaction(faire)
+
     def creer_type_relation(self, code: str, libelle: str, inverse: str | None = None, symetrique: bool = False,
                             sans_reciproque: bool = False, role: str | None = None) -> str:
         """Nouveau type de lien, rangé dans le catalogue (catalogues/type_relation.jsonl). ``inverse`` : son nom
