@@ -229,7 +229,7 @@ def _copies(a) -> int:
 
 
 MODIFIENT = {"creer", "modifier", "citation", "lier", "delier", "supprimer", "restaurer", "pastille", "calendrier",
-             "joindre", "detacher", "nouveau-lien", "nouveau-terme", "nouveau-champ", "retyper"}
+             "joindre", "detacher", "nouveau-lien", "nouveau-terme", "nouveau-champ", "retyper", "terme", "ligne"}
 
 
 def _pastille(a) -> int:
@@ -378,7 +378,7 @@ def _interface(a) -> int:
 COMMANDES_EDITION = {"chercher", "lire", "types", "champs", "types-relation", "termes", "historique",
                      "creer", "modifier", "citation", "lier", "delier", "supprimer", "restaurer", "corbeille",
                      "calendriers", "calendrier", "date", "recalculer", "reciproques", "titrer-sources", "joindre",
-                     "nouveau-lien", "nouveau-terme", "nouveau-champ", "retyper",
+                     "nouveau-lien", "nouveau-terme", "nouveau-champ", "retyper", "terme", "ligne",
                      "detacher", "modele", "divergence", "symetriser"}
 
 
@@ -465,6 +465,19 @@ def _commandes_edition(sous) -> None:
     c.add_argument("--nouvel-axe", metavar="LIBELLÉ", help="créer l'axe s'il n'existe pas, avec ce nom")
     c.add_argument("--parent", help="terme du même axe qui regroupe celui-ci")
     c.add_argument("--definition", help="ce que le terme recouvre")
+    c.add_argument("--auteur", default="Claude")
+    c = ajouter("terme", "renommer un terme de classement, le ranger sous un autre, changer sa définition")
+    c.add_argument("axe", help="code de l'axe, ex. « univers »")
+    c.add_argument("terme", help="libellé actuel du terme, ex. « Univers réels »")
+    c.add_argument("--renommer", metavar="NOUVEAU", help="nouveau libellé (les fiches classées le gardent)")
+    c.add_argument("--parent", help="terme du même axe qui le regroupe ; « racine » : à la racine")
+    c.add_argument("--definition", help="ce que le terme recouvre (vide : aucune)")
+    c.add_argument("--auteur", default="Claude")
+    c = ajouter("ligne", "faire d'un univers une ligne temporelle qui part d'une autre à une date")
+    c.add_argument("univers", help="univers (terme de l'axe « univers »), ex. « Eternal Crisis »")
+    c.add_argument("--parente", help="ligne dont elle part, ex. « Ligne principale »")
+    c.add_argument("--divergence", metavar="DATE", help="date de divergence : AAAA, AAAA-MM ou AAAA-MM-JJ")
+    c.add_argument("--aucune", action="store_true", help="ce n'est plus une ligne qui part d'une autre")
     c.add_argument("--auteur", default="Claude")
     c = ajouter("retyper", "changer le type d'un lien en gardant ses dates et ses sources")
     c.add_argument("source")
@@ -886,6 +899,16 @@ def _edition(a) -> int:
         elif a.commande == "nouveau-terme":
             o = e.creer_terme(a.axe, a.terme, a.parent, a.definition, a.nouvel_axe)
             texte = f"Terme créé : {o} (catalogue : à envoyer)"
+        elif a.commande == "terme":
+            if a.renommer is None and a.parent is None and a.definition is None:
+                raise ed.ErreurEdition("rien à changer : --renommer, --parent ou --definition")
+            o = e.modifier_terme(a.axe, a.terme, a.renommer, a.parent, a.definition)
+            texte = f"Terme modifié : {o} (catalogue : à envoyer)"
+        elif a.commande == "ligne":
+            if a.parente is None and a.divergence is None and not a.aucune:
+                raise ed.ErreurEdition("rien à changer : --parente, --divergence ou --aucune")
+            o = e.regler_ligne(a.univers, a.parente, a.divergence, a.aucune)
+            texte = f"Ligne temporelle réglée : {a.univers.strip()} (fiche {o})"
         elif a.commande == "retyper":
             fiches = e.retyper(a.source, a.ancien, a.cible, a.nouveau)
             o = fiches[-1]
