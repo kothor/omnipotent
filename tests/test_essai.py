@@ -76,6 +76,7 @@ def test_liste_depuis_github_avec_les_identifiants_de_git(depots, monkeypatch):
         appels.append((chemin, jeton))
         return [{"number": 30, "title": "Essayer une PR", "user": {"login": "kothor"},
                  "updated_at": "2026-12-12T22:00:00Z", "draft": False,
+                 "body": "<!-- attribution -->\n**À fusionner sans tester** : rien ne change à l'écran.",
                  "head": {"repo": {"full_name": "kothor/omnipotent"}}},
                 {"number": 31, "title": "Code d'un inconnu", "user": {"login": "inconnu"},
                  "head": {"repo": {"full_name": "kothor/omnipotent"}}},
@@ -85,9 +86,18 @@ def test_liste_depuis_github_avec_les_identifiants_de_git(depots, monkeypatch):
 
     r = es.prs_ouvertes(depots, api)
     assert r["complet"] and r["prs"] == [{"numero": 30, "titre": "Essayer une PR", "auteur": "kothor",
-                                          "maj": "2026-12-12T22:00:00Z", "brouillon": False}]
+                                          "maj": "2026-12-12T22:00:00Z", "brouillon": False,
+                                          "url": "https://github.com/kothor/omnipotent/pull/30",
+                                          "consigne": "sans tester"}]
     assert r["masquees"] == 3 and "3 PR masquée(s)" in r["remarque"]  # dépôt public : jamais le code d'un autre
     assert appels[0][0].startswith("/repos/kothor/omnipotent/pulls?state=open") and appels[0][1] == "jeton-de-git"
+
+
+def test_consigne_de_test_lue_en_tete_de_la_pr():
+    assert es.consigne_test("**À fusionner sans tester** : rien ne change à l'écran.") == "sans tester"
+    assert es.consigne_test("<!-- x -->\n_Demandé_\n\nA tester avant de fusionner : écran.") == "tester avant"
+    assert es.consigne_test("Résumé.\n\n## Texte proposé\n\nÀ fusionner sans tester") == ""  # pas en tête
+    assert es.consigne_test("Résumé sans consigne.") == es.consigne_test(None) == ""
 
 
 def test_jeton_lu_par_git_credential(tmp_path, monkeypatch):
@@ -137,7 +147,8 @@ def adresse_github(depots):
 def faux_github(chemin, jeton):
     if chemin.endswith("/pulls/7"):
         return {"number": 7, "state": "open", "user": {"login": "kothor"},
-                "head": {"repo": {"full_name": "kothor/omnipotent"}, "sha": ""}, "body": "Résumé.\n\n## À tester\n\n1. Ouvrir **Panipo**.\n\n## Tests\n\n8/8"}
+                "head": {"repo": {"full_name": "kothor/omnipotent"}, "sha": ""},
+                "body": "**À tester avant de fusionner**\n\nRésumé.\n\n## À tester\n\n1. Ouvrir **Panipo**.\n\n## Tests\n\n8/8"}
     if "/issues/7/comments" in chemin:
         return [{"user": {"login": "kothor"}, "created_at": "2026-12-12T23:00:00Z", "body": "Merci"},
                 {"user": {"login": "kothor"}, "created_at": "2026-12-12T23:10:00Z",
@@ -202,7 +213,9 @@ def test_essai_sur_une_copie_puis_fermeture(depots, tmp_path, monkeypatch):
         assert not (depots / "omnipotent" / "nouveau.py").exists()  # le code normal n'a pas bougé
         e = http(essais.url + "api/etat")
         assert e["essai"] == {"numero": 7, "titre": "Titre de la PR", "retour": "http://127.0.0.1:8765/",
+                              **es.infos_pr(depots, 7, faux_github),  # lien vers GitHub et consigne de test
                               "a_tester": es.a_tester(depots, 7, faux_github)}  # affiché dans le bandeau
+        assert e["essai"]["consigne"] == "tester avant"
         assert len(e["essai"]["a_tester"]) == 2
         # l'interface affichée est celle que GitHub a construite pour la PR (pas committée dans la PR)
         with urllib.request.urlopen(essais.url, timeout=10) as r:

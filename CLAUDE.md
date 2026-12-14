@@ -10,6 +10,9 @@ tout est fait pour que deux PR menées en parallèle ne se gênent pas.
 - Tests : chaque PR ajoute des tests, et prouve qu'ils **échouent sur le code d'avant** (nouveaux tests lancés
   sur `origin/main`) puis **passent après** ; écrire « échoue avant : n/n, passe après : n/n » dans la PR.
   `ruff check .` et `pytest` doivent passer (`pytest -n auto` : en parallèle, ~4 fois plus rapide).
+- **Première ligne du texte de la PR** (juste après les lignes d'attribution) : **« À fusionner sans tester »** ou
+  **« À tester avant de fusionner »**, avec la raison en quelques mots ; la même consigne en tête de l'annonce à
+  Kothor. « Essayer une PR » la lit (avant le premier titre « ## ») et l'affiche en pastille à côté du lien GitHub.
 - Description de la PR : ce que ça fait, **« ## À tester »** (liste numérotée de gestes concrets sur le PC, avec
   le résultat attendu : elle s'affiche dans le bandeau de « Essayer une PR », donc garder ce titre exact),
   résultat des tests, **« ## Texte proposé pour la fusion »**.
@@ -74,6 +77,7 @@ sautée et comptée « Sautés »).
 | `modele CIBLE --fondre M1,M2… [--sous PARENT]` | fond des modèles en un (créé au besoin) ; chaque fiche reçoit `sorte:<son ancien modèle>` ; règles communes reprises, règle perdue = refus sans `--forcer` |
 | `pointer-citations SOURCE --colonne C --cle K [--date D] [--repli R] [--correspondances F] [--fichier LEGENDE]` | donne aux citations d'une source le repère de leur ligne dans le jeu de données joint (`K=valeur`) : extrait (passages « ») cherché dans C ; plusieurs lignes : date de la fiche dans D, sinon même valeur de R ; ambigu = sauté ; plusieurs jeux joints : `--fichier` dit lequel (repère `[LEGENDE] K=valeur`) |
 | `fusionner GARDEE FONDUE…` ou `--paires FICHIER` | fond des fiches en double : la gardée garde titre, type et valeurs, reçoit les autres noms (alias), la note (« Note de la fiche fondue »), champs et classements manquants, sources, fichiers et liens ; la fondue va à la corbeille ; paire refusée par le modèle (ex. 2 apparitions) = sautée : fondre d'abord les événements liés |
+| `modifier [filtre] --dater-pages-notion` | écrit sur la provenance « Export Notion » de chaque fiche le jour de création de sa page Notion (lu dans l'identifiant) ; sans critère : toutes les fiches |
 
 Filtre commun (critères cumulés ; pour les liens, il porte sur la fiche qui porte le lien) : `--type CODE`
 (sous-types compris), `--classe AXE:TERME`, `--sauf-classe AXE:TERME`, `--nom-contient TEXTE` (contenu dans un nom),

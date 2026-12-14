@@ -170,7 +170,44 @@ def prs_ouvertes(code: Path, api=_api_github) -> dict:
             "remarque": (f"{masquees} PR masquée(s) : écrite(s) par quelqu'un d'autre que Kothor ou Claude, "
                          "ou venant d'une copie du dépôt. Leur code ne sera pas lancé sur ce PC.") if masquees else "",
             "prs": [{"numero": p["number"], "titre": p["title"], "auteur": (p.get("user") or {}).get("login", ""),
-                     "maj": p.get("updated_at", ""), "brouillon": bool(p.get("draft"))} for p in sures]}
+                     "maj": p.get("updated_at", ""), "brouillon": bool(p.get("draft")),
+                     "url": adresse_pr(depot, p["number"]), "consigne": consigne_test(p.get("body"))}
+                    for p in sures]}
+
+
+def adresse_pr(depot: tuple[str, str], numero: int) -> str:
+    """La page de la PR sur GitHub (description, fichiers changés, bouton de fusion)."""
+    return f"https://github.com/{depot[0]}/{depot[1]}/pull/{int(numero)}"
+
+
+_SANS_TESTER = re.compile(r"[àa]\s+fusionner\s+sans\s+tester", re.IGNORECASE)
+_TESTER_AVANT = re.compile(r"[àa]\s+tester\s+avant", re.IGNORECASE)
+
+
+def consigne_test(texte: str | None) -> str:
+    """Ce que la PR dit en tête : « sans tester » (à fusionner sans tester), « tester avant » (à tester avant
+    de fusionner) ou "" (rien dit). Seul le début compte, avant le premier titre (« ## … ») : plus bas, les
+    mêmes mots peuvent apparaître dans une autre rubrique."""
+    debut = re.split(r"^\s{0,3}#{1,6}\s", re.sub(r"<!--.*?-->", "", texte or "", flags=re.DOTALL),
+                     maxsplit=1, flags=re.MULTILINE)[0]
+    if _TESTER_AVANT.search(debut):
+        return "tester avant"
+    if _SANS_TESTER.search(debut):
+        return "sans tester"
+    return ""
+
+
+def infos_pr(code: Path, numero: int, api=None) -> dict:
+    """Adresse GitHub de la PR et sa consigne de test (vide si GitHub ne répond pas)."""
+    api = api or _api_github
+    try:
+        depot = depot_github(_git(Path(code), "config", "--get", "remote.origin.url"))
+        if not depot:
+            return {"url": "", "consigne": ""}
+        pr = api(f"/repos/{depot[0]}/{depot[1]}/pulls/{numero}", jeton(Path(code)))
+        return {"url": adresse_pr(depot, numero), "consigne": consigne_test(pr.get("body"))}
+    except (ErreurEssai, urllib.error.URLError, OSError, ValueError, KeyError, TypeError, AttributeError):
+        return {"url": "", "consigne": ""}
 
 
 def verifier_pr(code: Path, numero: int, api=_api_github) -> str:
@@ -390,6 +427,7 @@ class Essais:
             copier(self.base, dossier / "omnipotent.db")
             self._etape("Lecture de ce qui est à tester (GitHub)")
             info = {"numero": numero, "titre": titre, "retour": self.url_principale,
+                    **infos_pr(self.code, numero, self.api),
                     "a_tester": avertissements + a_tester(self.code, numero, self.api)}
             self._etape("Lancement de la version d'essai")
             env = {**os.environ, VARIABLE: json.dumps(info, ensure_ascii=False), "PYTHONPATH": str(dossier)}
