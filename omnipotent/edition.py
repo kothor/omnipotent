@@ -738,6 +738,7 @@ def fiche(cx: sqlite3.Connection, o: str, limite_relations: int | None = 50, ent
     resultat["fichiers"] = fichiers_joints(cx, o, resultat["note"])
     resultat["dates_calendriers"] = calendriers.dates_de_la_fiche(cx, o)
     resultat["encart"] = encart(cx, o, resultat) if avec_encart else []
+    resultat["defauts"] = modeles.defauts_fiche(cx, o)
     del resultat["_type_id"]
     return resultat
 
@@ -758,6 +759,9 @@ def fiche_en_texte(f: dict) -> str:
     autres = [n["texte"] + (f" ({n['sorte']})" if n["sorte"] != "alias" else "") for n in f["noms"][1:]]
     if autres:
         lignes.append("autres noms : " + " ; ".join(autres))
+    if f.get("defauts"):
+        lignes.append("\n## Écarts au modèle")
+        lignes += [f"- {d['message']} (modèle « {d['modele_libelle']} »)" for d in f["defauts"]]
     dc = f.get("dates_calendriers") or {}
     for nom in [c for c in dc.get("calendriers", []) if c != "Grégorien"]:
         d = next((x["texte"] for x in dc["debut"] if x["calendrier"] == nom), None)

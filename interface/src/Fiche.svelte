@@ -326,6 +326,18 @@
       <button onclick={restaurer}>Restaurer</button></p>
   {/if}
 
+  <!-- ce que la fiche ne respecte pas dans le modèle de son type (obligatoire, interdit, au moins / au plus) -->
+  {#if f.defauts?.length && !edition}
+    <section class="ecarts-modele">
+      <div class="ecarts-titre">⚠ {f.defauts.length === 1 ? "Un écart" : f.defauts.length + " écarts"} au modèle</div>
+      <ul>
+        {#each f.defauts as d}
+          <li class="ecart-{d.regle}">{d.message}<span class="discret">{" · modèle "}<a href={"#/modele/" + encodeURIComponent(d.modele)} title="Voir les règles de ce modèle">{d.modele_libelle}</a></span></li>
+        {/each}
+      </ul>
+    </section>
+  {/if}
+
   {#if f.noms.length > 1}
     <p class="discret">Autres noms :
       {#each f.noms.slice(1) as n}{@const retire = edition && form.aRetirerAlias?.includes(n.texte)}<span class="puce" class:a-retirer={retire}>{n.texte}{#if edition}{@render croix(retire, () => retirerAlias(n.texte))}{/if}</span>{/each}

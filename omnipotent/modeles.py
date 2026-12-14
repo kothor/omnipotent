@@ -664,6 +664,60 @@ def fiches_en_defaut(cx: sqlite3.Connection, type_code: str, lien: str, limite: 
     return _liste(cx, " UNION ALL ".join(morceaux), params, limite)
 
 
+def defauts_fiche(cx: sqlite3.Connection, objet: str) -> list[dict]:
+    """Ce qui, dans cette fiche, ne respecte pas le modèle de son type (règles et bornes héritées comprises) :
+    propriété obligatoire absente (``regle`` « obligatoire »), propriété interdite présente (« interdit »), plus
+    que « au plus N » (« trop »), moins que « au moins N » (« trop_peu »). Chaque défaut : ``propriete`` (clé),
+    ``libelle``, ``regle``, ``nombre`` (combien la fiche en a), ``borne`` (le N, ou None), ``modele`` (code du
+    modèle qui pose la règle), ``modele_libelle`` et ``message`` (phrase prête à afficher). Ordre : par libellé."""
+    r = cx.execute("SELECT type_id FROM objet WHERE id=?", (objet,)).fetchone()
+    if not r or not r[0]:
+        return []
+    types = _types(cx)
+    tid = r[0]
+    if tid not in types:
+        return []
+    propres, trs = _regles_propres(cx), _types_relation(cx)
+    limites, minimums = _limites_propres(cx), _limites_propres(cx, "minimum")
+    ascendance = _ascendance(types, tid)
+    cles = {k for t in ascendance for k in [*propres.get(t, {}), *limites.get(t, {})]}
+    if not cles:
+        return []
+    from omnipotent.edition import libelles_types
+    noms = libelles_types(cx)
+    nom = lambda t: noms.get(types[t]["code"], types[t]["code"])
+    res = []
+    for k in cles:
+        texte = texte_cle(trs, k)
+        if not texte:
+            continue
+        regle_, ou = _effective(types, propres, tid, k)
+        maxi, ou_maxi = _limite(types, limites, tid, k)
+        mini, ou_mini = _minimum(types, propres, minimums, tid, k)
+        if regle_ == PAR_DEFAUT and maxi is None:
+            continue
+        n = nombre(cx, objet, k)
+        libelle = libelle_propriete(cx, texte)
+        if regle_ == "interdit" and n:
+            defaut, borne, ou_ = "interdit", None, ou
+            message = f"« {libelle} » : interdit, la fiche en a {n}"
+        elif regle_ == "obligatoire" and not n:
+            defaut, borne, ou_ = "obligatoire", (mini if mini > 1 else None), ou
+            message = f"« {libelle} » : " + (f"au moins {mini}" if mini > 1 else "obligatoire") + ", la fiche n'en a pas"
+        elif regle_ == "obligatoire" and n < mini:
+            defaut, borne, ou_ = "trop_peu", mini, ou_mini or ou
+            message = f"« {libelle} » : au moins {mini}, la fiche en a {n}"
+        elif regle_ != "interdit" and maxi is not None and n > maxi:
+            defaut, borne, ou_ = "trop", maxi, ou_maxi
+            message = f"« {libelle} » : au plus {maxi}, la fiche en a {n}"
+        else:
+            continue
+        res.append({"propriete": texte, "libelle": libelle, "regle": defaut, "nombre": n, "borne": borne,
+                    "modele": types[ou_]["code"] if ou_ else types[tid]["code"],
+                    "modele_libelle": nom(ou_ or tid), "message": message})
+    return sorted(res, key=lambda d: (d["libelle"].casefold(), d["propriete"]))
+
+
 def deduire(cx: sqlite3.Connection) -> dict[str, dict[str, str]]:
     """Règles de départ déduites des fiches, pour les types racines qui n'ont encore aucune règle : un lien que
     des fiches du type (sous-types compris) ont déjà est facultatif, un lien qu'aucune n'a est interdit.
