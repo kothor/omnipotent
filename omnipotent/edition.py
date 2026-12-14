@@ -15,7 +15,7 @@ import sqlite3
 import unicodedata
 import uuid
 
-from omnipotent import calculs, calendriers, fichiers, formes, modeles
+from omnipotent import calculs, calendriers, fichiers, formes, modeles, tableaux
 from omnipotent.organisation import AXE_UNIVERS, descendants
 from omnipotent.temps import Instant, formater_date
 from omnipotent.titres_web import nom_illisible, titre_depuis_url
@@ -761,6 +761,13 @@ def fiche(cx: sqlite3.Connection, o: str, limite_relations: int | None = 50, ent
                   "commentaire": r["commentaire"], "role": r["role"], "rang": r["rang"]}
                  for r in cx.execute("SELECT * FROM citation WHERE cible_table='objet' AND cible_id=? "
                                      "ORDER BY rang IS NULL, rang, id", (o,))]
+    jeux: dict[str, str | None] = {}
+    for c in citations:  # source avec un jeu de données joint, et repère de ligne : lien vers la ligne
+        if tableaux.est_repere(c["localisation"]):
+            if c["source_id"] not in jeux:
+                jeux[c["source_id"]] = jeu_de_donnees(cx, c["source_id"])
+            if jeux[c["source_id"]]:
+                c["tableau"] = jeux[c["source_id"]]
     historique = [{"le": r["le"], "auteur": r["auteur"], "action": r["action"],
                    "resume": resumer_changement(cx, r["action"], r["avant"], r["apres"], r["auteur"])}
                   for r in cx.execute("SELECT le, auteur, action, avant, apres FROM historique WHERE table_nom='objet' "
@@ -790,12 +797,33 @@ def fiche(cx: sqlite3.Connection, o: str, limite_relations: int | None = 50, ent
 
 
 def fichiers_joints(cx: sqlite3.Connection, o: str, note: str = "") -> list[dict]:
-    """Les fichiers joints à la fiche ; ``dans_la_note`` : la note l'affiche déjà (la page ne le répète pas)."""
+    """Les fichiers joints à la fiche ; ``dans_la_note`` : la note l'affiche déjà (la page ne le répète pas) ;
+    ``tableau`` : un jeu de données (CSV, TSV, TAB), que l'interface affiche en tableau."""
     affiches = fichiers.dans_la_note(note)
-    return [{"chemin": r["chemin"], "type_mime": r["type_mime"], "legende": r["legende"],
+    res = []
+    for r in cx.execute("SELECT chemin, type_mime, legende FROM piece_jointe WHERE objet_id=? ORDER BY id", (o,)):
+        x = {"chemin": r["chemin"], "type_mime": r["type_mime"], "legende": r["legende"],
              "url": fichiers.URL + r["chemin"], "image": (r["type_mime"] or "").startswith("image/"),
              "dans_la_note": r["chemin"] in affiches}
-            for r in cx.execute("SELECT chemin, type_mime, legende FROM piece_jointe WHERE objet_id=? ORDER BY id", (o,))]
+        if tableaux.est_tableau(r["chemin"]):
+            x["tableau"] = True
+        res.append(x)
+    return res
+
+
+def jeu_de_donnees(cx: sqlite3.Connection, source: str) -> str | None:
+    """Le chemin du jeu de données joint à une source (le plus récent s'il y en a plusieurs), ou None."""
+    for (chemin,) in cx.execute("SELECT chemin FROM piece_jointe WHERE objet_id=? ORDER BY id DESC", (source,)):
+        if tableaux.est_tableau(chemin):
+            return chemin
+    return None
+
+
+def fiches_du_fichier(cx: sqlite3.Connection, chemin: str) -> list[dict]:
+    """Les fiches (sources) auxquelles un fichier est joint, avec sa légende."""
+    return [{"id": r[0], "nom": nom_principal(cx, r[0]), "legende": r[1]} for r in cx.execute(
+        "SELECT p.objet_id, p.legende FROM piece_jointe p JOIN objet o ON o.id=p.objet_id "
+        "WHERE p.chemin=? AND o.supprime_le IS NULL ORDER BY p.id", (chemin,))]
 
 
 def fiche_en_texte(f: dict) -> str:
