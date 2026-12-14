@@ -346,6 +346,17 @@ def liens_permis(cx: sqlite3.Connection, type_id: str) -> dict[str, str]:
     return res
 
 
+def obligatoires_type(cx: sqlite3.Connection, type_id: str) -> list[str]:
+    """Clés des propriétés obligatoires pour ce type (héritage compris) : « code », « ~code », « axe:code »,
+    « champ:code ». Les listes en font des colonnes par défaut."""
+    types, propres, trs = _types(cx), _regles_propres(cx), _types_relation(cx)
+    if type_id not in types:
+        return []
+    cles = {c for t in _ascendance(types, type_id) for c in propres.get(t, {})}
+    return sorted(texte for c in cles if _effective(types, propres, type_id, c)[0] == "obligatoire"
+                  and (texte := texte_cle(trs, c)))
+
+
 def a_des_regles(cx: sqlite3.Connection, type_id: str) -> bool:
     """Le type, ou un de ses parents, a-t-il un modèle pour les liens (au moins une règle de lien) ?"""
     propres = _regles_propres(cx)

@@ -32,6 +32,7 @@ import sqlite3
 
 from omnipotent import divergence as dv
 from omnipotent import edition as ed
+from omnipotent import modeles
 from omnipotent.organisation import AXE_UNIVERS, descendants
 from omnipotent.temps import analyser_date
 
@@ -83,15 +84,50 @@ def colonnes_disponibles(cx: sqlite3.Connection, type_code: str) -> list[dict]:
             f"JOIN axe a ON a.id = t.axe_id JOIN objet o ON o.id = c.objet_id WHERE o.type_id IN ({marques}) "
             "AND a.code != ? GROUP BY a.id ORDER BY a.libelle", (*types, AXE_UNIVERS)):  # univers : colonne à part
         res.append({"sorte": "axe", "code": r[0], "libelle": r[1] or r[0]})
-    return res
+    # propriétés obligatoires du modèle : marquées, et proposées même si aucune fiche ne les a encore
+    obligatoires = {_cle(c): c for c in _obligatoires(cx, type_code)}
+    for c in res:
+        if _cle(c) in obligatoires:
+            c["obligatoire"] = True
+            del obligatoires[_cle(c)]
+    return res + list(obligatoires.values())
 
 
 def colonnes_par_defaut(cx: sqlite3.Connection, type_code: str) -> list[dict]:
-    """Vue « Toutes » : la sorte s'il y a des sous-types, et les champs de date (l'univers est toujours là,
-    en pastille au début de chaque ligne)."""
+    """Vue « Toutes » : la sorte s'il y a des sous-types, les champs de date, puis une colonne pour chaque
+    propriété obligatoire du modèle (l'univers est toujours là, en pastille au début de chaque ligne)."""
     dispo = colonnes_disponibles(cx, type_code)
-    return [{k: v for k, v in c.items() if k in ("sorte", "code", "sens")} for c in dispo
-            if c["sorte"] == "type" or (c["sorte"] == "champ" and c.get("nature") == "date")]
+    garder = lambda c: c["sorte"] == "type" or (c["sorte"] == "champ" and c.get("nature") == "date")
+    res = [c for c in dispo if garder(c)]
+    vues = {_cle(c) for c in res}
+    res += [c for c in _obligatoires(cx, type_code) if _cle(c) not in vues]
+    return [{k: v for k, v in c.items() if k in ("sorte", "code", "sens")} for c in res]
+
+
+def _cle(c: dict) -> tuple:
+    """Ce qui identifie une colonne (comme ``cle`` dans Liste.svelte)."""
+    return c.get("sorte"), c.get("code") or "", (c.get("sens") or "sortant") if c.get("sorte") == "lien" else ""
+
+
+def _obligatoires(cx: sqlite3.Connection, type_code: str) -> list[dict]:
+    """Les colonnes des propriétés obligatoires du modèle du type (héritage compris), dans l'ordre de leur nom.
+    Le classement « univers » n'en fait pas : il est déjà en pastille au début de chaque ligne."""
+    if type_code == TOUS:
+        return []
+    res = []
+    for k in modeles.obligatoires_type(cx, ed.resoudre_type(cx, type_code)):
+        if k.startswith(modeles.AXE):
+            if k[len(modeles.AXE):] == AXE_UNIVERS:
+                continue
+            c = {"sorte": "axe", "code": k[len(modeles.AXE):]}
+        elif k.startswith(modeles.CHAMP):
+            c = {"sorte": "champ", "code": k[len(modeles.CHAMP):]}
+        elif k.startswith(modeles.INVERSE):
+            c = {"sorte": "lien", "code": k[len(modeles.INVERSE):], "sens": "entrant"}
+        else:
+            c = {"sorte": "lien", "code": k, "sens": "sortant"}
+        res.append({**c, "libelle": modeles.libelle_propriete(cx, k), "obligatoire": True})
+    return sorted(res, key=lambda c: c["libelle"].casefold())
 
 
 def _champ_ids(cx, types: list[str], code: str) -> list[str]:
@@ -267,6 +303,10 @@ def tableau(cx: sqlite3.Connection, type_code: str, colonnes: list[dict] | None 
                     cellule["objets"].append({"id": r[1], "nom": ed.nom_principal(cx, r[1])})
         for ligne in resultat:
             ligne["valeurs"].append(valeurs.get(ligne["id"]))
+    # colonnes des propriétés obligatoires du modèle : marquées (la liste montre leurs cases vides)
+    obligatoires = {_cle(c) for c in _obligatoires(cx, type_code)}
+    colonnes = [{**{k: v for k, v in c.items() if k != "obligatoire"}, **({"obligatoire": True} if _cle(c) in obligatoires
+                 else {})} for c in colonnes]
     return {"total": total, "colonnes": colonnes, "lignes": resultat, "brouillons": nb_brouillons,
             "libelle": univers if type_code == TOUS and univers else ed.libelles_types(cx).get(type_code, type_code)}
 
