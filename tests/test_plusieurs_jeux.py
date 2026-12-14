@@ -58,3 +58,16 @@ def test_pointer_citations_par_fichier(source):
     assert masse.pointer_citations(e, s, [dossier], "WarName", "WarNum", fichier="Inter.csv",
                                    appliquer=True).compte == 0
     assert ed.fiche(e.cx, b)["citations"][0]["localisation"] == "[Intra.csv] WarNum=501"
+
+
+def test_correspondances_qui_nomment_le_fichier(source):
+    e, s, dossier = source
+    a = e.creer("Événement", "Révolte", sources=[s])
+    corr = {a: "[Intra.csv] WarNum=500"}
+    r = masse.pointer_citations(e, s, [dossier], "WarName", "WarNum", correspondances=corr, fichier="Inter.csv",
+                                appliquer=True)
+    assert r.compte == 0  # correspondance pour l'autre fichier : laissée pour sa passe
+    r = masse.pointer_citations(e, s, [dossier], "WarName", "WarNum", correspondances=corr, fichier="Intra.csv",
+                                appliquer=True)
+    assert r.compte == 1
+    assert ed.fiche(e.cx, a)["citations"][0]["localisation"] == "[Intra.csv] WarNum=500"

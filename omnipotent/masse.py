@@ -908,10 +908,10 @@ def pointer_citations(e: Edition, source: str, dossiers: list[Path], colonne: st
                             "--fichier (sa légende : " + ", ".join(leg or c for c, leg in jeux_de_donnees(cx, sid))
                             + ")")
     prefixe = f"[{fichier.strip()}] " if fichier else ""
-    fichier = trouver(dossiers, chemin)
-    if fichier is None:
+    disque = trouver(dossiers, chemin)
+    if disque is None:
         raise ErreurEdition(f"fichier {chemin} introuvable dans les données (pas encore récupéré ?)")
-    entete, lignes = tableaux.lire(fichier)
+    entete, lignes = tableaux.lire(disque)
     index = {c.strip().lower(): i for i, c in reversed(list(enumerate(entete)))}
 
     def col(nom: str | None) -> int | None:
