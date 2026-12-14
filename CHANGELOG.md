@@ -1,6 +1,7 @@
 # Journal des changements
 
 ## v0.0.2 (en cours)
+- Écarts au modèle dans la fiche (demandé par Kothor) : une fiche qui ne respecte pas le modèle de son type le dit en haut de la page (propriété obligatoire absente, propriété interdite présente, plus que « Au plus » ou moins que « Au moins »), avec un lien vers le modèle qui pose la règle. Aussi dans `python -m omnipotent lire`.
 - Modèles : glisser une ligne dans l'encart (demandé par Kothor) : dans ⚙ Modèles, une ligne de propriété se glisse dans le panneau Encart (avant la ligne survolée, ou à la fin), comme si on cochait sa case « Encart », et une ligne de l'encart glissée vers un bloc en sort ; le changement attend « Enregistrer ».
 - Créer un classement (demandé par Kothor) : nouvelle commande `nouveau-terme` pour créer un axe de classement et ses termes (par exemple « Domaine technique » : Énergie, Transports…), rangés dans les données comme les autres ; `termes` sans argument liste les axes.
 - Modèles : bouton Enregistrer (demandé par Kothor) : dans ⚙ Modèles, glisser une règle ou toucher à l'encart ne s'enregistre plus aussitôt (fini le petit blocage à chaque geste) ; les changements restent marqués « à enregistrer » jusqu'au bouton Enregistrer de la barre du bas, qui envoie tout d'un bloc (une ligne d'historique) ; Annuler oublie tout ; quitter le modèle avec des changements demande confirmation.
