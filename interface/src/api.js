@@ -68,5 +68,5 @@ export const api = {
   essaisPrs: () => appel("GET", "/api/essais/prs"),
   lancerEssai: (d) => appel("POST", "/api/essais/lancer", d),
   fermerEssai: () => appel("POST", "/api/essais/fermer"),
-  tableau: (chemin, repere, debut) => appel("GET", `/api/tableaux/${chemin}?${q({ repere, debut })}`),
+  jeuDeDonnees: (chemin, repere, debut) => appel("GET", `/api/tableaux/${chemin}?${q({ repere, debut })}`),
 };

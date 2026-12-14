@@ -14,7 +14,7 @@
 
   async function charger() {
     erreur = "";
-    try { t = await api.tableau(chemin, repere, debut); } catch (e) { erreur = e.message; t = null; }
+    try { t = await api.jeuDeDonnees(chemin, repere, debut); } catch (e) { erreur = e.message; t = null; }
   }
   $effect(() => { chemin; repere; debut; charger(); });
 
