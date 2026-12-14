@@ -125,6 +125,6 @@ def test_interface_ouvre_le_tableau_a_la_ligne():
     fiche = (RACINE / "interface" / "src" / "Fiche.svelte").read_text(encoding="utf-8")
     assert '"#/tableau/" + c.tableau' in fiche and "Jeux de données" in fiche
     tableau = (RACINE / "interface" / "src" / "Tableau.svelte").read_text(encoding="utf-8")
-    assert "api.tableau(" in tableau and "class:trouvee" in tableau
+    assert "api.jeuDeDonnees(" in tableau and "class:trouvee" in tableau
     images = (RACINE / "interface" / "src" / "Fichiers.svelte").read_text(encoding="utf-8")
     assert "!x.tableau" in images  # le mode Modifier ne montre pas un jeu de données comme une image
