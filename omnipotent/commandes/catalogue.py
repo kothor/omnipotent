@@ -24,9 +24,12 @@ def ajouter_commandes(sous) -> None:
     c.add_argument("--inverse", help="nom vu depuis la cible, ex. « Empire colonial »")
     c.add_argument("--symetrique", action="store_true", help="se lit pareil dans les deux sens")
     c.add_argument("--sans-reciproque", action="store_true", help="refuser le même lien dans l'autre sens")
-    c.add_argument("--role", choices=ed.ROLES_TEMPS,
-                   help="rôle temporel : « debut » = lien vers l'événement qui commence la fiche et la date "
-                        "(naissance, début d'un événement prolongé), « fin » = celui qui la termine, « lieu »…")
+    c.add_argument("--role", choices=[*ed.ROLES_TEMPS, "aucun"],
+                   help="rôle : « debut » = lien vers l'événement qui commence la fiche et la date "
+                        "(naissance, début d'un événement prolongé), « fin » = celui qui la termine, « lieu »… ; "
+                        "« precedent » = la cible précède la fiche (Hérite de, Scission de), « interlude » = la cible "
+                        "l'interrompt : la frise en tire la lignée ; sur un type existant : change son rôle "
+                        "(« aucun » : le retire)")
     c.add_argument("--auteur", default="Claude")
     c = ajouter("nouveau-champ", "créer un champ d'un modèle (catalogue)")
     c.add_argument("type", help="modèle (ses sous-modèles en héritent), ex. « Événement »")
@@ -120,12 +123,17 @@ def executer(a, cx) -> tuple[object, str]:
             o = e.creer_type_relation(a.code, a.creer, a.inverse, a.symetrique, a.sans_reciproque, a.role)
             texte = f"Type de lien créé : {o} (catalogue : à envoyer)"
         else:
-            if a.symetrique or a.sans_reciproque or a.role:
-                raise ed.ErreurEdition("--symetrique, --sans-reciproque et --role : seulement avec --creer")
-            if not (a.libelle or a.inverse):
-                raise ed.ErreurEdition("rien à changer : --libelle, --inverse (ou --creer LIBELLE pour le créer)")
-            b = masse.renommer_type_lien(e, a.code, a.libelle, a.inverse, appliquer=True)
-            o, texte = a.code, b.resume(0)
+            if a.symetrique or a.sans_reciproque:
+                raise ed.ErreurEdition("--symetrique et --sans-reciproque : seulement avec --creer")
+            if not (a.libelle or a.inverse or a.role):
+                raise ed.ErreurEdition("rien à changer : --libelle, --inverse, --role (ou --creer LIBELLE pour le créer)")
+            o, morceaux = a.code, []
+            if a.libelle or a.inverse:
+                morceaux.append(masse.renommer_type_lien(e, a.code, a.libelle, a.inverse, appliquer=True).resume(0))
+            if a.role:
+                o = e.role_type_relation(a.code, a.role)
+                morceaux.append(f"Rôle de « {a.code} » : {'aucun' if a.role == 'aucun' else a.role} (catalogue : à envoyer)")
+            texte = "\n".join(morceaux)
     elif a.commande == "nouveau-champ":
         o = e.creer_champ(a.type, a.code, a.nature)
         texte = f"Champ créé : {o} (catalogue : à envoyer)"

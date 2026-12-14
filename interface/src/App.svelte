@@ -14,6 +14,7 @@
   import Pastille from "./Pastille.svelte";
   import Accueil from "./Accueil.svelte";
   import ATester from "./ATester.svelte";
+  import Frise from "./Frise.svelte";
   import { univers, choisirUnivers } from "./univers.svelte.js";
   import { calendrier, chargerCalendriers, choisirCalendrier } from "./calendrier.svelte.js";
 
@@ -36,6 +37,15 @@
     if (u !== universCharge) {
       universCharge = u; chargerTypes();
       if (route.page === "chercher" && route.param) api.chercher(route.param, undefined, u).then((r) => (resultats = r));
+    }
+  });
+  // frise du bas : la dernière fiche ouverte (gardée d'une ouverture d'omnipotent à l'autre)
+  const CLE_FRISE = "omnipotent:frise";
+  let ficheFrise = $state(localStorage.getItem(CLE_FRISE) || "");
+  $effect(() => {
+    if (route.page === "objet" && route.param && route.param !== ficheFrise) {
+      ficheFrise = route.param;
+      localStorage.setItem(CLE_FRISE, ficheFrise);
     }
   });
   let essais = $state(false);  // panneau « Essayer une PR » ouvert
@@ -339,6 +349,7 @@
         {#key version}<Accueil auteur={etat?.auteur} synchro={etat?.synchro} />{/key}
       {/if}
     </main>
+    {#if ficheFrise && etat?.base_presente && !attente}{#key version}<Frise id={ficheFrise} />{/key}{/if}
   </div>
 </div>
 {/if}

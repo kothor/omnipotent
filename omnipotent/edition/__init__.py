@@ -60,6 +60,7 @@ from omnipotent.edition.commun import (
     type_de,
 )
 from omnipotent.edition.ecriture import Edition
+from omnipotent.edition.frise import frise
 from omnipotent.edition.lecture import (
     DATE_DANS_LE_NOM,
     ENCART_PLAFOND,
@@ -149,6 +150,7 @@ __all__ = [
     "fiche_en_texte",
     "fiches_du_fichier",
     "fichiers_joints",
+    "frise",
     "historique",
     "jeu_de_donnees",
     "jeux_de_donnees",

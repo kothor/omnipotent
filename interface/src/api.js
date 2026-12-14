@@ -34,6 +34,7 @@ export const api = {
   fiche: (id, tout) => appel("GET", `/api/objets/${encodeURIComponent(id)}?${q({ tout: tout ? "true" : "" })}`),
   derniersChangements: (limite, auteur) => appel("GET", `/api/derniers-changements?${q({ limite, auteur })}`),
   apercus: (ids) => appel("POST", "/api/apercus", { ids }),
+  frise: (id) => appel("GET", `/api/objets/${encodeURIComponent(id)}/frise`),
   historique: (id) => appel("GET", `/api/objets/${encodeURIComponent(id)}/historique`),
   typesRelation: (id) => appel("GET", `/api/objets/${encodeURIComponent(id)}/types-relation`),
   tousTypesRelation: () => appel("GET", "/api/types-relation"),
