@@ -51,3 +51,37 @@ La CI avertit (sans échouer) si une PR modifie `CHANGELOG.md` ou `omnipotent/st
 - Modifier les données par la CLI ou l'API d'omnipotent (`python -m omnipotent …`), jamais en SQL brut.
 - Juste avant tout envoi vers `omnipotent-donnees` : `python -m omnipotent presence` ; si « Kothor travaille
   sur le PC », le prévenir et attendre son feu vert.
+
+## Corrections de données en masse : commandes toutes faites
+
+Pour corriger beaucoup de fiches à la fois, **utiliser ces commandes plutôt qu'écrire un script** (moins de
+tokens, moins d'erreurs). Toutes : **aperçu par défaut** (rien n'est écrit), `--appliquer` pour écrire (tout ou
+rien), résumé de 2-4 lignes, journal TSV (une ligne par fiche changée : id, nom, type, changement) dans
+`journaux-corrections/` (`--journal DOSSIER`, `-` : aucun), `--json` pour un bilan machine, historique sur chaque
+fiche (donc partie au prochain `envoyer`), liens calculés et règles des modèles respectés (fiche refusée =
+sautée et comptée « Sautés »).
+
+| Commande | Ce qu'elle fait |
+|---|---|
+| `reclasser AXE:TERME [--par AXE:TERME]` | retire un classement (tag), ou le remplace (dates gardées, pas de doublon) |
+| `retyper-liens ANCIEN NOUVEAU` | tous les liens d'un type prennent un autre type ; `~code` : aussi retournés ; fondu si déjà présent |
+| `dedoublonner-liens [TYPE]` | fond les liens identiques en double (sources et dates reportées sur le lien gardé) |
+| `dedoublonner-liens TYPE --si AUTRE` | retire les liens TYPE quand AUTRE relie déjà les mêmes fiches (`~AUTRE` : dans l'autre sens ; répétable) |
+| `supprimer-masse <filtre>` | met à la corbeille (restaurable) ; au moins un critère obligatoire |
+| `renommer-type-lien CODE --libelle X --inverse Y` | change les noms d'un type de lien (catalogue seul) |
+
+Filtre commun (critères cumulés ; pour les liens, il porte sur la fiche qui porte le lien) : `--type CODE`
+(sous-types compris), `--classe AXE:TERME`, `--sauf-classe AXE:TERME`, `--nom TEXTE` (contenu dans un nom),
+`--ids FICHIER` (un id par ligne ou 1re colonne d'un TSV : **un journal précédent convient**), `--vides` (ni note,
+ni champ, ni lien, ni classement, ni source, ni image). Exemples :
+
+```
+python -m omnipotent reclasser "univers:Thanarchy" --classe "univers:Univers réels"
+python -m omnipotent dedoublonner-liens "Histoire:Factions (événements)" --si "~Factions:Apparition" --si "~Factions:Disparition"
+python -m omnipotent supprimer-masse --vides --appliquer
+```
+
+Façon de faire : lancer l'aperçu, lire le résumé (ouvrir le journal seulement en cas de doute), relancer avec
+`--appliquer`, puis `presence` et `envoyer "…" --auteur Claude` (`--massif` au-delà de 500 fiches). Les noms
+de types de lien : `types-relation` ; d'axes et termes : `termes AXE`. Un cas que ces commandes ne couvrent pas :
+script avec `Edition` (jamais de SQL brut), et penser à proposer une nouvelle commande.
