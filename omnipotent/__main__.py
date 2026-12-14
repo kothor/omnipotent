@@ -437,6 +437,9 @@ def _commandes_edition(sous) -> None:
     c.add_argument("--retirer-champ", action="append", default=[])
     c.add_argument("--declasser", action="append", default=[], metavar="AXE:TERME")
     c.add_argument("--statut", choices=ed.STATUTS, help="statut canonique (réel, canon, hypothèse, prédiction)")
+    c.add_argument("--dater-pages-notion", action="store_true",
+                   help="sans fiche : écrire sur la provenance « Export Notion » de chaque fiche (du filtre, ou toutes) "
+                        "le jour de création de sa page Notion, lu dans l'identifiant de la page")
     contenu(c)
     _options_masse(c)
     c = ajouter("citation", "changer une citation d'une fiche (localisation, extrait, traduction, commentaire)")
@@ -593,7 +596,7 @@ def _filtre_de(a):
 
 
 COMMANDES_MASSE = {"retyper-liens", "dedoublonner-liens", "renommer-type-lien",
-                   "fondre-modeles", "fusionner", "pointer-citations", "dater-pages-notion"}
+                   "fondre-modeles", "fusionner", "pointer-citations"}
 
 
 def _commandes_masse(sous) -> None:
@@ -613,8 +616,6 @@ def _commandes_masse(sous) -> None:
     c.add_argument("--si", action="append", default=[], metavar="TYPE",
                    help="retirer le lien quand ce lien-là relie déjà les mêmes fiches (« ~code » : dans l'autre "
                         "sens ; répétable)")
-    ajouter("dater-pages-notion", "date de création des pages Notion (lue dans leur identifiant), écrite sur "
-            "la provenance « Export Notion » de chaque fiche")
     c = ajouter("renommer-type-lien", "changer le nom d'un type de lien (catalogue)", filtre=False)
     c.add_argument("lien", help="code du type de lien")
     c.add_argument("--libelle", help="nom vu depuis la fiche qui porte le lien")
@@ -660,7 +661,13 @@ def _masse(a) -> int:
     f = None
     if a.commande not in ("renommer-type-lien", "fondre-modeles", "fusionner", "pointer-citations"):
         f = _filtre_de(a)
-    if a.commande == "modifier":
+    if a.commande == "modifier" and a.dater_pages_notion:
+        autres = [a.classer, a.declasser, a.etat, a.nouveau_type, a.champ, a.retirer_champ, a.ajout_note, a.sources,
+                  a.statut, a.nom, a.alias, a.note, a.note_fichier]
+        if any(autres):
+            raise ed.ErreurEdition("--dater-pages-notion se donne seul (pas avec d'autres changements)")
+        b = masse.dater_pages_notion(e, f, a.appliquer)
+    elif a.commande == "modifier":
         for option, nom in ((a.nom, "--nom"), (a.alias, "--alias"), (a.retirer_alias, "--retirer-alias"),
                             (a.note, "--note"), (a.note_fichier, "--note-fichier")):
             if option:
@@ -689,8 +696,6 @@ def _masse(a) -> int:
         b = masse.pointer_citations(e, a.source, [Path(a.donnees) / fichiers.DOSSIER], a.colonne, a.cle, a.dates,
                                     a.repli, masse.lire_correspondances(a.correspondances)
                                     if a.correspondances else None, a.remplacer, f, a.appliquer, a.fichier)
-    elif a.commande == "dater-pages-notion":
-        b = masse.dater_pages_notion(e, f, a.appliquer)
     elif a.commande == "fondre-modeles":
         b = masse.fondre_modeles(e, a.anciens, a.dans, a.sous, a.axe, a.forcer, a.appliquer)
     else:
@@ -911,6 +916,9 @@ def _edition(a) -> int:
                         a.etat or "validée", a.creer_champ)
             texte = f"Créé : {o}"
         elif a.commande == "modifier":
+            if a.dater_pages_notion:
+                raise ed.ErreurEdition("--dater-pages-notion se donne sans fiche (toutes les fiches, ou celles du "
+                                       "filtre)")
             o = e.modifier(a.objet, nom=a.nom, alias=a.alias, retirer_alias=a.retirer_alias, note=_note(a),
                            ajout_note=a.ajout_note, champs=_champs(a), retirer_champs=a.retirer_champ,
                            classer=a.classer, declasser=a.declasser, etat=a.etat, type_code=a.nouveau_type,

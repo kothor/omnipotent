@@ -74,7 +74,7 @@ sautée et comptée « Sautés »).
 | `fondre-modeles M1 M2… --dans CIBLE [--sous PARENT]` | fond des modèles en un (créé au besoin) ; chaque fiche reçoit `sorte:<son ancien modèle>` ; règles communes reprises, règle perdue = refus sans `--forcer` |
 | `pointer-citations SOURCE --colonne C --cle K [--date D] [--repli R] [--correspondances F] [--fichier LEGENDE]` | donne aux citations d'une source le repère de leur ligne dans le jeu de données joint (`K=valeur`) : extrait (passages « ») cherché dans C ; plusieurs lignes : date de la fiche dans D, sinon même valeur de R ; ambigu = sauté ; plusieurs jeux joints : `--fichier` dit lequel (repère `[LEGENDE] K=valeur`) |
 | `fusionner GARDEE FONDUE…` ou `--paires FICHIER` | fond des fiches en double : la gardée garde titre, type et valeurs, reçoit les autres noms (alias), la note (« Note de la fiche fondue »), champs et classements manquants, sources, fichiers et liens ; la fondue va à la corbeille ; paire refusée par le modèle (ex. 2 apparitions) = sautée : fondre d'abord les événements liés |
-| `dater-pages-notion [filtre]` | date de création de la page Notion (lue dans son identifiant) écrite sur la provenance « Export Notion » de chaque fiche |
+| `modifier [filtre] --dater-pages-notion` | écrit sur la provenance « Export Notion » de chaque fiche le jour de création de sa page Notion (lu dans l'identifiant) ; sans critère : toutes les fiches |
 
 Filtre commun (critères cumulés ; pour les liens, il porte sur la fiche qui porte le lien) : `--type CODE`
 (sous-types compris), `--classe AXE:TERME`, `--sauf-classe AXE:TERME`, `--nom-contient TEXTE` (contenu dans un nom),

@@ -1,5 +1,5 @@
 """Date de création des pages Notion, lue dans leur identifiant et écrite sur la provenance de chaque fiche
-(commande dater-pages-notion)."""
+(`modifier --dater-pages-notion`, sans fiche)."""
 
 from datetime import date
 from pathlib import Path
@@ -69,9 +69,17 @@ def test_commentaire_deja_ecrit_garde(base):
 
 
 def test_commande_et_provenance_dans_la_fiche(base, tmp_path, capsys):
-    assert main(["--base", str(base), "dater-pages-notion", "--appliquer", "--journal", str(tmp_path / "j")]) == 0
+    assert main(["--base", str(base), "modifier", "--dater-pages-notion", "--appliquer", "--journal", str(tmp_path / "j")]) == 0
     assert "date de création des pages Notion" in capsys.readouterr().out
     o = une_fiche(ouvrir(base))[0]
     f = TestClient(creer_app(base)).get(f"/api/objets/{o}").json()
     prov = [c for c in f["citations"] if c["role"] == "provenance"]
     assert prov and prov[0]["commentaire"].startswith("page créée le ")
+
+
+def test_option_seule_et_sans_fiche_nommee(base, capsys):
+    assert main(["--base", str(base), "modifier", "--dater-pages-notion", "--etat", "à relire"]) != 0
+    assert "se donne seul" in capsys.readouterr().err
+    o = une_fiche(ouvrir(base))[0]
+    assert main(["--base", str(base), "modifier", o, "--dater-pages-notion"]) != 0
+    assert "sans fiche" in capsys.readouterr().err
