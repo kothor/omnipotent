@@ -1,0 +1,1 @@
+- Créer un classement (demandé par Kothor) : nouvelle commande `nouveau-terme` pour créer un axe de classement et ses termes (par exemple « Domaine technique » : Énergie, Transports…), rangés dans les données comme les autres ; `termes` sans argument liste les axes.
