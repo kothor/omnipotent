@@ -1,0 +1,239 @@
+"""Commandes des catalogues et des modèles : types de lien, champs, termes, lignes temporelles, calendriers, modèles."""
+
+import json
+from pathlib import Path
+
+from omnipotent import edition as ed
+from omnipotent.commandes.communs import JOURNAUX, parseur
+
+COMMANDES = {'type-lien', 'nouveau-champ', 'terme', 'ligne', 'modele', 'calendrier'}
+
+
+def ajouter_commandes(sous) -> None:
+    def ajouter(nom: str, aide: str, ecriture: bool = False):
+        return parseur(sous, nom, aide, ecriture)
+
+    c = ajouter("type-lien", "créer un type de lien (--creer), changer ses noms, ou le retirer s'il ne sert pas "
+                "(--supprimer) (catalogue)")
+    c.add_argument("code", help="identifiant du type de lien, ex. « Empire colonial »")
+    c.add_argument("--creer", metavar="LIBELLE", help="le créer, avec ce nom vu depuis la source, ex. « Empire "
+                   "colonial de »")
+    c.add_argument("--libelle", help="nouveau nom vu depuis la fiche qui porte le lien")
+    c.add_argument("--supprimer", action="store_true",
+                   help="le retirer du catalogue (seulement s'il ne sert à aucun lien ; ses règles partent avec lui)")
+    c.add_argument("--inverse", help="nom vu depuis la cible, ex. « Empire colonial »")
+    c.add_argument("--symetrique", action="store_true", help="se lit pareil dans les deux sens")
+    c.add_argument("--sans-reciproque", action="store_true", help="refuser le même lien dans l'autre sens")
+    c.add_argument("--role", choices=ed.ROLES_TEMPS,
+                   help="rôle temporel : « debut » = lien vers l'événement qui commence la fiche et la date "
+                        "(naissance, début d'un événement prolongé), « fin » = celui qui la termine, « lieu »…")
+    c.add_argument("--auteur", default="Claude")
+    c = ajouter("nouveau-champ", "créer un champ d'un modèle (catalogue)")
+    c.add_argument("type", help="modèle (ses sous-modèles en héritent), ex. « Événement »")
+    c.add_argument("code", help="nom du champ, ex. « en cours »")
+    c.add_argument("--nature", choices=ed.NATURES_CHAMP, default="texte",
+                   help="texte, nombre, date, ou booléen (case à cocher)")
+    c.add_argument("--auteur", default="Claude")
+    c = ajouter("terme", "créer un terme de classement (--creer), le renommer, le ranger sous un autre, changer sa "
+                "définition (catalogue)")
+    c.add_argument("axe", help="code de l'axe, ex. « univers »")
+    c.add_argument("terme", help="libellé du terme, ex. « Univers réels »")
+    c.add_argument("--creer", action="store_true", help="créer le terme (et l'axe avec --nouvel-axe)")
+    c.add_argument("--nouvel-axe", metavar="LIBELLÉ", help="avec --creer : créer l'axe s'il n'existe pas, avec ce nom")
+    c.add_argument("--renommer", metavar="NOUVEAU", help="nouveau libellé (les fiches classées le gardent)")
+    c.add_argument("--parent", help="terme du même axe qui le regroupe ; « racine » : à la racine")
+    c.add_argument("--definition", help="ce que le terme recouvre (vide : aucune)")
+    c.add_argument("--auteur", default="Claude")
+    c = ajouter("ligne", "faire d'un univers une ligne temporelle qui part d'une autre à une date")
+    c.add_argument("univers", help="univers (terme de l'axe « univers »), ex. « Eternal Crisis »")
+    c.add_argument("--parente", help="ligne dont elle part, ex. « Ligne principale »")
+    c.add_argument("--divergence", metavar="DATE", help="date de divergence : AAAA, AAAA-MM ou AAAA-MM-JJ")
+    c.add_argument("--aucune", action="store_true", help="ce n'est plus une ligne qui part d'une autre")
+    c.add_argument("--auteur", default="Claude")
+    c = ajouter("modele", "modèle d'un type : liens obligatoires, facultatifs, interdits, et fiches en défaut")
+    c.add_argument("type", nargs="?", help="code du type (Faction, Archipel…)")
+    c.add_argument("--regle", action="append", default=[], metavar="LIEN=REGLE",
+                   help="poser une règle : obligatoire, facultatif, interdit ou herite ; « ~code » = lien entrant")
+    c.add_argument("--au-plus", action="append", default=[], metavar="PROPRIETE=N",
+                   help="limiter le nombre de fois qu'une fiche peut avoir la propriété (ex. « Personnages:Naissance=1 ») ; "
+                        "« herite » : plus de limite propre")
+    c.add_argument("--au-moins", action="append", default=[], metavar="PROPRIETE=N",
+                   help="au moins N fois : 0 = facultatif, 1 = obligatoire, 2 ou plus ; « herite » : plus de minimum propre")
+    c.add_argument("--deduire", action="store_true",
+                   help="règles de départ déduites des fiches (types racines sans règle) ; --appliquer pour les poser")
+    c.add_argument("--appliquer", action="store_true")
+    c.add_argument("--tout", action="store_true", help="montrer aussi les liens jamais utilisés")
+    c.add_argument("--nouveau", metavar="NOM", help="créer un modèle (sous TYPE s'il est donné)")
+    c.add_argument("--deplacer", metavar="PARENT", help="ranger le modèle TYPE sous PARENT (« racine » : à la racine)")
+    c.add_argument("--reprendre-axe", metavar="AXE",
+                   help="les termes de l'axe deviennent des sous-modèles de TYPE, et leurs fiches y passent "
+                        "(bilan ; --appliquer pour le faire)")
+    c.add_argument("--remplace", default="", metavar="T1,T2",
+                   help="avec --reprendre-axe : modèles dont les fiches peuvent aussi passer dans un sous-modèle")
+    c.add_argument("--sauf", default="", metavar="TERME,…", help="avec --reprendre-axe : termes gardés en classement")
+    c.add_argument("--fondre", default="", metavar="M1,M2",
+                   help="fondre ces modèles dans TYPE (créé au besoin ; peut être l'un d'eux) : chaque fiche garde son "
+                        "ancien modèle en classement (axe « Sorte ») ; aperçu, puis --appliquer")
+    c.add_argument("--sous", metavar="PARENT", help="avec --fondre : parent de TYPE s'il est créé (défaut : leur "
+                   "parent commun)")
+    c.add_argument("--axe", default="sorte", help="avec --fondre : axe du classement qui garde l'ancien modèle")
+    c.add_argument("--forcer", action="store_true", help="avec --fondre : même si des règles se perdent")
+    c.add_argument("--journal", default=str(JOURNAUX), metavar="DOSSIER",
+                   help="avec --fondre : dossier du journal TSV ; « - » : pas de journal")
+    c.add_argument("--encart", metavar="P1,P2",
+                   help="propriétés de l'encart, dans l'ordre (« axe:univers », « ~code », « sorte:periode »…) ; "
+                        "« herite » : reprendre l'encart du modèle parent")
+    c.add_argument("--auteur", default="Claude")
+    c = ajouter("calendrier", "créer ou modifier un calendrier, le donner à des univers")
+    c.add_argument("nom")
+    c.add_argument("--definition", help="définition JSON (voir omnipotent/calendriers.py)")
+    c.add_argument("--definition-fichier", help="définition JSON lue dans un fichier")
+    c.add_argument("--pour", action="append", default=[], metavar="UNIVERS", help="univers qui l'utilise (répétable)")
+    c.add_argument("--par-defaut", action="store_true", help="calendrier par défaut de ces univers")
+    c.add_argument("--auteur", default="Claude")
+
+
+def executer(a, cx) -> tuple[object, str]:
+    if a.commande == "modele":
+        return _modele(cx, a)
+    e = ed.Edition(cx, a.auteur)
+    if a.commande == "calendrier":
+        texte_def = Path(a.definition_fichier).read_text(encoding="utf-8") if a.definition_fichier else a.definition
+        try:
+            definition = json.loads(texte_def) if texte_def else None
+        except ValueError as err:
+            raise ed.ErreurEdition(f"--definition : JSON illisible ({err})") from None
+        o = e.calendrier(a.nom, definition, a.pour, a.par_defaut)
+        texte = f"Calendrier enregistré : {o}"
+    elif a.commande == "type-lien":
+        from omnipotent import masse
+        if a.supprimer:
+            if a.creer or a.libelle or a.inverse or a.symetrique or a.sans_reciproque or a.role:
+                raise ed.ErreurEdition("--supprimer s'emploie seul")
+            r = e.supprimer_type_relation(a.code)
+            o = r["id"]
+            texte = f"Type de lien retiré du catalogue : {o}" + (
+                f" ({r['regles']} règle(s) de modèles retirée(s))" if r["regles"] else "") + " (à envoyer)"
+        elif a.creer:
+            if a.libelle:
+                raise ed.ErreurEdition("--creer donne déjà le nom vu depuis la source (pas de --libelle)")
+            o = e.creer_type_relation(a.code, a.creer, a.inverse, a.symetrique, a.sans_reciproque, a.role)
+            texte = f"Type de lien créé : {o} (catalogue : à envoyer)"
+        else:
+            if a.symetrique or a.sans_reciproque or a.role:
+                raise ed.ErreurEdition("--symetrique, --sans-reciproque et --role : seulement avec --creer")
+            if not (a.libelle or a.inverse):
+                raise ed.ErreurEdition("rien à changer : --libelle, --inverse (ou --creer LIBELLE pour le créer)")
+            b = masse.renommer_type_lien(e, a.code, a.libelle, a.inverse, appliquer=True)
+            o, texte = a.code, b.resume(0)
+    elif a.commande == "nouveau-champ":
+        o = e.creer_champ(a.type, a.code, a.nature)
+        texte = f"Champ créé : {o} (catalogue : à envoyer)"
+    elif a.commande == "terme" and a.creer:
+        if a.renommer is not None:
+            raise ed.ErreurEdition("--creer et --renommer : créer directement le terme sous son nom")
+        o = e.creer_terme(a.axe, a.terme, a.parent, a.definition, a.nouvel_axe)
+        texte = f"Terme créé : {o} (catalogue : à envoyer)"
+    elif a.commande == "terme":
+        if a.nouvel_axe:
+            raise ed.ErreurEdition("--nouvel-axe : seulement avec --creer")
+        if a.renommer is None and a.parent is None and a.definition is None:
+            raise ed.ErreurEdition("rien à changer : --renommer, --parent ou --definition")
+        o = e.modifier_terme(a.axe, a.terme, a.renommer, a.parent, a.definition)
+        texte = f"Terme modifié : {o} (catalogue : à envoyer)"
+    elif a.commande == "ligne":
+        if a.parente is None and a.divergence is None and not a.aucune:
+            raise ed.ErreurEdition("rien à changer : --parente, --divergence ou --aucune")
+        o = e.regler_ligne(a.univers, a.parente, a.divergence, a.aucune)
+        texte = f"Ligne temporelle réglée : {a.univers.strip()} (fiche {o})"
+    return {"id": o}, texte
+
+
+def _modele(cx, a) -> tuple[object, str]:
+    from omnipotent import modeles
+
+    if a.deduire:
+        sortie = ed.Edition(cx, a.auteur).deduire_regles(a.appliquer)
+        lignes = [f"{t} : {sum(r == 'facultatif' for r in regles.values())} liens facultatifs, "
+                  f"{sum(r == 'interdit' for r in regles.values())} interdits" for t, regles in sortie.items()]
+        fin = "règles posées." if a.appliquer else "rien n'est posé (relancer avec --appliquer)."
+        return sortie, "\n".join(lignes + [f"{len(sortie)} types racines : {fin}"])
+    if a.nouveau:
+        o = ed.Edition(cx, a.auteur).creer_modele(a.nouveau, a.type)
+        return {"id": o}, f"Modèle « {a.nouveau} » créé" + (f" sous {a.type}." if a.type else " (racine).")
+    if a.reprendre_axe:
+        if not a.type:
+            raise ed.ErreurEdition("préciser le modèle parent (ex. : modele Événement --reprendre-axe sorte)")
+        liste = lambda x: [y.strip() for y in x.split(",") if y.strip()]
+        b = ed.Edition(cx, a.auteur).reprendre_axe(a.reprendre_axe, a.type, liste(a.remplace), liste(a.sauf),
+                                                   a.appliquer)
+        lignes = [f"Axe « {b['axe']} » → sous-modèles de {b['sous']}",
+                  f"{len(b['modeles_crees'])} modèles à créer : " + ", ".join(
+                      f"{m['modele']}" + (f" (sous {m['parent']})" if m["parent"] != b["sous"] else "")
+                      for m in b["modeles_crees"]),
+                  f"{b['total_deplacees']} fiches changent de modèle : " + ", ".join(
+                      f"{k} {n}" for k, n in b["fiches_deplacees"].items()),
+                  f"{b['total_plusieurs_termes']} fiches gardées (plusieurs termes) : "
+                  + ", ".join(b["plusieurs_termes"][:10]),
+                  f"{b['total_durables_sans_fin']} fiches gardées (durent sans date de fin) : "
+                  + ", ".join(b["durables_sans_fin"][:10]),
+                  "Gardées car d'un autre modèle : " + (", ".join(f"{k} {n}" for k, n in b["autres_modeles"].items())
+                                                       or "aucune"),
+                  "Termes gardés en classement : " + (", ".join(f"{k} {n}" for k, n in b["termes_gardes"].items())
+                                                      or "aucun"),
+                  "Fait." if a.appliquer else "Rien n'est écrit (relancer avec --appliquer)."]
+        return b, "\n".join(lignes)
+    if not a.type:
+        raise ed.ErreurEdition("préciser le type (ou --deduire)")
+    if a.deplacer:
+        parent = None if a.deplacer.casefold() == "racine" else a.deplacer
+        ed.Edition(cx, a.auteur).deplacer_modele(a.type, parent)
+    if a.regle:
+        regles = {}
+        for x in a.regle:
+            if "=" not in x:
+                raise ed.ErreurEdition(f"--regle attend LIEN=REGLE, reçu « {x} »")
+            lien, regle = (y.strip() for y in x.rsplit("=", 1))
+            regles[lien] = None if regle in ("herite", "hérité", "héritée") else regle
+        ed.Edition(cx, a.auteur).regler_liens(a.type, regles)
+    def bornes(valeurs: list[str], option: str) -> dict:
+        res = {}
+        for x in valeurs:
+            cle, _, n = (y.strip() for y in x.rpartition("="))
+            if not cle:
+                raise ed.ErreurEdition(f"{option} attend PROPRIETE=N, reçu « {x} »")
+            if n in ("herite", "hérité", "hérite"):
+                res[cle] = None
+            elif n.isdigit():
+                res[cle] = int(n)
+            else:
+                raise ed.ErreurEdition(f"{option} : « {n} » n'est pas un nombre entier")
+        return res
+
+    if a.au_plus or a.au_moins:
+        ed.Edition(cx, a.auteur).limiter(a.type, bornes(a.au_plus, "--au-plus"), bornes(a.au_moins, "--au-moins"))
+    if a.encart is not None:
+        herite = a.encart.strip() in ("herite", "hérité", "hérite")
+        cles = None if herite else [x.strip() for x in a.encart.split(",") if x.strip()]
+        ed.Edition(cx, a.auteur).regler_encart(a.type, cles)
+    try:
+        m = modeles.modele(cx, a.type)
+    except modeles.ErreurModele as e:
+        raise ed.ErreurEdition(str(e)) from None
+    lignes = [f"Modèle de {m['type']}" + (f" (hérite de {m['parent']})" if m["parent"] else "")
+              + f" : {m['fiches']} fiches, {m['regles_en_defaut']} règles non respectées ({m['defauts']} défauts)"]
+    for x in m["liens"]:
+        if not (a.tout or x["fiches"] or x["propre"] or x["regle"] != "facultatif" or x.get("maximum")):
+            continue
+        origine = "posée ici" if x["propre"] else f"héritée de {x['herite_de']}" if x["herite_de"] else "par défaut"
+        lignes.append(f"{x['lien']} « {x['libelle']} » : {x['regle']} ({origine})"
+                      + (f", au moins {x['minimum']}" if x.get("minimum", 0) > 1 else "")
+                      + (f", au plus {x['maximum']}" if x.get("maximum") else "") + f" — {x['fiches']} fiches"
+                      + (f", {x['defauts']} EN DÉFAUT" if x["defauts"] else "")
+                      + (f" (dont {x['trop']} au-delà de la limite)" if x.get("trop") else "")
+                      + (f" (dont {x['trop_peu']} sous le minimum)" if x.get("trop_peu") else ""))
+    enc = m["encart"]
+    lignes.append("Encart" + (f" (hérité de {enc['herite_de']})" if enc["herite_de"] else "") + " : "
+                  + (", ".join(f"{x['libelle']} [{x['cle']}]" for x in enc["lignes"]) or "vide"))
+    return m, "\n".join(lignes)
+
