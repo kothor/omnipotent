@@ -10,6 +10,10 @@ main ; ici, on le calcule :
   existe toujours, sauf un événement ponctuel (CONFIG["types_ponctuels"], moins CONFIG["types_durables"]) : il ne dure que sa
   date.
 
+Après la divergence, la ligne fille reçoit encore ce qu'aucune petite variation ne peut changer : les fiches de
+la parente classées dans l'axe « Passe la divergence » (AXE_PASSE : « Fait géophysique » — séisme, éruption —,
+« Échéance fixée » — JO, élection à date fixe décidés avant), quelle que soit leur date.
+
 Une date imprécise couvre toute sa période (« 2015 » va du 1er janvier au 31 décembre) : il suffit qu'elle
 touche le jour de la divergence. Réponse : « oui », « non », ou « sans date » quand le début manque (et que la
 fin ne suffit pas à dire non).
@@ -30,6 +34,7 @@ from omnipotent.temps import (
 )
 
 OUI, NON, SANS_DATE = "oui", "non", "sans date"
+AXE_PASSE = "passe-divergence"  # axe des événements qui arrivent dans toutes les lignes (séisme, JO prévus)
 LIBELLE = "Existait à la divergence : {}"
 
 
@@ -159,9 +164,20 @@ def heritees(cx: sqlite3.Connection, termes: list[str], memo: dict | None = None
     for li in lignes(cx):
         if li["terme"] in termes and li["giga"] is not None:
             if li["libelle"] not in memo:
-                memo[li["libelle"]] = [o for o, v in etats(cx, li["libelle"]).items() if v == OUI]
+                memo[li["libelle"]] = ([o for o, v in etats(cx, li["libelle"]).items() if v == OUI]
+                                       + passent(cx, li["terme_parent"]))
             res.update(memo[li["libelle"]])
     return sorted(res)
+
+
+def passent(cx: sqlite3.Connection, terme_parent: str) -> list[str]:
+    """Fiches de la ligne parente (terme ``terme_parent``) classées dans l'axe « Passe la divergence » : la ligne
+    fille les reçoit même si elles sont postérieures à la divergence. Aucune si l'axe n'existe pas."""
+    return [r[0] for r in cx.execute(
+        "SELECT DISTINCT c.objet_id FROM classement c JOIN objet o ON o.id = c.objet_id "
+        "WHERE c.terme_id = ? AND o.supprime_le IS NULL AND EXISTS (SELECT 1 FROM classement p JOIN terme t "
+        "ON t.id = p.terme_id JOIN axe a ON a.id = t.axe_id WHERE p.objet_id = o.id AND a.code = ?)",
+        (terme_parent, AXE_PASSE))]
 
 
 def comparer_au_tag(cx: sqlite3.Connection, libelle: str) -> dict:
