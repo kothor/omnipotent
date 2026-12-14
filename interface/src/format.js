@@ -125,3 +125,21 @@ export function petitMarkdown(texte) {
   fermer();
   return html;
 }
+
+// Jour d'un horodatage UTC, en heure locale, pour regrouper (« Aujourd'hui », « Hier », « 12 décembre 2026 »)
+export function jourDe(iso, maintenant = new Date()) {
+  const d = new Date(iso);
+  if (isNaN(d)) return "";
+  const jour = (x) => x.toLocaleDateString("fr-CA");  // AAAA-MM-JJ local, pour comparer
+  const hier = new Date(maintenant); hier.setDate(hier.getDate() - 1);
+  if (jour(d) === jour(maintenant)) return "Aujourd'hui";
+  if (jour(d) === jour(hier)) return "Hier";
+  return d.toLocaleDateString("fr", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+}
+
+// Heure locale d'un horodatage UTC : « 14 h 02 »
+export function heureDe(iso) {
+  const d = new Date(iso);
+  if (isNaN(d)) return "";
+  return `${d.getHours()} h ${String(d.getMinutes()).padStart(2, "0")}`;
+}

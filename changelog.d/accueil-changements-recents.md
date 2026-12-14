@@ -1,0 +1,1 @@
+- Page d'accueil remplie (demandé par Kothor) : « Derniers changements » montre les fiches modifiées récemment, regroupées par jour, avec qui les a changées (toi sur le PC ou Claude depuis le cloud) et ce qui a changé ; des boutons choisissent l'auteur. « Fiches ouvertes récemment » redonne en un clic les dernières fiches que tu as ouvertes.

@@ -102,6 +102,10 @@ class Retrait(BaseModel):
     chemin: str
 
 
+class Apercus(BaseModel):
+    ids: list[str]
+
+
 class Modification(BaseModel):
     nom: str | None = None
     alias: list[str] = []
@@ -451,6 +455,14 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
     def historique(ref: str):
         c = cx()
         return ed.historique(c, ed.resoudre(c, ref))
+
+    @app.get("/api/derniers-changements")
+    def derniers_changements(limite: int = 30, auteur: str | None = None):
+        return ed.derniers_changements(cx(), min(max(limite, 1), 500), auteur or None)
+
+    @app.post("/api/apercus")
+    def apercus(d: Apercus):
+        return ed.apercus(cx(), d.ids[:100])
 
     @app.get("/api/objets/{ref}/types-relation")
     def types_relation(ref: str):

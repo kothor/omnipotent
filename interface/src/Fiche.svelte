@@ -10,6 +10,7 @@
   import { calendrier } from "./calendrier.svelte.js";
   import { GREGORIEN, creerCalendrier, convertirSaisie, calendrierActif } from "./calendriers.js";
   import { choisirUnivers } from "./univers.svelte.js";
+  import { noterOuverture } from "./recentes.js";
   const LIGNES_DEFILE = 10; // une liste qui défile dans l'encart montre au moins 10 lignes à la fois
 
   let { id } = $props();
@@ -74,7 +75,7 @@
   }
 
   async function charger() {
-    try { f = await api.fiche(id, tout); erreur = ""; historique = null; }
+    try { f = await api.fiche(id, tout); erreur = ""; historique = null; noterOuverture(f.id); }
     catch (e) { erreur = e.message; f = null; }
   }
   $effect(() => { id; edition = false; tout = false; message = ""; confirmerSuppression = false; charger(); });
