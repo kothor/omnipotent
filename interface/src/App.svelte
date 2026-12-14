@@ -1,7 +1,6 @@
 <script>
   import { api } from "./api.js";
   import { route, aller } from "./route.svelte.js";
-  import Accueil from "./Accueil.svelte";
   import Recherche from "./Recherche.svelte";
   import Liste from "./Liste.svelte";
   import Fiche from "./Fiche.svelte";
@@ -11,6 +10,7 @@
   import Essais from "./Essais.svelte";
   import Copies from "./Copies.svelte";
   import Pastille from "./Pastille.svelte";
+  import Accueil from "./Accueil.svelte";
   import ATester from "./ATester.svelte";
   import { univers, choisirUnivers } from "./univers.svelte.js";
   import { calendrier, chargerCalendriers, choisirCalendrier } from "./calendrier.svelte.js";
