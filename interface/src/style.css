@@ -309,3 +309,4 @@ aside.encart-modele.en-attente { border-style: dashed; border-color: var(--accen
 .marque-attente { font-size: 0.75em; font-weight: normal; color: var(--accent); margin-left: 6px; }
 .barre-modele.a-enregistrer { border-top-color: var(--accent); box-shadow: 0 -2px 10px rgba(0,0,0,.12); }
 .barre-modele .discret.erreur { color: var(--erreur); }
+aside.encart-modele.survol { border-style: dashed; border-color: var(--accent); background: var(--accent-clair); }

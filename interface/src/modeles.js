@@ -105,6 +105,19 @@ export function basculerEncart(lignes, p) {
     : [...lignes, { cle: p.lien, libelle: p.libelle, lien: p.nature === "lien" }];
 }
 
+// Glisser une propriété d'un bloc dans l'encart : elle y entre à la place ``rang`` (avant la ligne survolée),
+// ou à la fin (rang -1) ; déjà dedans : rien ne change.
+export function entreeEncart(lignes, p, rang = -1) {
+  if (dansEncart(lignes, p.lien) >= 0) return lignes;
+  const res = [...lignes];
+  const ligne = { cle: p.lien, libelle: p.libelle, lien: p.nature === "lien" };
+  res.splice(rang >= 0 && rang <= res.length ? rang : res.length, 0, ligne);
+  return res;
+}
+
+// Glisser une ligne de l'encart (rang ``de``) vers un bloc : elle sort de l'encart (sa règle ne change pas).
+export const sortieEncart = (lignes, de) => (de >= 0 && de < lignes.length ? lignes.filter((_, j) => j !== de) : lignes);
+
 // Glisser la ligne ``de`` à la place ``vers`` (les autres se décalent).
 export function deplacerEncart(lignes, de, vers) {
   if (de === vers || de < 0 || vers < 0 || de >= lignes.length || vers >= lignes.length) return lignes;
