@@ -1,0 +1,1 @@
+- Écarts au modèle dans la fiche (demandé par Kothor) : une fiche qui ne respecte pas le modèle de son type le dit en haut de la page (propriété obligatoire absente, propriété interdite présente, plus que « Au plus » ou moins que « Au moins »), avec un lien vers le modèle qui pose la règle. Aussi dans `python -m omnipotent lire`.

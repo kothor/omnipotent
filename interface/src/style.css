@@ -302,6 +302,12 @@ aside .speciaux, .arbre-modeles h2.speciaux {
   font-size: 0.75em; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--discret);
 }
 aside .separateur { margin: 8px 0 6px; border-top: 1px solid var(--bord); }
+
+/* écarts au modèle, en haut de la fiche */
+.ecarts-modele { border: 1px solid var(--erreur); border-left-width: 4px; border-radius: 8px; background: var(--panneau); padding: 8px 12px; margin: 10px 0; }
+.ecarts-titre { color: var(--erreur); font-weight: 600; margin-bottom: 4px; }
+.ecarts-modele ul { margin: 0; padding-left: 20px; }
+.ecarts-modele li { margin: 2px 0; }
 /* modèles : changements en attente d'« Enregistrer » */
 .ligne-propriete.en-attente { background: var(--accent-clair); box-shadow: inset 3px 0 0 var(--accent); }
 .ligne-propriete.en-attente .origine { color: var(--accent); }
