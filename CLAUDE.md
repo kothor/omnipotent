@@ -10,6 +10,9 @@ tout est fait pour que deux PR menées en parallèle ne se gênent pas.
 - Tests : chaque PR ajoute des tests, et prouve qu'ils **échouent sur le code d'avant** (nouveaux tests lancés
   sur `origin/main`) puis **passent après** ; écrire « échoue avant : n/n, passe après : n/n » dans la PR.
   `ruff check .` et `pytest` doivent passer (`pytest -n auto` : en parallèle, ~4 fois plus rapide).
+- **Première ligne du texte de la PR** (juste après les lignes d'attribution) : **« À fusionner sans tester »** ou
+  **« À tester avant de fusionner »**, avec la raison en quelques mots ; la même consigne en tête de l'annonce à
+  Kothor. « Essayer une PR » la lit (avant le premier titre « ## ») et l'affiche en pastille à côté du lien GitHub.
 - Description de la PR : ce que ça fait, **« ## À tester »** (liste numérotée de gestes concrets sur le PC, avec
   le résultat attendu : elle s'affiche dans le bandeau de « Essayer une PR », donc garder ce titre exact),
   résultat des tests, **« ## Texte proposé pour la fusion »**.

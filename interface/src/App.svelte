@@ -9,6 +9,7 @@
   import Modeles from "./Modeles.svelte";
   import { enfantsParParent, racines, cheminModele } from "./types.js";
   import Essais from "./Essais.svelte";
+  import Consigne from "./Consigne.svelte";
   import Copies from "./Copies.svelte";
   import Pastille from "./Pastille.svelte";
   import Accueil from "./Accueil.svelte";
@@ -166,7 +167,9 @@
 {:else}
 {#if etat?.essai}
   <div class="bandeau-essai">
-    🧪 <strong>Version d'essai : PR #{etat.essai.numero}</strong>{etat.essai.titre ? " — " + etat.essai.titre : ""}.
+    🧪 <strong>Version d'essai : {#if etat.essai.url}<a class="lien-pr" href={etat.essai.url} target="_blank" rel="noopener noreferrer"
+      title="Ouvrir la PR sur GitHub : description, fichiers changés, bouton de fusion">PR #{etat.essai.numero} ↗</a>{:else}PR #{etat.essai.numero}{/if}</strong>{etat.essai.titre ? " — " + etat.essai.titre : ""}.
+    <Consigne valeur={etat.essai.consigne} />
     Tes changements ne seront pas gardés (copie de ta base, rien n'est synchronisé).
     <a class="bouton" href={etat.essai.retour + "?fermer-essai=1"}>Fermer l'essai et revenir</a>
     {#if etat.essai.a_tester?.length}
