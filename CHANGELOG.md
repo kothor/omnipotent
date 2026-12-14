@@ -1,6 +1,7 @@
 # Journal des changements
 
 ## v0.0.2 (en cours)
+- Moins de commandes : « modifier » et « supprimer » marchent pour une fiche ou pour toutes celles d'un filtre (demandé par Kothor) : elles remplacent « reclasser », « supprimer-masse » et « statuer » ; une prochaine correction en masse sera une option de plus, pas une nouvelle commande.
 - Plusieurs fichiers de données par source (demandé par Kothor) : une source peut avoir plusieurs fichiers joints (ex. les quatre fichiers de guerres COW) ; la citation dit lequel, et le clic ouvre le bon.
 - Statut réel / inventé modifiable (demandé par Kothor) : dans le mode Modifier d'une fiche, une liste « Statut » (réel, canon, hypothèse, prédiction) ; en masse, la commande `statuer` pose un statut ou un état de rédaction (brouillon…) sur toutes les fiches d'un filtre.
 - Citations reliées à leur ligne (demandé par Kothor) : nouvelle commande `pointer-citations` qui donne à chaque citation d'une source (Archigos…) le repère de sa ligne dans le fichier de données joint ; un clic dans les sources ouvre alors le tableau à cette ligne.
