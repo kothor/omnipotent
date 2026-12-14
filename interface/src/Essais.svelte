@@ -1,6 +1,7 @@
 <script>
   // « Essayer une PR » : choisir une demande de fusion ouverte et ouvrir sa version sur une copie de la base.
   import { api } from "./api.js";
+  import Consigne from "./Consigne.svelte";
 
   let { onfermer } = $props();
   let liste = $state(null);
@@ -43,7 +44,11 @@
           {#each liste.prs as pr (pr.numero)}
             <li>
               <button class="principal" onclick={() => essayer(pr)}>Essayer</button>
-              <span><strong>#{pr.numero}</strong> {pr.titre || "(titre indisponible)"}
+              <span><strong>#{pr.numero}</strong>
+                {#if pr.url}<a class="lien-pr" href={pr.url} target="_blank" rel="noopener noreferrer"
+                   title="Ouvrir la PR sur GitHub : description, fichiers changés, bouton de fusion">{pr.titre || "(titre indisponible)"} ↗</a>
+                {:else}{pr.titre || "(titre indisponible)"}{/if}
+                <Consigne valeur={pr.consigne} />
                 {#if pr.brouillon}<span class="badge">brouillon</span>{/if}
                 {#if pr.maj}<span class="discret">· mise à jour le {date(pr.maj)}</span>{/if}</span>
             </li>

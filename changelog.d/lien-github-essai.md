@@ -1,0 +1,1 @@
+- Essayer une PR : lien vers GitHub et consigne de test (demandé par Kothor) : le titre de chaque PR ouvre sa page GitHub, et une pastille dit si elle est « à fusionner sans tester » ou « à tester avant de fusionner » ; aussi dans le bandeau de la version d'essai.
