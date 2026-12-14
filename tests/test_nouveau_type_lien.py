@@ -87,7 +87,7 @@ def test_commandes(cx, tmp_path):
     donnees.ecrire(cx, d)
     donnees.lire(d, base)
     om = [sys.executable, "-m", "omnipotent", "--donnees", str(d), "--base", str(base)]
-    r = subprocess.run(om + ["nouveau-lien", "Métropole", "Métropole", "--inverse", "Possessions coloniales",
+    r = subprocess.run(om + ["type-lien", "Métropole", "--creer", "Métropole", "--inverse", "Possessions coloniales",
                              "--sans-reciproque"], capture_output=True, text=True, encoding="utf-8", check=False)
     assert r.returncode == 0, r.stderr
     r = subprocess.run(om + ["retyper", PAYS, "Membre de", EMPIRE, "Possessions coloniales"],

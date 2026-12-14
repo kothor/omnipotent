@@ -21,8 +21,8 @@ Après des modifications : « envoyer "message" » pour les partager.
 
 Corrections en masse (aperçu par défaut, --appliquer pour écrire ; résumé court ; journal TSV dans
 journaux-corrections/) : modifier et supprimer sans fiche nommée (toutes celles du filtre), retyper ANCIEN
-NOUVEAU et delier RELATION (tous les liens d'un type ; delier --si, --doublons), renommer-type-lien,
-fondre-modeles, fusionner, pointer-citations.
+NOUVEAU et delier RELATION (tous les liens d'un type ; delier --si, --doublons), modele CIBLE --fondre M1,M2,
+fusionner, pointer-citations. Catalogue : terme AXE TERME [--creer], type-lien CODE [--creer LIBELLE].
 Filtres communs : --type, --classe, --sauf-classe, --nom-contient, --ids <fichier>, --vides. Exemple :
     python -m omnipotent modifier --declasser "categories-notion:Univers virtuels" --classe "categories-notion:Altercracy"
 
@@ -122,10 +122,12 @@ def main(argv: list[str] | None = None) -> int:
     a = p.parse_args(argv)
     try:
         if a.commande in MODIFIENT | {"envoyer", "synchroniser", "restaurer-copie"} or (
-                a.commande in COMMANDES_MASSE and a.appliquer):  # modifier, supprimer : même avec un filtre
+                (a.commande in COMMANDES_MASSE or a.commande == "modele") and a.appliquer):  # modifier, supprimer : même avec un filtre
             _avertir_si_occupe(a)
         if a.commande == "presence":
             return _presence(a)
+        if a.commande == "modele" and a.fondre:
+            return _masse(a)
         if a.commande in ("delier", "retyper"):  # un lien (3 ou 4 noms) ou tous ceux d'un type (1 ou 2)
             seul = {"delier": 3, "retyper": 4}[a.commande]
             if len(a.liens) == seul:
@@ -252,7 +254,7 @@ def _copies(a) -> int:
 
 
 MODIFIENT = {"creer", "modifier", "citation", "lier", "delier", "supprimer", "restaurer", "pastille", "calendrier",
-             "joindre", "detacher", "nouveau-lien", "nouveau-terme", "nouveau-champ", "retyper", "terme", "ligne"}
+             "joindre", "detacher", "type-lien", "nouveau-champ", "retyper", "terme", "ligne"}
 
 
 def _pastille(a) -> int:
@@ -401,7 +403,7 @@ def _interface(a) -> int:
 COMMANDES_EDITION = {"chercher", "lire", "types", "champs", "types-relation", "termes", "historique",
                      "creer", "modifier", "citation", "lier", "delier", "supprimer", "restaurer", "corbeille",
                      "calendriers", "calendrier", "date", "recalculer", "reciproques", "titrer-sources", "joindre",
-                     "nouveau-lien", "nouveau-terme", "nouveau-champ", "retyper", "terme", "ligne",
+                     "type-lien", "nouveau-champ", "retyper", "terme", "ligne",
                      "detacher", "modele", "divergence", "symetriser"}
 
 
@@ -481,9 +483,14 @@ def _commandes_edition(sous) -> None:
     c.add_argument("--doublons", action="store_true",
                    help="fondre les liens en double (même type, mêmes fiches) : sources et dates gardées")
     _options_masse(c)
-    c = ajouter("nouveau-lien", "créer un type de lien (catalogue)")
+    c = ajouter("type-lien", "créer un type de lien (--creer), changer ses noms, ou le retirer s'il ne sert pas "
+                "(--supprimer) (catalogue)")
     c.add_argument("code", help="identifiant du type de lien, ex. « Empire colonial »")
-    c.add_argument("libelle", help="nom vu depuis la source, ex. « Empire colonial de »")
+    c.add_argument("--creer", metavar="LIBELLE", help="le créer, avec ce nom vu depuis la source, ex. « Empire "
+                   "colonial de »")
+    c.add_argument("--libelle", help="nouveau nom vu depuis la fiche qui porte le lien")
+    c.add_argument("--supprimer", action="store_true",
+                   help="le retirer du catalogue (seulement s'il ne sert à aucun lien ; ses règles partent avec lui)")
     c.add_argument("--inverse", help="nom vu depuis la cible, ex. « Empire colonial »")
     c.add_argument("--symetrique", action="store_true", help="se lit pareil dans les deux sens")
     c.add_argument("--sans-reciproque", action="store_true", help="refuser le même lien dans l'autre sens")
@@ -497,16 +504,12 @@ def _commandes_edition(sous) -> None:
     c.add_argument("--nature", choices=ed.NATURES_CHAMP, default="texte",
                    help="texte, nombre, date, ou booléen (case à cocher)")
     c.add_argument("--auteur", default="Claude")
-    c = ajouter("nouveau-terme", "créer un terme de classement, et au besoin son axe (catalogue)")
-    c.add_argument("axe", help="code de l'axe, ex. « domaine-technique »")
-    c.add_argument("terme", help="libellé du terme, ex. « Énergie »")
-    c.add_argument("--nouvel-axe", metavar="LIBELLÉ", help="créer l'axe s'il n'existe pas, avec ce nom")
-    c.add_argument("--parent", help="terme du même axe qui regroupe celui-ci")
-    c.add_argument("--definition", help="ce que le terme recouvre")
-    c.add_argument("--auteur", default="Claude")
-    c = ajouter("terme", "renommer un terme de classement, le ranger sous un autre, changer sa définition")
+    c = ajouter("terme", "créer un terme de classement (--creer), le renommer, le ranger sous un autre, changer sa "
+                "définition (catalogue)")
     c.add_argument("axe", help="code de l'axe, ex. « univers »")
-    c.add_argument("terme", help="libellé actuel du terme, ex. « Univers réels »")
+    c.add_argument("terme", help="libellé du terme, ex. « Univers réels »")
+    c.add_argument("--creer", action="store_true", help="créer le terme (et l'axe avec --nouvel-axe)")
+    c.add_argument("--nouvel-axe", metavar="LIBELLÉ", help="avec --creer : créer l'axe s'il n'existe pas, avec ce nom")
     c.add_argument("--renommer", metavar="NOUVEAU", help="nouveau libellé (les fiches classées le gardent)")
     c.add_argument("--parent", help="terme du même axe qui le regroupe ; « racine » : à la racine")
     c.add_argument("--definition", help="ce que le terme recouvre (vide : aucune)")
@@ -574,6 +577,15 @@ def _commandes_edition(sous) -> None:
     c.add_argument("--remplace", default="", metavar="T1,T2",
                    help="avec --reprendre-axe : modèles dont les fiches peuvent aussi passer dans un sous-modèle")
     c.add_argument("--sauf", default="", metavar="TERME,…", help="avec --reprendre-axe : termes gardés en classement")
+    c.add_argument("--fondre", default="", metavar="M1,M2",
+                   help="fondre ces modèles dans TYPE (créé au besoin ; peut être l'un d'eux) : chaque fiche garde son "
+                        "ancien modèle en classement (axe « Sorte ») ; aperçu, puis --appliquer")
+    c.add_argument("--sous", metavar="PARENT", help="avec --fondre : parent de TYPE s'il est créé (défaut : leur "
+                   "parent commun)")
+    c.add_argument("--axe", default="sorte", help="avec --fondre : axe du classement qui garde l'ancien modèle")
+    c.add_argument("--forcer", action="store_true", help="avec --fondre : même si des règles se perdent")
+    c.add_argument("--journal", default=str(RACINE / "journaux-corrections"), metavar="DOSSIER",
+                   help="avec --fondre : dossier du journal TSV ; « - » : pas de journal")
     c.add_argument("--encart", metavar="P1,P2",
                    help="propriétés de l'encart, dans l'ordre (« axe:univers », « ~code », « sorte:periode »…) ; "
                         "« herite » : reprendre l'encart du modèle parent")
@@ -620,8 +632,7 @@ def _filtre_de(a):
                         masse.lire_ids(a.ids) if a.ids else None, a.vides)
 
 
-COMMANDES_MASSE = {"renommer-type-lien",
-                   "fondre-modeles", "fusionner", "pointer-citations"}
+COMMANDES_MASSE = {"fusionner", "pointer-citations"}
 
 
 def _commandes_masse(sous) -> None:
@@ -633,18 +644,6 @@ def _commandes_masse(sous) -> None:
         _options_masse(c, filtre)
         return c
 
-    c = ajouter("renommer-type-lien", "changer le nom d'un type de lien (catalogue)", filtre=False)
-    c.add_argument("lien", help="code du type de lien")
-    c.add_argument("--libelle", help="nom vu depuis la fiche qui porte le lien")
-    c.add_argument("--inverse", help="nom vu depuis l'autre fiche")
-    c = ajouter("fondre-modeles", "fondre des modèles en un seul ; chaque fiche garde son ancien modèle en "
-                "classement (axe « Sorte »)", filtre=False)
-    c.add_argument("anciens", nargs="+", metavar="MODELE", help="modèles à fondre")
-    c.add_argument("--dans", required=True, metavar="CIBLE",
-                   help="modèle qui les reçoit (créé s'il n'existe pas ; peut être l'un d'eux)")
-    c.add_argument("--sous", metavar="PARENT", help="parent de la cible si elle est créée (défaut : leur parent commun)")
-    c.add_argument("--axe", default="sorte", help="axe du classement qui garde l'ancien modèle (défaut : sorte)")
-    c.add_argument("--forcer", action="store_true", help="fondre même si des règles des anciens modèles se perdent")
     c = ajouter("fusionner", "fondre des fiches en double : la gardée reçoit noms, note, liens, sources ; "
                 "l'autre va à la corbeille", filtre=False)
     c.add_argument("gardee", nargs="?", metavar="GARDEE", help="fiche gardée (identifiant ou nom exact)")
@@ -676,7 +675,7 @@ def _masse(a) -> int:
         raise ed.ErreurEdition(f"pas de base {a.base} : lancer d'abord « recuperer »")
     e = ed.Edition(ouvrir(a.base), a.auteur)
     f = None
-    if a.commande not in ("renommer-type-lien", "fondre-modeles", "fusionner", "pointer-citations"):
+    if a.commande not in ("fusionner", "pointer-citations", "modele"):
         f = _filtre_de(a)
     if a.commande == "modifier" and a.dater_pages_notion:
         autres = [a.classer, a.declasser, a.etat, a.nouveau_type, a.champ, a.retirer_champ, a.ajout_note, a.sources,
@@ -721,17 +720,18 @@ def _masse(a) -> int:
         b = masse.pointer_citations(e, a.source, [Path(a.donnees) / fichiers.DOSSIER], a.colonne, a.cle, a.dates,
                                     a.repli, masse.lire_correspondances(a.correspondances)
                                     if a.correspondances else None, a.remplacer, f, a.appliquer, a.fichier)
-    elif a.commande == "fondre-modeles":
-        b = masse.fondre_modeles(e, a.anciens, a.dans, a.sous, a.axe, a.forcer, a.appliquer)
-    else:
-        b = masse.renommer_type_lien(e, a.lien, a.libelle, a.inverse, a.appliquer)
+    elif a.commande == "modele":
+        anciens = [x.strip() for x in a.fondre.split(",") if x.strip()]
+        if not a.type:
+            raise ed.ErreurEdition("modele CIBLE --fondre M1,M2 : donner le modèle qui les reçoit")
+        b = masse.fondre_modeles(e, anciens, a.type, a.sous, a.axe, a.forcer, a.appliquer)
     journal = None
     if a.journal != "-" and (b.lignes or b.refus):
         journal = masse.ecrire_journal(b, Path(a.journal), datetime.now().astimezone().strftime("%Y-%m-%d_%H%M%S"))
     if a.json:
         print(json.dumps(b.en_dict() | {"journal": str(journal) if journal else None}, ensure_ascii=False))
     else:
-        print(b.resume(a.exemples) + (f"\nJournal : {journal}" if journal else ""))
+        print(b.resume(getattr(a, "exemples", 5)) + (f"\nJournal : {journal}" if journal else ""))
         if a.appliquer and b.compte:
             print("Pour partager : python -m omnipotent envoyer \"<message>\" --auteur Claude"
                   + (" --massif" if b.fiches > 500 else ""))
@@ -994,16 +994,38 @@ def _edition(a) -> int:
                 raise ed.ErreurEdition(f"--definition : JSON illisible ({err})") from None
             o = e.calendrier(a.nom, definition, a.pour, a.par_defaut)
             texte = f"Calendrier enregistré : {o}"
-        elif a.commande == "nouveau-lien":
-            o = e.creer_type_relation(a.code, a.libelle, a.inverse, a.symetrique, a.sans_reciproque, a.role)
-            texte = f"Type de lien créé : {o} (catalogue : à envoyer)"
+        elif a.commande == "type-lien":
+            from omnipotent import masse
+            if a.supprimer:
+                if a.creer or a.libelle or a.inverse or a.symetrique or a.sans_reciproque or a.role:
+                    raise ed.ErreurEdition("--supprimer s'emploie seul")
+                r = e.supprimer_type_relation(a.code)
+                o = r["id"]
+                texte = f"Type de lien retiré du catalogue : {o}" + (
+                    f" ({r['regles']} règle(s) de modèles retirée(s))" if r["regles"] else "") + " (à envoyer)"
+            elif a.creer:
+                if a.libelle:
+                    raise ed.ErreurEdition("--creer donne déjà le nom vu depuis la source (pas de --libelle)")
+                o = e.creer_type_relation(a.code, a.creer, a.inverse, a.symetrique, a.sans_reciproque, a.role)
+                texte = f"Type de lien créé : {o} (catalogue : à envoyer)"
+            else:
+                if a.symetrique or a.sans_reciproque or a.role:
+                    raise ed.ErreurEdition("--symetrique, --sans-reciproque et --role : seulement avec --creer")
+                if not (a.libelle or a.inverse):
+                    raise ed.ErreurEdition("rien à changer : --libelle, --inverse (ou --creer LIBELLE pour le créer)")
+                b = masse.renommer_type_lien(e, a.code, a.libelle, a.inverse, appliquer=True)
+                o, texte = a.code, b.resume(0)
         elif a.commande == "nouveau-champ":
             o = e.creer_champ(a.type, a.code, a.nature)
             texte = f"Champ créé : {o} (catalogue : à envoyer)"
-        elif a.commande == "nouveau-terme":
+        elif a.commande == "terme" and a.creer:
+            if a.renommer is not None:
+                raise ed.ErreurEdition("--creer et --renommer : créer directement le terme sous son nom")
             o = e.creer_terme(a.axe, a.terme, a.parent, a.definition, a.nouvel_axe)
             texte = f"Terme créé : {o} (catalogue : à envoyer)"
         elif a.commande == "terme":
+            if a.nouvel_axe:
+                raise ed.ErreurEdition("--nouvel-axe : seulement avec --creer")
             if a.renommer is None and a.parent is None and a.definition is None:
                 raise ed.ErreurEdition("rien à changer : --renommer, --parent ou --definition")
             o = e.modifier_terme(a.axe, a.terme, a.renommer, a.parent, a.definition)

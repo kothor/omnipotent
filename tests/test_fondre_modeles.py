@@ -1,4 +1,4 @@
-"""Fondre des modèles proches en un seul (masse.fondre_modeles, commande « fondre-modeles ») : chaque fiche passe
+"""Fondre des modèles proches en un seul (masse.fondre_modeles, commande « modele CIBLE --fondre ») : chaque fiche passe
 dans le modèle qui reçoit et garde le nom exact de son ancien modèle en classement (axe « Sorte »)."""
 
 import subprocess
@@ -153,13 +153,13 @@ def test_commande(tmp_path):
     cx.close()
 
     def lancer(*args):
-        r = subprocess.run([sys.executable, "-m", "omnipotent", "--base", str(base), "fondre-modeles", *args,
+        r = subprocess.run([sys.executable, "-m", "omnipotent", "--base", str(base), "modele", *args,
                             "--journal", str(tmp_path / "j")], capture_output=True, text=True, cwd=ICI.parent,
                            check=False)
         assert r.returncode == 0, r.stderr
         return r.stdout
 
-    sortie = lancer("Région", "Macro-région", "--dans", "Territoire")
+    sortie = lancer("Territoire", "--fondre", "Région,Macro-région")
     assert "aperçu" in sortie and "9 changement(s)" in sortie
-    assert "fait." in lancer("Région", "Macro-région", "--dans", "Territoire", "--appliquer")
+    assert "fait." in lancer("Territoire", "--fondre", "Région,Macro-région", "--appliquer")
     assert _fiches(ouvrir(base), "Territoire")

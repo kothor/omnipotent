@@ -78,7 +78,7 @@ def test_commandes(cx, tmp_path):
         assert r.returncode == 0, r.stderr
         return r.stdout
 
-    lancer("nouveau-terme", "domaine-technique", "Énergie", "--nouvel-axe", "Domaine technique")
-    lancer("nouveau-terme", "domaine-technique", "Transports")
+    lancer("terme", "domaine-technique", "Énergie", "--creer", "--nouvel-axe", "Domaine technique")
+    lancer("terme", "domaine-technique", "Transports", "--creer")
     assert lancer("termes", "domaine-technique").split("\n")[:2] == ["Transports", "Énergie"]
     assert "domaine-technique : Domaine technique" in lancer("termes")
