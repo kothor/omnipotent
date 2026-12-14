@@ -1,6 +1,7 @@
 # Journal des changements
 
 ## v0.0.2 (en cours)
+- Listes de nouveau visibles (demandé par Kothor) : depuis l'ajout des jeux de données, toutes les listes affichaient « 0 fiches » et « jeu de données introuvable » ; elles montrent de nouveau les fiches.
 - Code rangé par domaine (demandé par Kothor) : les deux plus gros fichiers d'omnipotent (les commandes et l'édition de la base) sont découpés en petits fichiers par sujet, pour que deux fils qui travaillent en même temps se gênent moins. Rien ne change à l'usage.
 - Encore moins de commandes (3) : le catalogue regroupé (demandé par Kothor) : « terme --creer » remplace « nouveau-terme », « type-lien » remplace « nouveau-lien » et « renommer-type-lien », « modele CIBLE --fondre » remplace « fondre-modeles » ; « type-lien CODE --supprimer » retire un type de lien qui ne sert à rien.
 - Encore moins de commandes : « retyper » et « delier » marchent pour un lien ou pour tous les liens d'un type (demandé par Kothor) : ils remplacent « retyper-liens » et « dedoublonner-liens » (delier --si, delier --doublons), et on peut maintenant retirer d'un coup les liens d'un type sur une sélection de fiches.
