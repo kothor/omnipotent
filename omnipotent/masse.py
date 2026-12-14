@@ -7,7 +7,9 @@ Elles remplacent les petits scripts écrits à la main pour chaque correction de
 - ``dedoublonner``      fondre les liens en double (même type, mêmes fiches) ou retirer ceux d'un type
                         quand un autre lien relie déjà les mêmes fiches ;
 - ``supprimer``         mettre à la corbeille les fiches d'un filtre (restaurables) ;
-- ``renommer_type_lien`` changer le nom d'un type de lien (catalogue).
+- ``renommer_type_lien`` changer le nom d'un type de lien (catalogue) ;
+- ``fondre_modeles``    fondre des modèles proches en un seul : chaque fiche garde le nom de son ancien
+                        modèle en classement (axe « Sorte »), et les anciens modèles partent à la corbeille.
 
 Toutes suivent les mêmes règles :
 
@@ -53,6 +55,7 @@ class Bilan:
     lignes: list[tuple[str, str, str, str]] = field(default_factory=list)  # (id, nom, type, changement)
     refus: list[tuple[str, str, str, str]] = field(default_factory=list)  # (id, nom, type, raison)
     compte: int = 0  # éléments changés (liens, classements, fiches) : peut dépasser le nombre de fiches
+    remarques: list[str] = field(default_factory=list)  # lignes ajoutées au résumé (modèles, règles…)
 
     def noter(self, cx: sqlite3.Connection, o: str, changement: str) -> None:
         self.lignes.append((o, nom_principal(cx, o), type_de(cx, o), changement))
@@ -68,7 +71,7 @@ class Bilan:
         """Quelques lignes, quelle que soit la taille de la correction."""
         etat = "fait" if self.applique else "aperçu, rien n'est écrit (relancer avec --appliquer)"
         sur = f" sur {self.fiches} fiche(s)" if self.lignes else ""
-        lignes = [f"{self.description} : {self.compte} changement(s){sur} — {etat}."]
+        lignes = [f"{self.description} : {self.compte} changement(s){sur} — {etat}."] + self.remarques
         if self.lignes and exemples:
             noms = list(dict.fromkeys(x[1] for x in self.lignes))
             lignes.append("Exemples : " + ", ".join(noms[:exemples])
@@ -92,7 +95,8 @@ class Bilan:
 
     def en_dict(self) -> dict:
         return {"commande": self.commande, "description": self.description, "applique": self.applique,
-                "changements": self.compte, "fiches": self.fiches, "refus": len(self.refus)}
+                "changements": self.compte, "fiches": self.fiches, "refus": len(self.refus),
+                "remarques": self.remarques}
 
 
 def ecrire_journal(bilan: Bilan, dossier: Path, horodatage: str) -> Path:
@@ -493,4 +497,222 @@ def renommer_type_lien(e: Edition, ref: str, libelle: str | None = None, inverse
     if appliquer and changements:
         cx.execute("UPDATE type_relation SET libelle=coalesce(?, libelle), "
                    "libelle_inverse=coalesce(?, libelle_inverse) WHERE id=?", (libelle, inverse, tr))
+    return b
+
+
+# -- fondre des modèles --------------------------------------------------------------------------------
+
+def _regles_de(cx: sqlite3.Connection, tid: str) -> set[tuple]:
+    """Les règles posées sur ce modèle lui-même (sans héritage), comme lignes des tables du catalogue."""
+    return ({("lien", tr, sens, regle) for tr, sens, regle in cx.execute(
+                "SELECT type_relation_id, sens, regle FROM regle_lien WHERE type_id=?", (tid,))}
+            | {("propriete", nature, code, regle) for nature, code, regle in cx.execute(
+                "SELECT nature, code, regle FROM regle_propriete WHERE type_id=?", (tid,))}
+            | {("limite", nature, code, sens, maxi, mini) for nature, code, sens, maxi, mini in cx.execute(
+                "SELECT nature, code, sens, maximum, minimum FROM limite_propriete WHERE type_id=?", (tid,))})
+
+
+def _poser_regle(cx: sqlite3.Connection, tid: str, r: tuple) -> None:
+    if r[0] == "lien":
+        cx.execute("INSERT OR IGNORE INTO regle_lien (type_id, type_relation_id, sens, regle) VALUES (?,?,?,?)",
+                   (tid, *r[1:]))
+    elif r[0] == "propriete":
+        cx.execute("INSERT OR IGNORE INTO regle_propriete (type_id, nature, code, regle) VALUES (?,?,?,?)",
+                   (tid, *r[1:]))
+    else:
+        cx.execute("INSERT OR IGNORE INTO limite_propriete (type_id, nature, code, sens, maximum, minimum) "
+                   "VALUES (?,?,?,?,?,?)", (tid, *r[1:]))
+
+
+def _ecarts(cx: sqlite3.Connection, ancien: str, cible: str) -> tuple[list[tuple], list[tuple]]:
+    """Comparer ce qu'impose le modèle ``ancien`` et ce qu'impose ``cible`` (héritage compris), propriété par
+    propriété : (plus strict dans la cible : [(clé, borne interdite ou maximum)], perdu : [(clé, ce qui se
+    perd)])."""
+    types, propres = modeles._types(cx), modeles._regles_propres(cx)
+    limites, minimums = modeles._limites_propres(cx), modeles._limites_propres(cx, "minimum")
+    cles = {k for t in modeles._ascendance(types, ancien) + modeles._ascendance(types, cible)
+            for k in [*propres.get(t, {}), *limites.get(t, {}), *minimums.get(t, {})]}
+    plus_strict, perdu = [], []
+    for k in sorted(cles):
+        ra, rc = modeles._effective(types, propres, ancien, k)[0], modeles._effective(types, propres, cible, k)[0]
+        ma, mc = modeles._limite(types, limites, ancien, k)[0], modeles._limite(types, limites, cible, k)[0]
+        na = modeles._minimum(types, propres, minimums, ancien, k)[0]
+        nc = modeles._minimum(types, propres, minimums, cible, k)[0]
+        if rc == "interdit" and ra != "interdit":
+            plus_strict.append((k, 0))
+        elif mc is not None and (ma is None or mc < ma):
+            plus_strict.append((k, mc))
+        if ra != rc and ra != modeles.PAR_DEFAUT and not (ra == "facultatif" and rc == "obligatoire"):
+            perdu.append((k, ra))
+        elif ma is not None and (mc is None or mc > ma):
+            perdu.append((k, f"au plus {ma}"))
+        elif na > nc:
+            perdu.append((k, f"au moins {na}" if na > 1 else "obligatoire"))
+    return plus_strict, perdu
+
+
+def _texte_cle(cx: sqlite3.Connection, k: tuple) -> str:
+    return modeles.libelle_propriete(cx, modeles.texte_cle(modeles._types_relation(cx), k) or str(k))
+
+
+class _Bloque(Exception):
+    """Une règle se perdrait : on s'arrête sans rien écrire."""
+
+
+def fondre_modeles(e: Edition, anciens: list[str], cible: str, parent: str | None = None, axe: str = "sorte",
+                   forcer: bool = False, appliquer: bool = False) -> Bilan:
+    """Fond les modèles ``anciens`` dans le modèle ``cible`` (créé s'il n'existe pas, sous ``parent`` ou sous le
+    parent commun des anciens ; ce peut être l'un des anciens, ou un modèle déjà là comme « Événement »).
+
+    Chaque fiche d'un ancien modèle passe dans ``cible`` et reçoit, dans l'axe ``axe``, le terme qui porte le nom
+    exact de son ancien modèle (repris s'il existe déjà dans l'axe, sinon créé sous un terme au nom de la
+    cible) : un filtre sur ce terme redonne exactement les fiches de l'ancien modèle. Les règles posées sur
+    tous les anciens modèles à la fois passent sur la cible quand elle est nouvelle ou l'un d'eux ; une règle
+    qui se perdrait (obligatoire, interdit, borne que la cible n'impose pas) bloque tout, sauf avec ``forcer``.
+    Une fiche que la cible refuserait (propriété interdite, trop de liens) ou qui durerait autrement (fiche
+    sans fin d'un modèle durable vers un modèle ponctuel) est sautée : elle garde son modèle, qui reste alors.
+    Les autres anciens modèles sont retirés de l'arbre (leur fiche va à la corbeille, avec son historique), après
+    avoir donné à la cible leurs sous-modèles, leurs champs et leurs types de liens permis. Pour revenir en
+    arrière : annuler l'envoi (ou une copie de sauvegarde) ; le classement permet aussi de refaire le modèle."""
+    from omnipotent import divergence
+    cx = e.cx
+    anciens = list(dict.fromkeys(a.strip() for a in anciens if a.strip()))
+    if not anciens:
+        raise ErreurEdition("donner au moins un modèle à fondre")
+    try:
+        ids = {a: modeles._type_id(cx, a) for a in anciens}
+    except modeles.ErreurModele as err:
+        raise ErreurEdition(str(err)) from None
+    types = modeles._types(cx)
+    codes = {t: types[t]["code"] for t in ids.values()}
+    r = cx.execute("SELECT id, code FROM axe WHERE code = ? COLLATE NOCASE", (axe,)).fetchone()
+    if not r:
+        raise ErreurEdition(f"axe inconnu : « {axe} » (liste : « termes »)")
+    axe_id, axe_code = r
+    try:
+        cible_id = modeles._type_id(cx, cible)
+    except modeles.ErreurModele:
+        cible_id = None
+    if cible_id and any(cible_id in modeles._descendance(types, t) and cible_id != t for t in ids.values()):
+        raise ErreurEdition(f"« {cible} » est un sous-modèle d'un des modèles à fondre")
+    if not cible_id and not parent:
+        parents = {types[t]["parent"] for t in ids.values()}
+        if len(parents) != 1:
+            raise ErreurEdition("les modèles à fondre n'ont pas le même parent : préciser --sous")
+        parent = types[parents.pop()]["code"] if None not in parents else None
+    b = Bilan("fondre-modeles", f"{', '.join(codes.values())} fondus dans « {cible} »", appliquer)
+
+    def travail(fiches: _Fiches) -> None:
+        nonlocal cible_id
+        nouvelle = cible_id is None
+        if nouvelle:
+            cible_id = e.creer_modele(cible, parent)
+            b.remarques.append(f"Modèle créé : « {cible} »" + (f" sous « {parent} »" if parent else " (racine)"))
+        cible_code = modeles._types(cx)[cible_id]["code"]
+        a_fondre = [t for t in ids.values() if t != cible_id]
+        # règles communes à tous les anciens : sur la cible, si elle est nouvelle ou l'un d'eux
+        if nouvelle or cible_id in ids.values():
+            regles = [_regles_de(cx, t) for t in ids.values()]
+            communes = set.intersection(*regles) - _regles_de(cx, cible_id)
+            for regle in communes:
+                _poser_regle(cx, cible_id, regle)
+            if communes:
+                b.remarques.append(f"Règles reprises sur « {cible_code} » : {len(communes)}")
+            encarts = {cx.execute("SELECT encart FROM type WHERE objet_id=?", (t,)).fetchone()[0]
+                       for t in ids.values()}
+            if nouvelle and len(encarts) == 1 and None not in encarts:
+                cx.execute("UPDATE type SET encart=? WHERE objet_id=?", (encarts.pop(), cible_id))
+        # ce qui se perdrait, ce que la cible refuserait
+        perdues, strict = [], {}
+        for t in a_fondre:
+            plus_strict, perdu = _ecarts(cx, t, cible_id)
+            strict[t] = plus_strict
+            perdues += [f"{codes[t]} : {_texte_cle(cx, k)} ({quoi})" for k, quoi in perdu]
+        if perdues:
+            b.remarques.append(("Règles perdues (--forcer donné) : " if forcer else
+                                "Règles qui seraient perdues (rien n'est fait sans --forcer) : ") + " ; ".join(perdues))
+            if not forcer:
+                raise _Bloque  # rien n'est gardé, pas même le modèle créé
+        ponctuels = divergence._types_ponctuels(cx)
+        vers_ponctuel = cible_id in ponctuels and any(t not in ponctuels for t in a_fondre)
+        bornes = divergence.bornes(cx) if vers_ponctuel else {}
+        # le terme de chaque ancien modèle
+        termes: dict[str, str] = {}
+
+        def terme(lib: str, parent_: str | None = None) -> str:
+            for tid_, l_ in cx.execute("SELECT id, libelle FROM terme WHERE axe_id=?", (axe_id,)).fetchall():
+                if l_.casefold() == lib.casefold():  # comme creer_terme : « É » et « é » sont le même terme
+                    return tid_
+            if parent_:
+                terme(parent_)  # le terme parent, au nom du modèle qui reçoit
+            return e.creer_terme(axe_code, lib, parent_)
+
+        for t in ids.values():
+            termes[t] = terme(codes[t], None if codes[t] == cible_code else cible_code)
+        gardes = set()
+        for t in ids.values():
+            for o, supprime in cx.execute("SELECT id, supprime_le FROM objet WHERE type_id=? ORDER BY id",
+                                          (t,)).fetchall():
+                raison = None
+                if t != cible_id and vers_ponctuel and t not in ponctuels and not supprime \
+                        and bornes.get(o, (None, None))[1] is None:
+                    raison = "dure sans date de fin : deviendrait ponctuelle"
+                fiches.toucher(o)
+                if not raison:
+                    cx.execute("UPDATE objet SET type_id=? WHERE id=?", (cible_id, o))
+                    for k, maxi in strict.get(t, []):
+                        if modeles.nombre(cx, o, k) > maxi:
+                            raison = f"« {_texte_cle(cx, k)} » : " + ("interdit dans" if not maxi else
+                                                                     f"au plus {maxi} dans") + f" « {cible_code} »"
+                            break
+                if not raison and not cx.execute("SELECT 1 FROM classement WHERE objet_id=? AND terme_id=?",
+                                                 (o, termes[t])).fetchone():
+                    try:
+                        e._verifier_classement(o, termes[t])
+                    except (modeles.ErreurModele, ErreurEdition) as err:
+                        raison = str(err)
+                    else:
+                        cx.execute("INSERT INTO classement (objet_id, terme_id) VALUES (?,?)", (o, termes[t]))
+                if raison:
+                    cx.execute("UPDATE objet SET type_id=? WHERE id=?", (t, o))
+                    b.refuser(cx, o, raison)
+                    gardes.add(t)
+                    continue
+                b.noter(cx, o, (f"modèle « {codes[t]} » → « {cible_code} », " if t != cible_id else "")
+                        + f"classé « {axe_code}:{codes[t]} »")
+                b.compte += 1
+        # les anciens modèles vidés partent à la corbeille
+        for t in a_fondre:
+            if t in gardes:
+                b.remarques.append(f"Modèle gardé : « {codes[t]} » (des fiches sautées y restent)")
+                continue
+            avant = e._etat(t)
+            for (sous,) in cx.execute("SELECT objet_id FROM type WHERE parent_id=?", (t,)).fetchall():
+                cx.execute("UPDATE type SET parent_id=? WHERE objet_id=?", (cible_id, sous))
+                b.remarques.append(f"Sous-modèle rangé sous « {cible_code} » : "
+                                   f"« {modeles._types(cx)[sous]['code']} »")
+            lignee = modeles._ascendance(modeles._types(cx), cible_id)
+            for cid, code in cx.execute("SELECT id, code FROM champ WHERE type_id=?", (t,)).fetchall():
+                deja = cx.execute(f"SELECT 1 FROM champ WHERE type_id IN ({','.join('?' * len(lignee))}) AND code=?",
+                                  (*lignee, code)).fetchone()
+                if deja:
+                    raise ErreurEdition(f"le champ « {code} » de « {codes[t]} » existe aussi dans « {cible_code} »")
+                cx.execute("UPDATE champ SET type_id=? WHERE id=?", (cible_id, cid))
+            cx.execute("INSERT OR IGNORE INTO type_relation_admis (type_relation_id, cote, type_id) "
+                       "SELECT type_relation_id, cote, ? FROM type_relation_admis WHERE type_id=?", (cible_id, t))
+            cx.execute("INSERT OR IGNORE INTO axe_type (axe_id, type_id, obligatoire) "
+                       "SELECT axe_id, ?, obligatoire FROM axe_type WHERE type_id=?", (cible_id, t))
+            for table in ("type_relation_admis", "axe_type", "regle_lien", "regle_propriete", "limite_propriete"):
+                cx.execute(f"DELETE FROM {table} WHERE type_id=?", (t,))
+            apres = e._etat(t)
+            if apres != avant:
+                e._historiser(t, "modification", avant, apres)
+            e.supprimer(t)  # la fiche du modèle, à la corbeille (son historique dit ce qu'il était)
+            cx.execute("DELETE FROM type WHERE objet_id=?", (t,))
+            b.remarques.append(f"Modèle mis à la corbeille : « {codes[t]} »")
+
+    try:
+        _executer(e, appliquer, travail)
+    except _Bloque:
+        b.applique = False
     return b

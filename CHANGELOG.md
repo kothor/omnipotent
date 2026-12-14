@@ -1,6 +1,7 @@
 # Journal des changements
 
 ## v0.0.2 (en cours)
+- Fondre des modèles (demandé par Kothor) : nouvelle commande « fondre-modeles » pour regrouper des modèles très proches (ex. « Bataille ou opération » et « Conquête ou occupation ») en un seul ; chaque fiche garde le nom de son ancien modèle dans le classement « Sorte », pour le retrouver avec un seul filtre.
 - Page d'accueil remplie (demandé par Kothor) : « Derniers changements » montre les fiches modifiées récemment, regroupées par jour, avec qui les a changées (toi sur le PC ou Claude depuis le cloud) et ce qui a changé ; des boutons choisissent l'auteur. « Fiches ouvertes récemment » redonne en un clic les dernières fiches que tu as ouvertes.
 - Modèle de la fiche dans la barre de gauche (demandé par Kothor) : en ouvrant une fiche, l'arbre des modèles se déplie jusqu'à son modèle (ex. Histoire › Conquête ou occupation), qui est surligné ; les sous-sous-modèles (Faction › Organisation spécifique › Parti) apparaissent enfin à gauche.
 - Envois sûrs entre plusieurs fils (demandé par Kothor) : une base de travail en retard n'écrase plus le travail envoyé entre-temps par d'autres. Elle n'envoie que ses propres fiches ; si quelqu'un d'autre a changé la même fiche, l'envoi s'arrête sans rien écraser. Un envoi qui réécrirait des fiches que la base n'a pas changées est refusé (sauf --remplacer-tout, pour un réimport voulu). Après chaque envoi, un compte rendu : nombre de fiches envoyées, leurs noms, et la vérification que le dépôt partagé a bien reçu la version.

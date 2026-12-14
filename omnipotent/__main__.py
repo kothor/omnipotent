@@ -20,7 +20,8 @@ Exemples :
 Après des modifications : « envoyer "message" » pour les partager.
 
 Corrections en masse (aperçu par défaut, --appliquer pour écrire ; résumé court ; journal TSV dans
-journaux-corrections/) : reclasser, retyper-liens, dedoublonner-liens, supprimer-masse, renommer-type-lien.
+journaux-corrections/) : reclasser, retyper-liens, dedoublonner-liens, supprimer-masse, renommer-type-lien,
+fondre-modeles.
 Filtres communs : --type, --classe, --sauf-classe, --nom, --ids <fichier>, --vides. Exemple :
     python -m omnipotent reclasser "categories-notion:Univers virtuels" --classe "categories-notion:Altercracy"
 
@@ -537,7 +538,8 @@ def _commandes_edition(sous) -> None:
     c.add_argument("ligne", nargs="?", help="ligne temporelle (ex. Thanarchy) ; sans : les lignes connues")
 
 
-COMMANDES_MASSE = {"reclasser", "retyper-liens", "dedoublonner-liens", "supprimer-masse", "renommer-type-lien"}
+COMMANDES_MASSE = {"reclasser", "retyper-liens", "dedoublonner-liens", "supprimer-masse", "renommer-type-lien",
+                   "fondre-modeles"}
 
 
 def _commandes_masse(sous) -> None:
@@ -579,6 +581,14 @@ def _commandes_masse(sous) -> None:
     c.add_argument("lien", help="code du type de lien")
     c.add_argument("--libelle", help="nom vu depuis la fiche qui porte le lien")
     c.add_argument("--inverse", help="nom vu depuis l'autre fiche")
+    c = ajouter("fondre-modeles", "fondre des modèles en un seul ; chaque fiche garde son ancien modèle en "
+                "classement (axe « Sorte »)", filtre=False)
+    c.add_argument("anciens", nargs="+", metavar="MODELE", help="modèles à fondre")
+    c.add_argument("--dans", required=True, metavar="CIBLE",
+                   help="modèle qui les reçoit (créé s'il n'existe pas ; peut être l'un d'eux)")
+    c.add_argument("--sous", metavar="PARENT", help="parent de la cible si elle est créée (défaut : leur parent commun)")
+    c.add_argument("--axe", default="sorte", help="axe du classement qui garde l'ancien modèle (défaut : sorte)")
+    c.add_argument("--forcer", action="store_true", help="fondre même si des règles des anciens modèles se perdent")
 
 
 def _masse(a) -> int:
@@ -589,7 +599,7 @@ def _masse(a) -> int:
         raise ed.ErreurEdition(f"pas de base {a.base} : lancer d'abord « recuperer »")
     e = ed.Edition(ouvrir(a.base), a.auteur)
     f = None
-    if a.commande != "renommer-type-lien":
+    if a.commande not in ("renommer-type-lien", "fondre-modeles"):
         f = masse.Filtre(a.types, a.classes, a.sauf_classes, a.nom,
                          masse.lire_ids(a.ids) if a.ids else None, a.vides)
     if a.commande == "reclasser":
@@ -600,6 +610,8 @@ def _masse(a) -> int:
         b = masse.dedoublonner(e, a.lien, a.si, f, a.appliquer)
     elif a.commande == "supprimer-masse":
         b = masse.supprimer(e, f, a.appliquer)
+    elif a.commande == "fondre-modeles":
+        b = masse.fondre_modeles(e, a.anciens, a.dans, a.sous, a.axe, a.forcer, a.appliquer)
     else:
         b = masse.renommer_type_lien(e, a.lien, a.libelle, a.inverse, a.appliquer)
     journal = None
