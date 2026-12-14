@@ -1029,6 +1029,59 @@ def historique(cx: sqlite3.Connection, o: str, limite: int = 20) -> list[dict]:
                                 "AND ligne_id=? ORDER BY id DESC LIMIT ?", (o, limite))]
 
 
+AUTEURS_MACHINE = ("import",)  # auteurs qui ne sont ni Kothor ni un fil : l'import Notion (des dizaines de milliers)
+
+
+def derniers_changements(cx: sqlite3.Connection, limite: int = 30, auteur: str | None = None) -> dict:
+    """Page d'accueil : les dernières fiches changées, une ligne par fiche (son dernier changement), les plus
+    récentes d'abord, avec qui l'a changée (Kothor sur le PC, Claude depuis le cloud…) et ce qui a changé.
+
+    ``auteur`` : seulement ses changements. L'import Notion n'est pas montré (il noierait tout). Renvoie aussi
+    les auteurs présents dans l'historique (pour choisir) et, pour chaque fiche, combien de ses changements
+    récents (parmi ceux parcourus) ont été regroupés sur sa ligne.
+    """
+    exclus = ",".join("?" * len(AUTEURS_MACHINE))
+    sql = f"SELECT id, ligne_id FROM historique WHERE table_nom='objet' AND auteur NOT IN ({exclus})"
+    params: list = list(AUTEURS_MACHINE)
+    if auteur:
+        sql += " AND auteur = ?"
+        params.append(auteur)
+    sql += " ORDER BY id DESC"
+    retenus: dict[str, list[int]] = {}  # fiche -> ses lignes d'historique (la plus récente d'abord)
+    for hid, o in cx.execute(sql, params):
+        if o not in retenus:
+            if len(retenus) == limite:
+                break
+            retenus[o] = []
+        retenus[o].append(hid)
+    changements = []
+    for o, hids in retenus.items():
+        r = cx.execute("SELECT le, auteur, action, avant, apres FROM historique WHERE id=?", (hids[0],)).fetchone()
+        obj = cx.execute("SELECT type_id, supprime_le FROM objet WHERE id=?", (o,)).fetchone()
+        changements.append({
+            "id": o, "nom": _nom_ou_id(cx, o), "type": libelle_famille(cx, obj[0]) if obj else "",
+            "existe": obj is not None, "supprimee": bool(obj and obj[1]),
+            "le": r["le"], "auteur": r["auteur"], "action": r["action"], "nombre": len(hids),
+            "resume": resumer_changement(cx, r["action"], r["avant"], r["apres"], r["auteur"], maximum=3)})
+    changements.sort(key=lambda c: c["le"], reverse=True)  # arrivés du cloud plus tard mais faits avant : à leur date
+    auteurs = [a for (a,) in cx.execute(
+        f"SELECT DISTINCT auteur FROM historique WHERE table_nom='objet' AND auteur NOT IN ({exclus}) ORDER BY auteur",
+        list(AUTEURS_MACHINE))]
+    return {"changements": changements, "auteurs": auteurs, "suite": len(retenus) == limite}
+
+
+def apercus(cx: sqlite3.Connection, ids: list[str]) -> list[dict]:
+    """Nom et modèle de fiches, dans l'ordre donné (« Fiches ouvertes récemment » de la page d'accueil) : une fiche
+    qui n'existe plus est omise, une fiche à la corbeille est marquée."""
+    res = []
+    for o in ids:
+        r = cx.execute("SELECT type_id, supprime_le FROM objet WHERE id=?", (o,)).fetchone()
+        if r:
+            res.append({"id": o, "nom": nom_principal(cx, o), "type": libelle_famille(cx, r[0]),
+                        "supprimee": bool(r[1])})
+    return res
+
+
 def _nom_ou_id(cx: sqlite3.Connection, o: str) -> str:
     r = cx.execute("SELECT texte FROM nom WHERE objet_id=? ORDER BY sorte != 'principal', id LIMIT 1", (o,)).fetchone()
     return r[0] if r else o

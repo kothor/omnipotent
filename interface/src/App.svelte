@@ -10,6 +10,7 @@
   import Essais from "./Essais.svelte";
   import Copies from "./Copies.svelte";
   import Pastille from "./Pastille.svelte";
+  import Accueil from "./Accueil.svelte";
   import ATester from "./ATester.svelte";
   import { univers, choisirUnivers } from "./univers.svelte.js";
   import { calendrier, chargerCalendriers, choisirCalendrier } from "./calendrier.svelte.js";
@@ -329,9 +330,7 @@
         </ul>
         {#if !resultats.length}<p class="discret">Aucun résultat.</p>{/if}
       {:else}
-        <h1>Bienvenue</h1>
-        <p>Choisir un type à gauche, ou chercher une fiche en haut.</p>
-        {#if etat?.synchro}<p class="discret">Les changements sont synchronisés avec le cloud automatiquement toutes les quelques minutes, et à la demande avec « Synchroniser ».</p>{/if}
+        {#key version}<Accueil auteur={etat?.auteur} synchro={etat?.synchro} />{/key}
       {/if}
     </main>
   </div>
