@@ -1,6 +1,7 @@
 # Journal des changements
 
 ## v0.0.2 (en cours)
+- Propriétés obligatoires visibles dans les fiches (demandé par Kothor) : une fiche montre toujours les propriétés obligatoires de son modèle, même vides (« Culture dominante : à remplir »), dans les champs ou les liens et classements ; un clic sur « à remplir » ouvre le mode Modifier sur cette propriété. En mode Modifier, les champs obligatoires passent en premier et sont marqués.
 - Écarts au modèle dans la fiche (demandé par Kothor) : une fiche qui ne respecte pas le modèle de son type le dit en haut de la page (propriété obligatoire absente, propriété interdite présente, plus que « Au plus » ou moins que « Au moins »), avec un lien vers le modèle qui pose la règle. Aussi dans `python -m omnipotent lire`.
 - Modèles : glisser une ligne dans l'encart (demandé par Kothor) : dans ⚙ Modèles, une ligne de propriété se glisse dans le panneau Encart (avant la ligne survolée, ou à la fin), comme si on cochait sa case « Encart », et une ligne de l'encart glissée vers un bloc en sort ; le changement attend « Enregistrer ».
 - Créer un classement (demandé par Kothor) : nouvelle commande `nouveau-terme` pour créer un axe de classement et ses termes (par exemple « Domaine technique » : Énergie, Transports…), rangés dans les données comme les autres ; `termes` sans argument liste les axes.
