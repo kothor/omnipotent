@@ -23,3 +23,7 @@ window.addEventListener("hashchange", () => {
 export function aller(page, param = "") {
   location.hash = "/" + page + (param ? "/" + encodeURIComponent(param) : "");
 }
+
+// Le modèle (type) de la fiche affichée, que la fiche donne une fois chargée : la barre de gauche déplie
+// l'arbre des modèles jusqu'à lui et le surligne. null : pas de fiche ouverte.
+export const ficheOuverte = $state({ type: null });

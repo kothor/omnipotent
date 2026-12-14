@@ -60,6 +60,10 @@ aside { background: var(--panneau); border-right: 1px solid var(--bord); padding
 .type a { flex: 1; color: var(--texte); }
 .type a.actif { color: var(--accent); font-weight: 600; }
 .type.sous { padding-left: 16px; }
+/* fiche ouverte : son modèle surligné dans l'arbre de gauche, ses ascendants marqués */
+.type.modele-fiche { background: var(--accent-clair); box-shadow: inset 3px 0 0 var(--accent); border-radius: 4px; }
+.type.modele-fiche a { color: var(--accent); font-weight: 600; }
+.type.chemin-fiche > a { font-weight: 600; }
 .titre-univers { color: var(--texte); }
 .pli { width: 18px; padding: 0; border: none; background: none; color: var(--discret); }
 .principal-zone { min-width: 0; }

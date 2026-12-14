@@ -1,0 +1,1 @@
+- Modèle de la fiche dans la barre de gauche (demandé par Kothor) : en ouvrant une fiche, l'arbre des modèles se déplie jusqu'à son modèle (ex. Histoire › Conquête ou occupation), qui est surligné ; les sous-sous-modèles (Faction › Organisation spécifique › Parti) apparaissent enfin à gauche.

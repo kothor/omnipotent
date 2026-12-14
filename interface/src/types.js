@@ -22,3 +22,12 @@ export function racines(types) {
     speciaux: tous.filter((t) => t.special != null).sort((a, b) => a.special - b.special),
   };
 }
+
+// Le chemin d'un modèle dans l'arbre, de sa racine jusqu'à lui : ["Événement", "Conquête ou occupation"].
+// Sert à la barre de gauche pour déplier l'arbre jusqu'au modèle de la fiche ouverte. Modèle inconnu : [].
+export function cheminModele(types, code) {
+  const parCode = new Map(types.map((t) => [t.code, t]));
+  const chemin = [];
+  for (let t = parCode.get(code); t && !chemin.includes(t.code); t = parCode.get(t.parent)) chemin.unshift(t.code);
+  return chemin;
+}

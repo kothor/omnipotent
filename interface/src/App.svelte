@@ -1,12 +1,12 @@
 <script>
   import { api } from "./api.js";
-  import { route, aller } from "./route.svelte.js";
+  import { route, aller, ficheOuverte } from "./route.svelte.js";
   import Recherche from "./Recherche.svelte";
   import Liste from "./Liste.svelte";
   import Fiche from "./Fiche.svelte";
   import Nouveau from "./Nouveau.svelte";
   import Modeles from "./Modeles.svelte";
-  import { enfantsParParent, racines } from "./types.js";
+  import { enfantsParParent, racines, cheminModele } from "./types.js";
   import Essais from "./Essais.svelte";
   import Copies from "./Copies.svelte";
   import Pastille from "./Pastille.svelte";
@@ -92,16 +92,31 @@
 
   // arbre des types : racines, puis sous-types ; total = objets du type et de ses sous-types. Les éléments
   // spéciaux (Calendrier, Ligne temporelle, Source) sont à part, sous les univers, même ordre que « Modèles »
+  // (à toute profondeur : Faction › Organisation spécifique › Parti)
   let arbre = $derived.by(() => {
     const enfants = enfantsParParent(types);
     const total = (t) => t.objets + (enfants[t.code] ?? []).reduce((s, e) => s + total(e), 0);
-    const avecTotal = (t) => ({ ...t, total: total(t), enfants: enfants[t.code] ?? [] });
+    const avecTotal = (t) => ({ ...t, total: total(t), enfants: (enfants[t.code] ?? []).map(avecTotal).filter((e) => e.total > 0) });
     const { ordinaires, speciaux } = racines(types);
     return {
       ordinaires: ordinaires.map(avecTotal).filter((t) => t.total > 0),
       speciaux: speciaux.map(avecTotal),  // un élément spécial vide reste visible
     };
   });
+
+  // fiche ouverte : l'arbre se déplie jusqu'à son modèle (ses ascendants sont ouverts), qui est surligné et
+  // amené à la vue. Les plis ouverts ou fermés à la main ne sont pas touchés ensuite.
+  let modeleFiche = $derived(route.page === "objet" ? ficheOuverte.type : null);
+  let cheminFiche = $derived(modeleFiche ? cheminModele(types, modeleFiche) : []);
+  let deplie = "";  // fiche et modèle déjà dépliés : replier à la main tient jusqu'à la fiche suivante
+  $effect(() => {
+    const chemin = cheminFiche, cle = route.param + "|" + chemin.at(-1);
+    if (!chemin.length || cle === deplie) return;
+    deplie = cle;
+    for (const c of chemin.slice(0, -1)) ouverts[c] = true;
+    requestAnimationFrame(() => document.querySelector("aside .modele-fiche")?.scrollIntoView({ block: "nearest" }));
+  });
+  $effect(() => { if (!modeleFiche) deplie = ""; });
 
   $effect(() => {
     if (route.page === "chercher" && route.param) api.chercher(route.param, undefined, univers.choix).then((r) => (resultats = r));
@@ -164,8 +179,14 @@
   <aside>
     <a class="logo" href="#/"><img src="/logo.svg" alt="" />omnipotent</a>
     <nav>
-      {#snippet ligneType(t)}
-        <div class="type">
+      <!-- un modèle et, dépliés, ses sous-modèles (à toute profondeur). Fiche ouverte : son modèle est surligné
+           (« modele-fiche »), ses ascendants marqués (« chemin-fiche »). -->
+      {#snippet ligneType(t, profondeur = 0)}
+        {@const surligne = modeleFiche === t.code}
+        <div class="type" class:sous={profondeur > 0} class:modele-fiche={surligne}
+             class:chemin-fiche={!surligne && cheminFiche.includes(t.code)}
+             style={profondeur > 1 ? `padding-left: ${profondeur * 16}px` : undefined}
+             title={surligne ? "Modèle de la fiche ouverte" : undefined}>
           {#if t.enfants.length}
             <button class="pli" onclick={() => (ouverts[t.code] = !ouverts[t.code])}>{ouverts[t.code] ? "▾" : "▸"}</button>
           {:else}<span class="pli"></span>{/if}
@@ -173,13 +194,7 @@
           <span class="discret">{t.total}</span>
         </div>
         {#if ouverts[t.code]}
-          {#each t.enfants.filter((e) => e.objets) as e (e.code)}
-            <div class="type sous">
-              <span class="pli"></span>
-              <a href={"#/type/" + encodeURIComponent(e.code)} class:actif={route.page === "type" && route.param === e.code}>{e.libelle ?? e.code}</a>
-              <span class="discret">{e.objets}</span>
-            </div>
-          {/each}
+          {#each t.enfants as e (e.code)}{@render ligneType(e, profondeur + 1)}{/each}
         {/if}
       {/snippet}
       {#each arbre.ordinaires as t (t.code)}{@render ligneType(t)}{/each}
