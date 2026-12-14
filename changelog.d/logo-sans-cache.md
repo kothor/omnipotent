@@ -1,1 +1,0 @@
-- Nouveau logo visible tout de suite (demandé par Kothor) : après une mise à jour, le navigateur redemande le logo et la page au lieu de garder l'ancienne version ; plus besoin de Ctrl+F5.
