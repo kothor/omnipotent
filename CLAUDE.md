@@ -87,5 +87,7 @@ python -m omnipotent supprimer-masse --vides --appliquer
 Façon de faire : lancer l'aperçu, lire le résumé (ouvrir le journal seulement en cas de doute), relancer avec
 `--appliquer`, puis `presence` et `envoyer "…" --auteur Claude` (`--massif` au-delà de 500 fiches). Les noms
 de types de lien : `types-relation` ; d'axes et termes : `termes` (les axes), `termes AXE` ; nouvel axe ou terme :
-`nouveau-terme AXE TERME [--nouvel-axe LIBELLÉ] [--parent TERME] [--definition TEXTE]`. Un cas que ces commandes ne couvrent pas :
+`nouveau-terme AXE TERME [--nouvel-axe LIBELLÉ] [--parent TERME] [--definition TEXTE]`. Renommer ou déplacer un terme (les fiches le gardent) :
+`terme AXE TERME [--renommer X] [--parent TERME|racine] [--definition TEXTE]` ; ligne temporelle d'un univers :
+`ligne UNIVERS --parente LIGNE --divergence DATE` (`--aucune` : plus de parente). Un cas que ces commandes ne couvrent pas :
 script avec `Edition` (jamais de SQL brut), et penser à proposer une nouvelle commande.

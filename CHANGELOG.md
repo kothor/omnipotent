@@ -1,6 +1,9 @@
 # Journal des changements
 
 ## v0.0.2 (en cours)
+- Univers et lignes temporelles réglables (demandé par Kothor) : nouvelles commandes `terme` (renommer un terme de classement ou le ranger ailleurs, sans toucher aux fiches) et `ligne` (dire de quelle ligne part un univers et à quelle date). Les fiches classées « Passe la divergence » (faits géophysiques, échéances fixées comme les JO) apparaissent aussi dans les lignes qui ont divergé avant elles.
+- Jeux de données joints aux sources (demandé par Kothor) : un fichier de données (CSV, TSV, TAB : Archigos, Correlates of War…) peut être joint à sa fiche Source ; une citation de cette source désigne une ligne (« obsid=TUN-2011-2 », « ligne 12 ») et un clic ouvre le fichier en tableau, la ligne surlignée.
+- Fusionner des fiches en double (demandé par Kothor) : nouvelle commande « fusionner » ; la fiche gardée reçoit les autres noms, la note, les liens et les sources de son double, qui part à la corbeille (restaurable).
 - Corriger une citation (demandé par Kothor) : nouvelle commande `citation FICHE N` pour changer le commentaire, la localisation, l'extrait ou la traduction d'une source déjà citée sur une fiche, avec historique. Sert à recopier le détail des sources perdu à l'import Notion (sections lues, adresses secondaires).
 - Fondre des modèles (demandé par Kothor) : nouvelle commande « fondre-modeles » pour regrouper des modèles très proches (ex. « Bataille ou opération » et « Conquête ou occupation ») en un seul ; chaque fiche garde le nom de son ancien modèle dans le classement « Sorte », pour le retrouver avec un seul filtre.
 - Page d'accueil remplie (demandé par Kothor) : « Derniers changements » montre les fiches modifiées récemment, regroupées par jour, avec qui les a changées (toi sur le PC ou Claude depuis le cloud) et ce qui a changé ; des boutons choisissent l'auteur. « Fiches ouvertes récemment » redonne en un clic les dernières fiches que tu as ouvertes.
