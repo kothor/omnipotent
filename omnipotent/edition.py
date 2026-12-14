@@ -91,6 +91,10 @@ def _sous_types(cx: sqlite3.Connection, type_id: str) -> list[str]:
 
 SANS_UNIVERS = "(sans univers)"
 NATURES_CHAMP = ("texte", "nombre", "date", "booléen")
+# statut canonique d'une fiche : réel (arrivé dans notre monde), canon (inventé, vrai dans son univers),
+# hypothèse (canon incertain), prédiction
+STATUTS = ("réel", "canon", "hypothèse", "prédiction")
+ETATS = ("brouillon", "à relire", "validée")
 NATURE_BOOLEEN = "booléen"  # case à cocher : valeur « oui », ou pas de valeur
 # rôles temporels d'un type de lien (colonne type_relation.role_temps, voir migrations/0005_role_temps.sql)
 ROLES_TEMPS = ("debut", "fin", "lieu", "lieu-debut", "lieu-fin")
@@ -761,13 +765,14 @@ def fiche(cx: sqlite3.Connection, o: str, limite_relations: int | None = 50, ent
                   "commentaire": r["commentaire"], "role": r["role"], "rang": r["rang"]}
                  for r in cx.execute("SELECT * FROM citation WHERE cible_table='objet' AND cible_id=? "
                                      "ORDER BY rang IS NULL, rang, id", (o,))]
-    jeux: dict[str, str | None] = {}
+    jeux: dict[tuple, str | None] = {}
     for c in citations:  # source avec un jeu de données joint, et repère de ligne : lien vers la ligne
         if tableaux.est_repere(c["localisation"]):
-            if c["source_id"] not in jeux:
-                jeux[c["source_id"]] = jeu_de_donnees(cx, c["source_id"])
-            if jeux[c["source_id"]]:
-                c["tableau"] = jeux[c["source_id"]]
+            k = (c["source_id"], tableaux.separer(c["localisation"])[0])
+            if k not in jeux:
+                jeux[k] = jeu_de_donnees(cx, *k)
+            if jeux[k]:
+                c["tableau"] = jeux[k]
     historique = [{"le": r["le"], "auteur": r["auteur"], "action": r["action"],
                    "resume": resumer_changement(cx, r["action"], r["avant"], r["apres"], r["auteur"])}
                   for r in cx.execute("SELECT le, auteur, action, avant, apres FROM historique WHERE table_nom='objet' "
@@ -811,12 +816,19 @@ def fichiers_joints(cx: sqlite3.Connection, o: str, note: str = "") -> list[dict
     return res
 
 
-def jeu_de_donnees(cx: sqlite3.Connection, source: str) -> str | None:
-    """Le chemin du jeu de données joint à une source (le plus récent s'il y en a plusieurs), ou None."""
-    for (chemin,) in cx.execute("SELECT chemin FROM piece_jointe WHERE objet_id=? ORDER BY id DESC", (source,)):
-        if tableaux.est_tableau(chemin):
-            return chemin
-    return None
+def jeux_de_donnees(cx: sqlite3.Connection, source: str) -> list[tuple[str, str | None]]:
+    """(chemin, légende) des jeux de données joints à une source, le plus récent d'abord."""
+    return [(r[0], r[1]) for r in cx.execute("SELECT chemin, legende FROM piece_jointe WHERE objet_id=? "
+                                             "ORDER BY id DESC", (source,)) if tableaux.est_tableau(r[0])]
+
+
+def jeu_de_donnees(cx: sqlite3.Connection, source: str, fichier: str | None = None) -> str | None:
+    """Le chemin du jeu de données joint à une source : celui dont la légende est ``fichier`` (majuscules
+    indifférentes), sinon le plus récent ; None s'il n'y en a pas (ou pas de ce nom)."""
+    jeux = jeux_de_donnees(cx, source)
+    if fichier:
+        return next((c for c, leg in jeux if (leg or "").strip().lower() == fichier.strip().lower()), None)
+    return jeux[0][0] if jeux else None
 
 
 def fiches_du_fichier(cx: sqlite3.Connection, chemin: str) -> list[dict]:
@@ -1229,6 +1241,8 @@ class Edition:
                 "champs": f["champs"], "classements": f["classements"], "note": f["note"],
                 "relations": self._liens_sortants(o),
                 "citations": [[c["source_id"], c["localisation"]] for c in f["citations"]]}
+        if f["statut_canonique"] != "réel":  # seulement s'il change : les photos des fiches réelles restent
+            etat["statut"] = f["statut_canonique"]
         if f["fichiers"]:  # seulement s'il y en a : les photos des autres fiches ne changent pas
             etat["fichiers"] = [[x["chemin"], x["legende"]] for x in f["fichiers"]]
         encart_ = modeles.encart_propre(self.cx, o)  # fiche d'un type : l'encart de son modèle, s'il en a un
@@ -1487,7 +1501,10 @@ class Edition:
                  note: str | None = None, ajout_note: str | None = None, champs: dict[str, str] | None = None,
                  retirer_champs: list[str] = (), classer: list[str] = (), declasser: list[str] = (),
                  etat: str | None = None, type_code: str | None = None, sources: list[str] = (),
-                 extrait: str | None = None, creer_champ: bool = False) -> str:
+                 extrait: str | None = None, creer_champ: bool = False, statut: str | None = None) -> str:
+        if statut is not None and statut not in STATUTS:
+            raise ErreurEdition(f"statut inconnu : « {statut} » (au choix : {', '.join(STATUTS)})")
+
         def faire() -> str:
             o = resoudre(self.cx, ref)
             self._pas_supprime(o)
@@ -1535,6 +1552,8 @@ class Edition:
                     raise ErreurEdition(f"la fiche n'est pas classée « {t} »")
             if etat:
                 cx.execute("UPDATE objet SET etat_redaction=? WHERE id=?", (etat, o))
+            if statut:
+                cx.execute("UPDATE objet SET statut_canonique=? WHERE id=?", (statut, o))
             self._citer("objet", o, list(sources), extrait)
             apres = self._etat(o)
             if apres == avant:

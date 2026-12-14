@@ -436,6 +436,7 @@ def _commandes_edition(sous) -> None:
     c.add_argument("--ajout-note", help="ajoute un paragraphe à la fin de la note")
     c.add_argument("--retirer-champ", action="append", default=[])
     c.add_argument("--declasser", action="append", default=[], metavar="AXE:TERME")
+    c.add_argument("--statut", choices=ed.STATUTS, help="statut canonique (réel, canon, hypothèse, prédiction)")
     contenu(c)
     _options_masse(c)
     c = ajouter("citation", "changer une citation d'une fiche (localisation, extrait, traduction, commentaire)")
@@ -643,6 +644,8 @@ def _commandes_masse(sous) -> None:
     c.add_argument("--correspondances", metavar="FICHIER",
                    help="« fiche<TAB>repère » par ligne, utilisé avant l'extrait")
     c.add_argument("--remplacer", action="store_true", help="changer aussi les citations qui ont déjà un repère")
+    c.add_argument("--fichier", metavar="LEGENDE",
+                   help="plusieurs jeux joints à la source : lequel (sa légende) ; le repère commence par [LEGENDE]")
 
 
 def _masse(a) -> int:
@@ -662,7 +665,7 @@ def _masse(a) -> int:
                 raise ed.ErreurEdition(f"{nom} se donne pour une seule fiche (nommer la fiche) ; pour filtrer "
                                        "les fiches par leur nom : --nom-contient")
         b = masse.modifier(e, f, a.classer, a.declasser, a.etat, a.nouveau_type, _champs(a), a.retirer_champ,
-                           a.ajout_note, a.sources, a.extrait, a.creer_champ, a.appliquer)
+                           a.ajout_note, a.sources, a.extrait, a.creer_champ, a.statut, a.appliquer)
     elif a.commande == "supprimer":
         b = masse.supprimer(e, f, a.appliquer)
     elif a.commande == "retyper-liens":
@@ -683,7 +686,7 @@ def _masse(a) -> int:
         f = _filtre_de(a)
         b = masse.pointer_citations(e, a.source, [Path(a.donnees) / fichiers.DOSSIER], a.colonne, a.cle, a.dates,
                                     a.repli, masse.lire_correspondances(a.correspondances)
-                                    if a.correspondances else None, a.remplacer, f, a.appliquer)
+                                    if a.correspondances else None, a.remplacer, f, a.appliquer, a.fichier)
     elif a.commande == "fondre-modeles":
         b = masse.fondre_modeles(e, a.anciens, a.dans, a.sous, a.axe, a.forcer, a.appliquer)
     else:
@@ -907,7 +910,7 @@ def _edition(a) -> int:
             o = e.modifier(a.objet, nom=a.nom, alias=a.alias, retirer_alias=a.retirer_alias, note=_note(a),
                            ajout_note=a.ajout_note, champs=_champs(a), retirer_champs=a.retirer_champ,
                            classer=a.classer, declasser=a.declasser, etat=a.etat, type_code=a.nouveau_type,
-                           sources=a.sources, extrait=a.extrait, creer_champ=a.creer_champ)
+                           sources=a.sources, extrait=a.extrait, creer_champ=a.creer_champ, statut=a.statut)
             texte = f"Modifié : {o}"
         elif a.commande == "titrer-sources":
             sortie = e.titrer_sources(a.appliquer)

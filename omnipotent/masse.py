@@ -3,7 +3,7 @@
 Elles remplacent les petits scripts écrits à la main pour chaque correction de données :
 
 - ``modifier``          les changements de ``modifier`` (classer, déclasser ou remplacer un classement, état,
-                        type, champs, ajout à la note, sources) sur toutes les fiches d'un filtre ;
+                        statut canonique, type, champs, ajout à la note, sources) sur toutes les fiches d'un filtre ;
 - ``retyper_liens``     changer le type de tous les liens d'un type (en gardant dates et sources) ;
 - ``dedoublonner``      fondre les liens en double (même type, mêmes fiches) ou retirer ceux d'un type
                         quand un autre lien relie déjà les mêmes fiches ;
@@ -284,7 +284,8 @@ def _executer(e: Edition, appliquer: bool, travail) -> None:
 def modifier(e: Edition, filtre: Filtre | None = None, classer: list[str] = (), declasser: list[str] = (),
              etat: str | None = None, type_code: str | None = None, champs: dict[str, str] | None = None,
              retirer_champs: list[str] = (), ajout_note: str | None = None, sources: list[str] = (),
-             extrait: str | None = None, creer_champ: bool = False, appliquer: bool = False) -> Bilan:
+             extrait: str | None = None, creer_champ: bool = False, statut: str | None = None,
+             appliquer: bool = False) -> Bilan:
     """``modifier`` sur toutes les fiches du filtre (les mêmes changements que pour une fiche, sauf le nom, les
     autres noms et la note entière, propres à chaque fiche).
 
@@ -294,9 +295,14 @@ def modifier(e: Edition, filtre: Filtre | None = None, classer: list[str] = (), 
     critère de filtre, il faut un ``declasser`` : les fiches visées sont alors celles qui ont ce classement.
     Une fiche que son modèle refuse (classement interdit, limite « au plus N »…) est sautée et comptée."""
     cx, filtre, champs = e.cx, filtre or Filtre(), champs or {}
-    if not (classer or declasser or etat or type_code or champs or retirer_champs or ajout_note or sources):
-        raise ErreurEdition("rien à modifier : --classer, --declasser, --etat, --nouveau-type, --champ, "
+    from omnipotent.edition import ETATS, STATUTS
+    if not (classer or declasser or etat or statut or type_code or champs or retirer_champs or ajout_note or sources):
+        raise ErreurEdition("rien à modifier : --classer, --declasser, --etat, --statut, --nouveau-type, --champ, "
                             "--retirer-champ, --ajout-note ou --source")
+    if statut and statut not in STATUTS:
+        raise ErreurEdition(f"statut inconnu : « {statut} » (au choix : {', '.join(STATUTS)})")
+    if etat and etat not in ETATS:
+        raise ErreurEdition(f"état inconnu : « {etat} » (au choix : {', '.join(ETATS)})")
     if filtre.vide() and not declasser:
         raise ErreurEdition("donner au moins un critère (--type, --classe, --nom-contient, --ids, --vides…) "
                             "ou un --declasser : on ne modifie pas toute la base")
@@ -310,7 +316,8 @@ def modifier(e: Edition, filtre: Filtre | None = None, classer: list[str] = (), 
     quoi = [f"« {r} » → « {n} »" for (r, _), (n, _) in zip(termes_retires, termes_ajoutes)] \
         + [f"retirer « {r} »" for r, _ in termes_retires[len(termes_ajoutes):]] \
         + [f"classer « {n} »" for n, _ in termes_ajoutes[len(termes_retires):]] \
-        + ([f"état « {etat} »"] if etat else []) + ([f"type « {type_code} »"] if type_code else []) \
+        + ([f"état « {etat} »"] if etat else []) + ([f"statut « {statut} »"] if statut else []) \
+        + ([f"type « {type_code} »"] if type_code else []) \
         + [f"{c} = {v}" for c, v in champs.items()] + [f"retirer le champ {c}" for c in retirer_champs] \
         + (["note complétée"] if ajout_note else []) + ([f"{len(sources)} source(s)"] if sources else [])
     b = Bilan("modifier", ", ".join(quoi) + (f" ({filtre.texte()})" if not filtre.vide() else ""), appliquer)
@@ -356,9 +363,15 @@ def modifier(e: Edition, filtre: Filtre | None = None, classer: list[str] = (), 
                 continue
             if cx.execute("DELETE FROM valeur WHERE objet_id=? AND champ_id=?", (o, champ["id"])).rowcount:
                 faits.append(f"retiré le champ {code}")
-        if etat and cx.execute("UPDATE objet SET etat_redaction=? WHERE id=? AND etat_redaction IS NOT ?",
-                               (etat, o, etat)).rowcount:
-            faits.append(f"état « {etat} »")
+        if etat or statut:
+            avant_e, avant_s = cx.execute("SELECT etat_redaction, statut_canonique FROM objet WHERE id=?",
+                                          (o,)).fetchone()
+            if etat and etat != avant_e:
+                cx.execute("UPDATE objet SET etat_redaction=? WHERE id=?", (etat, o))
+                faits.append(f"état « {avant_e} » → « {etat} »")
+            if statut and statut != avant_s:
+                cx.execute("UPDATE objet SET statut_canonique=? WHERE id=?", (statut, o))
+                faits.append(f"statut « {avant_s} » → « {statut} »")
         if ajout_note:
             ancien = cx.execute("SELECT markdown FROM note WHERE objet_id=?", (o,)).fetchone()
             base = ancien[0] if ancien else ""
@@ -960,7 +973,7 @@ def lire_correspondances(chemin: str | Path) -> dict[str, str]:
 def pointer_citations(e: Edition, source: str, dossiers: list[Path], colonne: str | None = None,
                       cle: str | None = None, dates: list[str] = (), repli: str | None = None,
                       correspondances: dict[str, str] | None = None, remplacer: bool = False,
-                      filtre: Filtre | None = None, appliquer: bool = False) -> Bilan:
+                      filtre: Filtre | None = None, appliquer: bool = False, fichier: str | None = None) -> Bilan:
     """Donne à chaque citation de ``source`` le repère de sa ligne dans le jeu de données joint à la source
     (``tableaux.py``) : « ``cle``=valeur » de la ligne trouvée.
 
@@ -970,20 +983,27 @@ def pointer_citations(e: Edition, source: str, dossiers: list[Path], colonne: st
     colonne ``repli`` (ex. le même dirigeant pour plusieurs mandats), le repère est « ``repli``=valeur ».
     ``correspondances`` (fiche → repère) passe avant l'extrait : cas réglés ailleurs (journaux d'un chantier).
     Une citation qui a déjà un repère n'est changée qu'avec ``remplacer`` ; une ligne introuvable ou ambiguë est
-    sautée (raison au journal), rien n'est deviné."""
+    sautée (raison au journal), rien n'est deviné. Plusieurs jeux joints à la source : ``fichier`` (sa légende)
+    dit lequel, et le repère commence par ``[légende]``."""
     from omnipotent import tableaux
-    from omnipotent.edition import _date_effective, jeu_de_donnees
+    from omnipotent.edition import _date_effective, jeu_de_donnees, jeux_de_donnees
     from omnipotent.fichiers import trouver
 
     cx, filtre = e.cx, filtre or Filtre()
     sid = resoudre(cx, source)
-    chemin = jeu_de_donnees(cx, sid)
+    chemin = jeu_de_donnees(cx, sid, fichier)
     if not chemin:
-        raise ErreurEdition(f"« {nom_principal(cx, sid)} » n'a pas de jeu de données joint (commande « joindre »)")
-    fichier = trouver(dossiers, chemin)
-    if fichier is None:
+        raise ErreurEdition(f"« {nom_principal(cx, sid)} » n'a pas de jeu de données joint "
+                            + (f"de légende « {fichier} »" if fichier else "(commande « joindre »)"))
+    if not fichier and len(jeux_de_donnees(cx, sid)) > 1:
+        raise ErreurEdition(f"« {nom_principal(cx, sid)} » a plusieurs jeux de données joints : dire lequel avec "
+                            "--fichier (sa légende : " + ", ".join(leg or c for c, leg in jeux_de_donnees(cx, sid))
+                            + ")")
+    prefixe = f"[{fichier.strip()}] " if fichier else ""
+    disque = trouver(dossiers, chemin)
+    if disque is None:
         raise ErreurEdition(f"fichier {chemin} introuvable dans les données (pas encore récupéré ?)")
-    entete, lignes = tableaux.lire(fichier)
+    entete, lignes = tableaux.lire(disque)
     index = {c.strip().lower(): i for i, c in reversed(list(enumerate(entete)))}
 
     def col(nom: str | None) -> int | None:
@@ -1017,11 +1037,14 @@ def pointer_citations(e: Edition, source: str, dossiers: list[Path], colonne: st
 
     def trouver_repere(o: str, extrait: str | None) -> tuple[str | None, str]:
         if o in corr:
+            nomme, rep = tableaux.separer(corr[o])
+            if nomme and (not fichier or nomme.lower() != fichier.strip().lower()):
+                return None, f"correspondance pour un autre fichier ({nomme})"
             try:
-                n = tableaux.trouver(entete, lignes, corr[o])
+                n = tableaux.trouver(entete, lignes, rep)
             except tableaux.ErreurTableau as err:
                 return None, f"correspondance illisible : {err}"
-            return (corr[o], "") if n else (None, f"correspondance « {corr[o]} » : aucune ligne")
+            return (rep, "") if n else (None, f"correspondance « {rep} » : aucune ligne")
         if i_col is None:
             return None, "pas dans les correspondances"
         textes = _GUILLEMETS.findall(extrait or "") or ([extrait.strip()] if (extrait or "").strip() else [])
@@ -1053,6 +1076,7 @@ def pointer_citations(e: Edition, source: str, dossiers: list[Path], colonne: st
             if repere is None:
                 b.refuser(cx, o, raison)
                 continue
+            repere = prefixe + repere
             if repere == loc:
                 continue
             fiches.toucher(o)

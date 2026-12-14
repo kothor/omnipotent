@@ -65,14 +65,14 @@ sautée et comptée « Sautés »).
 
 | Commande | Ce qu'elle fait |
 |---|---|
-| `modifier <filtre> [--classer X] [--declasser X] [--etat E] [--nouveau-type T] [--champ C=V] [--retirer-champ C] [--ajout-note N] [--source S]` | les changements de `modifier` sur toutes les fiches du filtre (sans fiche nommée) ; `--declasser A --classer B` : B remplace A (dates gardées, pas de doublon) ; sans critère, `--declasser A` vise les fiches classées A ; une fiche sans A ou déjà à jour ne compte pas |
+| `modifier <filtre> [--classer X] [--declasser X] [--etat E] [--statut S] [--nouveau-type T] [--champ C=V] [--retirer-champ C] [--ajout-note N] [--source S]` | les changements de `modifier` sur toutes les fiches du filtre (sans fiche nommée) ; `--declasser A --classer B` : B remplace A (dates gardées, pas de doublon) ; sans critère, `--declasser A` vise les fiches classées A ; une fiche sans A ou déjà à jour ne compte pas |
 | `retyper-liens ANCIEN NOUVEAU` | tous les liens d'un type prennent un autre type ; `~code` : aussi retournés ; fondu si déjà présent |
 | `dedoublonner-liens [TYPE]` | fond les liens identiques en double (sources et dates reportées sur le lien gardé) |
 | `dedoublonner-liens TYPE --si AUTRE` | retire les liens TYPE quand AUTRE relie déjà les mêmes fiches (`~AUTRE` : dans l'autre sens ; répétable) |
 | `supprimer <filtre>` | met à la corbeille (restaurable) ; au moins un critère obligatoire |
 | `renommer-type-lien CODE --libelle X --inverse Y` | change les noms d'un type de lien (catalogue seul) |
 | `fondre-modeles M1 M2… --dans CIBLE [--sous PARENT]` | fond des modèles en un (créé au besoin) ; chaque fiche reçoit `sorte:<son ancien modèle>` ; règles communes reprises, règle perdue = refus sans `--forcer` |
-| `pointer-citations SOURCE --colonne C --cle K [--date D] [--repli R] [--correspondances F]` | donne aux citations d'une source le repère de leur ligne dans le jeu de données joint (`K=valeur`) : extrait (passages « ») cherché dans C ; plusieurs lignes : date de la fiche dans D, sinon même valeur de R ; ambigu = sauté |
+| `pointer-citations SOURCE --colonne C --cle K [--date D] [--repli R] [--correspondances F] [--fichier LEGENDE]` | donne aux citations d'une source le repère de leur ligne dans le jeu de données joint (`K=valeur`) : extrait (passages « ») cherché dans C ; plusieurs lignes : date de la fiche dans D, sinon même valeur de R ; ambigu = sauté ; plusieurs jeux joints : `--fichier` dit lequel (repère `[LEGENDE] K=valeur`) |
 | `fusionner GARDEE FONDUE…` ou `--paires FICHIER` | fond des fiches en double : la gardée garde titre, type et valeurs, reçoit les autres noms (alias), la note (« Note de la fiche fondue »), champs et classements manquants, sources, fichiers et liens ; la fondue va à la corbeille ; paire refusée par le modèle (ex. 2 apparitions) = sautée : fondre d'abord les événements liés |
 
 Filtre commun (critères cumulés ; pour les liens, il porte sur la fiche qui porte le lien) : `--type CODE`

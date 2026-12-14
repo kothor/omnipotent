@@ -121,6 +121,7 @@ class Modification(BaseModel):
     sources: list[str] = []
     extrait: str | None = None
     creer_champ: bool = False
+    statut: str | None = None  # statut canonique : réel, canon, hypothèse, prédiction
 
 
 class Lien(BaseModel):
@@ -536,7 +537,8 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
         o = ecrire(lambda e: e.modifier(
             ref, nom=d.nom, alias=d.alias, retirer_alias=d.retirer_alias, note=d.note, ajout_note=d.ajout_note,
             champs=d.champs, retirer_champs=d.retirer_champs, classer=d.classer, declasser=d.declasser,
-            etat=d.etat, type_code=d.type, sources=d.sources, extrait=d.extrait, creer_champ=d.creer_champ))
+            etat=d.etat, type_code=d.type, sources=d.sources, extrait=d.extrait, creer_champ=d.creer_champ,
+            statut=d.statut))
         return {"id": o}
 
     @app.post("/api/objets/{ref}/enregistrer")
