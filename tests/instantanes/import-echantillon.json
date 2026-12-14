@@ -10,15 +10,15 @@
   "sources_retirees": 0
  },
  "comptes": {
-  "objet": 236,
-  "nom": 236,
+  "objet": 237,
+  "nom": 237,
   "note": 100,
   "valeur": 132,
   "classement": 10,
   "relation": 365,
   "citation": 252,
   "terme": 9,
-  "type": 22,
+  "type": 23,
   "champ": 4,
   "type_relation": 25,
   "historique": 100
@@ -40,6 +40,7 @@
   "Relation entre personnages",
   "Région",
   "Source",
+  "Théorie politique",
   "Ticket",
   "Type",
   "Événement",
