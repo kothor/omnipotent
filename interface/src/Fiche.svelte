@@ -1,7 +1,7 @@
 <script>
   import { marked } from "marked";
   import { api } from "./api.js";
-  import { aller } from "./route.svelte.js";
+  import { aller, ficheOuverte } from "./route.svelte.js";
   import Recherche from "./Recherche.svelte";
   import Pastille from "./Pastille.svelte";
   import { typesCibles, nouveauLien } from "./liens.js";
@@ -76,7 +76,9 @@
   async function charger() {
     try { f = await api.fiche(id, tout); erreur = ""; historique = null; }
     catch (e) { erreur = e.message; f = null; }
+    ficheOuverte.type = f?.type ?? null;  // la barre de gauche déplie l'arbre jusqu'à ce modèle
   }
+  $effect(() => () => (ficheOuverte.type = null));  // fiche fermée : plus rien de surligné
   $effect(() => { id; edition = false; tout = false; message = ""; confirmerSuppression = false; charger(); });
 
   // Les liens des notes importées pointent vers les pages Notion : on les ouvre dans omnipotent
