@@ -308,3 +308,10 @@ aside .separateur { margin: 8px 0 6px; border-top: 1px solid var(--bord); }
 .ecarts-titre { color: var(--erreur); font-weight: 600; margin-bottom: 4px; }
 .ecarts-modele ul { margin: 0; padding-left: 20px; }
 .ecarts-modele li { margin: 2px 0; }
+/* modèles : changements en attente d'« Enregistrer » */
+.ligne-propriete.en-attente { background: var(--accent-clair); box-shadow: inset 3px 0 0 var(--accent); }
+.ligne-propriete.en-attente .origine { color: var(--accent); }
+aside.encart-modele.en-attente { border-style: dashed; border-color: var(--accent); }
+.marque-attente { font-size: 0.75em; font-weight: normal; color: var(--accent); margin-left: 6px; }
+.barre-modele.a-enregistrer { border-top-color: var(--accent); box-shadow: 0 -2px 10px rgba(0,0,0,.12); }
+.barre-modele .discret.erreur { color: var(--erreur); }

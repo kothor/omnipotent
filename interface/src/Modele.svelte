@@ -1,17 +1,23 @@
 <script>
   // Un modèle : ce qu'il demande à ses fiches, en trois blocs (obligatoire, facultatif, interdit). Une propriété
-  // est un classement (Univers…), un champ (début…) ou un lien. Ce qui vient du modèle parent est en gris ; un
-  // clic sur une autre règle la change pour ce modèle (et ses sous-modèles), tout de suite. Seules les propriétés
+  // est un classement (Univers…), un champ (début…) ou un lien. Ce qui vient du modèle parent est en gris ;
+  // glisser une ligne dans un autre bloc change sa règle pour ce modèle (et ses sous-modèles). Comme pour les
+  // fiches, chaque changement (règles, encart) reste EN ATTENTE, marqué, jusqu'à « Enregistrer » dans la barre du
+  // bas, qui envoie tout d'un bloc (une ligne d'historique) ; « Annuler » oublie tout. Seules les propriétés
   // que des fiches ont, ou qui ont une règle, sont montrées ; « + Ajouter une propriété » cherche les autres.
   // La colonne « Encart » range une propriété dans l'encart des fiches (à droite, dans l'ordre choisi en glissant
   // les lignes) ; ce qui n'y est pas va dans le corps de la page. Un sous-modèle prend l'encart de son parent
   // tant qu'on ne change pas le sien.
   import { api } from "./api.js";
-  import { CHOIX, blocs, aAjouter, deposable, dansEncart, basculerEncart, deplacerEncart, lignesAEnvoyer,
-    basculerDetail, detailsOrdonnes, lireLimite, lireMinimum, limiteGrise } from "./modeles.js";
+  import { CHOIX, blocs, aAjouter, deposable, dansEncart, basculerEncart, deplacerEncart, attenteVide,
+    appliquerAttente, noterRegle, noterEncart, noterLimite, noterMinimum, nombreEnAttente, resumeAttente,
+    corpsEnregistrement, basculerDetail, detailsOrdonnes, lireLimite, lireMinimum, limiteGrise } from "./modeles.js";
+  import { garder } from "./route.svelte.js";
 
   let { type } = $props();
-  let m = $state(null);
+  let m = $state(null);           // le modèle tel qu'enregistré
+  let attente = $state(attenteVide()); // changements pas encore enregistrés
+  let message = $state("");
   let erreur = $state("");
   let envoi = $state(false);
   let ajout = $state(null);      // texte cherché dans « Ajouter une propriété » (null : fermé)
@@ -40,52 +46,72 @@
     interdit: "Aucune fiche ne doit l'avoir : refusé à l'enregistrement.",
   };
   const AUTRES = { obligatoire: "obligatoires", facultatif: "facultatives", interdit: "interdites" };
-  const encart = $derived(m?.encart?.lignes ?? []);
-  const groupes = $derived(m ? blocs(m.liens, [...ajoutees, ...encart.map((l) => l.cle)]) : null);
+  const vue = $derived(appliquerAttente(m, attente));  // ce que l'écran montre : l'enregistré + l'attente
+  const nAttente = $derived(nombreEnAttente(attente));
+  const encart = $derived(vue?.encart?.lignes ?? []);
+  const groupes = $derived(vue ? blocs(vue.liens, [...ajoutees, ...encart.map((l) => l.cle)]) : null);
   // début et fin sont montrés par la ligne calculée « Dates » quand elle est dans l'encart (comme sur la fiche)
   // et un lien calculé (« Lieu de naissance ») par la ligne qui le montre déjà (« Naissance » : date et lieu)
   const couvreur = (p) => (["champ:début", "champ:fin"].includes(p.lien) && dansEncart(encart, "sorte:periode") >= 0
-    ? "Dates" : m?.encart?.couverts?.[p.lien] ?? null);
+    ? "Dates" : vue?.encart?.couverts?.[p.lien] ?? null);
   const couvert = (p) => !!couvreur(p);
-  const calculees = $derived((m?.encart?.calculees ?? []).filter((c) => dansEncart(encart, c.cle) < 0));
-  const candidates = $derived(m && ajout !== null ? aAjouter(m.liens, ajoutees, ajout) : []);
+  const calculees = $derived((vue?.encart?.calculees ?? []).filter((c) => dansEncart(encart, c.cle) < 0));
+  const candidates = $derived(vue && ajout !== null ? aAjouter(vue.liens, ajoutees, ajout) : []);
   const nombre = (n) => n.toLocaleString("fr");
   const chemin = $derived(m ? [...(m.ascendance_libelles ?? m.ascendance)].reverse() : []);
 
-  async function regler(p, regle) {
-    envoi = true; erreur = "";
+  // Changer une règle ou l'encart : noté en attente, rien n'est envoyé (aucune attente, aucun recalcul).
+  function regler(p, regle) {
+    attente = noterRegle(attente, p, regle);
+    // une propriété interdite ne peut pas rester dans l'encart : elle en sort aussi (en attente)
+    if (regle === "interdit" && dansEncart(encart, p.lien) >= 0) reglerEncart(encart.filter((l) => l.cle !== p.lien));
+    delete ouverts[p.lien];
+    message = "";
+  }
+
+  function reglerEncart(lignes) {
+    attente = noterEncart(attente, m.encart, lignes);
+    message = "";
+  }
+
+  // « Enregistrer » : tout d'un bloc ; le modèle revient recalculé (fiches en défaut comprises).
+  async function enregistrer() {
+    if (!nAttente || envoi) return;
+    envoi = true; erreur = ""; message = "";
     try {
-      m = await api.reglerModele(type, { [p.lien]: regle });
-      ouverts = {};
+      m = await api.enregistrerModele(type, corpsEnregistrement(attente));
+      attente = attenteVide();
+      ouverts = {}; deplie = null;
+      message = "Modèle enregistré.";
       window.dispatchEvent(new Event("omnipotent:change"));
     } catch (e) { erreur = e.message; }
     envoi = false;
   }
 
+  function annuler() {
+    attente = attenteVide();
+    ajoutees = []; renomme = -1; deplie = null; erreur = ""; message = "";
+  }
+
   // Colonne « Au plus » : combien de fois une fiche peut avoir la propriété (vide : pas de limite propre).
-  // Sous le minimum (-1 pour une facultative), ou vide : infini.
-  async function limiter(p, champ) {
+  // Sous le minimum (-1 pour une facultative), ou vide : infini. En attente, comme le reste.
+  function limiter(p, champ) {
     const lu = lireLimite(champ.value, p.maximum_impose, p.minimum ?? 0);
     if (lu.erreur) { erreur = `« ${p.libelle} » : ${lu.erreur}`; champ.value = p.maximum_propre ?? ""; return; }
+    erreur = "";
     champ.value = lu.limite ?? "";
     if (lu.limite === (p.maximum_propre ?? null)) return;
-    await envoyerBornes({ limites: { [p.lien]: lu.limite } }, () => (champ.value = p.maximum_propre ?? ""));
+    attente = noterLimite(attente, p, lu.limite);
+    message = "";
   }
   // Colonne « Au moins » : 0 rend la propriété facultative, 1 obligatoire, 2 ou plus obligatoire « au moins N ».
-  async function minimiser(p, champ) {
+  function minimiser(p, champ) {
     const lu = lireMinimum(champ.value, p.minimum_impose ?? 0);
     if (lu.erreur) { erreur = `« ${p.libelle} » : ${lu.erreur}`; champ.value = p.minimum ?? 0; return; }
+    erreur = "";
     if (lu.minimum === null ? !p.minimum_propre : lu.minimum === p.minimum) { champ.value = p.minimum ?? 0; return; }
-    await envoyerBornes({ minimums: { [p.lien]: lu.minimum } }, () => (champ.value = p.minimum ?? 0));
-  }
-  async function envoyerBornes(corps, annuler) {
-    envoi = true; erreur = "";
-    try {
-      m = await api.limiterModele(type, corps);
-      ouverts = {};
-      window.dispatchEvent(new Event("omnipotent:change"));
-    } catch (e) { erreur = e.message; annuler(); }
-    envoi = false;
+    attente = noterMinimum(attente, p, lu.minimum);
+    message = "";
   }
   function titreMinimum(p) {
     const base = "Au moins combien de fois chaque fiche doit l'avoir : 0 = facultative, 1 = obligatoire, 2 ou plus.";
@@ -100,26 +126,45 @@
     return base;
   }
 
-  async function reglerEncart(lignes) {
-    envoi = true; erreur = "";
-    try {
-      m = await api.encartModele(type, lignes === null ? null : lignesAEnvoyer(lignes));
-      window.dispatchEvent(new Event("omnipotent:change"));
-    } catch (e) { erreur = e.message; }
-    envoi = false;
-  }
+  // Quitter le modèle (autre modèle, autre page, fermer l'onglet) avec des changements pas enregistrés : on
+  // demande d'abord.
+  const DEPART = "Des changements de ce modèle ne sont pas enregistrés. Les abandonner ?";
+  $effect(() => {
+    if (!nAttente) return;
+    const avantFermeture = (e) => { e.preventDefault(); e.returnValue = DEPART; };
+    window.addEventListener("beforeunload", avantFermeture);
+    const lacher = garder(() => confirm(DEPART));
+    return () => { window.removeEventListener("beforeunload", avantFermeture); lacher(); };
+  });
 
+  // Déplier une ligne de lien : ce qu'elle montre de chaque fiche liée. Les propriétés proposées viennent du
+  // serveur ; ce qui est coché tient compte d'un changement pas encore enregistré.
   async function deplier(l) {
     if (deplie && deplie !== "chargement" && deplie.cle === l.cle) { deplie = null; return; }
     deplie = "chargement";
-    try { deplie = await api.detailsEncart(type, l.cle); } catch (e) { deplie = null; erreur = e.message; }
+    try {
+      const d = await api.detailsEncart(type, l.cle);
+      const ligne = encart.find((x) => x.cle === l.cle);
+      if (vue.encart.enAttente && ligne && ligne.details !== undefined) {
+        d.choisis = ligne.details ?? d.defaut ?? d.choisis;
+        d.par_defaut = ligne.details === null;
+      }
+      deplie = avecAutresChoisis(d);
+    } catch (e) { deplie = null; erreur = e.message; }
   }
 
-  // ce que la ligne montre de chaque fiche liée (null : l'affichage par défaut)
-  async function reglerDetails(cle, details) {
-    await reglerEncart(encart.map((l) => (l.cle === cle ? { ...l, details } : l)));
-    if (deplie && deplie !== "chargement") {
-      try { deplie = await api.detailsEncart(type, cle); } catch (e) { erreur = e.message; }
+  // une propriété « plus rare » cochée remonte avec les autres (sinon elle disparaîtrait de la liste)
+  function avecAutresChoisis(d) {
+    const montes = (d.autres ?? []).filter((x) => d.choisis.includes(x.cle));
+    if (!montes.length) return d;
+    return { ...d, proprietes: [...d.proprietes, ...montes], autres: d.autres.filter((x) => !d.choisis.includes(x.cle)) };
+  }
+
+  // ce que la ligne montre de chaque fiche liée (null : l'affichage par défaut) : en attente, comme le reste
+  function reglerDetails(cle, details) {
+    reglerEncart(encart.map((l) => (l.cle === cle ? { ...l, details } : l)));
+    if (deplie && deplie !== "chargement" && deplie.cle === cle) {
+      deplie = avecAutresChoisis({ ...deplie, choisis: details ?? deplie.defaut ?? [], par_defaut: details === null });
     }
   }
 
@@ -130,15 +175,16 @@
     reglerEncart(encart.map((l, j) => (j === i ? { ...l, libelle } : l)));
   }
 
-  async function ajouter(p) {
+  function ajouter(p) {
     ajoutees = [...ajoutees, p.lien];
     ajout = null;
-    await regler(p, p.regle === "interdit" ? "facultatif" : p.regle);  // l'ajouter, c'est l'autoriser
+    if (p.regle === "interdit") regler(p, "facultatif");  // l'ajouter, c'est l'autoriser
   }
 
   // Sur un modèle racine, rien n'est hérité : pas d'origine à montrer. Sur un sous-modèle : réglé ici, ou
   // hérité du parent (en gris), ou imposé par lui (🔒).
   function origine(p) {
+    if (p.enAttente) return p.propre === null ? `reprendra la règle de ${nomType(m.parent)}` : "changé, à enregistrer";
     if (!m.parent) return "";
     if (p.propre) return `réglé ici (le parent dit : ${p.heritee})`;
     if (p.imposee) return `🔒 imposé par ${nomType(p.heritee_de)}`;
@@ -169,10 +215,10 @@
   {/if}
 
   <div class="modele-et-encart">
-  <aside class="encart-modele" aria-label="Encart des fiches">
-    <div class="encart-titre">Encart</div>
+  <aside class="encart-modele" class:en-attente={vue.encart.enAttente} aria-label="Encart des fiches">
+    <div class="encart-titre">Encart{#if vue.encart.enAttente} <span class="marque-attente">à enregistrer</span>{/if}</div>
     <p class="discret encart-origine">
-      {#if m.encart.herite_de}Celui de « {nomType(m.encart.herite_de)} » : le changer ici en fait un propre à ce modèle.
+      {#if vue.encart.herite_de}Celui de « {nomType(vue.encart.herite_de)} »{vue.encart.enAttente ? "" : " : le changer ici en fait un propre à ce modèle"}.
       {:else if m.parent}Propre à ce modèle.
         <button class="lien" disabled={envoi} onclick={() => reglerEncart(null)} title={`Reprendre l'encart de « ${nomType(m.parent)} »`}>↺ Reprendre celui du parent</button>
       {:else}Les fiches de ce modèle et de ses sous-modèles l'affichent en haut à droite.{/if}
@@ -264,13 +310,17 @@
       {/if}
       {#each visibles as p (p.lien)}
         <div class="ligne-propriete" class:heritee={!!m.parent && !p.propre} class:glissee={glisse?.lien === p.lien}
+             class:en-attente={p.enAttente}
              draggable={!envoi && saisie !== p.lien && dansChamp !== p.lien} role="listitem"
              title={p.imposee ? `Imposé par « ${nomType(p.heritee_de)} » : ne peut aller que vers un bloc plus strict` : "Glisser vers un autre bloc"}
              ondragstart={(e) => { glisse = p; e.dataTransfer.effectAllowed = "move"; }}
              ondragend={() => { glisse = null; survol = null; }}>
           <span class="nom"><span class="poignee">⠿</span>{p.libelle}{#if p.precision}&nbsp;<span class="discret">({p.precision})</span>{/if}</span>
           <span class="origine">{origine(p)}
-            {#if p.propre && m.parent && !p.imposee}
+            {#if p.enAttente}
+              <button class="lien" disabled={envoi} onclick={() => regler(p, p.propre_enregistree)}
+                      title="Annuler ce changement (garder la règle enregistrée)">↶</button>
+            {:else if p.propre && m.parent && !p.imposee}
               <button class="lien" disabled={envoi} onclick={() => regler(p, null)}
                       title={`Revenir à la règle de « ${nomType(m.parent)} » (${p.heritee})`}>↺</button>
             {/if}
@@ -303,7 +353,9 @@
                    onchange={() => reglerEncart(basculerEncart(encart, p))} />
           </span>
           <span>
-            {#if p.defauts}
+            {#if p.defauts && p.estime}
+              <span class="alerte discret" title="Estimation : la liste et le compte exact viennent après « Enregistrer »">⚠ ~{nombre(p.defauts)} en défaut</span>
+            {:else if p.defauts}
               <button class="lien alerte" onclick={() => basculer(p)}>⚠ {nombre(p.defauts)} en défaut {ouverts[p.lien] ? "▾" : "▸"}</button>
             {/if}
           </span>
@@ -349,5 +401,12 @@
     {/if}
   </div>
   </div>
+  </div>
+
+  <!-- toujours visible en bas de l'écran : rien n'est écrit avant « Enregistrer » (comme pour les fiches) -->
+  <div class="barre-edition barre-modele" class:a-enregistrer={nAttente > 0}>
+    <span class="discret" class:erreur={!!erreur && nAttente > 0}>{#if envoi}Enregistrement…{:else if erreur && nAttente}Pas enregistré : {erreur}{:else if nAttente}À enregistrer : {resumeAttente(attente).join(", ")}{:else if message}{message}{:else}Aucun changement pour l'instant{/if}</span>
+    <button class="principal" disabled={!nAttente || envoi} onclick={enregistrer}>Enregistrer</button>
+    <button disabled={!nAttente || envoi} onclick={annuler}>Annuler</button>
   </div>
 {/if}

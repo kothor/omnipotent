@@ -128,4 +128,4 @@ def test_cocher_et_glisser_dans_l_interface():
     sortie = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True, check=True)
     assert json.loads(sortie.stdout) == ["abc", "cab", "cb", 1]
     page = (SRC / "Modele.svelte").read_text(encoding="utf-8")
-    assert "encartModele" in page and "case-encart" in page and "Lignes calculées" in page
+    assert "case-encart" in page and "Lignes calculées" in page

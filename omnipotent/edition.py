@@ -24,6 +24,9 @@ ESPACE = uuid.UUID("6f6d6e69-706f-7465-6e74-2d6e6f74696f")  # le même que l'imp
 MAINTENANT = "strftime('%Y-%m-%dT%H:%M:%SZ','now')"
 
 
+
+INCHANGE = object()  # ``enregistrer_modele`` : partie à laisser telle quelle
+
 class ErreurEdition(Exception):
     """Demande impossible : référence inconnue ou ambiguë, valeur illisible…"""
 
@@ -1554,6 +1557,43 @@ class Edition:
             return tid
         return self._transaction(faire)
 
+    def creer_terme(self, axe: str, libelle: str, parent: str | None = None, definition: str | None = None,
+                    nouvel_axe: str | None = None) -> str:
+        """Nouveau terme de classement, rangé dans le catalogue (catalogues/terme.jsonl). ``axe`` : code de l'axe ;
+        s'il n'existe pas, ``nouvel_axe`` (son libellé) le crée. ``parent`` : terme du même axe qui le regroupe."""
+        def faire() -> str:
+            code, libelle_ = axe.strip(), libelle.strip()
+            if not code or not libelle_:
+                raise ErreurEdition("l'axe et le terme sont obligatoires")
+            r = self.cx.execute("SELECT id FROM axe WHERE code = ? COLLATE NOCASE", (code,)).fetchone()
+            if r:
+                if nouvel_axe:
+                    raise ErreurEdition(f"l'axe « {code} » existe déjà : retirer --nouvel-axe")
+                axe_id = r[0]
+            elif nouvel_axe and nouvel_axe.strip():
+                if self.cx.execute("SELECT 1 FROM axe WHERE libelle = ? COLLATE NOCASE",
+                                   (nouvel_axe.strip(),)).fetchone():
+                    raise ErreurEdition(f"« {nouvel_axe.strip()} » nomme déjà un autre axe")
+                axe_id = f"axe:{code}"
+                self.cx.execute("INSERT INTO axe (id, code, libelle) VALUES (?,?,?)", (axe_id, code, nouvel_axe.strip()))
+            else:
+                raise ErreurEdition(f"axe inconnu : « {code} » (pour le créer : --nouvel-axe \"Libellé\")")
+            if any(r[0].casefold() == libelle_.casefold() for r in self.cx.execute(
+                    "SELECT libelle FROM terme WHERE axe_id = ?", (axe_id,))):  # NOCASE ignore les accents : « É »
+                raise ErreurEdition(f"le terme « {libelle_} » existe déjà dans l'axe « {code} »")
+            parent_id = None
+            if parent:
+                p = self.cx.execute("SELECT id FROM terme WHERE axe_id = ? AND libelle = ? COLLATE NOCASE",
+                                    (axe_id, parent.strip())).fetchone()
+                if not p:
+                    raise ErreurEdition(f"terme parent inconnu dans l'axe « {code} » : « {parent.strip()} »")
+                parent_id = p[0]
+            tid = f"terme:{code}:{libelle_}"
+            self.cx.execute("INSERT INTO terme (id, axe_id, parent_id, libelle, definition) VALUES (?,?,?,?,?)",
+                            (tid, axe_id, parent_id, libelle_, (definition or "").strip() or None))
+            return tid
+        return self._transaction(faire)
+
     def supprimer(self, ref: str) -> str:
         """Met la fiche à la corbeille : masquée partout, mais gardée (liens et historique compris)."""
         def faire() -> str:
@@ -1783,6 +1823,31 @@ class Edition:
             apres = self._etat(tid)
             if apres != avant:
                 self._historiser(tid, "modification", avant, apres)
+            return tid
+        return self._transaction(faire)
+
+    def enregistrer_modele(self, type_code: str, regles: dict[str, str | None] | None = None,
+                           encart: list | None | object = INCHANGE, limites: dict[str, int | None] | None = None,
+                           minimums: dict[str, int | None] | None = None) -> str:
+        """Tout ce qu'un « Enregistrer » de l'écran des modèles envoie, appliqué d'un bloc : les règles d'abord
+        (une propriété qu'on autorise peut alors entrer dans l'encart), puis les bornes « au plus » / « au moins »
+        (voir ``limiter``), puis l'encart (None : reprendre celui du
+        parent ; ``INCHANGE`` : ne pas y toucher). Si une partie échoue, rien n'est gardé. Une seule ligne
+        d'historique sur la fiche du modèle."""
+        def faire() -> str:
+            if not regles and not limites and not minimums and encart is INCHANGE:
+                raise ErreurEdition("rien à enregistrer")
+            self._regroupees = {}
+            try:
+                tid = None
+                if regles:
+                    tid = self.regler_liens(type_code, regles)
+                if limites or minimums:
+                    tid = self.limiter(type_code, limites or {}, minimums or {})
+                if encart is not INCHANGE:
+                    tid = self.regler_encart(type_code, encart)
+            finally:
+                self._regroupees = None
             return tid
         return self._transaction(faire)
 
