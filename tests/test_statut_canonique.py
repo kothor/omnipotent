@@ -1,5 +1,5 @@
 """Statut canonique modifiable : réel (arrivé dans notre monde), canon (inventé, vrai dans son univers),
-hypothèse (canon incertain), prédiction. Par fiche (CLI, API, mode Modifier) et en masse (`statuer`, qui pose
+hypothèse (canon incertain), prédiction. Par fiche (CLI, API, mode Modifier) et en masse (`modifier` sans fiche, qui pose
 aussi l'état de rédaction : anciens projets en brouillon)."""
 
 import json
@@ -53,33 +53,33 @@ def test_modifier_le_statut_d_une_fiche(cx):
         "SELECT apres FROM historique WHERE ligne_id=? ORDER BY id DESC", (o,)).fetchone()[0])
 
 
-def test_statuer_en_masse(cx, tmp_path):
+def test_statut_en_masse(cx, tmp_path):
     e = ed.Edition(cx, "Claude")
     personnages = [r[0] for r in cx.execute("SELECT o.id FROM objet o JOIN type t ON t.objet_id = o.type_id "
                                             "WHERE t.code = 'Personnage'")]
     assert personnages
     f = masse.Filtre(types=["Personnage"])
-    b = masse.statuer(e, f, statut="canon")
+    b = masse.modifier(e, f, statut="canon")
     assert b.compte == len(personnages) and not b.applique
     assert _statut(cx, FICHE)[0] == "réel"  # aperçu : rien n'est écrit
-    b = masse.statuer(e, f, statut="canon", etat="brouillon", appliquer=True)
-    assert b.compte == len(personnages)
+    b = masse.modifier(e, f, statut="canon", etat="brouillon", appliquer=True)
+    assert b.fiches == len(personnages)
     assert _statut(cx, FICHE) == ("canon", "brouillon")
     assert "statut « réel » → « canon »" in b.tsv()
-    assert masse.statuer(e, f, statut="canon").compte == 0  # déjà posé : rien ne change
+    assert masse.modifier(e, f, statut="canon").compte == 0  # déjà posé : rien ne change
     with pytest.raises(ed.ErreurEdition, match="au moins un critère"):
-        masse.statuer(e, masse.Filtre(), statut="canon")
-    with pytest.raises(ed.ErreurEdition, match="rien à poser"):
-        masse.statuer(e, f)
+        masse.modifier(e, masse.Filtre(), statut="canon")
+    with pytest.raises(ed.ErreurEdition, match="rien à modifier"):
+        masse.modifier(e, f)
 
 
-def test_commande_statuer_et_modifier(tmp_path, capsys):
+def test_commande_modifier_statut_une_fiche_ou_un_filtre(tmp_path, capsys):
     base = tmp_path / "b.db"
     _base(base).close()
     args = ["--base", str(base), "--donnees", str(tmp_path / "d")]
-    assert main([*args, "statuer", "--statut", "hypothèse", "--nom", "Panipo", "--journal", "-"]) == 0
+    assert main([*args, "modifier", "--statut", "hypothèse", "--nom-contient", "Panipo", "--journal", "-"]) == 0
     assert "aperçu" in capsys.readouterr().out.lower()
-    assert main([*args, "statuer", "--statut", "hypothèse", "--nom", "Panipo", "--journal", "-",
+    assert main([*args, "modifier", "--statut", "hypothèse", "--nom-contient", "Panipo", "--journal", "-",
                  "--appliquer"]) == 0
     capsys.readouterr()
     assert _statut(ouvrir(base), FICHE)[0] == "hypothèse"

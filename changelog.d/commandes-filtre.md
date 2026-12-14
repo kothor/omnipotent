@@ -1,0 +1,1 @@
+- Moins de commandes : « modifier » et « supprimer » marchent pour une fiche ou pour toutes celles d'un filtre (demandé par Kothor) : elles remplacent « reclasser », « supprimer-masse » et « statuer » ; une prochaine correction en masse sera une option de plus, pas une nouvelle commande.

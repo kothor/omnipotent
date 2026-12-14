@@ -20,10 +20,10 @@ Exemples :
 Après des modifications : « envoyer "message" » pour les partager.
 
 Corrections en masse (aperçu par défaut, --appliquer pour écrire ; résumé court ; journal TSV dans
-journaux-corrections/) : reclasser, retyper-liens, dedoublonner-liens, supprimer-masse, renommer-type-lien,
-fondre-modeles, fusionner, pointer-citations, statuer.
-Filtres communs : --type, --classe, --sauf-classe, --nom, --ids <fichier>, --vides. Exemple :
-    python -m omnipotent reclasser "categories-notion:Univers virtuels" --classe "categories-notion:Altercracy"
+journaux-corrections/) : modifier et supprimer sans fiche nommée (toutes celles du filtre), retyper-liens,
+dedoublonner-liens, renommer-type-lien, fondre-modeles, fusionner, pointer-citations.
+Filtres communs : --type, --classe, --sauf-classe, --nom-contient, --ids <fichier>, --vides. Exemple :
+    python -m omnipotent modifier --declasser "categories-notion:Univers virtuels" --classe "categories-notion:Altercracy"
 
 Copies de sauvegarde datées (dossier omnipotent-copies, à côté des données ; une par jour à l'ouverture
 de l'interface) : copie, copies (liste), restaurer-copie <nom>.
@@ -121,10 +121,17 @@ def main(argv: list[str] | None = None) -> int:
     a = p.parse_args(argv)
     try:
         if a.commande in MODIFIENT | {"envoyer", "synchroniser", "restaurer-copie"} or (
-                a.commande in COMMANDES_MASSE and a.appliquer):
+                a.commande in COMMANDES_MASSE and a.appliquer):  # modifier, supprimer : même avec un filtre
             _avertir_si_occupe(a)
         if a.commande == "presence":
             return _presence(a)
+        if a.commande in ("modifier", "supprimer"):
+            if a.objet is None:  # sans fiche : toutes celles du filtre
+                return _masse(a)
+            if not _filtre_de(a).vide():
+                raise ed.ErreurEdition("donner soit une fiche, soit un filtre (--type, --classe…), pas les deux"
+                                      + (" ; pour changer le type de la fiche : --nouveau-type"
+                                         if a.commande == "modifier" and a.types else ""))
         if a.commande in COMMANDES_EDITION:
             return _edition(a)
         if a.commande in COMMANDES_MASSE:
@@ -419,10 +426,11 @@ def _commandes_edition(sous) -> None:
     c.add_argument("type")
     c.add_argument("nom")
     contenu(c)
-    c = ajouter("modifier", "modifier un objet", ecriture=True)
-    c.add_argument("objet")
-    c.add_argument("--nom")
-    c.add_argument("--type", dest="nouveau_type", help="changer de type")
+    c = ajouter("modifier", "modifier une fiche, ou toutes celles d'un filtre (aperçu, puis --appliquer)",
+                ecriture=True)
+    c.add_argument("objet", nargs="?", help="la fiche ; sans : les fiches du filtre (--type, --classe…)")
+    c.add_argument("--nom", help="nouveau nom (une seule fiche)")
+    c.add_argument("--nouveau-type", dest="nouveau_type", metavar="TYPE", help="changer de type")
     c.add_argument("--alias", action="append", default=[])
     c.add_argument("--retirer-alias", action="append", default=[])
     c.add_argument("--ajout-note", help="ajoute un paragraphe à la fin de la note")
@@ -430,6 +438,7 @@ def _commandes_edition(sous) -> None:
     c.add_argument("--declasser", action="append", default=[], metavar="AXE:TERME")
     c.add_argument("--statut", choices=ed.STATUTS, help="statut canonique (réel, canon, hypothèse, prédiction)")
     contenu(c)
+    _options_masse(c)
     c = ajouter("citation", "changer une citation d'une fiche (localisation, extrait, traduction, commentaire)")
     c.add_argument("objet")
     c.add_argument("rang", type=int, help="numéro de la citation dans la fiche (1 = la première, comme « lire »)")
@@ -486,11 +495,15 @@ def _commandes_edition(sous) -> None:
     c.add_argument("cible")
     c.add_argument("nouveau", help="nouveau type ; « ~code » ou libellé inverse : le lien est aussi retourné")
     c.add_argument("--auteur", default="Claude")
-    for nom, aide in (("supprimer", "mettre une fiche à la corbeille (restaurable)"),
+    for nom, aide in (("supprimer", "mettre une fiche à la corbeille (restaurable), ou toutes celles d'un filtre"),
                       ("restaurer", "sortir une fiche de la corbeille")):
         c = ajouter(nom, aide)
-        c.add_argument("objet")
+        c.add_argument("objet", nargs="?" if nom == "supprimer" else None,
+                       help="la fiche" + (" ; sans : les fiches du filtre (--type, --classe…)"
+                                          if nom == "supprimer" else ""))
         c.add_argument("--auteur", default="Claude")
+        if nom == "supprimer":
+            _options_masse(c)
     ajouter("corbeille", "fiches supprimées")
     c = ajouter("joindre", "joindre un fichier (image, carte…) à une fiche, ou un jeu de données "
                            "(CSV, TSV, TAB) à une source")
@@ -553,36 +566,45 @@ def _commandes_edition(sous) -> None:
     c.add_argument("ligne", nargs="?", help="ligne temporelle (ex. Thanarchy) ; sans : les lignes connues")
 
 
-COMMANDES_MASSE = {"reclasser", "retyper-liens", "dedoublonner-liens", "supprimer-masse", "renommer-type-lien",
-                   "fondre-modeles", "fusionner", "pointer-citations", "statuer"}
+def _options_masse(c: argparse.ArgumentParser, filtre: bool = True) -> None:
+    """Options communes des corrections en masse : aperçu ou --appliquer, journal, et le filtre des fiches."""
+    c.add_argument("--appliquer", action="store_true", help="écrire (sinon : aperçu, rien n'est écrit)")
+    c.add_argument("--exemples", type=int, default=5, metavar="N", help="noms de fiches montrés (défaut : 5)")
+    c.add_argument("--journal", default=str(RACINE / "journaux-corrections"), metavar="DOSSIER",
+                   help="dossier du journal TSV (une ligne par changement) ; « - » : pas de journal")
+    if filtre:
+        g = c.add_argument_group("filtre (fiches visées ; pour les liens : la fiche qui porte le lien)")
+        g.add_argument("--type", dest="types", action="append", default=[], metavar="CODE",
+                       help="type, sous-types compris (répétable)")
+        g.add_argument("--classe", dest="classes", action="append", default=[], metavar="AXE:TERME",
+                       help="classée ainsi (répétable : toutes)")
+        g.add_argument("--sauf-classe", dest="sauf_classes", action="append", default=[], metavar="AXE:TERME")
+        g.add_argument("--nom-contient", metavar="TEXTE",
+                       help="un des noms contient ce texte (majuscules indifférentes)")
+        g.add_argument("--ids", metavar="FICHIER",
+                       help="identifiants, un par ligne (ou 1re colonne d'un TSV, ex. un journal)")
+        g.add_argument("--vides", action="store_true", help="ni note, ni champ, ni lien")
+
+
+def _filtre_de(a):
+    from omnipotent import masse
+    return masse.Filtre(a.types, a.classes, a.sauf_classes, a.nom_contient,
+                        masse.lire_ids(a.ids) if a.ids else None, a.vides)
+
+
+COMMANDES_MASSE = {"retyper-liens", "dedoublonner-liens", "renommer-type-lien",
+                   "fondre-modeles", "fusionner", "pointer-citations"}
 
 
 def _commandes_masse(sous) -> None:
     """Corrections en masse (omnipotent/masse.py) : options communes, puis celles de chaque commande."""
     def ajouter(nom: str, aide: str, filtre: bool = True) -> argparse.ArgumentParser:
         c = sous.add_parser(nom, help=aide)
-        c.add_argument("--appliquer", action="store_true", help="écrire (sinon : aperçu, rien n'est écrit)")
         c.add_argument("--auteur", default="Claude")
         c.add_argument("--json", action="store_true", help="bilan en JSON")
-        c.add_argument("--exemples", type=int, default=5, metavar="N", help="noms de fiches montrés (défaut : 5)")
-        c.add_argument("--journal", default=str(RACINE / "journaux-corrections"), metavar="DOSSIER",
-                       help="dossier du journal TSV (une ligne par changement) ; « - » : pas de journal")
-        if filtre:
-            g = c.add_argument_group("filtre (fiches visées ; pour les liens : la fiche qui porte le lien)")
-            g.add_argument("--type", dest="types", action="append", default=[], metavar="CODE",
-                           help="type, sous-types compris (répétable)")
-            g.add_argument("--classe", dest="classes", action="append", default=[], metavar="AXE:TERME",
-                           help="classée ainsi (répétable : toutes)")
-            g.add_argument("--sauf-classe", dest="sauf_classes", action="append", default=[], metavar="AXE:TERME")
-            g.add_argument("--nom", help="un des noms contient ce texte (majuscules indifférentes)")
-            g.add_argument("--ids", metavar="FICHIER",
-                           help="identifiants, un par ligne (ou 1re colonne d'un TSV, ex. un journal)")
-            g.add_argument("--vides", action="store_true", help="ni note, ni champ, ni lien")
+        _options_masse(c, filtre)
         return c
 
-    c = ajouter("reclasser", "retirer un classement (tag) des fiches, ou le remplacer (--par)")
-    c.add_argument("ancien", metavar="AXE:TERME")
-    c.add_argument("--par", metavar="AXE:TERME", help="classement mis à la place (sinon : retiré)")
     c = ajouter("retyper-liens", "changer le type de tous les liens d'un type (dates et sources gardées)")
     c.add_argument("ancien", help="type actuel (code, libellé ou libellé inverse)")
     c.add_argument("nouveau", help="nouveau type ; « ~code » : les liens sont aussi retournés")
@@ -591,10 +613,6 @@ def _commandes_masse(sous) -> None:
     c.add_argument("--si", action="append", default=[], metavar="TYPE",
                    help="retirer le lien quand ce lien-là relie déjà les mêmes fiches (« ~code » : dans l'autre "
                         "sens ; répétable)")
-    ajouter("supprimer-masse", "mettre à la corbeille les fiches d'un filtre (restaurables)")
-    c = ajouter("statuer", "changer le statut canonique (réel, canon…) ou l'état de rédaction des fiches d'un filtre")
-    c.add_argument("--statut", choices=ed.STATUTS, help="statut canonique à poser")
-    c.add_argument("--etat", choices=ed.ETATS, help="état de rédaction à poser")
     c = ajouter("renommer-type-lien", "changer le nom d'un type de lien (catalogue)", filtre=False)
     c.add_argument("lien", help="code du type de lien")
     c.add_argument("--libelle", help="nom vu depuis la fiche qui porte le lien")
@@ -639,18 +657,21 @@ def _masse(a) -> int:
     e = ed.Edition(ouvrir(a.base), a.auteur)
     f = None
     if a.commande not in ("renommer-type-lien", "fondre-modeles", "fusionner", "pointer-citations"):
-        f = masse.Filtre(a.types, a.classes, a.sauf_classes, a.nom,
-                         masse.lire_ids(a.ids) if a.ids else None, a.vides)
-    if a.commande == "reclasser":
-        b = masse.reclasser(e, a.ancien, a.par, f, a.appliquer)
+        f = _filtre_de(a)
+    if a.commande == "modifier":
+        for option, nom in ((a.nom, "--nom"), (a.alias, "--alias"), (a.retirer_alias, "--retirer-alias"),
+                            (a.note, "--note"), (a.note_fichier, "--note-fichier")):
+            if option:
+                raise ed.ErreurEdition(f"{nom} se donne pour une seule fiche (nommer la fiche) ; pour filtrer "
+                                       "les fiches par leur nom : --nom-contient")
+        b = masse.modifier(e, f, a.classer, a.declasser, a.etat, a.nouveau_type, _champs(a), a.retirer_champ,
+                           a.ajout_note, a.sources, a.extrait, a.creer_champ, a.statut, a.appliquer)
+    elif a.commande == "supprimer":
+        b = masse.supprimer(e, f, a.appliquer)
     elif a.commande == "retyper-liens":
         b = masse.retyper_liens(e, a.ancien, a.nouveau, f, a.appliquer)
     elif a.commande == "dedoublonner-liens":
         b = masse.dedoublonner(e, a.lien, a.si, f, a.appliquer)
-    elif a.commande == "supprimer-masse":
-        b = masse.supprimer(e, f, a.appliquer)
-    elif a.commande == "statuer":
-        b = masse.statuer(e, f, a.statut, a.etat, a.appliquer)
     elif a.commande == "fusionner":
         paires = masse.lire_paires(a.paires) if a.paires else []
         if a.gardee:
@@ -662,8 +683,7 @@ def _masse(a) -> int:
         b = masse.fusionner(e, paires, a.appliquer)
     elif a.commande == "pointer-citations":
         from omnipotent import fichiers
-        f = masse.Filtre(a.types, a.classes, a.sauf_classes, a.nom,
-                         masse.lire_ids(a.ids) if a.ids else None, a.vides)
+        f = _filtre_de(a)
         b = masse.pointer_citations(e, a.source, [Path(a.donnees) / fichiers.DOSSIER], a.colonne, a.cle, a.dates,
                                     a.repli, masse.lire_correspondances(a.correspondances)
                                     if a.correspondances else None, a.remplacer, f, a.appliquer, a.fichier)

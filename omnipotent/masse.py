@@ -2,7 +2,8 @@
 
 Elles remplacent les petits scripts écrits à la main pour chaque correction de données :
 
-- ``reclasser``         retirer un classement (tag) de toutes les fiches, ou le remplacer par un autre ;
+- ``modifier``          les changements de ``modifier`` (classer, déclasser ou remplacer un classement, état,
+                        statut canonique, type, champs, ajout à la note, sources) sur toutes les fiches d'un filtre ;
 - ``retyper_liens``     changer le type de tous les liens d'un type (en gardant dates et sources) ;
 - ``dedoublonner``      fondre les liens en double (même type, mêmes fiches) ou retirer ceux d'un type
                         quand un autre lien relie déjà les mêmes fiches ;
@@ -280,46 +281,137 @@ def _executer(e: Edition, appliquer: bool, travail) -> None:
 
 # -- corrections ------------------------------------------------------------------------------------
 
-def reclasser(e: Edition, ancien: str, nouveau: str | None = None, filtre: Filtre | None = None,
-              appliquer: bool = False) -> Bilan:
-    """Retire le classement ``ancien`` (« axe:terme ») de toutes les fiches du filtre, ou le remplace par
-    ``nouveau`` (les dates du classement sont gardées ; une fiche qui a déjà ``nouveau`` perd seulement
-    l'ancien). Un remplacement que le modèle de la fiche interdit est sauté."""
-    cx, filtre = e.cx, filtre or Filtre()
-    t_ancien = e._terme(ancien)
-    t_nouveau = e._terme(nouveau) if nouveau else None
-    if t_nouveau == t_ancien:
+def modifier(e: Edition, filtre: Filtre | None = None, classer: list[str] = (), declasser: list[str] = (),
+             etat: str | None = None, type_code: str | None = None, champs: dict[str, str] | None = None,
+             retirer_champs: list[str] = (), ajout_note: str | None = None, sources: list[str] = (),
+             extrait: str | None = None, creer_champ: bool = False, statut: str | None = None,
+             appliquer: bool = False) -> Bilan:
+    """``modifier`` sur toutes les fiches du filtre (les mêmes changements que pour une fiche, sauf le nom, les
+    autres noms et la note entière, propres à chaque fiche).
+
+    Classements : la n-ième ``declasser`` est remplacée par la n-ième ``classer`` (dates du classement gardées ;
+    une fiche qui a déjà le nouveau perd seulement l'ancien) ; les ``classer`` en plus sont ajoutés. Une fiche
+    qui n'a pas le classement à retirer, ou le champ à retirer, n'est pas en faute : elle ne change pas. Sans
+    critère de filtre, il faut un ``declasser`` : les fiches visées sont alors celles qui ont ce classement.
+    Une fiche que son modèle refuse (classement interdit, limite « au plus N »…) est sautée et comptée."""
+    cx, filtre, champs = e.cx, filtre or Filtre(), champs or {}
+    from omnipotent.edition import ETATS, STATUTS
+    if not (classer or declasser or etat or statut or type_code or champs or retirer_champs or ajout_note or sources):
+        raise ErreurEdition("rien à modifier : --classer, --declasser, --etat, --statut, --nouveau-type, --champ, "
+                            "--retirer-champ, --ajout-note ou --source")
+    if statut and statut not in STATUTS:
+        raise ErreurEdition(f"statut inconnu : « {statut} » (au choix : {', '.join(STATUTS)})")
+    if etat and etat not in ETATS:
+        raise ErreurEdition(f"état inconnu : « {etat} » (au choix : {', '.join(ETATS)})")
+    if filtre.vide() and not declasser:
+        raise ErreurEdition("donner au moins un critère (--type, --classe, --nom-contient, --ids, --vides…) "
+                            "ou un --declasser : on ne modifie pas toute la base")
+    termes_retires = [(ref, e._terme(ref)) for ref in declasser]
+    termes_ajoutes = [(ref, e._terme(ref)) for ref in classer]
+    if any(t == n for (_, t), (_, n) in zip(termes_retires, termes_ajoutes)):
         raise ErreurEdition("l'ancien et le nouveau classement sont les mêmes")
+    type_id = resoudre_type(cx, type_code) if type_code else None
     axe_de = lambda t: cx.execute("SELECT a.code FROM terme t JOIN axe a ON a.id = t.axe_id WHERE t.id=?",
                                   (t,)).fetchone()[0]
-    axe_nouveau = axe_de(t_nouveau) if t_nouveau else None
-    meme_axe = axe_nouveau == axe_de(t_ancien)
-    b = Bilan("reclasser", f"« {ancien} » " + (f"remplacé par « {nouveau} »" if nouveau else "retiré")
-              + (f" ({filtre.texte()})" if not filtre.vide() else ""), appliquer)
+    quoi = [f"« {r} » → « {n} »" for (r, _), (n, _) in zip(termes_retires, termes_ajoutes)] \
+        + [f"retirer « {r} »" for r, _ in termes_retires[len(termes_ajoutes):]] \
+        + [f"classer « {n} »" for n, _ in termes_ajoutes[len(termes_retires):]] \
+        + ([f"état « {etat} »"] if etat else []) + ([f"statut « {statut} »"] if statut else []) \
+        + ([f"type « {type_code} »"] if type_code else []) \
+        + [f"{c} = {v}" for c, v in champs.items()] + [f"retirer le champ {c}" for c in retirer_champs] \
+        + (["note complétée"] if ajout_note else []) + ([f"{len(sources)} source(s)"] if sources else [])
+    b = Bilan("modifier", ", ".join(quoi) + (f" ({filtre.texte()})" if not filtre.vide() else ""), appliquer)
+
+    sources_ids: list[tuple[str, str | None]] = []  # rempli dans la transaction (une URL crée sa source)
+
+    def changer(o: str) -> list[str]:
+        """Fait les changements sur la fiche ``o`` ; renvoie ce qui a changé (vide : rien)."""
+        faits = []
+        for i, (ref, t) in enumerate(termes_retires):
+            nouveau = termes_ajoutes[i] if i < len(termes_ajoutes) else None
+            for (cid,) in cx.execute("SELECT id FROM classement WHERE objet_id=? AND terme_id=? ORDER BY id",
+                                     (o, t)).fetchall():
+                if nouveau and not cx.execute("SELECT 1 FROM classement WHERE objet_id=? AND terme_id=?",
+                                              (o, nouveau[1])).fetchone():
+                    if axe_de(nouveau[1]) == axe_de(t):  # l'ancien part : le nombre de termes de l'axe ne change pas
+                        modeles.verifier_propriete(cx, o, modeles.AXE + axe_de(nouveau[1]))
+                    else:
+                        e._verifier_classement(o, nouveau[1])
+                    cx.execute("UPDATE classement SET terme_id=? WHERE id=?", (nouveau[1], cid))
+                    faits.append(f"« {ref} » → « {nouveau[0]} »")
+                else:
+                    cx.execute("DELETE FROM classement WHERE id=?", (cid,))
+                    faits.append(f"retiré « {ref} »" + (f" (a déjà « {nouveau[0]} »)" if nouveau else ""))
+        for ref, t in termes_ajoutes[len(termes_retires):]:
+            if not cx.execute("SELECT 1 FROM classement WHERE objet_id=? AND terme_id=?", (o, t)).fetchone():
+                e._verifier_classement(o, t)
+                cx.execute("INSERT INTO classement (objet_id, terme_id) VALUES (?,?)", (o, t))
+                faits.append(f"classé « {ref} »")
+        if type_id and cx.execute("UPDATE objet SET type_id=? WHERE id=? AND type_id IS NOT ?",
+                                  (type_id, o, type_id)).rowcount:
+            faits.append(f"type « {type_code} »")
+        for code, valeur in champs.items():
+            avant = cx.execute("SELECT * FROM valeur WHERE objet_id=? ORDER BY id", (o,)).fetchall()
+            e._poser_valeur(o, code, valeur, creer_champ)
+            if [tuple(r) for r in cx.execute("SELECT * FROM valeur WHERE objet_id=? ORDER BY id", (o,))] \
+                    != [tuple(r) for r in avant]:
+                faits.append(f"{code} = {valeur}")
+        for code in retirer_champs:
+            try:
+                champ = e._champ(o, code, False, "")
+            except ErreurEdition:  # champ que ce type n'a pas : rien à retirer
+                continue
+            if cx.execute("DELETE FROM valeur WHERE objet_id=? AND champ_id=?", (o, champ["id"])).rowcount:
+                faits.append(f"retiré le champ {code}")
+        if etat or statut:
+            avant_e, avant_s = cx.execute("SELECT etat_redaction, statut_canonique FROM objet WHERE id=?",
+                                          (o,)).fetchone()
+            if etat and etat != avant_e:
+                cx.execute("UPDATE objet SET etat_redaction=? WHERE id=?", (etat, o))
+                faits.append(f"état « {avant_e} » → « {etat} »")
+            if statut and statut != avant_s:
+                cx.execute("UPDATE objet SET statut_canonique=? WHERE id=?", (statut, o))
+                faits.append(f"statut « {avant_s} » → « {statut} »")
+        if ajout_note:
+            ancien = cx.execute("SELECT markdown FROM note WHERE objet_id=?", (o,)).fetchone()
+            base = ancien[0] if ancien else ""
+            cx.execute("DELETE FROM note WHERE objet_id=?", (o,))
+            cx.execute("INSERT INTO note (objet_id, markdown) VALUES (?,?)",
+                       (o, (base.rstrip() + "\n\n" + ajout_note) if base.strip() else ajout_note))
+            e._rafraichir_recherche(o)
+            faits.append("note complétée")
+        nouvelles = [ref for ref, (sid, url) in zip(sources, sources_ids) if not cx.execute(
+            "SELECT 1 FROM citation WHERE cible_table='objet' AND cible_id=? AND source_id=? "
+            "AND localisation IS ?", (o, sid, url)).fetchone()]
+        if nouvelles:
+            e._citer("objet", o, nouvelles, extrait)
+            faits.append(f"{len(nouvelles)} source(s) ajoutée(s)")
+        return faits
 
     def travail(fiches: _Fiches) -> None:
+        sources_ids[:] = [e._source(ref) for ref in sources]  # erreur tout de suite si une source est inconnue
         sql, p = filtre.condition(cx, e)
-        for cid, o in cx.execute(f"SELECT c.id, c.objet_id FROM classement c JOIN objet o ON o.id = c.objet_id "
-                                 f"WHERE c.terme_id = ? AND {sql} ORDER BY c.objet_id, c.id",
-                                 (t_ancien, *p)).fetchall():
-            if t_nouveau and not cx.execute("SELECT 1 FROM classement WHERE objet_id=? AND terme_id=?",
-                                            (o, t_nouveau)).fetchone():
-                try:
-                    if meme_axe:  # l'ancien terme part : le nombre de termes de l'axe ne change pas
-                        modeles.verifier_propriete(cx, o, modeles.AXE + axe_nouveau)
-                    else:
-                        e._verifier_classement(o, t_nouveau)  # interdit, ou limite « au plus N » dépassée
-                except (modeles.ErreurModele, ErreurEdition) as err:
-                    b.refuser(cx, o, str(err))
-                    continue
-                fiches.toucher(o)
-                cx.execute("UPDATE classement SET terme_id=? WHERE id=?", (t_nouveau, cid))
-                b.noter(cx, o, f"« {ancien} » → « {nouveau} »")
-            else:
-                fiches.toucher(o)
-                cx.execute("DELETE FROM classement WHERE id=?", (cid,))
-                b.noter(cx, o, f"retiré « {ancien} »" + (f" (a déjà « {nouveau} »)" if t_nouveau else ""))
-            b.compte += 1
+        if filtre.vide():  # seulement les fiches qui ont un des classements à retirer
+            sql += f" AND o.id IN (SELECT objet_id FROM classement WHERE terme_id IN " \
+                   f"({','.join('?' * len(termes_retires))}))"
+            p = [*p, *(t for _, t in termes_retires)]
+        for (o,) in cx.execute(f"SELECT o.id FROM objet o WHERE {sql} ORDER BY o.id", p).fetchall():
+            cx.execute("SAVEPOINT fiche")
+            try:
+                faits = changer(o)
+                if faits and appliquer:  # refaire après la photo « avant » de l'historique (seulement si ça change)
+                    cx.execute("ROLLBACK TO fiche")
+                    fiches.toucher(o)
+                    faits = changer(o)
+            except (modeles.ErreurModele, ErreurEdition) as err:
+                cx.execute("ROLLBACK TO fiche")
+                cx.execute("RELEASE fiche")
+                b.refuser(cx, o, str(err))
+                continue
+            cx.execute("RELEASE fiche")
+            for f in faits:
+                b.noter(cx, o, f)
+            b.compte += len(faits)
 
     _executer(e, appliquer, travail)
     return b
@@ -456,54 +548,15 @@ def dedoublonner(e: Edition, lien: str | None = None, si: list[str] = (), filtre
 def supprimer(e: Edition, filtre: Filtre, appliquer: bool = False) -> Bilan:
     """Met à la corbeille (restaurable) toutes les fiches du filtre, qui doit avoir au moins un critère."""
     if filtre.vide():
-        raise ErreurEdition("donner au moins un critère (--type, --classe, --nom, --ids, --vides…) : "
+        raise ErreurEdition("donner au moins un critère (--type, --classe, --nom-contient, --ids, --vides…) : "
                             "on ne met pas toute la base à la corbeille")
-    b = Bilan("supprimer-masse", f"mise à la corbeille ({filtre.texte()})", appliquer)
+    b = Bilan("supprimer", f"mise à la corbeille ({filtre.texte()})", appliquer)
 
     def travail(fiches: _Fiches) -> None:
         for o in filtre.fiches(e.cx, e):
             b.noter(e.cx, o, "mise à la corbeille")
             if appliquer:
                 e.supprimer(o)  # dans la transaction de _executer : historique et liens calculés compris
-            b.compte += 1
-
-    _executer(e, appliquer, travail)
-    return b
-
-
-def statuer(e: Edition, filtre: Filtre, statut: str | None = None, etat: str | None = None,
-            appliquer: bool = False) -> Bilan:
-    """Pose un statut canonique (réel, canon, hypothèse, prédiction) et/ou un état de rédaction (brouillon, à relire,
-    validée) sur toutes les fiches du filtre, qui doit avoir au moins un critère. Les fiches qui l'ont déjà ne
-    changent pas (et ne sont pas comptées)."""
-    from omnipotent.edition import ETATS, STATUTS
-    if not statut and not etat:
-        raise ErreurEdition("rien à poser : --statut ou --etat")
-    if statut and statut not in STATUTS:
-        raise ErreurEdition(f"statut inconnu : « {statut} » (au choix : {', '.join(STATUTS)})")
-    if etat and etat not in ETATS:
-        raise ErreurEdition(f"état inconnu : « {etat} » (au choix : {', '.join(ETATS)})")
-    if filtre.vide():
-        raise ErreurEdition("donner au moins un critère (--type, --classe, --nom, --ids…) : "
-                            "on ne change pas le statut de toute la base")
-    quoi = " et ".join(x for x in (f"statut « {statut} »" if statut else "", f"état « {etat} »" if etat else "") if x)
-    b = Bilan("statuer", f"{quoi} ({filtre.texte()})", appliquer)
-
-    def travail(fiches: _Fiches) -> None:
-        for o in filtre.fiches(e.cx, e):
-            avant_s, avant_e = e.cx.execute("SELECT statut_canonique, etat_redaction FROM objet WHERE id=?",
-                                            (o,)).fetchone()
-            changements = []
-            if statut and statut != avant_s:
-                changements.append(f"statut « {avant_s} » → « {statut} »")
-            if etat and etat != avant_e:
-                changements.append(f"état « {avant_e} » → « {etat} »")
-            if not changements:
-                continue
-            b.noter(e.cx, o, " ; ".join(changements))
-            if appliquer:
-                e.modifier(o, statut=statut if statut != avant_s else None,
-                           etat=etat if etat != avant_e else None)  # historique compris
             b.compte += 1
 
     _executer(e, appliquer, travail)
