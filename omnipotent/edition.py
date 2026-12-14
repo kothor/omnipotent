@@ -15,7 +15,7 @@ import sqlite3
 import unicodedata
 import uuid
 
-from omnipotent import calculs, calendriers, fichiers, formes, modeles
+from omnipotent import calculs, calendriers, fichiers, formes, modeles, tableaux
 from omnipotent.organisation import AXE_UNIVERS, descendants
 from omnipotent.temps import Instant, formater_date
 from omnipotent.titres_web import nom_illisible, titre_depuis_url
@@ -765,6 +765,13 @@ def fiche(cx: sqlite3.Connection, o: str, limite_relations: int | None = 50, ent
                   "commentaire": r["commentaire"], "role": r["role"], "rang": r["rang"]}
                  for r in cx.execute("SELECT * FROM citation WHERE cible_table='objet' AND cible_id=? "
                                      "ORDER BY rang IS NULL, rang, id", (o,))]
+    jeux: dict[str, str | None] = {}
+    for c in citations:  # source avec un jeu de données joint, et repère de ligne : lien vers la ligne
+        if tableaux.est_repere(c["localisation"]):
+            if c["source_id"] not in jeux:
+                jeux[c["source_id"]] = jeu_de_donnees(cx, c["source_id"])
+            if jeux[c["source_id"]]:
+                c["tableau"] = jeux[c["source_id"]]
     historique = [{"le": r["le"], "auteur": r["auteur"], "action": r["action"],
                    "resume": resumer_changement(cx, r["action"], r["avant"], r["apres"], r["auteur"])}
                   for r in cx.execute("SELECT le, auteur, action, avant, apres FROM historique WHERE table_nom='objet' "
@@ -794,12 +801,33 @@ def fiche(cx: sqlite3.Connection, o: str, limite_relations: int | None = 50, ent
 
 
 def fichiers_joints(cx: sqlite3.Connection, o: str, note: str = "") -> list[dict]:
-    """Les fichiers joints à la fiche ; ``dans_la_note`` : la note l'affiche déjà (la page ne le répète pas)."""
+    """Les fichiers joints à la fiche ; ``dans_la_note`` : la note l'affiche déjà (la page ne le répète pas) ;
+    ``tableau`` : un jeu de données (CSV, TSV, TAB), que l'interface affiche en tableau."""
     affiches = fichiers.dans_la_note(note)
-    return [{"chemin": r["chemin"], "type_mime": r["type_mime"], "legende": r["legende"],
+    res = []
+    for r in cx.execute("SELECT chemin, type_mime, legende FROM piece_jointe WHERE objet_id=? ORDER BY id", (o,)):
+        x = {"chemin": r["chemin"], "type_mime": r["type_mime"], "legende": r["legende"],
              "url": fichiers.URL + r["chemin"], "image": (r["type_mime"] or "").startswith("image/"),
              "dans_la_note": r["chemin"] in affiches}
-            for r in cx.execute("SELECT chemin, type_mime, legende FROM piece_jointe WHERE objet_id=? ORDER BY id", (o,))]
+        if tableaux.est_tableau(r["chemin"]):
+            x["tableau"] = True
+        res.append(x)
+    return res
+
+
+def jeu_de_donnees(cx: sqlite3.Connection, source: str) -> str | None:
+    """Le chemin du jeu de données joint à une source (le plus récent s'il y en a plusieurs), ou None."""
+    for (chemin,) in cx.execute("SELECT chemin FROM piece_jointe WHERE objet_id=? ORDER BY id DESC", (source,)):
+        if tableaux.est_tableau(chemin):
+            return chemin
+    return None
+
+
+def fiches_du_fichier(cx: sqlite3.Connection, chemin: str) -> list[dict]:
+    """Les fiches (sources) auxquelles un fichier est joint, avec sa légende."""
+    return [{"id": r[0], "nom": nom_principal(cx, r[0]), "legende": r[1]} for r in cx.execute(
+        "SELECT p.objet_id, p.legende FROM piece_jointe p JOIN objet o ON o.id=p.objet_id "
+        "WHERE p.chemin=? AND o.supprime_le IS NULL ORDER BY p.id", (chemin,))]
 
 
 def fiche_en_texte(f: dict) -> str:
@@ -1225,6 +1253,11 @@ class Edition:
                                  "WHERE t.objet_id = ?", (o,)).fetchone()
         if parent:  # fiche d'un sous-modèle : le modèle dont il hérite
             etat["modele_parent"] = parent[0]
+        ligne = self.cx.execute("SELECT parente_id, divergence_giga, divergence_reste, divergence_precision "
+                                "FROM ligne_temporelle WHERE objet_id = ?", (o,)).fetchone()
+        if ligne and ligne[0]:  # fiche d'une ligne temporelle qui part d'une autre (Thanarchy)
+            etat["ligne"] = {"parente": ligne[0], "divergence": formater_date(*ligne[1:]) if ligne[1] is not None
+                             else None}
         return etat
 
     def _liens_sortants(self, o: str) -> dict[str, list[str]]:
@@ -1770,6 +1803,99 @@ class Edition:
             self.cx.execute("INSERT INTO terme (id, axe_id, parent_id, libelle, definition) VALUES (?,?,?,?,?)",
                             (tid, axe_id, parent_id, libelle_, (definition or "").strip() or None))
             return tid
+        return self._transaction(faire)
+
+    def _terme_de_l_axe(self, axe: str, libelle: str) -> tuple[str, str]:
+        """(id du terme, id de l'axe) ; ErreurEdition si l'axe ou le terme n'existe pas."""
+        r = self.cx.execute("SELECT id FROM axe WHERE code = ? COLLATE NOCASE", (axe.strip(),)).fetchone()
+        if not r:
+            raise ErreurEdition(f"axe inconnu : « {axe.strip()} »")
+        t = next((x[0] for x in self.cx.execute("SELECT id, libelle FROM terme WHERE axe_id = ?", (r[0],))
+                  if x[1].casefold() == libelle.strip().casefold()), None)
+        if not t:
+            raise ErreurEdition(f"terme inconnu dans l'axe « {axe.strip()} » : « {libelle.strip()} »")
+        return t, r[0]
+
+    def modifier_terme(self, axe: str, libelle: str, nouveau_libelle: str | None = None,
+                       parent: str | None = None, definition: str | None = None) -> str:
+        """Renomme un terme de classement, le range sous un autre terme du même axe (``parent`` ; « racine » :
+        à la racine) ou change sa définition. Les fiches classées le gardent : son identifiant ne change pas
+        (« Univers réels » devient « Ligne principale » sans toucher aux 34 000 fiches)."""
+        def faire() -> str:
+            tid, axe_id = self._terme_de_l_axe(axe, libelle)
+            if nouveau_libelle is not None:
+                nouveau = nouveau_libelle.strip()
+                if not nouveau:
+                    raise ErreurEdition("le nouveau nom du terme est vide")
+                if any(r[0] != tid and r[1].casefold() == nouveau.casefold() for r in self.cx.execute(
+                        "SELECT id, libelle FROM terme WHERE axe_id = ?", (axe_id,))):
+                    raise ErreurEdition(f"le terme « {nouveau} » existe déjà dans l'axe « {axe.strip()} »")
+                self.cx.execute("UPDATE terme SET libelle = ? WHERE id = ?", (nouveau, tid))
+            if parent is not None:
+                if parent.strip().casefold() == "racine":
+                    parent_id = None
+                else:
+                    parent_id, _ = self._terme_de_l_axe(axe, parent)
+                    if parent_id in descendants(self.cx, tid):
+                        raise ErreurEdition(f"« {parent.strip()} » est « {libelle.strip()} » ou un de ses "
+                                            "sous-termes : un terme ne peut pas se ranger sous lui-même")
+                self.cx.execute("UPDATE terme SET parent_id = ? WHERE id = ?", (parent_id, tid))
+            if definition is not None:
+                self.cx.execute("UPDATE terme SET definition = ? WHERE id = ?", (definition.strip() or None, tid))
+            return tid
+        return self._transaction(faire)
+
+    def regler_ligne(self, univers: str, parente: str | None = None, divergence: str | None = None,
+                     aucune: bool = False) -> str:
+        """Fait d'un univers (terme de l'axe « univers » qui a sa fiche) une ligne temporelle : ``parente``, la
+        ligne dont elle part, et ``divergence``, la date où elle s'en sépare (« 2015-01-11 », « 1750 »). Elle
+        reçoit alors tout ce que sa parente avait à cette date (omnipotent/divergence.py). ``aucune`` : ce
+        n'est plus une ligne qui part d'une autre. Rend l'identifiant de la fiche de la ligne."""
+        def faire() -> str:
+            tid, _ = self._terme_de_l_axe(AXE_UNIVERS, univers)
+            o = self.cx.execute("SELECT objet_id FROM terme WHERE id = ?", (tid,)).fetchone()[0]
+            if not o:
+                raise ErreurEdition(f"« {univers.strip()} » n'a pas de fiche : impossible d'en faire une ligne")
+            avant = self._etat(o)
+            existe = self.cx.execute("SELECT parente_id, divergence_giga, divergence_reste, divergence_precision "
+                                     "FROM ligne_temporelle WHERE objet_id = ?", (o,)).fetchone()
+            parente_id, giga, reste, precision = existe or (None, None, None, None)
+            if aucune:
+                parente_id = giga = reste = precision = None
+            if parente is not None:
+                pid, _ = self._terme_de_l_axe(AXE_UNIVERS, parente)
+                parente_id = self.cx.execute("SELECT objet_id FROM terme WHERE id = ?", (pid,)).fetchone()[0]
+                if not parente_id:
+                    raise ErreurEdition(f"« {parente.strip()} » n'a pas de fiche : ce ne peut pas être une parente")
+                if parente_id == o:
+                    raise ErreurEdition("une ligne ne peut pas partir d'elle-même")
+                anc = parente_id
+                while anc:  # pas de boucle : la parente ne doit pas descendre de cette ligne
+                    anc = (self.cx.execute("SELECT parente_id FROM ligne_temporelle WHERE objet_id = ?",
+                                           (anc,)).fetchone() or (None,))[0]
+                    if anc == o:
+                        raise ErreurEdition(f"« {parente.strip()} » part déjà de « {univers.strip()} » : boucle")
+                if not self.cx.execute("SELECT 1 FROM ligne_temporelle WHERE objet_id = ?", (parente_id,)).fetchone():
+                    self.cx.execute("INSERT INTO ligne_temporelle (objet_id) VALUES (?)", (parente_id,))
+            if divergence is not None:
+                from omnipotent.temps import analyser_date
+                try:
+                    d = analyser_date(divergence)
+                except ValueError as e:
+                    raise ErreurEdition(str(e)) from None
+                giga, reste = d.instant.en_paire()
+                precision = d.precision.value
+            if parente_id is None and giga is not None:
+                raise ErreurEdition("une date de divergence demande une ligne parente (--parente)")
+            if existe:
+                self.cx.execute("UPDATE ligne_temporelle SET parente_id=?, divergence_giga=?, divergence_reste=?, "
+                                "divergence_precision=? WHERE objet_id=?", (parente_id, giga, reste, precision, o))
+            else:
+                self.cx.execute("INSERT INTO ligne_temporelle (objet_id, parente_id, divergence_giga, "
+                                "divergence_reste, divergence_precision) VALUES (?,?,?,?,?)",
+                                (o, parente_id, giga, reste, precision))
+            self._historiser(o, "modification", avant, self._etat(o))
+            return o
         return self._transaction(faire)
 
     def supprimer(self, ref: str) -> str:

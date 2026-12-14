@@ -9,7 +9,9 @@ Elles remplacent les petits scripts écrits à la main pour chaque correction de
 - ``supprimer``         mettre à la corbeille les fiches d'un filtre (restaurables) ;
 - ``renommer_type_lien`` changer le nom d'un type de lien (catalogue) ;
 - ``fondre_modeles``    fondre des modèles proches en un seul : chaque fiche garde le nom de son ancien
-                        modèle en classement (axe « Sorte »), et les anciens modèles partent à la corbeille.
+                        modèle en classement (axe « Sorte »), et les anciens modèles partent à la corbeille ;
+- ``fusionner``         fondre des fiches en double : la fiche gardée reçoit noms, note, liens et sources de
+                        l'autre, qui part à la corbeille.
 
 Toutes suivent les mêmes règles :
 
@@ -24,6 +26,7 @@ Toutes suivent les mêmes règles :
 
 import csv
 import io
+import re
 import sqlite3
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -754,4 +757,268 @@ def fondre_modeles(e: Edition, anciens: list[str], cible: str, parent: str | Non
         _executer(e, appliquer, travail)
     except _Bloque:
         b.applique = False
+    return b
+
+
+# -- fusion de fiches en double ---------------------------------------------------------------------
+
+def lire_paires(chemin: str | Path) -> list[tuple[str, str]]:
+    """Paires (gardée, fondue) lues dans un fichier : deux colonnes séparées par une tabulation (identifiants
+    ou noms exacts). Lignes vides, lignes commençant par « # » et en-tête « gardee » ignorées ; les colonnes
+    suivantes (remarques) aussi."""
+    paires = []
+    for ligne in Path(chemin).read_text(encoding="utf-8").splitlines():
+        if not ligne.strip() or ligne.lstrip().startswith("#"):
+            continue
+        cols = [x.strip() for x in ligne.split("\t")]
+        if len(cols) < 2 or not cols[1]:
+            raise ErreurEdition(f"ligne sans fiche fondue (deux colonnes séparées par une tabulation) : « {ligne} »")
+        if cols[0].lower() in ("gardee", "gardée"):
+            continue
+        paires.append((cols[0], cols[1]))
+    return paires
+
+
+def _noms(cx: sqlite3.Connection, o: str) -> set[str]:
+    return {r[0].strip().casefold() for r in cx.execute("SELECT texte FROM nom WHERE objet_id=?", (o,))}
+
+
+def _fusionner_une(e: Edition, fiches: _Fiches, b: Bilan, g: str, f: str, appliquer: bool) -> None:
+    """Fond la fiche ``f`` dans ``g`` (voir ``fusionner``). Lève ``modeles.ErreurModele`` si un lien reporté
+    est refusé par le modèle de ``g`` : la paire entière est alors annulée par l'appelant."""
+    cx = e.cx
+    titre_f = nom_principal(cx, f)
+    fiches.toucher(g)
+    fiches.toucher(f)
+    # noms : ceux que la gardée n'a pas deviennent ses autres noms (sources du nom comprises)
+    deja = _noms(cx, g)
+    for nid, texte, sorte in cx.execute("SELECT id, texte, sorte FROM nom WHERE objet_id=? ORDER BY id",
+                                        (f,)).fetchall():
+        if texte.strip().casefold() not in deja:
+            cx.execute("UPDATE nom SET objet_id=?, sorte=? WHERE id=?",
+                       (g, "alias" if sorte == "principal" else sorte, nid))
+            deja.add(texte.strip().casefold())
+    # note : à la suite, sous un titre qui dit d'où elle vient
+    note = cx.execute("SELECT markdown FROM note WHERE objet_id=?", (f,)).fetchone()
+    if note and note[0].strip():
+        ancienne = cx.execute("SELECT markdown FROM note WHERE objet_id=?", (g,)).fetchone()
+        ajout = f"## Note de la fiche fondue « {titre_f} »\n\n{note[0].strip()}"
+        texte = (ancienne[0].rstrip() + "\n\n" + ajout) if ancienne and ancienne[0].strip() else ajout
+        cx.execute("INSERT OR REPLACE INTO note (objet_id, markdown) VALUES (?,?)", (g, texte))
+    # champs : seulement ceux que la gardée n'a pas (sa valeur l'emporte)
+    cx.execute("UPDATE valeur SET objet_id=? WHERE objet_id=? AND champ_id NOT IN "
+               "(SELECT champ_id FROM valeur WHERE objet_id=?)", (g, f, g))
+    # classements manuels qu'elle n'a pas (les calculés seront refaits)
+    cx.execute("UPDATE classement SET objet_id=? WHERE objet_id=? AND provenance='manuel' AND terme_id NOT IN "
+               "(SELECT terme_id FROM classement WHERE objet_id=?)", (g, f, g))
+    # sources de la fiche, fichiers joints
+    cx.execute("UPDATE citation SET cible_id=? WHERE cible_table='objet' AND cible_id=? AND source_id NOT IN "
+               "(SELECT source_id FROM citation WHERE cible_table='objet' AND cible_id=?)", (g, f, g))
+    cx.execute("UPDATE piece_jointe SET objet_id=? WHERE objet_id=?", (g, f))
+    # liens, dans les deux sens
+    for rid, tr, s, c, sym in cx.execute(
+            "SELECT r.id, r.type_relation_id, r.source_id, r.cible_id, t.symetrique FROM relation r "
+            "JOIN type_relation t ON t.id = r.type_relation_id WHERE t.calcul IS NULL AND (r.source_id=? OR "
+            "r.cible_id=?) ORDER BY r.id", (f, f)).fetchall():
+        autre = c if s == f else s
+        if autre == g:  # lien entre les deux fiches : n'a plus de sens
+            fiches.toucher(s, tr)
+            cx.execute("DELETE FROM citation WHERE cible_table='relation' AND cible_id=?", (str(rid),))
+            cx.execute("DELETE FROM relation WHERE id=?", (rid,))
+            continue
+        if cx.execute("SELECT supprime_le FROM objet WHERE id=?", (autre,)).fetchone()[0]:
+            continue  # lien vers une fiche de la corbeille : il reste où il est
+        ns, nc = (g, c) if s == f else (s, g)
+        if sym:
+            ns, nc = min(ns, nc), max(ns, nc)
+        existant = cx.execute("SELECT id FROM relation WHERE type_relation_id=? AND source_id=? AND cible_id=? "
+                              "AND id != ?", (tr, ns, nc, rid)).fetchone()
+        fiches.toucher(s, tr)
+        fiches.toucher(ns, tr)
+        if existant:
+            _fondre(cx, existant[0], rid)
+            continue
+        modeles.verifier_lien(cx, tr, ns, nc)
+        modeles.verifier_nombre(cx, g, (tr, "sortant" if (ns == g or sym) else "entrant"))
+        ordre = cx.execute("SELECT coalesce(max(ordre), -1) + 1 FROM relation WHERE source_id=? "
+                           "AND type_relation_id=?", (ns, tr)).fetchone()[0]
+        cx.execute("UPDATE relation SET source_id=?, cible_id=?, ordre=? WHERE id=?", (ns, nc, ordre, rid))
+    # fiche citée ailleurs comme événement de début ou de fin d'un lien, ou comme point de vue
+    for col in ("evenement_debut_id", "evenement_fin_id", "selon_id"):
+        for (s,) in cx.execute(f"SELECT DISTINCT source_id FROM relation WHERE {col}=?", (f,)).fetchall():
+            fiches.toucher(s)
+        cx.execute(f"UPDATE relation SET {col}=? WHERE {col}=?", (g, f))
+    cx.execute("UPDATE valeur SET selon_id=? WHERE selon_id=?", (g, f))
+    cx.execute("UPDATE perception SET porteur_id=? WHERE porteur_id=?", (g, f))
+    cx.execute("UPDATE perception SET vise_id=? WHERE vise_id=?", (g, f))
+    cx.execute("UPDATE terme SET objet_id=? WHERE objet_id=?", (g, f))
+    cx.execute("UPDATE OR IGNORE appartenance_ligne SET objet_id=? WHERE objet_id=?", (g, f))
+    e._rafraichir_recherche(g)
+    if appliquer:
+        e.supprimer(f)  # dans la transaction : historique et liens calculés compris
+
+
+def fusionner(e: Edition, paires: list[tuple[str, str]], appliquer: bool = False) -> Bilan:
+    """Fond des fiches en double : pour chaque paire (gardée, fondue), la fiche gardée reçoit de l'autre
+    ses noms (en autres noms), sa note (à la suite, sous « Note de la fiche fondue »), les champs et
+    classements qu'elle n'a pas, ses sources, ses fichiers et tous ses liens (fondus dans les siens quand ils
+    sont identiques) ; puis la fiche fondue part à la corbeille (restaurable). La gardée garde son titre, son
+    type et ses valeurs. Une paire dont un lien est refusé par le modèle de la gardée (ex. « au plus une
+    apparition ») est sautée en entier : fondre d'abord les fiches liées (les deux fondations en double)."""
+    cx = e.cx
+    b = Bilan("fusionner", f"fusion de {len(paires)} paire(s) de fiches", appliquer)
+    resolues = [(resoudre(cx, rg), resoudre(cx, rf)) for rg, rf in paires]
+    gardees, fondues = {g for g, _ in resolues}, [f for _, f in resolues]
+    for g, f in resolues:
+        if g == f:
+            raise ErreurEdition(f"« {nom_principal(cx, g)} » : une fiche ne se fond pas dans elle-même")
+        if fondues.count(f) > 1 or f in gardees:
+            raise ErreurEdition(f"« {nom_principal(cx, f)} » est fondue deux fois, ou fondue et gardée : "
+                                "une fiche fondue part à la corbeille")
+
+    def travail(fiches: _Fiches) -> None:
+        for g, f in resolues:
+            for o in (g, f):
+                if cx.execute("SELECT supprime_le FROM objet WHERE id=?", (o,)).fetchone()[0]:
+                    raise ErreurEdition(f"« {nom_principal(cx, o)} » est dans la corbeille")
+            titre_f, type_f = nom_principal(cx, f), type_de(cx, f)
+            cx.execute("SAVEPOINT fusion")
+            try:
+                _fusionner_une(e, fiches, b, g, f, appliquer)
+            except modeles.ErreurModele as err:
+                cx.execute("ROLLBACK TO fusion")
+                cx.execute("RELEASE fusion")
+                b.refuser(cx, f, f"vers « {nom_principal(cx, g)} » : {err}")
+                continue
+            cx.execute("RELEASE fusion")
+            b.lignes.append((f, titre_f, type_f, f"fondue dans « {nom_principal(cx, g)} » ({g})"))
+            b.noter(cx, g, f"reçoit « {titre_f} »")
+            b.compte += 1
+
+    _executer(e, appliquer, travail)
+    return b
+
+
+# -- citations vers une ligne d'un jeu de données -------------------------------------------------------
+
+_GUILLEMETS = re.compile(r"«\s*([^»]+?)\s*»")
+
+
+def lire_correspondances(chemin: str | Path) -> dict[str, str]:
+    """« fiche<TAB>repère » par ligne (fiche : identifiant, identifiant Notion ou nom exact ; # : commentaire)."""
+    res = {}
+    for n, ligne in enumerate(Path(chemin).read_text(encoding="utf-8-sig").splitlines(), 1):
+        if not ligne.strip() or ligne.lstrip().startswith("#"):
+            continue
+        morceaux = ligne.split("\t")
+        if len(morceaux) < 2 or not morceaux[1].strip():
+            raise ErreurEdition(f"{chemin}, ligne {n} : attendu « fiche<TAB>repère »")
+        res[morceaux[0].strip()] = morceaux[1].strip()
+    return res
+
+
+def pointer_citations(e: Edition, source: str, dossiers: list[Path], colonne: str | None = None,
+                      cle: str | None = None, dates: list[str] = (), repli: str | None = None,
+                      correspondances: dict[str, str] | None = None, remplacer: bool = False,
+                      filtre: Filtre | None = None, appliquer: bool = False) -> Bilan:
+    """Donne à chaque citation de ``source`` le repère de sa ligne dans le jeu de données joint à la source
+    (``tableaux.py``) : « ``cle``=valeur » de la ligne trouvée.
+
+    La ligne se trouve d'après l'extrait de la citation : chaque passage entre « » (sinon l'extrait entier) est
+    cherché dans la colonne ``colonne``. Plusieurs lignes : on garde celles dont une colonne de ``dates`` commence
+    par une date de la fiche (début ou fin) ; s'il en reste plusieurs et qu'elles ont la même valeur dans la
+    colonne ``repli`` (ex. le même dirigeant pour plusieurs mandats), le repère est « ``repli``=valeur ».
+    ``correspondances`` (fiche → repère) passe avant l'extrait : cas réglés ailleurs (journaux d'un chantier).
+    Une citation qui a déjà un repère n'est changée qu'avec ``remplacer`` ; une ligne introuvable ou ambiguë est
+    sautée (raison au journal), rien n'est deviné."""
+    from omnipotent import tableaux
+    from omnipotent.edition import _date_effective, jeu_de_donnees
+    from omnipotent.fichiers import trouver
+
+    cx, filtre = e.cx, filtre or Filtre()
+    sid = resoudre(cx, source)
+    chemin = jeu_de_donnees(cx, sid)
+    if not chemin:
+        raise ErreurEdition(f"« {nom_principal(cx, sid)} » n'a pas de jeu de données joint (commande « joindre »)")
+    fichier = trouver(dossiers, chemin)
+    if fichier is None:
+        raise ErreurEdition(f"fichier {chemin} introuvable dans les données (pas encore récupéré ?)")
+    entete, lignes = tableaux.lire(fichier)
+    index = {c.strip().lower(): i for i, c in reversed(list(enumerate(entete)))}
+
+    def col(nom: str | None) -> int | None:
+        if nom is None:
+            return None
+        if nom.strip().lower() not in index:
+            raise ErreurEdition(f"pas de colonne « {nom} » ; colonnes : {', '.join(entete)}")
+        return index[nom.strip().lower()]
+
+    i_col, i_dates, i_repli = col(colonne), [col(d) for d in dates], col(repli)
+    cle = cle or colonne
+    i_cle = col(cle)
+    if i_col is None and not correspondances:
+        raise ErreurEdition("donner --colonne (où chercher l'extrait) ou --correspondances")
+    if i_cle is None:
+        raise ErreurEdition("donner --cle (colonne qui identifie une ligne)")
+    par_valeur: dict[str, list[int]] = {}
+    if i_col is not None:
+        for n, x in enumerate(lignes):
+            if i_col < len(x):
+                par_valeur.setdefault(x[i_col].strip().lower(), []).append(n)
+    cellule = lambda n, i: lignes[n][i].strip() if i < len(lignes[n]) else ""
+    corr = {}
+    for ref, rep in (correspondances or {}).items():
+        try:
+            corr[resoudre(cx, ref)] = rep
+        except ErreurEdition:
+            corr[ref] = rep  # fiche inconnue : signalée plus bas si une citation la vise
+    b = Bilan("pointer-citations", f"citations de « {nom_principal(cx, sid)} » vers une ligne de son jeu de données"
+              + (f" ({filtre.texte()})" if not filtre.vide() else ""), appliquer)
+
+    def trouver_repere(o: str, extrait: str | None) -> tuple[str | None, str]:
+        if o in corr:
+            try:
+                n = tableaux.trouver(entete, lignes, corr[o])
+            except tableaux.ErreurTableau as err:
+                return None, f"correspondance illisible : {err}"
+            return (corr[o], "") if n else (None, f"correspondance « {corr[o]} » : aucune ligne")
+        if i_col is None:
+            return None, "pas dans les correspondances"
+        textes = _GUILLEMETS.findall(extrait or "") or ([extrait.strip()] if (extrait or "").strip() else [])
+        if not textes:
+            return None, "pas d'extrait"
+        trouvees = sorted({n for t in textes for n in par_valeur.get(t.strip().lower(), [])})
+        if not trouvees:
+            return None, "aucune ligne pour l'extrait"
+        if len({cellule(n, i_cle) for n in trouvees}) > 1 and i_dates:
+            datees = [d for d in (_date_effective(cx, o, "début"), _date_effective(cx, o, "fin")) if d]
+            gardees = [n for n in trouvees if any(cellule(n, i).startswith(d) for i in i_dates for d in datees)]
+            trouvees = gardees or trouvees
+        valeurs = {cellule(n, i_cle) for n in trouvees}
+        if len(valeurs) == 1:
+            return f"{entete[i_cle].strip()}={valeurs.pop()}", ""
+        if i_repli is not None and len({cellule(n, i_repli) for n in trouvees}) == 1:
+            return f"{entete[i_repli].strip()}={cellule(trouvees[0], i_repli)}", ""
+        return None, f"ambigu : {len(valeurs)} lignes ({', '.join(sorted(valeurs)[:4])})"
+
+    def travail(fiches: _Fiches) -> None:
+        sql, p = filtre.condition(cx, e)
+        for cid, o, loc, extrait in cx.execute(
+                "SELECT c.id, c.cible_id, c.localisation, c.extrait FROM citation c JOIN objet o ON o.id = c.cible_id "
+                f"WHERE c.cible_table = 'objet' AND c.source_id = ? AND o.supprime_le IS NULL AND {sql} "
+                "ORDER BY c.cible_id, c.rang", (sid, *p)).fetchall():
+            if tableaux.est_repere(loc) and not remplacer:
+                continue
+            repere, raison = trouver_repere(o, extrait)
+            if repere is None:
+                b.refuser(cx, o, raison)
+                continue
+            if repere == loc:
+                continue
+            fiches.toucher(o)
+            cx.execute("UPDATE citation SET localisation = ? WHERE id = ?", (repere, cid))
+            b.noter(cx, o, f"repère {repere}" + (f" (avant : {loc})" if loc else ""))
+            b.compte += 1
+
+    _executer(e, appliquer, travail)
     return b
