@@ -1,6 +1,7 @@
 # Journal des changements
 
 ## v0.0.2 (en cours)
+- Encore moins de commandes (3) : le catalogue regroupé (demandé par Kothor) : « terme --creer » remplace « nouveau-terme », « type-lien » remplace « nouveau-lien » et « renommer-type-lien », « modele CIBLE --fondre » remplace « fondre-modeles » ; « type-lien CODE --supprimer » retire un type de lien qui ne sert à rien.
 - Encore moins de commandes : « retyper » et « delier » marchent pour un lien ou pour tous les liens d'un type (demandé par Kothor) : ils remplacent « retyper-liens » et « dedoublonner-liens » (delier --si, delier --doublons), et on peut maintenant retirer d'un coup les liens d'un type sur une sélection de fiches.
 - Essayer une PR : lien vers GitHub et consigne de test (demandé par Kothor) : le titre de chaque PR ouvre sa page GitHub, et une pastille dit si elle est « à fusionner sans tester » ou « à tester avant de fusionner » ; aussi dans le bandeau de la version d'essai.
 - Date des pages Notion (demandé par Kothor) : la ligne « Provenance : Export Notion… » d'une fiche indique le jour où la page Notion a été créée (lu dans son identifiant) ; `modifier --dater-pages-notion` pour l'écrire sur toutes les fiches.
