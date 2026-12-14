@@ -8,7 +8,7 @@
   // tant qu'on ne change pas le sien.
   import { api } from "./api.js";
   import { CHOIX, blocs, aAjouter, deposable, dansEncart, basculerEncart, deplacerEncart, lignesAEnvoyer,
-    basculerDetail, detailsOrdonnes } from "./modeles.js";
+    basculerDetail, detailsOrdonnes, lireLimite, lireMinimum, limiteGrise } from "./modeles.js";
 
   let { type } = $props();
   let m = $state(null);
@@ -23,6 +23,8 @@
   let glisseEncart = $state(-1); // ligne de l'encart qu'on fait glisser (son rang)
   let cibleEncart = $state(-1);  // rang où elle irait
   let renomme = $state(-1);      // ligne de l'encart dont on change le libellé
+  let dansChamp = $state(null);  // propriété dont la souris est sur une case « Au moins » / « Au plus »
+  let saisie = $state(null);     // propriété dont on tape la limite « au plus » (sa ligne ne se glisse plus)
   let deplie = $state(null);     // ligne de lien de l'encart dépliée : {cle, modele, proprietes, choisis} ou "chargement"
 
   async function charger() {
@@ -58,6 +60,44 @@
       window.dispatchEvent(new Event("omnipotent:change"));
     } catch (e) { erreur = e.message; }
     envoi = false;
+  }
+
+  // Colonne « Au plus » : combien de fois une fiche peut avoir la propriété (vide : pas de limite propre).
+  // Sous le minimum (-1 pour une facultative), ou vide : infini.
+  async function limiter(p, champ) {
+    const lu = lireLimite(champ.value, p.maximum_impose, p.minimum ?? 0);
+    if (lu.erreur) { erreur = `« ${p.libelle} » : ${lu.erreur}`; champ.value = p.maximum_propre ?? ""; return; }
+    champ.value = lu.limite ?? "";
+    if (lu.limite === (p.maximum_propre ?? null)) return;
+    await envoyerBornes({ limites: { [p.lien]: lu.limite } }, () => (champ.value = p.maximum_propre ?? ""));
+  }
+  // Colonne « Au moins » : 0 rend la propriété facultative, 1 obligatoire, 2 ou plus obligatoire « au moins N ».
+  async function minimiser(p, champ) {
+    const lu = lireMinimum(champ.value, p.minimum_impose ?? 0);
+    if (lu.erreur) { erreur = `« ${p.libelle} » : ${lu.erreur}`; champ.value = p.minimum ?? 0; return; }
+    if (lu.minimum === null ? !p.minimum_propre : lu.minimum === p.minimum) { champ.value = p.minimum ?? 0; return; }
+    await envoyerBornes({ minimums: { [p.lien]: lu.minimum } }, () => (champ.value = p.minimum ?? 0));
+  }
+  async function envoyerBornes(corps, annuler) {
+    envoi = true; erreur = "";
+    try {
+      m = await api.limiterModele(type, corps);
+      ouverts = {};
+      window.dispatchEvent(new Event("omnipotent:change"));
+    } catch (e) { erreur = e.message; annuler(); }
+    envoi = false;
+  }
+  function titreMinimum(p) {
+    const base = "Au moins combien de fois chaque fiche doit l'avoir : 0 = facultative, 1 = obligatoire, 2 ou plus.";
+    if (p.minimum_impose) return `Au moins ${p.minimum_impose} imposé par « ${nomType(p.minimum_impose_de)} » : on peut seulement monter. ${base}`;
+    if (p.minimum_de && p.minimum > 1) return `Au moins ${p.minimum} : vient de « ${nomType(p.minimum_de)} ». ${base}`;
+    return base;
+  }
+  function titreLimite(p) {
+    const base = "Au plus combien de fois une fiche peut l'avoir. Vide, ou sous le minimum (-1…) : infini. Refusé à l'enregistrement au-delà.";
+    if (p.maximum_impose) return `Au plus ${p.maximum_impose} imposé par « ${nomType(p.maximum_impose_de)} » : on peut seulement baisser. ${base}`;
+    if (p.maximum_de) return `Au plus ${p.maximum} : vient de « ${nomType(p.maximum_de)} ». ${base}`;
+    return base;
   }
 
   async function reglerEncart(lignes) {
@@ -218,13 +258,13 @@
              role="list">
       <h3>{TITRES[regle]} <span class="discret">{AIDES[regle]}</span></h3>
       {#if visibles.length}
-        <div class="ligne-propriete entete discret"><span>Propriété</span><span>{m.parent ? "Origine" : ""}</span><span class="nombre">Fiches</span><span class="case-encart" title="Cocher pour mettre la propriété dans l'encart des fiches">Encart</span><span></span></div>
+        <div class="ligne-propriete entete discret"><span>Propriété</span><span>{m.parent ? "Origine" : ""}</span><span class="nombre">Fiches</span><span class="au-plus" title="Au moins combien de fois chaque fiche doit avoir la propriété">{regle === "obligatoire" ? "Au moins" : ""}</span><span class="au-plus" title="Au plus combien de fois une fiche peut avoir la propriété">{regle === "interdit" ? "" : "Au plus"}</span><span class="case-encart" title="Cocher pour mettre la propriété dans l'encart des fiches">Encart</span><span></span></div>
       {:else if !groupes.caches[regle]}
         <p class="discret vide">Aucune. Glisser une ligne ici.</p>
       {/if}
       {#each visibles as p (p.lien)}
         <div class="ligne-propriete" class:heritee={!!m.parent && !p.propre} class:glissee={glisse?.lien === p.lien}
-             draggable={!envoi} role="listitem"
+             draggable={!envoi && saisie !== p.lien && dansChamp !== p.lien} role="listitem"
              title={p.imposee ? `Imposé par « ${nomType(p.heritee_de)} » : ne peut aller que vers un bloc plus strict` : "Glisser vers un autre bloc"}
              ondragstart={(e) => { glisse = p; e.dataTransfer.effectAllowed = "move"; }}
              ondragend={() => { glisse = null; survol = null; }}>
@@ -236,6 +276,26 @@
             {/if}
           </span>
           <span class="nombre">{nombre(p.fiches)}</span>
+          <span class="au-plus" role="presentation" onpointerenter={() => (dansChamp = p.lien)} onpointerleave={() => (dansChamp = null)}>
+            {#if regle === "obligatoire"}
+              <input type="text" inputmode="numeric" autocomplete="off"
+                     class:propre={!!p.minimum_propre || (p.minimum > 0 && !!p.propre)} value={p.minimum ?? 0}
+                     disabled={envoi} title={titreMinimum(p)} aria-label={`Au moins, pour ${p.libelle}`}
+                     onfocus={(e) => { saisie = p.lien; e.currentTarget.select(); }} onblur={() => (saisie = null)}
+                     onkeydown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") { e.currentTarget.value = p.minimum ?? 0; e.currentTarget.blur(); } }}
+                     onchange={(e) => minimiser(p, e.currentTarget)} />{#if p.minimum_impose > 1}<span class="verrou" title={titreMinimum(p)}>🔒</span>{/if}
+            {/if}
+          </span>
+          <span class="au-plus" role="presentation" onpointerenter={() => (dansChamp = p.lien)} onpointerleave={() => (dansChamp = null)}>
+            {#if regle !== "interdit"}
+              <input type="text" inputmode="numeric" autocomplete="off"
+                     class:propre={!!p.maximum_propre} value={p.maximum_propre ?? ""} placeholder={limiteGrise(p)}
+                     disabled={envoi} title={titreLimite(p)} aria-label={`Au plus, pour ${p.libelle}`}
+                     onfocus={(e) => { saisie = p.lien; e.currentTarget.select(); }} onblur={() => (saisie = null)}
+                     onkeydown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") { e.currentTarget.value = p.maximum_propre ?? ""; e.currentTarget.blur(); } }}
+                     onchange={(e) => limiter(p, e.currentTarget)} />{#if p.maximum_impose}<span class="verrou" title={titreLimite(p)}>🔒</span>{/if}
+            {/if}
+          </span>
           <span class="case-encart">
             <input type="checkbox" checked={dansEncart(encart, p.lien) >= 0 || couvert(p)}
                    disabled={envoi || couvert(p) || (p.regle === "interdit" && dansEncart(encart, p.lien) < 0)}
@@ -253,7 +313,7 @@
               {:else}
                 <ul class="resultats">
                   {#each ouverts[p.lien].fiches as f (f.id)}
-                    <li><a href={"#/objet/" + f.id}>{f.nom}</a> <span class="discret">{f.regle === "interdit" ? "l'a" : "ne l'a pas"}</span></li>
+                    <li><a href={"#/objet/" + f.id}>{f.nom}</a> <span class="discret">{f.regle === "trop" ? `en a ${f.nombre} (au plus ${f.maximum})` : f.regle === "trop_peu" ? `en a ${f.nombre} (au moins ${f.minimum})` : f.regle === "interdit" ? "l'a" : "ne l'a pas"}</span></li>
                   {/each}
                 </ul>
                 {#if ouverts[p.lien].total > ouverts[p.lien].fiches.length}
