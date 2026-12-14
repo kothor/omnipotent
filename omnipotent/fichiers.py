@@ -15,6 +15,10 @@ import mimetypes
 import re
 from pathlib import Path
 
+from omnipotent.tableaux import EXTENSIONS as TABLEAUX
+from omnipotent.tableaux import ErreurTableau, est_tableau
+from omnipotent.tableaux import verifier as verifier_tableau
+
 DOSSIER = "fichiers"
 ATTENTE = "fichiers-en-attente"  # à côté de la base : envoyés mais pas encore enregistrés (mode Modifier)
 # seulement des images (choix de Kothor) ; pas de SVG, qui peut contenir du code
@@ -45,7 +49,7 @@ def chemin_pour(contenu: bytes, nom: str) -> str:
 
 
 def type_mime(nom: str) -> str | None:
-    return mimetypes.guess_type(nom)[0]
+    return TABLEAUX.get(extension(nom)) or mimetypes.guess_type(nom)[0]
 
 
 def verifier_image(contenu: bytes, nom: str) -> None:
@@ -65,9 +69,16 @@ def verifier_image(contenu: bytes, nom: str) -> None:
         raise ErreurFichier(f"« {nom} » ne contient pas une image {ext[1:]} lisible")
 
 
-def ranger(dossier: str | Path, contenu: bytes, nom: str) -> str:
-    """Écrit le contenu dans ``dossier`` (le dossier des fichiers) s'il n'y est pas déjà ; renvoie son chemin."""
-    verifier_image(contenu, nom)
+def ranger(dossier: str | Path, contenu: bytes, nom: str, tableaux: bool = False) -> str:
+    """Écrit le contenu dans ``dossier`` (le dossier des fichiers) s'il n'y est pas déjà ; renvoie son chemin.
+    ``tableaux`` : accepte aussi un jeu de données (CSV, TSV, TAB), joint à une source (``tableaux.py``)."""
+    if tableaux and est_tableau(nom):
+        try:
+            verifier_tableau(contenu, nom)
+        except ErreurTableau as e:
+            raise ErreurFichier(str(e)) from None
+    else:
+        verifier_image(contenu, nom)
     if not contenu:
         raise ErreurFichier("le fichier est vide")
     if len(contenu) > TAILLE_MAX:

@@ -4,6 +4,7 @@
   import Recherche from "./Recherche.svelte";
   import Liste from "./Liste.svelte";
   import Fiche from "./Fiche.svelte";
+  import Tableau from "./Tableau.svelte";
   import Nouveau from "./Nouveau.svelte";
   import Modeles from "./Modeles.svelte";
   import { enfantsParParent, racines, cheminModele } from "./types.js";
@@ -313,6 +314,8 @@
         <Modeles {types} choisi={route.page === "modele" ? route.param : null} {version} />
       {:else if route.page === "nouveau"}
         <Nouveau type={route.param} {types} />
+      {:else if route.page === "tableau" && route.param}
+        {#key route.param}<Tableau param={route.param} />{/key}
       {:else if route.page === "copies"}
         {#key version}<Copies />{/key}
       {:else if route.page === "corbeille"}

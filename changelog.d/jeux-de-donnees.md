@@ -1,0 +1,1 @@
+- Jeux de données joints aux sources (demandé par Kothor) : un fichier de données (CSV, TSV, TAB : Archigos, Correlates of War…) peut être joint à sa fiche Source ; une citation de cette source désigne une ligne (« obsid=TUN-2011-2 », « ligne 12 ») et un clic ouvre le fichier en tableau, la ligne surlignée.

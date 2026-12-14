@@ -478,7 +478,8 @@ def _commandes_edition(sous) -> None:
         c.add_argument("objet")
         c.add_argument("--auteur", default="Claude")
     ajouter("corbeille", "fiches supprimées")
-    c = ajouter("joindre", "joindre un fichier (image, carte…) à une fiche")
+    c = ajouter("joindre", "joindre un fichier (image, carte…) à une fiche, ou un jeu de données "
+                           "(CSV, TSV, TAB) à une source")
     c.add_argument("objet")
     c.add_argument("fichier", help="chemin du fichier sur le disque")
     c.add_argument("--legende", help="légende (par défaut : le nom du fichier)")
@@ -856,11 +857,14 @@ def _edition(a) -> int:
             if not source.is_file():
                 raise ed.ErreurEdition(f"fichier introuvable : {source}")
             try:
-                chemin = fichiers.ranger(Path(a.donnees) / fichiers.DOSSIER, source.read_bytes(), source.name)
+                chemin = fichiers.ranger(Path(a.donnees) / fichiers.DOSSIER, source.read_bytes(), source.name,
+                                         tableaux=True)
             except fichiers.ErreurFichier as err:
                 raise ed.ErreurEdition(str(err)) from None
             o = e.joindre(a.objet, chemin, source.name, a.legende)
-            texte = f"Image jointe (affichée dans l'encart) : fichier:{chemin}"
+            texte = (f"Jeu de données joint (ses citations désignent une ligne par « colonne=valeur ») : "
+                     f"fichier:{chemin}" if fichiers.est_tableau(source.name)
+                     else f"Image jointe (affichée dans l'encart) : fichier:{chemin}")
         elif a.commande == "detacher":
             o = e.detacher(a.objet, a.chemin.removeprefix("fichier:"))
             texte = f"Fichier retiré (sur {o})"
