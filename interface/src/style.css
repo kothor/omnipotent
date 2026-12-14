@@ -302,3 +302,10 @@ aside .speciaux, .arbre-modeles h2.speciaux {
   font-size: 0.75em; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--discret);
 }
 aside .separateur { margin: 8px 0 6px; border-top: 1px solid var(--bord); }
+/* modèles : changements en attente d'« Enregistrer » */
+.ligne-propriete.en-attente { background: var(--accent-clair); box-shadow: inset 3px 0 0 var(--accent); }
+.ligne-propriete.en-attente .origine { color: var(--accent); }
+aside.encart-modele.en-attente { border-style: dashed; border-color: var(--accent); }
+.marque-attente { font-size: 0.75em; font-weight: normal; color: var(--accent); margin-left: 6px; }
+.barre-modele.a-enregistrer { border-top-color: var(--accent); box-shadow: 0 -2px 10px rgba(0,0,0,.12); }
+.barre-modele .discret.erreur { color: var(--erreur); }

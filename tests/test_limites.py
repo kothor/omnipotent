@@ -176,10 +176,9 @@ def test_colonne_au_plus_dans_l_interface():
     assert json.loads(sortie.stdout) == [{"limite": None}, {"limite": 2}, "e", "e", "e", None, None, None,
                                          0, None, "e", "2", "∞", True]
     page = (SRC / "Modele.svelte").read_text(encoding="utf-8")
-    assert "limiterModele" in page and "Au plus" in page and "Au moins" in page and "en a ${f.nombre}" in page
-    # l'écran envoie {limites} ou {minimums} tel quel : l'API attend ces clés au premier niveau du corps
-    api = (SRC / "api.js").read_text(encoding="utf-8")
-    assert "/limites`, corps)" in api and "envoyerBornes({ limites:" in page and "envoyerBornes({ minimums:" in page
+    assert "noterLimite(" in page and "Au plus" in page and "Au moins" in page and "en a ${f.nombre}" in page
+    # les bornes attendent « Enregistrer » (#78) : {limites, minimums} partent avec le reste du modèle
+    assert "noterMinimum(" in page and "corps.limites" in (SRC / "modeles.js").read_text(encoding="utf-8")
     # « Au moins » seulement pour les obligatoires ; cases texte (« ∞ », « -1 », vide), tout sélectionné au clic
     assert '{regle === "obligatoire" ? "Au moins" : ""}' in page and page.count('type="text" inputmode="numeric"') == 2
     assert "e.currentTarget.select()" in page

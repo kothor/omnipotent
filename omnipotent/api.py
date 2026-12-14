@@ -68,6 +68,15 @@ class Encart(BaseModel):
     lignes: list[str | dict[str, str | list[str] | None]] | None  # propriétés de l'encart dans l'ordre ({cle, libelle?, details?}) ; None : hérité
 
 
+class EnregistrementModele(BaseModel):
+    """« Enregistrer » de l'écran des modèles : tout ce qui attendait, d'un bloc. ``encart`` absent : inchangé ;
+    null : reprendre celui du parent."""
+    regles: dict[str, str | None] = {}
+    encart: list[str | dict[str, str | list[str] | None]] | None = None
+    limites: dict[str, int | None] = {}   # « au plus N » (None : plus de limite propre)
+    minimums: dict[str, int | None] = {}  # « au moins N » (0 facultative, 1 obligatoire…)
+
+
 class NouveauModele(BaseModel):
     nom: str
     parent: str | None = None
@@ -481,6 +490,12 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
     @app.post("/api/modeles/{code}/encart")
     def regler_encart(code: str, d: Encart):
         ecrire(lambda e: e.regler_encart(code, d.lignes))
+        return modele(code)
+
+    @app.post("/api/modeles/{code}/enregistrer")
+    def enregistrer_modele(code: str, d: EnregistrementModele):
+        encart = d.encart if "encart" in d.model_fields_set else ed.INCHANGE
+        ecrire(lambda e: e.enregistrer_modele(code, d.regles, encart, d.limites, d.minimums))
         return modele(code)
 
     @app.post("/api/modeles")

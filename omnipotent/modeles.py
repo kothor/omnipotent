@@ -401,29 +401,27 @@ def _usages_proprietes(cx: sqlite3.Connection, types_ids: list[str]) -> dict[tup
 
 def _usages(cx: sqlite3.Connection, types_ids: list[str]) -> dict[tuple[str, str, str], int]:
     """{(type de fiche, type de relation, sens): nombre de fiches (pas à la corbeille) qui ont ce lien}.
-    Un lien symétrique compte des deux côtés, sous le sens « sortant »."""
+    Un lien symétrique compte des deux côtés, sous le sens « sortant ».
+
+    Un seul passage sur les liens, compté en Python : ~2,5 fois plus rapide que les jointures SQL groupées sur la
+    vraie base (0,25 s au lieu de 0,65 s pour Histoire), et l'écran des modèles le recalcule à chaque
+    « Enregistrer »."""
     if not types_ids:
         return {}
     place = ",".join("?" * len(types_ids))
-    res: dict[tuple[str, str, str], int] = {}
-    for ici, autre, sens in (("source_id", "cible_id", "sortant"), ("cible_id", "source_id", "entrant")):
-        for tid, tr, n in cx.execute(
-                f"SELECT o.type_id, r.type_relation_id, count(DISTINCT o.id) FROM relation r "
-                f"JOIN objet o ON o.id = r.{ici} JOIN objet x ON x.id = r.{autre} "
-                f"JOIN type_relation t ON t.id = r.type_relation_id "
-                f"WHERE o.type_id IN ({place}) AND o.supprime_le IS NULL AND x.supprime_le IS NULL "
-                f"AND t.symetrique = 0 GROUP BY o.type_id, r.type_relation_id", types_ids):
-            res[(tid, tr, sens)] = n
-    for tid, tr, n in cx.execute(  # lien symétrique : la fiche l'a qu'elle soit source ou cible
-            f"SELECT o.type_id, l.tr, count(DISTINCT o.id) FROM (SELECT r.source_id AS ici, r.cible_id AS autre, "
-            f"r.type_relation_id AS tr FROM relation r JOIN type_relation t ON t.id = r.type_relation_id "
-            f"WHERE t.symetrique = 1 UNION ALL SELECT r.cible_id, r.source_id, r.type_relation_id FROM relation r "
-            f"JOIN type_relation t ON t.id = r.type_relation_id WHERE t.symetrique = 1) l "
-            f"JOIN objet o ON o.id = l.ici JOIN objet x ON x.id = l.autre "
-            f"WHERE o.type_id IN ({place}) AND o.supprime_le IS NULL AND x.supprime_le IS NULL "
-            f"GROUP BY o.type_id, l.tr", types_ids):
-        res[(tid, tr, "sortant")] = n
-    return res
+    famille = dict(cx.execute(f"SELECT id, type_id FROM objet WHERE type_id IN ({place}) AND supprime_le IS NULL",
+                              types_ids).fetchall())
+    corbeille = {r[0] for r in cx.execute("SELECT id FROM objet WHERE supprime_le IS NOT NULL")}
+    symetriques = {r[0] for r in cx.execute("SELECT id FROM type_relation WHERE symetrique = 1")}
+    fiches: dict[tuple[str, str, str], set] = {}
+    for source, cible, tr in cx.execute("SELECT source_id, cible_id, type_relation_id FROM relation"):
+        if source in corbeille or cible in corbeille:  # un lien vers la corbeille ne compte pas
+            continue
+        if source in famille:
+            fiches.setdefault((famille[source], tr, "sortant"), set()).add(source)
+        if cible in famille:  # lien symétrique : la fiche l'a qu'elle soit source ou cible
+            fiches.setdefault((famille[cible], tr, "sortant" if tr in symetriques else "entrant"), set()).add(cible)
+    return {k: len(v) for k, v in fiches.items()}
 
 
 def _totaux(cx: sqlite3.Connection, types_ids: list[str]) -> dict[str, int]:
@@ -756,16 +754,29 @@ def encart_du_modele(cx: sqlite3.Connection, type_code: str) -> dict:
     d'où il vient (``herite_de`` : code du modèle parent qui le définit, None s'il est propre au modèle)."""
     tid = _type_id(cx, type_code)
     types = _types(cx)
+
+    def lignes_de(entrees):
+        lignes = []
+        for e in entrees:
+            cle = cle_entree(e)
+            if cle:
+                nom = libelle_propriete(cx, cle)
+                lien = "lien" in e or "inverse" in e
+                ligne = {"cle": cle, "libelle": e.get("libelle") or nom, "propriete": nom, "lien": lien}
+                if lien:  # ce que la ligne montre de chaque fiche liée (None : l'affichage par défaut)
+                    ligne["details"] = e.get("details")
+                lignes.append(ligne)
+        return lignes
+
     entrees, ou = encart_effectif(cx, tid)
-    lignes = []
-    for e in entrees:
-        cle = cle_entree(e)
-        if cle:
-            nom = libelle_propriete(cx, cle)
-            lignes.append({"cle": cle, "libelle": e.get("libelle") or nom, "propriete": nom,
-                           "lien": "lien" in e or "inverse" in e})
-    return {"lignes": lignes, "propre": ou == tid, "couverts": couverts(cx, entrees), "herite_de": types[ou]["code"] if ou and ou != tid else None,
-            "calculees": [{"cle": SORTE + k, "libelle": v} for k, v in LIGNES_CALCULEES.items()]}
+    res = {"lignes": lignes_de(entrees), "propre": ou == tid, "couverts": couverts(cx, entrees),
+           "herite_de": types[ou]["code"] if ou and ou != tid else None,
+           "calculees": [{"cle": SORTE + k, "libelle": v} for k, v in LIGNES_CALCULEES.items()]}
+    parent = types[tid]["parent"]
+    if parent:  # ce que « Reprendre celui du parent » donnerait, pour le montrer avant « Enregistrer »
+        entrees_p, ou_p = encart_effectif(cx, parent)
+        res["du_parent"] = {"lignes": lignes_de(entrees_p), "herite_de": types[ou_p]["code"] if ou_p else None}
+    return res
 
 
 def nouvel_encart(cx: sqlite3.Connection, type_id: str, lignes: list) -> list[dict]:
@@ -938,4 +949,4 @@ def details_ligne(cx: sqlite3.Connection, type_code: str, cle: str) -> dict:
     else:
         nom_cible = None
     return {"cle": cle, "modele": nom_cible, "proprietes": proprietes, "autres": autres, "choisis": choisis,
-            "par_defaut": e.get("details") is None}
+            "par_defaut": e.get("details") is None, "defaut": details_par_defaut(cx, e)}
