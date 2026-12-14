@@ -79,7 +79,7 @@
   figure { margin: 0; max-width: 320px; }
   figure img { max-width: 100%; max-height: 240px; border: 1px solid var(--bord); border-radius: 4px; display: block; }
   figure.retire img { opacity: 0.35; }
-  figure.nouvelle img { outline: 2px dashed var(--accent, #7c5cbf); }
+  figure.nouvelle img { outline: 2px dashed var(--accent); }
   figcaption { font-size: 13px; color: var(--discret); margin-top: 3px; }
   .actions { display: inline-flex; gap: 4px; margin-left: 4px; }
   .ajout { display: inline-block; cursor: pointer; text-decoration: underline; margin-right: 8px; }
