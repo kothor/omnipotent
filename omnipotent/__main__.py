@@ -21,7 +21,7 @@ Après des modifications : « envoyer "message" » pour les partager.
 
 Corrections en masse (aperçu par défaut, --appliquer pour écrire ; résumé court ; journal TSV dans
 journaux-corrections/) : reclasser, retyper-liens, dedoublonner-liens, supprimer-masse, renommer-type-lien,
-fondre-modeles, fusionner.
+fondre-modeles, fusionner, pointer-citations.
 Filtres communs : --type, --classe, --sauf-classe, --nom, --ids <fichier>, --vides. Exemple :
     python -m omnipotent reclasser "categories-notion:Univers virtuels" --classe "categories-notion:Altercracy"
 
@@ -553,7 +553,7 @@ def _commandes_edition(sous) -> None:
 
 
 COMMANDES_MASSE = {"reclasser", "retyper-liens", "dedoublonner-liens", "supprimer-masse", "renommer-type-lien",
-                   "fondre-modeles", "fusionner"}
+                   "fondre-modeles", "fusionner", "pointer-citations"}
 
 
 def _commandes_masse(sous) -> None:
@@ -609,6 +609,19 @@ def _commandes_masse(sous) -> None:
     c.add_argument("fondues", nargs="*", metavar="FONDUE", help="fiche(s) fondue(s) dans la gardée")
     c.add_argument("--paires", metavar="FICHIER",
                    help="paires à fondre : « gardée<TAB>fondue » par ligne (# : commentaire)")
+    c = ajouter("pointer-citations", "donner aux citations d'une source le repère de leur ligne dans le jeu de "
+                "données joint (« obsid=… »)")
+    c.add_argument("source", help="la fiche Source (identifiant ou nom exact), avec son jeu de données joint")
+    c.add_argument("--colonne", help="colonne où chercher l'extrait de la citation (passages entre « »)")
+    c.add_argument("--cle", help="colonne qui identifie une ligne, écrite dans le repère (défaut : --colonne)")
+    c.add_argument("--date", dest="dates", action="append", default=[], metavar="COLONNE",
+                   help="plusieurs lignes : garder celles où cette colonne commence par une date de la fiche "
+                        "(début ou fin ; répétable)")
+    c.add_argument("--repli", metavar="COLONNE",
+                   help="plusieurs lignes qui ont la même valeur ici (ex. le même dirigeant) : repère sur elle")
+    c.add_argument("--correspondances", metavar="FICHIER",
+                   help="« fiche<TAB>repère » par ligne, utilisé avant l'extrait")
+    c.add_argument("--remplacer", action="store_true", help="changer aussi les citations qui ont déjà un repère")
 
 
 def _masse(a) -> int:
@@ -619,7 +632,7 @@ def _masse(a) -> int:
         raise ed.ErreurEdition(f"pas de base {a.base} : lancer d'abord « recuperer »")
     e = ed.Edition(ouvrir(a.base), a.auteur)
     f = None
-    if a.commande not in ("renommer-type-lien", "fondre-modeles", "fusionner"):
+    if a.commande not in ("renommer-type-lien", "fondre-modeles", "fusionner", "pointer-citations"):
         f = masse.Filtre(a.types, a.classes, a.sauf_classes, a.nom,
                          masse.lire_ids(a.ids) if a.ids else None, a.vides)
     if a.commande == "reclasser":
@@ -639,6 +652,13 @@ def _masse(a) -> int:
         if not paires:
             raise ed.ErreurEdition("donner « GARDEE FONDUE » ou --paires FICHIER")
         b = masse.fusionner(e, paires, a.appliquer)
+    elif a.commande == "pointer-citations":
+        from omnipotent import fichiers
+        f = masse.Filtre(a.types, a.classes, a.sauf_classes, a.nom,
+                         masse.lire_ids(a.ids) if a.ids else None, a.vides)
+        b = masse.pointer_citations(e, a.source, [Path(a.donnees) / fichiers.DOSSIER], a.colonne, a.cle, a.dates,
+                                    a.repli, masse.lire_correspondances(a.correspondances)
+                                    if a.correspondances else None, a.remplacer, f, a.appliquer)
     elif a.commande == "fondre-modeles":
         b = masse.fondre_modeles(e, a.anciens, a.dans, a.sous, a.axe, a.forcer, a.appliquer)
     else:
