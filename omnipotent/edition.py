@@ -15,7 +15,7 @@ import sqlite3
 import unicodedata
 import uuid
 
-from omnipotent import calculs, calendriers, fichiers, modeles
+from omnipotent import calculs, calendriers, fichiers, formes, modeles
 from omnipotent.organisation import AXE_UNIVERS, descendants
 from omnipotent.temps import Instant, formater_date
 from omnipotent.titres_web import nom_illisible, titre_depuis_url
@@ -90,6 +90,10 @@ def _sous_types(cx: sqlite3.Connection, type_id: str) -> list[str]:
 
 
 SANS_UNIVERS = "(sans univers)"
+NATURES_CHAMP = ("texte", "nombre", "date", "booléen")
+NATURE_BOOLEEN = "booléen"  # case à cocher : valeur « oui », ou pas de valeur
+# rôles temporels d'un type de lien (colonne type_relation.role_temps, voir migrations/0005_role_temps.sql)
+ROLES_TEMPS = ("debut", "fin", "lieu", "lieu-debut", "lieu-fin")
 
 
 def _terme_univers(cx: sqlite3.Connection, univers: str) -> str:
@@ -348,6 +352,21 @@ def lister(cx: sqlite3.Connection, type_code: str, decalage: int = 0, limite: in
             par_id[v[0]]["dates"].setdefault(v[1], _valeur_affichee(v))
             if v[1] not in colonnes:
                 colonnes.append(v[1])
+        # événement prolongé : ses dates sont celles de ses événements de début et de fin (pas pour une
+        # faction, un personnage… : seulement les modèles qui ont un champ « début »)
+        avec_dates = {t for t in types if formes.a_le_champ(cx, t, formes.DEBUT)}
+        type_id = dict(cx.execute(f"SELECT id, type_id FROM objet WHERE id IN ({','.join('?' * len(objets))})",
+                                  list(par_id)).fetchall())
+        for code, role in formes.ROLES.items():
+            for o in par_id:
+                if code in par_id[o]["dates"] or type_id.get(o) not in avec_dates:
+                    continue
+                v = cx.execute(f"SELECT * FROM valeur WHERE id = {formes.sql_valeur_liee('?', '?')}",
+                               (o, role)).fetchone()
+                if v:
+                    par_id[o]["dates"][code] = _valeur_affichee(v)
+                    if code not in colonnes:
+                        colonnes.append(code)
     return {"total": total, "objets": objets, "colonnes": colonnes, "sous_types": len(types) > 1}
 
 
@@ -364,6 +383,17 @@ def _valeur_affichee(v: sqlite3.Row) -> str:
 def _date_champ(cx: sqlite3.Connection, o: str, code: str) -> str | None:
     v = cx.execute("SELECT v.* FROM valeur v JOIN champ c ON c.id = v.champ_id WHERE v.objet_id = ? AND c.code = ? "
                    "AND v.date_giga IS NOT NULL ORDER BY v.id LIMIT 1", (o, code)).fetchone()
+    return _valeur_affichee(v) if v else None
+
+
+def _date_effective(cx: sqlite3.Connection, o: str, code: str = "début") -> str | None:
+    """La date « début » (ou « fin ») d'une fiche : la sienne, sinon celle de l'événement qui la commence (ou la
+    termine), pour un événement prolongé (voir omnipotent/formes.py)."""
+    propre = _date_champ(cx, o, code)
+    if propre or code not in formes.ROLES:
+        return propre
+    v = cx.execute(f"SELECT * FROM valeur WHERE id = {formes.sql_valeur_liee('?', '?')}",
+                   (o, formes.ROLES[code])).fetchone()
     return _valeur_affichee(v) if v else None
 
 
@@ -505,7 +535,7 @@ def encart(cx: sqlite3.Connection, o: str, f: dict) -> list[dict]:
                     if e.get("details") is not None:  # réglé dans l'écran des modèles
                         valeurs.append(_parties(cx, autre_id, e["details"]))
                     elif sortant and role in ("debut", "fin"):
-                        date = _date_champ(cx, autre_id, "début")
+                        date = _date_effective(cx, autre_id, "début")
                         lieux = _lieux(cx, autre_id) + _lieux(cx, o, f"lieu-{role}")
                         vus = []
                         for x in lieux:
@@ -527,7 +557,9 @@ def encart(cx: sqlite3.Connection, o: str, f: dict) -> list[dict]:
         elif e.get("sorte") == "periode":
             d, fin = f["periode"].get("debut"), f["periode"].get("fin")
             if d or fin:
-                valeurs = [[{"texte": d or "?", "date": bool(d)}] + ([{"texte": fin, "date": True}] if fin else [])]
+                fin_date = not f["periode"].get("en_cours")  # « en cours » n'est pas une date
+                valeurs = [[{"texte": d or "?", "date": bool(d)}]
+                           + ([{"texte": fin, "date": fin_date}] if fin else [])]
             total = len(valeurs)
         elif e.get("sorte") == "duree":
             bornes = duree_en_annees(f["periode"].get("debut"), f["periode"].get("fin"))
@@ -673,18 +705,26 @@ def fiche(cx: sqlite3.Connection, o: str, limite_relations: int | None = 50, ent
                 if sens == "sortant" and r["role_temps"] in ("debut", "fin"):
                     # naissance, mort, apparition… : on affiche la date et le lieu de l'événement
                     g["role"] = r["role_temps"]
-                    lie["date"] = _date_champ(cx, autre, "début")
+                    lie["date"] = _date_effective(cx, autre, "début")
                     lie["lieux"] = _lieux(cx, autre)
                 g["objets"].append(lie)
         return res
 
     # les liens vers des fiches de la corbeille sont masqués (ils reviennent si on les restaure)
     # les fiches liées datées (événements…) viennent dans l'ordre chronologique, les autres ensuite
-    date = ("(SELECT v.{col} FROM valeur v JOIN champ c ON c.id = v.champ_id WHERE v.objet_id = a.id "
-            "AND c.code = 'début' AND v.date_giga IS NOT NULL ORDER BY v.id LIMIT 1)")
+    # (la sienne, sinon celle de son événement de début : événement prolongé)
+    propre = ("(SELECT v.id FROM valeur v JOIN champ c ON c.id = v.champ_id WHERE v.objet_id = a.id "
+              "AND c.code = 'début' AND v.date_giga IS NOT NULL ORDER BY v.id LIMIT 1)")
+    datees = ",".join("'" + t.replace("'", "''") + "'" for t in formes.types_dates(cx)) or "''"
+    liee = formes.sql_valeur_liee("a.id", "'debut'")
+    liee = f"CASE WHEN a.type_id IN ({datees}) THEN {liee} END"
+
+    def date(col: str) -> str:
+        return f"(SELECT v.{col} FROM valeur v WHERE v.id = coalesce({propre}, {liee}))"
+
     base = ("SELECT r.*, t.code, t.libelle, t.libelle_inverse, t.symetrique, t.role_temps, "
-            f"{date.format(col='date_giga')} AS dg, {date.format(col='date_reste')} AS dr, "
-            f"{date.format(col='date_precision')} AS dp FROM relation r "
+            f"{date('date_giga')} AS dg, {date('date_reste')} AS dr, "
+            f"{date('date_precision')} AS dp FROM relation r "
             "JOIN type_relation t ON t.id = r.type_relation_id JOIN objet a ON a.id = r.{autre} "
             "WHERE a.supprime_le IS NULL AND r.{ici}=? ORDER BY t.libelle, dg IS NULL, dg, dr, r.ordre, r.id")
     sortantes = groupes(base.format(autre="cible_id", ici="source_id"), "sortant")
@@ -712,6 +752,8 @@ def fiche(cx: sqlite3.Connection, o: str, limite_relations: int | None = 50, ent
         if not periode["propre"] and not periode[role]:
             evenement = next((g for g in sortantes.values() if g.get("role") == role), None)
             periode[role] = next((x["date"] for x in evenement["objets"] if x.get("date")), None) if evenement else None
+    if not periode["fin"] and formes.en_cours(cx, o):  # pas fini (événement prolongé, période…)
+        periode["fin"], periode["en_cours"] = "en cours", True
     # univers de la fiche : les plus précis (« Divergence : Thanarchy » plutôt que « Univers réels »)
     univers = univers_precis(cx, [o]).get(o, [])
     citations = [{"source": nom_principal(cx, r["source_id"]), "source_id": r["source_id"],
@@ -1242,7 +1284,15 @@ class Edition:
         self.cx.execute("DELETE FROM valeur WHERE objet_id=? AND champ_id=? AND debut_giga IS NULL "
                         "AND fin_giga IS NULL AND selon_id IS NULL", (o, champ["id"]))
         modeles.verifier_nombre(self.cx, o, ("#champ", champ["code"]))  # limite « au plus N » (valeurs datées…)
-        if champ["nature"] == "date":  # « 1917-11-07 », ou dans un calendrier : « Julien:1917-10-25 »
+        if champ["nature"] == NATURE_BOOLEEN:  # case à cocher : « oui » ou rien
+            try:
+                coche = formes.lire_booleen(valeur)
+            except ValueError as e:
+                raise ErreurEdition(f"champ « {champ['code']} » : {e}") from None
+            if coche:
+                self.cx.execute("INSERT INTO valeur (objet_id, champ_id, texte) VALUES (?,?,?)",
+                                (o, champ["id"], formes.OUI))
+        elif champ["nature"] == "date":  # « 1917-11-07 », ou dans un calendrier : « Julien:1917-10-25 »
             try:
                 secondes, precision = calendriers.lire_date(self.cx, valeur)
             except ValueError as e:
@@ -1533,10 +1583,16 @@ class Edition:
         return self._transaction(faire)
 
     def creer_type_relation(self, code: str, libelle: str, inverse: str | None = None, symetrique: bool = False,
-                            sans_reciproque: bool = False) -> str:
+                            sans_reciproque: bool = False, role: str | None = None) -> str:
         """Nouveau type de lien, rangé dans le catalogue (catalogues/type_relation.jsonl). ``inverse`` : son nom
-        vu depuis la cible (« Membre de » pour « Membres ») ; un lien symétrique n'en a pas."""
+        vu depuis la cible (« Membre de » pour « Membres ») ; un lien symétrique n'en a pas. ``role`` : rôle
+        temporel (``ROLES_TEMPS``) : « debut » pour un lien vers l'événement qui commence la fiche (naissance,
+        apparition, début d'un événement prolongé), qui la date ; « fin » pour celui qui la termine…"""
         def faire() -> str:
+            if role is not None and role not in ROLES_TEMPS:
+                raise ErreurEdition(f"rôle inconnu : « {role} » (au choix : {', '.join(ROLES_TEMPS)})")
+            if role and symetrique:
+                raise ErreurEdition("un lien symétrique n'a pas de rôle temporel (il n'a pas de sens)")
             code_, libelle_ = code.strip(), libelle.strip()
             inverse_ = (inverse or "").strip() or None
             if not code_ or not libelle_:
@@ -1553,9 +1609,30 @@ class Edition:
                     raise ErreurEdition(f"« {nom} » nomme déjà un autre type de lien : choisir un autre nom")
             tid = "rel:" + code_
             self.cx.execute("INSERT INTO type_relation (id, code, libelle, libelle_inverse, symetrique, "
-                            "sans_reciproque) VALUES (?,?,?,?,?,?)",
-                            (tid, code_, libelle_, inverse_, int(symetrique), int(sans_reciproque)))
+                            "sans_reciproque, role_temps) VALUES (?,?,?,?,?,?,?)",
+                            (tid, code_, libelle_, inverse_, int(symetrique), int(sans_reciproque), role or None))
             return tid
+        return self._transaction(faire)
+
+    def creer_champ(self, type_code: str, code: str, nature: str = "texte", libelle: str | None = None) -> str:
+        """Nouveau champ d'un modèle (et de ses sous-modèles), rangé dans le catalogue (catalogues/champ.jsonl).
+        ``nature`` : texte, nombre, date ou booléen (case à cocher : « en cours »…)."""
+        def faire() -> str:
+            if nature not in NATURES_CHAMP:
+                raise ErreurEdition(f"nature inconnue : « {nature} » (au choix : {', '.join(NATURES_CHAMP)})")
+            tid = resoudre_type(self.cx, type_code)
+            code_ = code.strip()
+            if not code_:
+                raise ErreurEdition("le code du champ est obligatoire")
+            famille = set(ascendance(self.cx, tid)) | set(_sous_types(self.cx, tid))
+            if self.cx.execute(f"SELECT 1 FROM champ WHERE code = ? COLLATE NOCASE AND type_id IN "
+                               f"({','.join('?' * len(famille))})", (code_, *famille)).fetchone():
+                raise ErreurEdition(f"le champ « {code_} » existe déjà pour ce modèle (ou un modèle parent ou enfant)")
+            type_code_ = self.cx.execute("SELECT code FROM type WHERE objet_id=?", (tid,)).fetchone()[0]
+            cid = f"champ:{type_code_}:{code_}"
+            self.cx.execute("INSERT INTO champ (id, type_id, code, libelle, nature) VALUES (?,?,?,?,?)",
+                            (cid, tid, code_, (libelle or code_).strip(), nature))
+            return cid
         return self._transaction(faire)
 
     def creer_terme(self, axe: str, libelle: str, parent: str | None = None, definition: str | None = None,
