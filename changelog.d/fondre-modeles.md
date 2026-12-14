@@ -1,0 +1,1 @@
+- Fondre des modèles (demandé par Kothor) : nouvelle commande « fondre-modeles » pour regrouper des modèles très proches (ex. « Bataille ou opération » et « Conquête ou occupation ») en un seul ; chaque fiche garde le nom de son ancien modèle dans le classement « Sorte », pour le retrouver avec un seul filtre.
