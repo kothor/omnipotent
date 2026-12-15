@@ -1,6 +1,7 @@
 # Journal des changements
 
 ## v0.0.2 (en cours)
+- Mise à jour d'omnipotent sans relancer (demandé par Kothor) : après « Synchroniser », une PR fusionnée est prise toute seule et omnipotent redémarre, la page se recharge. Si quelque chose gêne (fiche en cours de modification, essai de PR ouvert, nouveaux composants), un encadré l'annonce avec la raison, et « Mettre à jour » demande confirmation. La synchronisation automatique, elle, annonce seulement la nouvelle version.
 - Frise repliée quand rien n'est daté (demandé par Kothor) : la frise ne montre que la fiche ouverte ; ailleurs (accueil, recherche, listes, modèles) ou sur une fiche sans aucune date, elle est repliée et son bouton « Afficher » est grisé ; rien n'est gardé en mémoire ; elle ne monte jamais plus haut que ses lignes.
 - Bonne icône dans l'onglet du navigateur (demandé par Kothor) : l'adresse du logo change quand le logo change, donc le navigateur ne garde plus l'ancien ; « /favicon.ico » donne aussi le logo.
 - Annuler un envoi sans le PC (demandé par Kothor) : `restaurer-copie --annuler-envoi VERSION` remet comme avant ce qu'un lot déjà envoyé a changé, fiche par fiche, en gardant ce qui a changé depuis ; les fiches rechangées depuis sont sautées et listées, les fiches créées vont à la corbeille, et l'historique dit « annulation de l'envoi … ».
