@@ -227,3 +227,14 @@ def test_mini_frise_fixe_molette_et_calendrier_choisi():
     assert 'addEventListener("wheel", defilerMini' in frise  # molette sur la mini-frise : gauche / droite
     assert "export function reperesDansLeCalendrierActif" in cal and "reperesDansLeCalendrierActif(" in frise
     assert "{#key `${version}|${calendrier.choix}`}<Frise" in app  # redessinée quand on change de calendrier
+
+
+def test_le_haut_de_la_frise_ne_se_decale_pas_en_defilant():
+    # chaque ligne fixe se colle exactement là où elle est déjà : pas de marge entre elles, pas de « -6px »
+    style = (SRC / "style.css").read_text(encoding="utf-8")
+    frise = style[style.index(".frise-dock {"): style.index(".frise-mini span")]
+    assert "top: -" not in frise and "bottom: -" not in frise
+    tete = frise[frise.index(".frise-tete {"):]
+    assert "top: 0" in tete[: tete.index("}")] and "margin-bottom" not in tete[: tete.index("}")]
+    mini = frise[frise.index(".frise-mini-ligne {"):]
+    assert "top: var(--frise-tete);" in mini[: mini.index("}")]
