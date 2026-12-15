@@ -205,10 +205,9 @@
 
   async function synchroniser() {
     synchro = { message: "", erreur: "" };
-    editions = editionsEnCours();
-    // une nouvelle version du code est prise en même temps, sauf si une fiche est en cours de modification
-    // (le serveur vérifie le reste) : sinon elle est seulement annoncée, avec « Mettre à jour »
-    try { await api.synchroniser(!editions.length); } catch (e) { synchro.erreur = e.message; return; }
+    // une nouvelle version du code est seulement annoncée (encadré) : elle se prend avec « Mettre à jour »,
+    // jamais toute seule (Kothor, 15/12)
+    try { await api.synchroniser(); } catch (e) { synchro.erreur = e.message; return; }
     await suivre();
   }
   async function mettreAJour(confirme = false) {

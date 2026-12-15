@@ -186,10 +186,6 @@ class NomCopie(BaseModel):
     titre: str = ""
 
 
-class DemandeSynchro(BaseModel):
-    mettre_a_jour: bool = False  # « Synchroniser » à la main, sans rien qui gêne dans l'interface : nouveau code aussi
-
-
 class DemandeMiseAJour(BaseModel):
     forcer: bool = False  # mettre à jour malgré les risques annoncés (confirmé dans l'interface)
 
@@ -297,29 +293,29 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
     def lancer_recuperation() -> bool:
         return travail.lancer(lambda progres: recuperer(donnees, base, progres))
 
-    def prendre_nouvelle_version(progres, forcer: bool) -> dict | None:
-        """Après une synchronisation : regarde s'il y a un nouveau code, et le prend si c'est demandé et que
-        rien ne gêne (ou ``forcer``). Une erreur ici n'est pas un échec de la synchronisation."""
+    def prendre_nouvelle_version(progres) -> dict | None:
+        """Bouton « Mettre à jour » (jamais tout seul, Kothor 15/12) : regarde s'il y a un nouveau code et le
+        prend. Une erreur ici n'est pas un échec de la synchronisation."""
         if mise_a_jour is None:
             return None
         progres("Recherche d'une nouvelle version", 0, 0)
         etat = mise_a_jour.regarder()
-        if not etat["disponible"] or etat["en_preparation"] or (mise_a_jour.risques(essais) and not forcer):
+        if not etat["disponible"] or etat["en_preparation"]:
             return None
         try:
             return mise_a_jour.appliquer(progres)
         except ErreurMiseAJour as e:
             return {"code": "erreur", "erreur": str(e)}
 
-    def lancer_synchronisation(auto: bool = False, mettre_a_jour: bool = False) -> bool:
+    def lancer_synchronisation(auto: bool = False) -> bool:
         def synchroniser_(progres):
             r = synchroniser(donnees, base, auteur, progres=progres, poste=poste)
             app.state.presences = [m for m in presences(donnees) if m.get("poste") != poste]  # venues avec
-            maj = prendre_nouvelle_version(progres, forcer=False) if mettre_a_jour else None
-            if mise_a_jour is not None and not mettre_a_jour:
-                mise_a_jour.regarder()  # synchronisation automatique : seulement l'annoncer
-            if maj is not None:
-                r["mise_a_jour"] = maj
+            if mise_a_jour is not None:
+                # une nouvelle version est seulement annoncée (encadré, bouton « Mettre à jour ») : jamais prise
+                # toute seule, même par « Synchroniser » à la main (Kothor, 15/12)
+                progres("Recherche d'une nouvelle version", 0, 0)
+                mise_a_jour.regarder()
             return r
         return travail.lancer(synchroniser_, auto=auto)
 
@@ -748,12 +744,12 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
         return {"lance": lancer_recuperation()}  # avancement : /api/etat
 
     @app.post("/api/synchro")
-    def synchro(d: DemandeSynchro | None = None):
-        """Récupère puis envoie (bouton « Synchroniser ») ; avancement : /api/etat. ``mettre_a_jour`` : prend
-        aussi le nouveau code s'il y en a un et que rien ne gêne (sinon, il est seulement annoncé)."""
+    def synchro():
+        """Récupère puis envoie (bouton « Synchroniser ») ; avancement : /api/etat. Un nouveau code est
+        seulement annoncé (/api/etat, « mise_a_jour ») : il se prend avec « Mettre à jour »."""
         if donnees is None:
             raise HTTPException(400, "pas de dossier de données configuré")
-        return {"lance": lancer_synchronisation(mettre_a_jour=bool(d and d.mettre_a_jour))}
+        return {"lance": lancer_synchronisation()}
 
     @app.post("/api/mise-a-jour")
     def mettre_a_jour_(d: DemandeMiseAJour):
@@ -768,7 +764,7 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
 
         def synchroniser_puis_mettre_a_jour(progres):
             r = synchroniser(donnees, base, auteur, progres=progres, poste=poste) if donnees is not None else {}
-            r["mise_a_jour"] = prendre_nouvelle_version(progres, forcer=True) or {
+            r["mise_a_jour"] = prendre_nouvelle_version(progres) or {
                 "code": "erreur", "erreur": mise_a_jour.etat.get("erreur") or (
                     "la nouvelle version est encore en préparation sur GitHub : réessayer dans quelques minutes"
                     if mise_a_jour.etat.get("en_preparation") else "pas de nouvelle version")}

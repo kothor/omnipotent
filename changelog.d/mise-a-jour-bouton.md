@@ -1,0 +1,1 @@
+- Mise à jour d'omnipotent toujours par le bouton (demandé par Kothor) : « Synchroniser » ne prend plus jamais la nouvelle version tout seul ; l'encadré « Nouvelle version d'omnipotent disponible » apparaît à chaque fois, avec le bouton « Mettre à jour ».
