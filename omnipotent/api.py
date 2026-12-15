@@ -14,7 +14,7 @@ from datetime import datetime
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
@@ -37,6 +37,22 @@ from omnipotent.synchro import (
 )
 
 STATIQUE = Path(__file__).parent / "statique"
+ICONE_ICO = Path(__file__).resolve().parent.parent / "omnipotent.ico"  # icône du raccourci Windows
+
+
+def page_interface(statique: Path = STATIQUE) -> str:
+    """index.html, où l'adresse du logo de l'onglet porte l'empreinte du logo (/logo.svg?v=…).
+
+    Le navigateur range l'icône d'onglet à part et la garde longtemps, même servie en « no-cache » :
+    avec une adresse qui change quand le logo change (ou quand on passe d'une version d'essai à une autre),
+    il va chercher le bon logo tout de suite.
+    """
+    page = (statique / "index.html").read_text(encoding="utf-8")
+    logo = statique / "logo.svg"
+    if logo.is_file():
+        empreinte = hashlib.sha256(logo.read_bytes()).hexdigest()[:10]
+        page = page.replace('href="/logo.svg"', f'href="/logo.svg?v={empreinte}"')
+    return page
 
 
 def version_code() -> str:
@@ -795,6 +811,14 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
     if (STATIQUE / "index.html").exists():
         app.mount("/assets", StaticFiles(directory=STATIQUE / "assets"), name="assets")
 
+        @app.get("/favicon.ico", include_in_schema=False)
+        def icone_ico():
+            # demandée d'office par certains navigateurs : le logo, plutôt que la page de l'appli
+            if ICONE_ICO.is_file():
+                return FileResponse(ICONE_ICO, media_type="image/x-icon", headers={"Cache-Control": "no-cache"})
+            return FileResponse(STATIQUE / "logo.svg", media_type="image/svg+xml",
+                                headers={"Cache-Control": "no-cache"})
+
         @app.get("/{chemin:path}", include_in_schema=False)
         def interface(chemin: str):
             if chemin.startswith("api/"):
@@ -803,8 +827,8 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
             # logo, page : même nom d'une version à l'autre, donc le navigateur doit redemander s'ils ont
             # changé (sinon il garde l'ancien logo) ; les fichiers de /assets ont un nom qui change, eux.
             frais = {"Cache-Control": "no-cache"}
-            if chemin and fichier.is_file() and fichier.is_relative_to(STATIQUE.resolve()):
+            if chemin and chemin != "index.html" and fichier.is_file() and fichier.is_relative_to(STATIQUE.resolve()):
                 return FileResponse(fichier, headers=frais)
-            return FileResponse(STATIQUE / "index.html", headers=frais)
+            return HTMLResponse(page_interface(), headers=frais)
 
     return app
