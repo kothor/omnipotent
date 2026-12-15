@@ -1,0 +1,1 @@
+- Tout déplier / tout replier (demandé par Kothor) : sous « Page aléatoire », deux boutons ouvrent ou ferment d'un coup tous les modèles de la barre de gauche (chacun disparaît quand il n'a rien à faire).
