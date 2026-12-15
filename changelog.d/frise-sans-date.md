@@ -1,1 +1,1 @@
-- Frise repliée quand rien n'est daté (demandé par Kothor) : un modèle ou une fiche sans aucune date replie la frise, son bouton « Afficher » est grisé, et elle ne garde pas l'ancienne fiche ; la frise ne monte jamais plus haut que ses lignes.
+- Frise repliée quand rien n'est daté (demandé par Kothor) : la frise ne montre que la fiche ouverte ; ailleurs (accueil, recherche, listes, modèles) ou sur une fiche sans aucune date, elle est repliée et son bouton « Afficher » est grisé ; rien n'est gardé en mémoire ; elle ne monte jamais plus haut que ses lignes.

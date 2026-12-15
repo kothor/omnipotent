@@ -39,18 +39,9 @@
       if (route.page === "chercher" && route.param) api.chercher(route.param, undefined, u).then((r) => (resultats = r));
     }
   });
-  // frise du bas : la dernière fiche ouverte (gardée d'une ouverture d'omnipotent à l'autre)
-  const CLE_FRISE = "omnipotent:frise";
-  let ficheFrise = $state(localStorage.getItem(CLE_FRISE) || "");
-  $effect(() => {
-    if (route.page === "objet" && route.param && route.param !== ficheFrise) {
-      ficheFrise = route.param;
-      localStorage.setItem(CLE_FRISE, ficheFrise);
-    } else if (route.page === "modele" && ficheFrise) {  // un modèle n'a pas de date : frise repliée, vide
-      ficheFrise = "";
-      localStorage.removeItem(CLE_FRISE);
-    }
-  });
+  // frise du bas : la fiche ouverte, et elle seule (rien gardé en mémoire). Ailleurs (accueil, recherche,
+  // listes, modèles…) ou sur une fiche sans date, la frise est repliée et son bouton grisé.
+  const ficheFrise = $derived(route.page === "objet" && route.param ? route.param : "");
   let essais = $state(false);  // panneau « Essayer une PR » ouvert
   // retour d'une version d'essai (bouton « Fermer l'essai ») : on l'arrête et on efface sa copie
   if (new URLSearchParams(location.search).has("fermer-essai")) {

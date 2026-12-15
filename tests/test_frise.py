@@ -248,8 +248,9 @@ def test_rien_de_date_frise_repliee_et_bouton_grise():
     assert "const replie = $derived(masquee || vide);" in frise and "{#if replie}" in frise
     assert "disabled={vide}" in frise  # bouton « Afficher » grisé, pas cliquable
     assert "omnipotent:frise-datee" not in frise  # pas d'ancienne fiche datée gardée en mémoire
-    # un modèle choisi n'a pas de date : la frise se vide (et s'en souvient)
-    assert 'route.page === "modele" && ficheFrise' in app and "localStorage.removeItem(CLE_FRISE)" in app
+    # la frise ne suit que la fiche ouverte : ailleurs (accueil, recherche, modèles…) rien, et rien en mémoire
+    assert 'const ficheFrise = $derived(route.page === "objet" && route.param ? route.param : "");' in app
+    assert "omnipotent:frise\"" not in app
     assert "{#if etat?.base_presente && !attente}" in app  # repliée mais présente, même sans fiche
 
 
