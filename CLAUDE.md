@@ -61,6 +61,18 @@ La CI avertit (sans échouer) si une PR modifie `CHANGELOG.md` ou `omnipotent/st
 - Juste avant tout envoi vers `omnipotent-donnees` : `python -m omnipotent presence` ; si « Kothor travaille
   sur le PC », le prévenir et attendre son feu vert.
 
+## Annuler un envoi (un lot qui a mal tourné), aussi depuis le cloud
+
+Chaque `envoyer` est une version du dépôt des données (affichée : « Version X, bien reçue… » ; sinon `git log`
+dans le dossier des données, ou l'historique des fiches). Pour la défaire :
+`recuperer`, puis `restaurer-copie --annuler-envoi X` (aperçu : fiches remises, déjà comme avant, sautées),
+puis `--appliquer`, puis `presence` et `envoyer "Annule l'envoi X" --auteur Claude`. Chaque fiche est remise
+élément par élément (note, nom, lien, classement…) ; ce qui a changé depuis ailleurs est gardé ; une fiche dont la
+même partie a été rechangée depuis est **sautée** et listée (journal TSV) : annuler d'abord les envois plus
+récents qui l'ont touchée (du plus récent au plus ancien, un `envoyer` entre deux), ou la régler à la main.
+Une fiche créée par l'envoi va à la corbeille. L'historique garde le lot et ajoute « annulation de l'envoi … ».
+Pas de `git revert` à la main : il bloque tout au moindre recoupement et efface la trace du lot.
+
 ## Corrections de données en masse : commandes toutes faites
 
 Pour corriger beaucoup de fiches à la fois, **utiliser ces commandes plutôt qu'écrire un script** (moins de
