@@ -27,3 +27,30 @@ def test_page_redemandee_au_serveur(client):
     for adresse in ("/", "/objet/quelque-chose"):
         r = client.get(adresse)
         assert r.status_code == 200 and r.headers["cache-control"] == "no-cache"
+
+
+def test_adresse_du_logo_d_onglet_change_avec_le_logo(tmp_path):
+    """Le navigateur garde l'icône d'onglet même en « no-cache » : l'adresse porte l'empreinte du logo."""
+    from omnipotent.api import page_interface
+
+    (tmp_path / "index.html").write_text('<link rel="icon" type="image/svg+xml" href="/logo.svg" />', "utf-8")
+    (tmp_path / "logo.svg").write_text("<svg>ancien</svg>", "utf-8")
+    ancienne = page_interface(tmp_path)
+    (tmp_path / "logo.svg").write_text("<svg>nouveau</svg>", "utf-8")
+    nouvelle = page_interface(tmp_path)
+    assert 'href="/logo.svg?v=' in ancienne and 'href="/logo.svg?v=' in nouvelle
+    assert ancienne != nouvelle
+    assert page_interface(tmp_path) == nouvelle  # même logo, même adresse
+
+
+def test_page_servie_avec_logo_versionne(client):
+    for adresse in ("/", "/index.html", "/objet/quelque-chose"):
+        r = client.get(adresse)
+        assert r.status_code == 200 and 'href="/logo.svg?v=' in r.text
+        assert r.headers["cache-control"] == "no-cache"
+
+
+def test_favicon_ico_donne_le_logo(client):
+    r = client.get("/favicon.ico")
+    assert r.status_code == 200 and r.headers["content-type"].startswith("image/")
+    assert r.content.startswith(b"\x00\x00\x01\x00")  # omnipotent.ico, pas la page de l'appli

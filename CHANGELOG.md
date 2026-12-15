@@ -1,6 +1,8 @@
 # Journal des changements
 
 ## v0.0.2 (en cours)
+- Bonne icône dans l'onglet du navigateur (demandé par Kothor) : l'adresse du logo change quand le logo change, donc le navigateur ne garde plus l'ancien ; « /favicon.ico » donne aussi le logo.
+- Annuler un envoi sans le PC (demandé par Kothor) : `restaurer-copie --annuler-envoi VERSION` remet comme avant ce qu'un lot déjà envoyé a changé, fiche par fiche, en gardant ce qui a changé depuis ; les fiches rechangées depuis sont sautées et listées, les fiches créées vont à la corbeille, et l'historique dit « annulation de l'envoi … ».
 - Tout déplier / tout replier (demandé par Kothor) : sous « Page aléatoire », deux boutons ouvrent ou ferment d'un coup tous les modèles de la barre de gauche (chacun disparaît quand il n'a rien à faire).
 - Frise : zoom, mini-frise, périodes en fond, lignes par modèle, curseur (demandé par Kothor) : la molette (ou Ctrl + molette) zoome, on glisse pour se déplacer, une mini-frise montre toute l'histoire avec la partie visible encadrée (« Tout voir », « Vue de départ ») ; les périodes colorent le fond (à l'essai) ; guerres, crises, révoltes… ont chacune leur ligne ; un trait vertical suit la souris et donne la date, l'âge du régime et l'événement le plus proche ; la frise montre aussi ce qui est lié aux autres régimes de la lignée.
 - Hauteur de la frise réglable (demandé par Kothor) : glisser le bord du haut de la frise l'agrandit ou la réduit ; la hauteur est gardée, double-clic pour revenir à celle d'origine.

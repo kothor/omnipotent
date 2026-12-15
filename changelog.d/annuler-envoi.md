@@ -1,1 +1,0 @@
-- Annuler un envoi sans le PC (demandé par Kothor) : `restaurer-copie --annuler-envoi VERSION` remet comme avant ce qu'un lot déjà envoyé a changé, fiche par fiche, en gardant ce qui a changé depuis ; les fiches rechangées depuis sont sautées et listées, les fiches créées vont à la corbeille, et l'historique dit « annulation de l'envoi … ».
