@@ -152,10 +152,17 @@
     if (!demarrage) { chargerTypes(); api.etat().then((e) => { if (!suivi) etat = e; }).catch(() => {}); }
   });
 
-  // « Page aléatoire » : une fiche du monde tirée au hasard (dans l'univers choisi, s'il y en a un)
+  // « Page aléatoire » : une fiche du monde tirée au hasard (dans l'univers choisi, s'il y en a un), parmi les
+  // modèles cochés (gardés dans le navigateur ; rien de coché : tous)
+  const CLE_HASARD = "omnipotent:au-hasard-modeles";
+  let hasard = $state(JSON.parse(localStorage.getItem(CLE_HASARD) || "[]"));
+  let choixHasard = $state(false);
+  let hasardValide = $derived(hasard.filter((c) => arbre.ordinaires.some((t) => t.code === c)));  // modèle disparu : oublié
+  function majHasard(codes) { hasard = codes; localStorage.setItem(CLE_HASARD, JSON.stringify(codes)); }
+  const basculerHasard = (code) => majHasard(hasard.includes(code) ? hasard.filter((c) => c !== code) : [...hasard, code]);
   async function pageAleatoire() {
     try {
-      const f = await api.auHasard(univers.choix);
+      const f = await api.auHasard(univers.choix, hasardValide.join(","));
       if (f) aller("objet", f.id); else synchro.erreur = "Aucune fiche à tirer au hasard.";
     } catch (e) { synchro.erreur = e.message; }
   }
@@ -201,8 +208,23 @@
 <div class="cadre">
   <aside>
     <a class="logo" href="#/"><img src="/logo.svg" alt="" />omnipotent</a>
-    <button class="au-hasard" onclick={pageAleatoire}
-            title="Ouvrir une fiche tirée au hasard (hors corbeille, brouillons et éléments spéciaux)">🎲 Page aléatoire</button>
+    <div class="au-hasard">
+      <button class="tirer" onclick={pageAleatoire}
+              title="Ouvrir une fiche tirée au hasard (hors corbeille, brouillons et éléments spéciaux)">🎲 Page aléatoire</button>
+      <button class="choisir" class:actif={hasard.length} onclick={() => (choixHasard = !choixHasard)}
+              title="Choisir les modèles dont les fiches peuvent sortir">{choixHasard ? "▴" : "▾"}</button>
+    </div>
+    {#if choixHasard}
+      <div class="choix-hasard">
+        <p class="discret">Fiches tirées parmi :</p>
+        {#each arbre.ordinaires as t (t.code)}
+          <label><input type="checkbox" checked={hasard.includes(t.code)} onchange={() => basculerHasard(t.code)} />
+            {t.libelle ?? t.code}</label>
+        {/each}
+        <p class="discret">{hasardValide.length ? "" : "Rien de coché : tous les modèles."}
+          {#if hasardValide.length}<button class="lien" onclick={() => majHasard([])}>Tout décocher</button>{/if}</p>
+      </div>
+    {/if}
     <nav>
       <!-- un modèle et, dépliés, ses sous-modèles (à toute profondeur). Fiche ouverte : son modèle est surligné
            (« modele-fiche »), ses ascendants marqués (« chemin-fiche »). -->

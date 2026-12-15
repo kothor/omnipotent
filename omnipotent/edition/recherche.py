@@ -154,12 +154,13 @@ def lister(cx: sqlite3.Connection, type_code: str, decalage: int = 0, limite: in
     return {"total": total, "objets": objets, "colonnes": colonnes, "sous_types": len(types) > 1}
 
 
-def fiche_au_hasard(cx: sqlite3.Connection, univers: str | None = None) -> dict | None:
+def fiche_au_hasard(cx: sqlite3.Connection, univers: str | None = None, types: str | list[str] | None = None) -> dict | None:
     """Une fiche du monde tirée au hasard (bouton « Page aléatoire ») : {id, type, nom}, None s'il n'y en a pas.
 
     Tirée parmi les fiches hors corbeille et hors brouillons, sans les éléments spéciaux (univers, calendriers,
     lignes temporelles, sources : liste « types_speciaux » de la configuration) ni les modèles cachés
-    (« types_caches »), sous-modèles compris ; ``univers`` : seulement les fiches de cet univers.
+    (« types_caches »), sous-modèles compris ; ``univers`` : seulement les fiches de cet univers ; ``types`` :
+    seulement ces modèles (codes, liste ou séparés par des virgules ; sous-modèles compris), vide : tous.
     """
     from omnipotent.notion.importer import CONFIG
     exclus = sorted({t for code in [*CONFIG.get("types_speciaux", []), *CONFIG.get("types_caches", [])]
@@ -167,6 +168,11 @@ def fiche_au_hasard(cx: sqlite3.Connection, univers: str | None = None) -> dict 
     cond, params = condition_univers(cx, univers)
     sql = (f"SELECT o.id FROM objet o WHERE o.supprime_le IS NULL AND o.etat_redaction != 'brouillon' "
            f"AND o.type_id NOT IN ({','.join('?' * len(exclus))}) AND {cond}")
+    codes = [c.strip() for c in (types.split(",") if isinstance(types, str) else types or []) if c.strip()]
+    if codes:
+        voulus = sorted({t for c in codes for t in _sous_types(cx, resoudre_type(cx, c))})
+        sql += f" AND o.type_id IN ({','.join('?' * len(voulus))})"
+        params = [*params, *voulus]
     # tirage en deux temps (compter, puis prendre la n-ième) : plus rapide qu'un tri au hasard de toute la base
     total = cx.execute(f"SELECT count(*) FROM ({sql})", [*exclus, *params]).fetchone()[0]
     if not total:

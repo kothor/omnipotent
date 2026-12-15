@@ -25,15 +25,15 @@ def cx():
     return c
 
 
-def _toutes_les_tirables(cx, monkeypatch, univers=None) -> set[str]:
+def _toutes_les_tirables(cx, monkeypatch, univers=None, types=None) -> set[str]:
     """Chaque fiche que le tirage peut donner : on force le hasard sur chaque rang, l'un après l'autre."""
     total = []
     monkeypatch.setattr(recherche.random, "randrange", lambda n: total.append(n) or 0)
-    recherche.fiche_au_hasard(cx, univers)
+    recherche.fiche_au_hasard(cx, univers, types)
     ids = set()
     for i in range(total[0]):
         monkeypatch.setattr(recherche.random, "randrange", lambda n, i=i: i)
-        ids.add(recherche.fiche_au_hasard(cx, univers)["id"])
+        ids.add(recherche.fiche_au_hasard(cx, univers, types)["id"])
     return ids
 
 
@@ -77,5 +77,33 @@ def test_bouton_page_aleatoire_en_haut_a_gauche():
     logo = app.index('class="logo"')
     bouton = app.index('class="au-hasard"')
     assert logo < bouton < app.index("<nav>")  # sous le logo, avant l'arbre des modèles
-    assert "Page aléatoire" in app and "api.auHasard(univers.choix)" in app
+    assert "Page aléatoire" in app and "api.auHasard(univers.choix" in app
     assert "auHasard:" in (SRC / "api.js").read_text(encoding="utf-8")
+
+
+def test_tirage_parmi_les_modeles_choisis(cx, monkeypatch):
+    e = ed.Edition(cx, "Kothor")
+    heros = e.creer("Personnage", "Héros imaginaire")
+    tous = _toutes_les_tirables(cx, monkeypatch)
+    personnages = _toutes_les_tirables(cx, monkeypatch, types="Personnage")
+    assert heros in personnages and personnages < tous
+    assert {ed.type_de(cx, o) for o in personnages} == {"Personnage"}
+    # plusieurs modèles, sous-modèles compris (Événement : ses sortes)
+    deux = _toutes_les_tirables(cx, monkeypatch, types="Personnage,Événement")
+    assert personnages < deux and any(_code_racine(cx, ed.type_de(cx, o)) == "Événement" for o in deux)
+    assert any(ed.type_de(cx, o) != "Événement" for o in deux - personnages)
+
+
+def test_api_au_hasard_parmi_des_modeles(tmp_path):
+    base = tmp_path / "test.db"
+    importer(ouvrir(base), Export(ICI / "echantillon"))
+    client = TestClient(creer_app(base, auteur="Kothor"))
+    for _ in range(5):
+        assert client.get("/api/au-hasard", params={"types": "Personnage"}).json()["type"] == "Personnage"
+
+
+def test_choix_des_modeles_dans_la_barre_de_gauche():
+    app = (SRC / "App.svelte").read_text(encoding="utf-8")
+    assert "Fiches tirées parmi" in app and "omnipotent:au-hasard-modeles" in app
+    assert "{#each arbre.ordinaires as t (t.code)}" in app[app.index("choix-hasard"):]  # les modèles de la barre
+    assert "api.auHasard(univers.choix, hasardValide.join(" in app

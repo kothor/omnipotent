@@ -444,8 +444,8 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
         return ed.chercher(cx(), q, type or None, limite, univers or None)
 
     @app.get("/api/au-hasard")
-    def au_hasard(univers: str | None = None):
-        return ed.fiche_au_hasard(cx(), univers or None)
+    def au_hasard(univers: str | None = None, types: str | None = None):
+        return ed.fiche_au_hasard(cx(), univers or None, types or None)
 
     @app.get("/api/objets")
     def objets(type: str, decalage: int = 0, limite: int = 100, filtre: str | None = None):
