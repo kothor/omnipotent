@@ -1,6 +1,7 @@
 # Journal des changements
 
 ## v0.0.2 (en cours)
+- « Essayer une PR » démarre plus vite (demandé par Kothor) : la copie de ta base est gardée d'un essai à l'autre si tu n'y as rien changé, et elle commence dès que tu ouvres la liste des PR. Le bandeau de l'essai montre la date des données, et un bouton « ↻ Mettre à jour les données » refait une copie neuve. Le mot de passe de git n'est plus demandé qu'une fois par essai.
 - Mise à jour d'omnipotent toujours par le bouton (demandé par Kothor) : « Synchroniser » ne prend plus jamais la nouvelle version tout seul ; l'encadré « Nouvelle version d'omnipotent disponible » apparaît à chaque fois, avec le bouton « Mettre à jour ».
 - Copies de sauvegarde : nom, suppression, bouton grisé (demandé par Kothor) : on peut donner un nom à une copie (à part de sa date) ; une copie nommée est gardée, le ménage ne l'efface jamais (10 au plus) ; on peut supprimer une copie (avec confirmation) ; « Faire une copie maintenant » est grisé tant que la page charge.
 - Mise à jour d'omnipotent sans relancer (demandé par Kothor) : après « Synchroniser », une PR fusionnée est prise toute seule et omnipotent redémarre, la page se recharge. Si quelque chose gêne (fiche en cours de modification, essai de PR ouvert, nouveaux composants), un encadré l'annonce avec la raison, et « Mettre à jour » demande confirmation. La synchronisation automatique, elle, annonce seulement la nouvelle version.
