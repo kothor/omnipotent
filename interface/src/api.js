@@ -62,7 +62,7 @@ export const api = {
   supprimer: (id) => appel("POST", `/api/objets/${encodeURIComponent(id)}/supprimer`),
   restaurer: (id) => appel("POST", `/api/objets/${encodeURIComponent(id)}/restaurer`),
   corbeille: () => appel("GET", "/api/corbeille"),
-  synchroniser: (mettreAJour = false) => appel("POST", "/api/synchro", { mettre_a_jour: mettreAJour }),
+  synchroniser: () => appel("POST", "/api/synchro"),
   miseAJour: (forcer = false) => appel("POST", "/api/mise-a-jour", { forcer }),
   arreter: () => appel("POST", "/api/arreter"),
   copies: () => appel("GET", "/api/copies"),
