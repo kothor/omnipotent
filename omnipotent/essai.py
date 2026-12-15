@@ -16,6 +16,7 @@ import json
 import os
 import re
 import shutil
+import socket
 import sqlite3
 import subprocess
 import sys
@@ -25,6 +26,7 @@ import tomllib
 import urllib.error
 import urllib.request
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from pathlib import Path
 
@@ -458,6 +460,24 @@ class Essais:
         self._infos_gardee = self.dossier / "base-gardee.json"
         self._copie_en_avance: threading.Thread | None = None
 
+    def retrouver(self) -> bool:
+        """Au démarrage de la version normale : un essai lancé avant (omnipotent a redémarré pendant ou après sa
+        préparation) tourne-t-il encore ? Si oui, il est repris : bouton « Essai en cours », fermeture possible."""
+        if self.etat["statut"] != "aucun" or not self._repond():
+            return False
+        try:
+            with urllib.request.urlopen(self.url + "api/etat", timeout=5) as r:
+                essai = json.load(r).get("essai") or {}
+        except (OSError, ValueError, AttributeError):
+            return False
+        if not isinstance(essai, dict) or not essai.get("numero"):
+            return False
+        with self.verrou:
+            if self.etat["statut"] == "aucun":
+                self.etat = {"statut": "lance", "numero": essai["numero"], "titre": essai.get("titre", ""),
+                             "url": self.url}
+        return True
+
     @property
     def url(self) -> str:
         return f"http://127.0.0.1:{self.port}/"
@@ -591,12 +611,18 @@ class Essais:
             dossier = self.dossier / f"pr-{numero}"
             self._etape(f"Vérification de la PR #{numero} (qui l'a écrite)")
             attendu = verifier_pr(self.code, numero, self.api)
+            # lectures GitHub en même temps que le reste (téléchargement, copie) : chacune attend le réseau
+            taches = ThreadPoolExecutor(max_workers=3)
+            lecture_infos = taches.submit(infos_pr, self.code, numero, self.api)
+            lecture_a_tester = taches.submit(a_tester, self.code, numero, self.api)
             self._etape(f"Téléchargement du code de la PR #{numero}")
             _git(self.code, "fetch", "-q", "origin", f"+refs/pull/{numero}/head:refs/omnipotent-essai/pr-{numero}")
             recu = _git(self.code, "rev-parse", f"refs/omnipotent-essai/pr-{numero}").strip()
             if attendu and recu != attendu:
                 raise ErreurEssai("le code téléchargé n'est pas celui que GitHub annonce pour la PR (elle vient "
                                   "peut-être de changer) : réessayer")
+            lecture_interface = taches.submit(interface_construite, self.code, recu, self.api, self.telecharger)
+            taches.shutdown(wait=False)
             archive = self.dossier / f"pr-{numero}.zip"
             self.dossier.mkdir(parents=True, exist_ok=True)
             _git(self.code, "archive", "--format=zip", "-o", str(archive), f"refs/omnipotent-essai/pr-{numero}")
@@ -606,8 +632,7 @@ class Essais:
             # l'interface construite n'est pas dans les PR (construite après la fusion) : on prend celle que
             # GitHub a construite pendant les vérifications de la PR
             self._etape("Téléchargement de l'interface de la PR (construite par GitHub)")
-            sha = _git(self.code, "rev-parse", f"refs/omnipotent-essai/pr-{numero}").strip()
-            zip_interface = interface_construite(self.code, sha, self.api, self.telecharger)
+            zip_interface = lecture_interface.result()
             avertissements = []
             if zip_interface:
                 statique = dossier / "omnipotent" / "statique"
@@ -631,8 +656,7 @@ class Essais:
             donnees_le = self._prendre_base(dossier / "omnipotent.db", copier, rafraichir)
             self._etape("Lecture de ce qui est à tester (GitHub)")
             info = {"numero": numero, "titre": titre, "retour": self.url_principale, "donnees_le": donnees_le,
-                    **infos_pr(self.code, numero, self.api),
-                    "a_tester": avertissements + a_tester(self.code, numero, self.api)}
+                    **lecture_infos.result(), "a_tester": avertissements + lecture_a_tester.result()}
             self._etape("Lancement de la version d'essai")
             env = {**os.environ, VARIABLE: json.dumps(info, ensure_ascii=False), "PYTHONPATH": str(dossier)}
             options = {"creationflags": CREATE_NO_WINDOW} if sys.platform == "win32" else {}
@@ -653,7 +677,7 @@ class Essais:
                     self._noter_durees(numero, "lancé")
                     self.etat = {"statut": "lance", "numero": numero, "titre": titre, "url": self.url}
                     return
-                time.sleep(0.5)
+                time.sleep(0.2)
             raise ErreurEssai("la version d'essai ne répond pas" + self._fin_journal(dossier))
         except Exception as e:  # noqa: BLE001 — affiché tel quel dans l'interface
             self._noter_durees(numero, "erreur")
@@ -669,7 +693,19 @@ class Essais:
                 return " :\n" + "\n".join(lignes)
         return ""
 
+    def _port_ouvert(self) -> bool:
+        """Quelque chose écoute-t-il sur le port de l'essai ? Réponse en 0,25 s au plus : sous Windows, une
+        connexion refusée sur ce PC met sinon 2 s à échouer (chaque essai perdait ainsi 4 s avant de commencer,
+        et jusqu'à 2 s de plus pour voir la version d'essai démarrer)."""
+        try:
+            with socket.create_connection(("127.0.0.1", self.port), timeout=0.25):
+                return True
+        except OSError:
+            return False
+
     def _repond(self) -> bool:
+        if not self._port_ouvert():
+            return False
         try:
             with urllib.request.urlopen(self.url + "api/etat", timeout=2) as r:
                 return r.status == 200
@@ -679,14 +715,16 @@ class Essais:
     def fermer(self, garder_etat: bool = False) -> bool:
         """Arrête la version d'essai et efface sa copie. Renvoie True s'il y avait un essai."""
         debut = time.monotonic()
-        y_avait = self.processus is not None or self._repond()
-        try:
-            urllib.request.urlopen(urllib.request.Request(self.url + "api/arreter", method="POST"), timeout=5)
-        except OSError:
-            pass
+        en_marche = self._repond()
+        y_avait = self.processus is not None or en_marche
+        if en_marche:
+            try:
+                urllib.request.urlopen(urllib.request.Request(self.url + "api/arreter", method="POST"), timeout=5)
+            except OSError:
+                pass
         if self.processus is not None:
             try:
-                self.processus.wait(timeout=30)
+                self.processus.wait(timeout=30 if en_marche else 0.1)  # pas encore à l'écoute : arrêtée net
             except subprocess.TimeoutExpired:
                 self.processus.kill()
                 self.processus.wait(timeout=10)
