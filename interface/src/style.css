@@ -56,10 +56,25 @@ button.x:hover { color: var(--erreur); }
 input, select, textarea { background: var(--fond); border: 1px solid var(--bord); border-radius: 6px; padding: 5px 8px; }
 textarea { width: 100%; font-family: var(--police-code); font-size: 13px; }
 .discret { color: var(--discret); font-size: .9em; }
-.cadre { display: grid; grid-template-columns: 250px 1fr; min-height: 100vh; }
-aside { background: var(--panneau); border-right: 1px solid var(--bord); padding: 12px; position: sticky; top: 0; height: 100vh; overflow-y: auto; }
+/* Barre de gauche et partie droite défilent chacune pour elle (Kothor, 15/12) : la page entière ne défile jamais,
+   le bandeau d'essai reste au-dessus sans rien cacher, et la molette au bout d'un côté ne fait pas bouger l'autre. */
+#app { display: flex; flex-direction: column; height: 100vh; }
+.cadre { display: grid; grid-template-columns: 250px 1fr; grid-template-rows: minmax(0, 1fr); flex: 1; min-height: 0; }
+aside { background: var(--panneau); border-right: 1px solid var(--bord); padding: 12px; overflow-y: auto; min-height: 0;
+  overscroll-behavior: contain; }
 .logo { font-family: var(--police-titre); font-stretch: var(--titre-largeur); font-weight: 700; font-size: 19px; display: flex; align-items: center; gap: 8px; margin-bottom: 12px; color: var(--texte); }
 .logo img { width: 26px; height: 26px; }
+/* logo et « Page aléatoire » restent en haut quand la barre défile */
+aside .tete-barre { position: sticky; top: -12px; z-index: 2; margin: -12px -12px 8px; padding: 12px 12px 8px;
+  background: var(--panneau); }
+aside .tete-barre .logo { margin-bottom: 8px; }
+aside .au-hasard { display: flex; gap: 4px; }
+aside .au-hasard .tirer { flex: 1; text-align: left; }
+aside .au-hasard .choisir.actif { border-color: var(--accent); color: var(--accent); }
+aside .choix-hasard { margin: 8px 0 0; max-height: 50vh; overflow-y: auto; padding: 6px 10px; border: 1px solid var(--bord); border-radius: 6px; }
+aside .choix-hasard label { display: block; padding: 1px 0; }
+aside .choix-hasard input { accent-color: var(--accent); }
+aside .choix-hasard p { margin: 2px 0; font-size: 0.85em; }
 .type { display: flex; align-items: center; gap: 4px; padding: 2px 0; }
 .type a { flex: 1; color: var(--texte); }
 .type a.actif { color: var(--accent); font-weight: 600; }
@@ -70,8 +85,9 @@ aside { background: var(--panneau); border-right: 1px solid var(--bord); padding
 .type.chemin-fiche > a { font-weight: 600; }
 .titre-univers { color: var(--texte); }
 .pli { width: 18px; padding: 0; border: none; background: none; color: var(--discret); }
-.principal-zone { min-width: 0; display: flex; flex-direction: column; min-height: 100vh; }
+.principal-zone { min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; }
 .principal-zone > main { flex: 1; }
+.principal-zone > * { flex-shrink: 0; }  /* la zone défile : rien ne s'y écrase (frise du bas comprise) */
 .barre { display: flex; gap: 8px; align-items: center; padding: 10px 20px; border-bottom: 1px solid var(--bord); flex-wrap: wrap; position: sticky; top: 0; background: var(--fond); z-index: 5; }
 .barre .recherche { flex: 1; min-width: 260px; }
 .barre .calendrier-actif { display: flex; gap: 6px; align-items: center; font-size: 0.9em; color: var(--discret); }
@@ -201,7 +217,7 @@ table.tableau-liens td.date-lien { text-align: left; flex: none; white-space: no
 table.tableau-liens td.nombre { text-align: right; font-variant-numeric: tabular-nums; }
 a.bouton { background: var(--panneau); border: 1px solid var(--bord); border-radius: 6px; padding: 4px 10px; color: var(--texte); }
 a.bouton:hover { border-color: var(--accent); text-decoration: none; }
-.bandeau-essai { position: sticky; top: 0; z-index: 20; background: var(--essai-fond); color: var(--essai-texte); padding: 8px 20px; border-bottom: 2px solid var(--essai-bord); display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.bandeau-essai { flex-shrink: 0; max-height: 45vh; overflow-y: auto; z-index: 20; background: var(--essai-fond); color: var(--essai-texte); padding: 8px 20px; border-bottom: 2px solid var(--essai-bord); display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .bandeau-essai a.bouton { margin-left: auto; background: var(--essai-encart); }
 .fond-essais { position: fixed; inset: 0; background: var(--voile); z-index: 30; display: flex; align-items: flex-start; justify-content: center; padding-top: 8vh; }
 .panneau-essais { background: var(--fond); border: 1px solid var(--bord); border-radius: 10px; padding: 18px 24px; width: min(760px, 92vw); max-height: 80vh; overflow-y: auto; box-shadow: 0 8px 30px var(--ombre); }
