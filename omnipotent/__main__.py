@@ -437,6 +437,8 @@ def _interface(a) -> int:
     # « Essayer une PR » : seulement dans la version normale, installée avec git (pas dans un essai)
     normale = (RACINE / ".git").exists() and info_essai() is None
     essais = Essais(RACINE, Path(a.base), url) if normale else None
+    if essais is not None:  # un essai lancé avant un redémarrage d'omnipotent tourne peut-être encore
+        threading.Thread(target=essais.retrouver, daemon=True).start()
     # mise à jour du code depuis l'interface : la nouvelle version est relancée avec les mêmes options
     relance = [sys.executable, "-m", "omnipotent", *a.brut]
     if "--sans-navigateur" not in relance:
