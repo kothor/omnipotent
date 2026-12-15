@@ -193,3 +193,13 @@ def test_hauteur_reglable_en_glissant_le_bord_du_haut():
     assert "omnipotent:frise-hauteur" in frise  # gardée d'une fois sur l'autre
     assert "ondblclick={bordParDefaut}" in frise
     assert ".frise-bord {" in style and "ns-resize" in style
+
+
+def test_hauteur_limitee_a_la_moitie_de_l_ecran_et_bouton_masquer():
+    frise = (SRC / "Frise.svelte").read_text(encoding="utf-8")
+    style = (SRC / "style.css").read_text(encoding="utf-8")
+    assert "HAUTEUR_MAX = 0.5" in frise
+    dock = style[style.index(".frise-dock {"):]
+    assert "max-height: 50vh" in dock[: dock.index("}")]
+    assert 'class="frise-masquer"' in frise and "omnipotent:frise-masquee" in frise  # choix gardé
+    assert ".frise-masquer {" in style and "margin-left: auto" in style  # en haut à droite

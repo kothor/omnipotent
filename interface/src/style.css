@@ -399,11 +399,12 @@ ul.recentes .discret { display: block; font-size: .82em; }
 
 /* frise du temps, en bas de l'écran (Frise.svelte) : toujours visible, suit la dernière fiche ouverte */
 .frise-dock { --frise-etiquette: 130px; position: sticky; bottom: 0; z-index: 4; background: var(--fond);
-  border-top: 2px solid var(--accent); padding: 6px 16px 8px; max-height: 45vh; overflow-y: auto; }
-.frise-dock.reglee { max-height: none; }
+  border-top: 2px solid var(--accent); padding: 6px 16px 8px; max-height: 50vh; overflow-y: auto; }
+.frise-dock.masquee { overflow: hidden; padding-bottom: 4px; }
 .frise-bord { position: sticky; top: -6px; height: 8px; margin: -8px -16px 0; cursor: ns-resize; touch-action: none; z-index: 5; }
 .frise-bord:hover { background: var(--accent); opacity: .5; }
-.frise-tete { font-size: 14px; margin-bottom: 4px; display: flex; gap: 10px; align-items: baseline; }
+.frise-tete { font-size: 14px; margin-bottom: 4px; display: flex; gap: 10px; align-items: baseline;
+  position: sticky; top: -6px; z-index: 4; background: var(--fond); padding-top: 2px; }
 .frise-corps { position: relative; background: var(--panneau); border: 1px solid var(--bord); border-radius: 8px; padding: 4px 8px 2px 0; }
 .frise-reperes { position: absolute; top: 0; bottom: 0; left: var(--frise-etiquette); right: 8px; pointer-events: none; }
 .frise-repere { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--bord); opacity: .6; pointer-events: none; }
@@ -432,6 +433,7 @@ ul.recentes .discret { display: block; font-size: .82em; }
 .frise-axe { height: 18px; }
 .frise-axe .frise-piste span { position: absolute; top: 2px; font-size: 11px; color: var(--discret); transform: translateX(-50%); }
 .frise-tete button.lien { font-size: 13px; }
+.frise-masquer { margin-left: auto; font-size: 13px; padding: 2px 10px; }
 .frise-mini-ligne { display: flex; margin-bottom: 18px; }
 .frise-mini { position: relative; flex: 1; height: 16px; margin-right: 8px; background: var(--panneau); border: 1px solid var(--bord);
   border-radius: 5px; cursor: pointer; touch-action: none; }

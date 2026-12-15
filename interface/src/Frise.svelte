@@ -5,7 +5,8 @@
   // suivante. Molette (ou Ctrl + molette) : zoom ; glisser : se déplacer ; la mini-frise du haut montre tout
   // et la partie visible. Un trait vertical suit la souris : date, durée écoulée, événement le plus proche.
   // Un clic sur un bloc ou un trait ouvre la fiche. Le bord du haut se glisse pour changer la hauteur de la
-  // frise (gardée d'une fois sur l'autre ; double-clic : hauteur d'origine).
+  // frise, jusqu'à la moitié de l'écran (gardée d'une fois sur l'autre ; double-clic : hauteur d'origine). Le
+  // bouton en haut à droite la masque (seule la ligne du titre reste) ou la réaffiche ; ce choix est gardé.
   import { api } from "./api.js";
   import { aller } from "./route.svelte.js";
   import { dateFr } from "./format.js";
@@ -26,7 +27,16 @@
     const h = Number(localStorage.getItem(CLE_HAUTEUR));
     return h >= HAUTEUR_MIN ? h : null;
   }
-  function borner(h) { return Math.round(Math.min(Math.max(h, HAUTEUR_MIN), window.innerHeight * 0.9)); }
+  const HAUTEUR_MAX = 0.5;  // part de la hauteur de l'écran (même limite dans style.css : 50vh)
+  function borner(h) { return Math.round(Math.min(Math.max(h, HAUTEUR_MIN), window.innerHeight * HAUTEUR_MAX)); }
+
+  const CLE_MASQUEE = "omnipotent:frise-masquee";
+  let masquee = $state(localStorage.getItem(CLE_MASQUEE) === "1");
+  function basculer() {
+    masquee = !masquee;
+    if (masquee) localStorage.setItem(CLE_MASQUEE, "1");
+    else localStorage.removeItem(CLE_MASQUEE);
+  }
   function tirerBord(ev) {
     ev.preventDefault();
     ev.currentTarget.setPointerCapture(ev.pointerId);
@@ -185,22 +195,29 @@
   });
 </script>
 
-<section class="frise-dock" class:reglee={hauteur !== null} style:height={hauteur !== null ? hauteur + "px" : null}
-  aria-label="Frise du temps">
-  <div class="frise-bord" role="separator" aria-orientation="horizontal" aria-label="Hauteur de la frise"
-    title="Glisser pour agrandir ou réduire la frise ; double-clic : hauteur d'origine"
-    onpointerdown={tirerBord} onpointermove={bougerBord} onpointerup={lacherBord} onpointercancel={lacherBord}
-    ondblclick={bordParDefaut}></div>
-  {#if erreur}
-    <p class="erreur">Frise : {erreur}</p>
-  {:else if f}
-    <div class="frise-tete"><b>Frise : {f.nom}</b>
+<section class="frise-dock" class:masquee
+  style:height={hauteur !== null && !masquee ? hauteur + "px" : null} aria-label="Frise du temps">
+  {#if !masquee}
+    <div class="frise-bord" role="separator" aria-orientation="horizontal" aria-label="Hauteur de la frise"
+      title="Glisser pour agrandir ou réduire la frise (jusqu'à la moitié de l'écran) ; double-clic : hauteur d'origine"
+      onpointerdown={tirerBord} onpointermove={bougerBord} onpointerup={lacherBord} onpointercancel={lacherBord}
+      ondblclick={bordParDefaut}></div>
+  {/if}
+  <div class="frise-tete"><b>Frise{f ? " : " + f.nom : ""}</b>
+    {#if f && !erreur && !masquee}
       {#if f.axe}
         <span class="discret">molette (ou Ctrl + molette) : zoomer · glisser : se déplacer</span>
         <button class="lien" onclick={() => (vue = { ...f.axe })}>Vue de départ</button>
         {#if f.etendue}<button class="lien" onclick={() => (vue = { ...f.etendue })}>Tout voir</button>{/if}
       {:else}<span class="discret">aucune date pour cette fiche ni pour ce qui lui est lié</span>{/if}
-    </div>
+    {/if}
+    <button class="frise-masquer" onclick={basculer} aria-expanded={!masquee}
+      title={masquee ? "Afficher la frise" : "Masquer la frise"}>{masquee ? "▴ Afficher" : "▾ Masquer"}</button>
+  </div>
+  {#if masquee}
+  {:else if erreur}
+    <p class="erreur">Frise : {erreur}</p>
+  {:else if f}
     {#if f.axe}
       <div class="frise-mini-ligne">
         <span class="frise-etiquette"></span>
