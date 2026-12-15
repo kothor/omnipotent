@@ -8,6 +8,8 @@
   // Un clic sur un bloc ou un trait ouvre la fiche. Le bord du haut se glisse pour changer la hauteur de la
   // frise, jusqu'à la moitié de l'écran (gardée d'une fois sur l'autre ; double-clic : hauteur d'origine). Le
   // bouton en haut à droite la masque (seule la ligne du titre reste) ou la réaffiche ; ce choix est gardé.
+  // Elle ne monte pas plus haut que ses lignes. Rien de daté (un modèle, une fiche sans aucune date, ou rien
+  // d'ouvert) : la frise est repliée et son bouton « Afficher » grisé ; elle ne garde pas l'ancienne fiche.
   import { api } from "./api.js";
   import { aller } from "./route.svelte.js";
   import { dateFr } from "./format.js";
@@ -31,11 +33,13 @@
     return h >= HAUTEUR_MIN ? h : null;
   }
   const HAUTEUR_MAX = 0.5;  // part de la hauteur de l'écran (même limite dans style.css : 50vh)
+  // la hauteur choisie est un plafond (max-height) : la frise ne monte jamais plus haut que ses lignes
   function borner(h) { return Math.round(Math.min(Math.max(h, HAUTEUR_MIN), window.innerHeight * HAUTEUR_MAX)); }
 
   const CLE_MASQUEE = "omnipotent:frise-masquee";
   let masquee = $state(localStorage.getItem(CLE_MASQUEE) === "1");
   function basculer() {
+    if (vide) return;
     masquee = !masquee;
     if (masquee) localStorage.setItem(CLE_MASQUEE, "1");
     else localStorage.removeItem(CLE_MASQUEE);
@@ -61,7 +65,10 @@
 
   $effect(() => {
     const ici = id;
-    if (!ici) return;
+    if (!ici) {
+      f = null;
+      return;
+    }
     erreur = "";
     api.frise(ici).then((r) => {
       if (id !== ici) return;
@@ -70,6 +77,9 @@
     }).catch((e) => (erreur = e.message));
   });
 
+  // rien de daté à montrer : frise repliée, bouton grisé
+  const vide = $derived(!id || (f !== null && !f.axe && !erreur));
+  const replie = $derived(masquee || vide);
   const etendue = $derived(Math.max(vue.a - vue.de, 1e-6));
   const pos = (a) => ((a - vue.de) / etendue) * 100;
   // un bloc à l'écran : coupé aux bords de la partie visible ; null s'il est entièrement dehors
@@ -220,26 +230,28 @@
   });
 </script>
 
-<section class="frise-dock" bind:this={dock} class:masquee style:--frise-tete={hauteurTete + "px"} style:--frise-mini={hauteurMini + "px"}
-  style:height={hauteur !== null && !masquee ? hauteur + "px" : null} aria-label="Frise du temps">
-  {#if !masquee}
+<section class="frise-dock" bind:this={dock} class:masquee={replie} style:--frise-tete={hauteurTete + "px"} style:--frise-mini={hauteurMini + "px"}
+  style:max-height={hauteur !== null && !replie ? hauteur + "px" : null} aria-label="Frise du temps">
+  {#if !replie}
     <div class="frise-bord" role="separator" aria-orientation="horizontal" aria-label="Hauteur de la frise"
       title="Glisser pour agrandir ou réduire la frise (jusqu'à la moitié de l'écran) ; double-clic : hauteur d'origine"
       onpointerdown={tirerBord} onpointermove={bougerBord} onpointerup={lacherBord} onpointercancel={lacherBord}
       ondblclick={bordParDefaut}></div>
   {/if}
   <div class="frise-tete" bind:clientHeight={hauteurTete}><b>Frise{f ? " : " + f.nom : ""}</b>
-    {#if f && !erreur && !masquee}
+    {#if vide}
+      {#if id && f}<span class="discret">aucune date pour cette fiche ni pour ce qui lui est lié</span>{/if}
+    {:else if f && !erreur && !masquee}
       {#if f.axe}
         <span class="discret">molette : zoomer · Maj + molette ou glisser : gauche/droite · Ctrl + molette : haut/bas</span>
         <button class="lien" onclick={() => (vue = { ...f.axe })}>Vue de départ</button>
         {#if f.etendue}<button class="lien" onclick={() => (vue = { ...f.etendue })}>Tout voir</button>{/if}
       {:else}<span class="discret">aucune date pour cette fiche ni pour ce qui lui est lié</span>{/if}
     {/if}
-    <button class="frise-masquer" onclick={basculer} aria-expanded={!masquee}
-      title={masquee ? "Afficher la frise" : "Masquer la frise"}>{masquee ? "▴ Afficher" : "▾ Masquer"}</button>
+    <button class="frise-masquer" onclick={basculer} aria-expanded={!replie} disabled={vide}
+      title={vide ? "Rien de daté à montrer" : masquee ? "Afficher la frise" : "Masquer la frise"}>{replie ? "▴ Afficher" : "▾ Masquer"}</button>
   </div>
-  {#if masquee}
+  {#if replie}
   {:else if erreur}
     <p class="erreur">Frise : {erreur}</p>
   {:else if f}

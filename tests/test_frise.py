@@ -239,3 +239,22 @@ def test_le_haut_de_la_frise_ne_se_decale_pas_en_defilant():
     assert "top: 0" in tete[: tete.index("}")] and "margin-bottom" not in tete[: tete.index("}")]
     mini = frise[frise.index(".frise-mini-ligne {"):]
     assert "top: var(--frise-tete);" in mini[: mini.index("}")]
+
+
+def test_rien_de_date_frise_repliee_et_bouton_grise():
+    frise = (SRC / "Frise.svelte").read_text(encoding="utf-8")
+    app = (SRC / "App.svelte").read_text(encoding="utf-8")
+    assert "const vide = $derived(!id || (f !== null && !f.axe && !erreur));" in frise
+    assert "const replie = $derived(masquee || vide);" in frise and "{#if replie}" in frise
+    assert "disabled={vide}" in frise  # bouton « Afficher » grisé, pas cliquable
+    assert "omnipotent:frise-datee" not in frise  # pas d'ancienne fiche datée gardée en mémoire
+    # la frise ne suit que la fiche ouverte : ailleurs (accueil, recherche, modèles…) rien, et rien en mémoire
+    assert 'const ficheFrise = $derived(route.page === "objet" && route.param ? route.param : "");' in app
+    assert "omnipotent:frise\"" not in app
+    assert "{#if etat?.base_presente && !attente}" in app  # repliée mais présente, même sans fiche
+
+
+def test_la_frise_ne_monte_pas_plus_haut_que_ses_lignes():
+    frise = (SRC / "Frise.svelte").read_text(encoding="utf-8")
+    assert 'style:max-height={hauteur !== null && !replie ? hauteur + "px" : null}' in frise
+    assert "style:height=" not in frise
