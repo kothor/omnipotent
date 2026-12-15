@@ -2,8 +2,9 @@
   // Frise du temps, en bas de l'écran, toujours ouverte : l'histoire de la dernière fiche ouverte (sa lignée,
   // ses périodes en bandes de fond, ses durées sur une ligne par modèle, ses événements ; calculée par le
   // serveur, voir omnipotent/edition/frise.py). Elle reste affichée sur les autres pages et suit la fiche
-  // suivante. Molette (ou Ctrl + molette) : zoom ; glisser : se déplacer ; la mini-frise du haut montre tout
-  // et la partie visible. Un trait vertical suit la souris : date, durée écoulée, événement le plus proche.
+  // suivante. Molette : zoom ; Maj + molette (ou glisser) : vers la gauche ou la droite ; Ctrl + molette : vers le
+  // haut ou le bas de la frise ; la mini-frise du haut montre tout
+  // et la partie visible ; les dates sont en haut et en bas. Un trait vertical suit la souris : date, durée écoulée, événement le plus proche.
   // Un clic sur un bloc ou un trait ouvre la fiche. Le bord du haut se glisse pour changer la hauteur de la
   // frise, jusqu'à la moitié de l'écran (gardée d'une fois sur l'autre ; double-clic : hauteur d'origine). Le
   // bouton en haut à droite la masque (seule la ligne du titre reste) ou la réaffiche ; ce choix est gardé.
@@ -15,7 +16,8 @@
   let f = $state(null);
   let erreur = $state("");
   let vue = $state({ de: 0, a: 1 });  // partie visible de l'axe du temps (en années)
-  let corps = $state(null), mini = $state(null);
+  let corps = $state(null), mini = $state(null), dock = $state(null);
+  let hauteurTete = $state(24);  // hauteur de la ligne du titre : la ligne des dates du haut reste juste dessous
   let curseur = $state(null);         // position de la souris, en années (null : hors de la frise)
 
   // Hauteur choisie en glissant le bord du haut (en pixels ; null : hauteur d'origine, réglée dans style.css).
@@ -113,7 +115,7 @@
   const bornes = (b) => `${an(b.debut)} – ${b.en_cours ? "aujourd'hui" : b.fin ? an(b.fin) : "?"}`;
   const titre = (b) => `${b.nom} (${b.type})\n${dateFr(b.debut)} – ${b.en_cours ? "en cours" : b.fin ? dateFr(b.fin) : "fin inconnue"}`;
 
-  // --- zoom (molette, avec ou sans Ctrl) et déplacement (glisser) ---
+  // --- molette : zoom ; Maj + molette : gauche/droite ; Ctrl + molette : haut/bas ; glisser : se déplacer ---
   const piste = () => corps?.querySelector(".frise-piste");
   const anneeA = (clientX) => {
     const r = piste()?.getBoundingClientRect();
@@ -129,6 +131,17 @@
   function zoomer(e) {
     if (!f?.axe) return;
     e.preventDefault();  // pas de défilement de la page, ni du zoom du navigateur (Ctrl + molette)
+    if (e.ctrlKey) {  // haut ou bas de la frise
+      if (dock) dock.scrollTop += e.deltaY || e.deltaX;
+      return;
+    }
+    const lateral = e.shiftKey ? e.deltaX || e.deltaY : Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : 0;
+    if (lateral) {  // gauche ou droite (Maj + molette, ou pavé tactile)
+      const largeur = piste()?.getBoundingClientRect().width || 1;
+      const d = (lateral / largeur) * etendue;
+      vue = bornerVue(vue.de + d, vue.a + d);
+      return;
+    }
     const centre = anneeA(e.clientX) ?? (vue.de + vue.a) / 2;
     const k = Math.exp(Math.max(-1, Math.min(1, e.deltaY * 0.0015)));
     vue = bornerVue(centre - (centre - vue.de) * k, centre + (vue.a - centre) * k);
@@ -195,7 +208,7 @@
   });
 </script>
 
-<section class="frise-dock" class:masquee
+<section class="frise-dock" bind:this={dock} class:masquee style:--frise-tete={hauteurTete + "px"}
   style:height={hauteur !== null && !masquee ? hauteur + "px" : null} aria-label="Frise du temps">
   {#if !masquee}
     <div class="frise-bord" role="separator" aria-orientation="horizontal" aria-label="Hauteur de la frise"
@@ -203,10 +216,10 @@
       onpointerdown={tirerBord} onpointermove={bougerBord} onpointerup={lacherBord} onpointercancel={lacherBord}
       ondblclick={bordParDefaut}></div>
   {/if}
-  <div class="frise-tete"><b>Frise{f ? " : " + f.nom : ""}</b>
+  <div class="frise-tete" bind:clientHeight={hauteurTete}><b>Frise{f ? " : " + f.nom : ""}</b>
     {#if f && !erreur && !masquee}
       {#if f.axe}
-        <span class="discret">molette (ou Ctrl + molette) : zoomer · glisser : se déplacer</span>
+        <span class="discret">molette : zoomer · Maj + molette ou glisser : gauche/droite · Ctrl + molette : haut/bas</span>
         <button class="lien" onclick={() => (vue = { ...f.axe })}>Vue de départ</button>
         {#if f.etendue}<button class="lien" onclick={() => (vue = { ...f.etendue })}>Tout voir</button>{/if}
       {:else}<span class="discret">aucune date pour cette fiche ni pour ce qui lui est lié</span>{/if}
@@ -243,7 +256,7 @@
           {/each}
           {#if bulle !== null}<div class="frise-curseur" style:left={pos(curseur) + "%"}></div>{/if}
         </div>
-        <div class="frise-voie frise-axe">
+        <div class="frise-voie frise-axe frise-axe-haut">
           <span class="frise-etiquette"></span>
           <div class="frise-piste">
             {#each graduations as g (g.y)}<span style:left={pos(g.y) + "%"}>{dateDe(g.y, g.pas < 1)}</span>{/each}
@@ -310,6 +323,12 @@
             </div>
           {/each}
         {/each}
+        <div class="frise-voie frise-axe frise-axe-bas">
+          <span class="frise-etiquette"></span>
+          <div class="frise-piste">
+            {#each graduations as g (g.y)}<span style:left={pos(g.y) + "%"}>{dateDe(g.y, g.pas < 1)}</span>{/each}
+          </div>
+        </div>
       </div>
     {/if}
   {/if}

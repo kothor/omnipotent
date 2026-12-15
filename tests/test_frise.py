@@ -203,3 +203,15 @@ def test_hauteur_limitee_a_la_moitie_de_l_ecran_et_bouton_masquer():
     assert "max-height: 50vh" in dock[: dock.index("}")]
     assert 'class="frise-masquer"' in frise and "omnipotent:frise-masquee" in frise  # choix gardé
     assert ".frise-masquer {" in style and "margin-left: auto" in style  # en haut à droite
+
+
+def test_dates_en_haut_et_en_bas_et_molette_maj_ctrl():
+    frise = (SRC / "Frise.svelte").read_text(encoding="utf-8")
+    assert frise.count('class="frise-voie frise-axe') == 2  # dates en haut et en bas
+    style = (SRC / "style.css").read_text(encoding="utf-8")
+    for ligne in (".frise-axe-haut {", ".frise-axe-bas {"):  # toujours visibles quand on fait défiler la frise
+        assert ligne in style and "position: sticky" in style[style.index(ligne):].split("}")[0]
+    zoom = frise[frise.index("function zoomer(e)"):]
+    zoom = zoom[: zoom.index("\n  }\n")]
+    assert "e.ctrlKey" in zoom and "dock.scrollTop" in zoom  # Ctrl + molette : haut / bas
+    assert "e.shiftKey" in zoom  # Maj + molette : gauche / droite
