@@ -221,7 +221,7 @@
           <label><input type="checkbox" checked={hasard.includes(t.code)} onchange={() => basculerHasard(t.code)} />
             {t.libelle ?? t.code}</label>
         {/each}
-        <p class="discret">{hasardValide.length ? "" : "Rien de coché : tous les modèles."}
+        <p class="discret">
           {#if hasardValide.length}<button class="lien" onclick={() => majHasard([])}>Tout décocher</button>{/if}
           {#if hasardValide.length < arbre.ordinaires.length}<button class="lien"
             onclick={() => majHasard(arbre.ordinaires.map((t) => t.code))}>Tout cocher</button>{/if}</p>

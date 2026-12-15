@@ -58,7 +58,8 @@ textarea { width: 100%; font-family: var(--police-code); font-size: 13px; }
 aside { background: var(--panneau); border-right: 1px solid var(--bord); padding: 12px; position: sticky; top: 0; height: 100vh; overflow-y: auto; }
 .logo { font-family: var(--police-titre); font-stretch: var(--titre-largeur); font-weight: 700; font-size: 19px; display: flex; align-items: center; gap: 8px; margin-bottom: 12px; color: var(--texte); }
 .logo img { width: 26px; height: 26px; }
-aside .au-hasard { display: flex; gap: 4px; margin: -4px 0 12px; }
+aside .au-hasard { display: flex; gap: 4px; margin: -4px -12px 8px; padding: 4px 12px 8px;
+  position: sticky; top: -12px; z-index: 2; background: var(--panneau); }  /* reste en haut quand la barre défile */
 aside .au-hasard .tirer { flex: 1; text-align: left; }
 aside .au-hasard .choisir.actif { border-color: var(--accent); color: var(--accent); }
 aside .choix-hasard { margin: -6px 0 12px; padding: 6px 10px; border: 1px solid var(--bord); border-radius: 6px; }

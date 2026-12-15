@@ -115,3 +115,14 @@ def test_tout_cocher_et_tout_decocher():
     assert "{#if hasardValide.length}<button class=\"lien\" onclick={() => majHasard([])}>Tout décocher" in app
     i = app.index("{#if hasardValide.length < arbre.ordinaires.length}")
     assert "majHasard(arbre.ordinaires.map((t) => t.code))}>Tout cocher</button>{/if}" in app[i:i + 200]
+
+
+def test_bouton_reste_en_haut_et_sans_texte_gris():
+    """Kothor, 15/12 : « Page aléatoire » reste en haut quand on fait défiler les modèles ; pas de texte gris
+    « Rien de coché »."""
+    app = (SRC / "App.svelte").read_text(encoding="utf-8")
+    assert "Rien de coché" not in app
+    css = (SRC / "style.css").read_text(encoding="utf-8")
+    regle = css[css.index("aside .au-hasard {"):]
+    regle = regle[:regle.index("}")]
+    assert "position: sticky" in regle and "top:" in regle
