@@ -1,1 +1,0 @@
-- Copies de sauvegarde : nom, suppression, bouton grisé (demandé par Kothor) : on peut donner un nom à une copie (à part de sa date) ; une copie nommée est gardée, le ménage ne l'efface jamais (10 au plus) ; on peut supprimer une copie (avec confirmation) ; « Faire une copie maintenant » est grisé tant que la page charge.
