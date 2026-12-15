@@ -65,9 +65,10 @@ export function creerCalendrier(nom, d = {}) {
   };
 
   // texte lisible selon la précision (« annee », « mois », « jour »)
+  c.texteAnnee = (a) => (c.libelle ? c.libelle + " " : "") + nombre(a);
   c.afficher = (jours, precision) => {
     const { annee: a, mois, jour } = c.depuisJours(jours);
-    const texteAnnee = (c.libelle ? c.libelle + " " : "") + nombre(a);
+    const texteAnnee = c.texteAnnee(a);
     if (precision === "jour" && jour !== null) {
       if (mois === null) return `jour ${jour} de ${texteAnnee}`;
       return `${jour === 1 ? "1er" : jour} ${c.mois[mois - 1][0]} ${texteAnnee}`;
@@ -134,6 +135,40 @@ export function activerCalendrier(nom, definition) {
 }
 export function calendrierActif() {
   return actif ? actif.nom : "Grégorien";
+}
+
+// Axe du temps de la frise : une année grégorienne décimale (1870,67 = 4 septembre 1870, voir edition/frise.py).
+const axeVersJours = (y) => {
+  const a = Math.floor(y);
+  return joursDepuis1970(a, 1, 1) + (y - a) * ANNEE_TERRESTRE;
+};
+const joursVersAxe = (j) => {
+  const d = GREGORIEN.depuisJours(Math.floor(j));
+  return d.annee + (d.mois - 1) / 12 + (d.jour - 1) / 365;
+};
+
+// Repères d'un axe du temps (frise) dans le calendrier actif : ses années rondes (tous les `pas` ans), ou ses
+// mois quand le pas est sous l'année, entre de et a (années de l'axe), avec leur texte. null : grégorien
+// d'origine (la frise fait alors ses repères elle-même).
+export function reperesDansLeCalendrierActif(de, a, pas, max = 40) {
+  if (!actif) return null;
+  const premiere = actif.depuisJours(axeVersJours(de)).annee;
+  const derniere = actif.depuisJours(axeVersJours(a)).annee;
+  const res = [];
+  const ajouter = (j, texte) => {
+    if (j === null) return;
+    const y = joursVersAxe(j);
+    if (y >= de && y <= a && res.length < max) res.push({ y, texte: texte ?? actif.afficher(j, "mois") });
+  };
+  if (pas < 1 && actif.mois.length) {
+    const tous = Math.max(1, Math.round(pas * actif.mois.length));  // pas en mois
+    for (let an = premiere; an <= derniere && res.length < max; an++)
+      for (let m = 1; m <= actif.mois.length; m += tous) ajouter(actif.enJours(an, m));
+    return res;
+  }
+  const p = Math.max(1, Math.round(pas));
+  for (let an = Math.ceil(premiere / p) * p; an <= derniere && res.length < max; an += p) ajouter(actif.enJours(an), actif.texteAnnee(an));
+  return res;
 }
 
 // « 1917-11-07 » (grégorien) → texte dans le calendrier actif ; null s'il n'y a rien à convertir

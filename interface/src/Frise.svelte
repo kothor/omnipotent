@@ -11,13 +11,14 @@
   import { api } from "./api.js";
   import { aller } from "./route.svelte.js";
   import { dateFr } from "./format.js";
+  import { reperesDansLeCalendrierActif } from "./calendriers.js";
 
   let { id } = $props();
   let f = $state(null);
   let erreur = $state("");
   let vue = $state({ de: 0, a: 1 });  // partie visible de l'axe du temps (en années)
   let corps = $state(null), mini = $state(null), dock = $state(null);
-  let hauteurTete = $state(24);  // hauteur de la ligne du titre : la ligne des dates du haut reste juste dessous
+  let hauteurTete = $state(24), hauteurMini = $state(34);  // hauteur de la ligne du titre : la ligne des dates du haut reste juste dessous
   let curseur = $state(null);         // position de la souris, en années (null : hors de la frise)
 
   // Hauteur choisie en glissant le bord du haut (en pixels ; null : hauteur d'origine, réglée dans style.css).
@@ -93,16 +94,19 @@
     return [...parType].map(([type, liste]) => ({ type, voies: voies(liste) }));
   });
 
-  // années repères : un pas rond pour une dizaine de graduations (du mois au millénaire)
+  // années repères : un pas rond pour une dizaine de graduations (du mois au millénaire), dans le calendrier
+  // choisi en haut de l'écran (ses années rondes, placées à leur vraie date)
   const PAS = [1 / 12, 1 / 4, 1 / 2, 1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 5000, 10000];
-  const graduations = $derived.by(() => {
-    if (!f?.axe) return [];
-    const brut = etendue / 10;
+  function reperes(de, a, combien, max) {
+    const brut = (a - de) / combien;
     const pas = PAS.find((p) => p >= brut) ?? 10 ** Math.ceil(Math.log10(brut));
+    const autre = reperesDansLeCalendrierActif(de, a, pas, max);
+    if (autre) return autre;
     const res = [];
-    for (let y = Math.ceil(vue.de / pas) * pas; y <= vue.a && res.length < 40; y += pas) res.push({ y, pas });
+    for (let y = Math.ceil(de / pas) * pas; y <= a && res.length < max; y += pas) res.push({ y, texte: dateDe(y, pas < 1) });
     return res;
-  });
+  }
+  const graduations = $derived(f?.axe ? reperes(vue.de, vue.a, 10, 40) : []);
   // une position sur l'axe (années) → date lisible, au mois près quand on est assez zoomé
   const dateDe = (y, auMois) => {
     const an = Math.floor(y + 1e-9);
@@ -185,12 +189,20 @@
     const centre = lim.de + ((e.clientX - r.left) / r.width) * (lim.a - lim.de);
     vue = bornerVue(centre - etendue / 2, centre + etendue / 2);
   }
-  const graduationsMini = $derived.by(() => {
-    const total = lim.a - lim.de, brut = total / 8;
-    const pas = PAS.find((p) => p >= brut) ?? 10 ** Math.ceil(Math.log10(brut));
-    const res = [];
-    for (let y = Math.ceil(lim.de / pas) * pas; y <= lim.a && res.length < 20; y += pas) res.push(y);
-    return res;
+  const graduationsMini = $derived(reperes(lim.de, lim.a, 8, 20));
+  // molette sur la mini-frise : vers la gauche ou la droite
+  function defilerMini(e) {
+    if (!f?.axe || !mini) return;
+    e.preventDefault();
+    const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+    const d = (delta / (mini.getBoundingClientRect().width || 1)) * (lim.a - lim.de);
+    vue = bornerVue(vue.de + d, vue.a + d);
+  }
+  $effect(() => {
+    const el = mini;
+    if (!el) return;
+    el.addEventListener("wheel", defilerMini, { passive: false });
+    return () => el.removeEventListener("wheel", defilerMini);
   });
 
   // --- trait vertical qui suit la souris ---
@@ -208,7 +220,7 @@
   });
 </script>
 
-<section class="frise-dock" bind:this={dock} class:masquee style:--frise-tete={hauteurTete + "px"}
+<section class="frise-dock" bind:this={dock} class:masquee style:--frise-tete={hauteurTete + "px"} style:--frise-mini={hauteurMini + "px"}
   style:height={hauteur !== null && !masquee ? hauteur + "px" : null} aria-label="Frise du temps">
   {#if !masquee}
     <div class="frise-bord" role="separator" aria-orientation="horizontal" aria-label="Hauteur de la frise"
@@ -232,7 +244,7 @@
     <p class="erreur">Frise : {erreur}</p>
   {:else if f}
     {#if f.axe}
-      <div class="frise-mini-ligne">
+      <div class="frise-mini-ligne" bind:clientHeight={hauteurMini}>
         <span class="frise-etiquette"></span>
         <!-- svelte-ignore a11y_no_static_element_interactions -->
         <div class="frise-mini" bind:this={mini} title="Toute la frise : cliquer pour y aller"
@@ -242,7 +254,7 @@
             <i class:alterne={i % 2} style:left={posMini(b.a0) + "%"} style:width={Math.max(posMini(b.a1) - posMini(b.a0), 0.2) + "%"}></i>
           {/each}
           <div class="frise-fenetre" style:left={posMini(vue.de) + "%"} style:width={Math.max(posMini(vue.a) - posMini(vue.de), 0.5) + "%"}></div>
-          {#each graduationsMini as y (y)}<span style:left={posMini(y) + "%"}>{an(String(y))}</span>{/each}
+          {#each graduationsMini as g (g.y)}<span style:left={posMini(g.y) + "%"}>{g.texte}</span>{/each}
         </div>
       </div>
       <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -259,7 +271,7 @@
         <div class="frise-voie frise-axe frise-axe-haut">
           <span class="frise-etiquette"></span>
           <div class="frise-piste">
-            {#each graduations as g (g.y)}<span style:left={pos(g.y) + "%"}>{dateDe(g.y, g.pas < 1)}</span>{/each}
+            {#each graduations as g (g.y)}<span style:left={pos(g.y) + "%"}>{g.texte}</span>{/each}
           </div>
         </div>
         <div class="frise-voie frise-ligne-bulle">
@@ -326,7 +338,7 @@
         <div class="frise-voie frise-axe frise-axe-bas">
           <span class="frise-etiquette"></span>
           <div class="frise-piste">
-            {#each graduations as g (g.y)}<span style:left={pos(g.y) + "%"}>{dateDe(g.y, g.pas < 1)}</span>{/each}
+            {#each graduations as g (g.y)}<span style:left={pos(g.y) + "%"}>{g.texte}</span>{/each}
           </div>
         </div>
       </div>

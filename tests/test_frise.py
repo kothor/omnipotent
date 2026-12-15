@@ -215,3 +215,15 @@ def test_dates_en_haut_et_en_bas_et_molette_maj_ctrl():
     zoom = zoom[: zoom.index("\n  }\n")]
     assert "e.ctrlKey" in zoom and "dock.scrollTop" in zoom  # Ctrl + molette : haut / bas
     assert "e.shiftKey" in zoom  # Maj + molette : gauche / droite
+
+
+def test_mini_frise_fixe_molette_et_calendrier_choisi():
+    frise = (SRC / "Frise.svelte").read_text(encoding="utf-8")
+    style = (SRC / "style.css").read_text(encoding="utf-8")
+    app = (SRC / "App.svelte").read_text(encoding="utf-8")
+    cal = (SRC / "calendriers.js").read_text(encoding="utf-8")
+    mini = style[style.index(".frise-mini-ligne {"):]
+    assert "position: sticky" in mini[: mini.index("}")]  # la mini-frise reste en haut quand on descend
+    assert 'addEventListener("wheel", defilerMini' in frise  # molette sur la mini-frise : gauche / droite
+    assert "export function reperesDansLeCalendrierActif" in cal and "reperesDansLeCalendrierActif(" in frise
+    assert "{#key `${version}|${calendrier.choix}`}<Frise" in app  # redessinée quand on change de calendrier

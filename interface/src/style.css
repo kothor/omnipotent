@@ -431,12 +431,13 @@ ul.recentes .discret { display: block; font-size: .82em; }
 .frise-trait.passage { background: var(--accent); opacity: 1; width: 3px; }
 .frise-trait:hover { background: var(--texte); }
 .frise-axe { height: 18px; }
-.frise-axe-haut { position: sticky; top: calc(var(--frise-tete) - 6px); z-index: 3; background: var(--panneau); }
+.frise-axe-haut { position: sticky; top: calc(var(--frise-tete) + var(--frise-mini) - 6px); z-index: 3; background: var(--panneau); }
 .frise-axe-bas { position: sticky; bottom: -8px; z-index: 3; background: var(--panneau); margin-bottom: 0; }
 .frise-axe .frise-piste span { position: absolute; top: 2px; font-size: 11px; color: var(--discret); transform: translateX(-50%); }
 .frise-tete button.lien { font-size: 13px; }
 .frise-masquer { margin-left: auto; font-size: 13px; padding: 2px 10px; }
-.frise-mini-ligne { display: flex; margin-bottom: 18px; }
+.frise-mini-ligne { display: flex; padding-bottom: 18px; position: sticky; top: calc(var(--frise-tete) - 6px); z-index: 4;
+  background: var(--fond); }
 .frise-mini { position: relative; flex: 1; height: 16px; margin-right: 8px; background: var(--panneau); border: 1px solid var(--bord);
   border-radius: 5px; cursor: pointer; touch-action: none; }
 .frise-mini i { position: absolute; top: 3px; height: 8px; border-radius: 2px; background: var(--frise-1); }
