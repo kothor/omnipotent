@@ -4,7 +4,8 @@
   // serveur, voir omnipotent/edition/frise.py). Elle reste affichée sur les autres pages et suit la fiche
   // suivante. Molette (ou Ctrl + molette) : zoom ; glisser : se déplacer ; la mini-frise du haut montre tout
   // et la partie visible. Un trait vertical suit la souris : date, durée écoulée, événement le plus proche.
-  // Un clic sur un bloc ou un trait ouvre la fiche.
+  // Un clic sur un bloc ou un trait ouvre la fiche. Le bord du haut se glisse pour changer la hauteur de la
+  // frise (gardée d'une fois sur l'autre ; double-clic : hauteur d'origine).
   import { api } from "./api.js";
   import { aller } from "./route.svelte.js";
   import { dateFr } from "./format.js";
@@ -15,6 +16,35 @@
   let vue = $state({ de: 0, a: 1 });  // partie visible de l'axe du temps (en années)
   let corps = $state(null), mini = $state(null);
   let curseur = $state(null);         // position de la souris, en années (null : hors de la frise)
+
+  // Hauteur choisie en glissant le bord du haut (en pixels ; null : hauteur d'origine, réglée dans style.css).
+  const CLE_HAUTEUR = "omnipotent:frise-hauteur";
+  const HAUTEUR_MIN = 60;
+  let hauteur = $state(lireHauteur());
+  let tire = null;  // glissement du bord en cours : { y, h } au départ
+  function lireHauteur() {
+    const h = Number(localStorage.getItem(CLE_HAUTEUR));
+    return h >= HAUTEUR_MIN ? h : null;
+  }
+  function borner(h) { return Math.round(Math.min(Math.max(h, HAUTEUR_MIN), window.innerHeight * 0.9)); }
+  function tirerBord(ev) {
+    ev.preventDefault();
+    ev.currentTarget.setPointerCapture(ev.pointerId);
+    tire = { y: ev.clientY, h: ev.currentTarget.parentElement.getBoundingClientRect().height };
+  }
+  function bougerBord(ev) {
+    if (!tire) return;
+    hauteur = borner(tire.h + (tire.y - ev.clientY));  // vers le haut : plus haute
+  }
+  function lacherBord() {
+    if (!tire) return;
+    tire = null;
+    if (hauteur !== null) localStorage.setItem(CLE_HAUTEUR, String(hauteur));
+  }
+  function bordParDefaut() {
+    hauteur = null;
+    localStorage.removeItem(CLE_HAUTEUR);
+  }
 
   $effect(() => {
     const ici = id;
@@ -155,7 +185,12 @@
   });
 </script>
 
-<section class="frise-dock" aria-label="Frise du temps">
+<section class="frise-dock" class:reglee={hauteur !== null} style:height={hauteur !== null ? hauteur + "px" : null}
+  aria-label="Frise du temps">
+  <div class="frise-bord" role="separator" aria-orientation="horizontal" aria-label="Hauteur de la frise"
+    title="Glisser pour agrandir ou réduire la frise ; double-clic : hauteur d'origine"
+    onpointerdown={tirerBord} onpointermove={bougerBord} onpointerup={lacherBord} onpointercancel={lacherBord}
+    ondblclick={bordParDefaut}></div>
   {#if erreur}
     <p class="erreur">Frise : {erreur}</p>
   {:else if f}

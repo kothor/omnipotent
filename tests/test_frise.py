@@ -184,3 +184,12 @@ def test_zoom_deplacement_et_curseur_dans_l_interface():
     assert 'class="frise-curseur"' in frise and 'class="frise-bulle"' in frise       # trait vertical
     assert 'class="frise-bande"' in frise                                            # périodes en fond
     assert "{#each groupes as g (g.type)}" in frise                                  # une ligne par modèle
+
+
+def test_hauteur_reglable_en_glissant_le_bord_du_haut():
+    frise = (SRC / "Frise.svelte").read_text(encoding="utf-8")
+    style = (SRC / "style.css").read_text(encoding="utf-8")
+    assert 'class="frise-bord"' in frise and "onpointermove={bougerBord}" in frise
+    assert "omnipotent:frise-hauteur" in frise  # gardée d'une fois sur l'autre
+    assert "ondblclick={bordParDefaut}" in frise
+    assert ".frise-bord {" in style and "ns-resize" in style
