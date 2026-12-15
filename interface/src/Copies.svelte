@@ -81,7 +81,8 @@
     if (e.key === "Escape") edition = null;
   }
 
-  const date = (iso) => iso ? new Date(iso).toLocaleString("fr", { weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "?";
+  // date courte, sur une seule ligne (la ligne de la copie reste d'une seule hauteur)
+  const date = (iso) => iso ? new Date(iso).toLocaleString("fr", { weekday: "short", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "?";
   const taille = (o) => o >= 1e6 ? `${Math.round(o / 1e6)} Mo` : `${Math.round(o / 1e3)} ko`;
 </script>
 
@@ -137,24 +138,24 @@
                   ✎ Nommer</button>
               {/if}
             </td>
-            <td title={c.nom}>{date(c.le)}</td>
+            <td class="date-copie" title={c.nom}>{date(c.le)}</td>
             <td>{c.fiches?.toLocaleString("fr") ?? "?"}</td>
             <td>{taille(c.taille)}</td>
-            <td>{c.raison}</td>
+            <td class="raison-copie">{c.raison}</td>
             <td class="actions-copie">
               {#if confirmer?.nom === c.nom && confirmer.quoi === "restaurer"}
-                <span class="erreur">Remplacer toute la base par cette copie ?</span>
+                <span class="erreur">Remplacer toute la base ?</span>
                 <button class="principal" onclick={() => restaurer(c.nom)}>Oui, restaurer</button>
                 <button onclick={() => (confirmer = null)}>Annuler</button>
               {:else if confirmer?.nom === c.nom && confirmer.quoi === "supprimer"}
-                <span class="erreur">Supprimer définitivement cette copie ?</span>
+                <span class="erreur">Supprimer définitivement ?</span>
                 <button class="danger" onclick={() => supprimer(c)}>Oui, supprimer</button>
                 <button onclick={() => (confirmer = null)}>Annuler</button>
               {:else}
                 <button onclick={() => (confirmer = { nom: c.nom, quoi: "restaurer" })} disabled={bloque || info.temoins}
                         title={info.temoins ? "Pas de restauration dans une version d'essai" : ""}>Restaurer</button>
-                <button class="x" onclick={() => (confirmer = { nom: c.nom, quoi: "supprimer" })} disabled={bloque}
-                        title="Supprimer cette copie (une confirmation est demandée)">🗑 Supprimer</button>
+                <button class="supprimer" onclick={() => (confirmer = { nom: c.nom, quoi: "supprimer" })} disabled={bloque}
+                        title="Supprimer cette copie (une confirmation est demandée)">Supprimer</button>
               {/if}
             </td>
           </tr>

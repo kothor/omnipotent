@@ -111,9 +111,17 @@ table.liste td { padding: 4px; border-bottom: 1px solid var(--bord); }
 table.liste tr:hover td { background: var(--panneau); cursor: pointer; }
 table.copies tr:hover td { cursor: default; }
 table.copies td { vertical-align: middle; }
-table.copies td.nom-copie input { width: 220px; }
-table.copies td.actions-copie { white-space: nowrap; }
-table.copies td.actions-copie .erreur { margin: 0 6px 0 0; }
+table.copies td.nom-copie, table.copies td.actions-copie, table.copies td.date-copie { white-space: nowrap; }
+table.copies td.nom-copie input { width: 240px; }
+table.copies td.raison-copie { min-width: 200px; }
+table.copies td.nom-copie > * { vertical-align: middle; }
+/* « Nommer », « Renommer », « Retirer le nom » : un retour visuel au survol (Kothor, 15/12) */
+table.copies button.lien { border-radius: 6px; padding: 3px 6px; }
+table.copies button.lien:hover:not(:disabled) { background: var(--accent-clair); text-decoration: underline; }
+/* « Supprimer » : même bouton que « Restaurer », en rouge */
+table.copies button.supprimer { color: var(--erreur); margin-left: 4px; }
+table.copies button.supprimer:hover:not(:disabled) { border-color: var(--erreur); background: var(--diff-avant-fond); }
+table.copies td.actions-copie .erreur { margin: 0 6px 0 0; white-space: nowrap; }
 table.copies .garde { font-size: .8em; color: var(--accent2); background: var(--attention-clair); border-radius: 999px; padding: 1px 8px; margin: 0 4px; }
 .copie-nouvelle { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .copie-nouvelle input { width: 320px; }

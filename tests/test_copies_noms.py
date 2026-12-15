@@ -125,7 +125,7 @@ def test_page_des_copies_bouton_grise_au_chargement_nom_et_suppression_confirmee
     assert "button.principal:disabled" in style
     # nom et suppression (avec confirmation)
     assert "✎ Nommer" in page and "Retirer le nom" in page and "📌 gardée" in page
-    assert "Supprimer définitivement cette copie ?" in page and "Oui, supprimer" in page
+    assert "Supprimer définitivement ?" in page and "Oui, supprimer" in page
     assert "/api/copies/nommer" in api and "/api/copies/supprimer" in api
 
 
