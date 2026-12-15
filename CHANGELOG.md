@@ -1,6 +1,7 @@
 # Journal des changements
 
 ## v0.0.2 (en cours)
+- Copies de sauvegarde lues plus vite (demandé par Kothor) : pour afficher la date et le nom d'une copie, omnipotent ne lit plus que la fin du fichier au lieu de toute sa table des matières. L'essai d'une PR démarre environ 9 s plus vite avec 30 copies, et la page des copies s'ouvre tout de suite.
 - « Essayer une PR » démarre plus vite (demandé par Kothor) : la copie de ta base est gardée d'un essai à l'autre si tu n'y as rien changé, et elle commence dès que tu ouvres la liste des PR. Le bandeau de l'essai montre la date des données, et un bouton « ↻ Mettre à jour les données » refait une copie neuve. Le mot de passe de git n'est plus demandé qu'une fois par essai.
 - Mise à jour d'omnipotent toujours par le bouton (demandé par Kothor) : « Synchroniser » ne prend plus jamais la nouvelle version tout seul ; l'encadré « Nouvelle version d'omnipotent disponible » apparaît à chaque fois, avec le bouton « Mettre à jour ».
 - Copies de sauvegarde : nom, suppression, bouton grisé (demandé par Kothor) : on peut donner un nom à une copie (à part de sa date) ; une copie nommée est gardée, le ménage ne l'efface jamais (10 au plus) ; on peut supprimer une copie (avec confirmation) ; « Faire une copie maintenant » est grisé tant que la page charge.
