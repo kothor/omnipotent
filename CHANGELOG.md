@@ -1,6 +1,7 @@
 # Journal des changements
 
 ## v0.0.2 (en cours)
+- « Essayer une PR » encore plus rapide et jamais bloqué (demandé par Kothor) : sous Windows, chaque essai perdait environ 7 s à attendre une réponse de son propre PC, et les lectures sur GitHub se faisaient l'une après l'autre. L'essai s'ouvre maintenant en quelques secondes. Si omnipotent redémarre pendant un essai, il le retrouve (bouton « Essai en cours ») au lieu de laisser le panneau attendre sans fin.
 - Copies de sauvegarde lues plus vite (demandé par Kothor) : pour afficher la date et le nom d'une copie, omnipotent ne lit plus que la fin du fichier au lieu de toute sa table des matières. L'essai d'une PR démarre environ 9 s plus vite avec 30 copies, et la page des copies s'ouvre tout de suite.
 - « Essayer une PR » démarre plus vite (demandé par Kothor) : la copie de ta base est gardée d'un essai à l'autre si tu n'y as rien changé, et elle commence dès que tu ouvres la liste des PR. Le bandeau de l'essai montre la date des données, et un bouton « ↻ Mettre à jour les données » refait une copie neuve. Le mot de passe de git n'est plus demandé qu'une fois par essai.
 - Mise à jour d'omnipotent toujours par le bouton (demandé par Kothor) : « Synchroniser » ne prend plus jamais la nouvelle version tout seul ; l'encadré « Nouvelle version d'omnipotent disponible » apparaît à chaque fois, avec le bouton « Mettre à jour ».
