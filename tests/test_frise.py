@@ -139,3 +139,48 @@ def test_frise_en_bas_de_l_interface():
     assert "frise: (id) =>" in (SRC / "api.js").read_text(encoding="utf-8")
     frise = (SRC / "Frise.svelte").read_text(encoding="utf-8")
     assert "api.frise(" in frise and 'aller("objet"' in frise
+
+
+def test_periodes_en_bandes_de_fond_par_un_role_de_lien(cx):
+    """Les fiches reliées à la lignée par un lien de rôle « periode » sont des bandes de fond, pas des durées."""
+    p = _pays(cx)
+    e = ed.Edition(cx, "Claude")
+    e.creer_type_relation("Essai:Période de", "Période de (essai)", "Périodes (essai)", role="periode")
+    e.creer_type_relation("Essai:Concerne", "Concerne (essai)", "Concernée par (essai)")
+    periode = e.creer("Événement", "Période d'essai (1815–1848)", champs={"début": "1815", "fin": "1848"},
+                      classements=REEL)
+    e.lier(periode, "Essai:Période de", p["royaume"])  # liée à un AUTRE régime de la lignée
+    e.lier(p["guerre"], "Essai:Concerne", p["empire"])
+    f = ed.frise(cx, p["republique"])
+    assert [x["nom"] for x in f["periodes"]] == ["Période d'essai (1815–1848)"]
+    assert "Période d'essai (1815–1848)" not in {d["nom"] for d in f["durees"]}
+    # ce qui est lié aux autres régimes de la lignée est aussi sur la frise
+    assert "Guerre d'essai" in {d["nom"] for d in f["durees"]}
+
+
+def test_lignes_par_modele_et_etendue_pour_dezoomer(cx):
+    e = ed.Edition(cx, "Claude")
+    e.creer_type_relation("Lignée:Hérite de", "Hérite de (essai)", "Héritage (essai)", role="precedent")
+    e.creer_type_relation("Essai:Concerne", "Concerne (essai)", "Concernée par (essai)")
+    ancien = _regime(e, "Ancien régime d'essai", "481", "1789")
+    suivant = _regime(e, "Suivant d'essai", "1789", "1850")
+    e.lier(suivant, "Lignée:Hérite de", ancien)
+    # deux durées qui se chevauchent, de deux modèles différents : chacune sur la 1re ligne de son modèle
+    for modele, nom in (("Événement prolongé", "Crise d'essai"), ("Événement ponctuel", "Guerre longue d'essai")):
+        x = e.creer(modele, nom, champs={"début": "1800", "fin": "1810"}, classements=REEL)
+        e.lier(x, "Essai:Concerne", suivant)
+    f = ed.frise(cx, suivant)
+    assert {(d["type"], d["voie"]) for d in f["durees"]} == {("Événement prolongé", 0), ("Événement ponctuel", 0)}
+    # la vue de départ coupe le très long premier régime ; « etendue » va jusqu'au bout (pour dézoomer)
+    assert f["etendue"]["de"] < 481 and f["axe"]["de"] > 1700
+
+
+def test_zoom_deplacement_et_curseur_dans_l_interface():
+    frise = (SRC / "Frise.svelte").read_text(encoding="utf-8")
+    # molette (avec ou sans Ctrl) : zoom, sans laisser le navigateur défiler ni zoomer la page
+    assert 'addEventListener("wheel", zoomer, { passive: false })' in frise and "e.preventDefault()" in frise
+    assert "onpointerdown={appuyer}" in frise and "onpointermove={bouger}" in frise  # glisser
+    assert 'class="frise-mini"' in frise and 'class="frise-fenetre"' in frise        # mini-frise
+    assert 'class="frise-curseur"' in frise and 'class="frise-bulle"' in frise       # trait vertical
+    assert 'class="frise-bande"' in frise                                            # périodes en fond
+    assert "{#each groupes as g (g.type)}" in frise                                  # une ligne par modèle

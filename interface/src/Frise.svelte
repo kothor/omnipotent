@@ -1,7 +1,10 @@
 <script>
   // Frise du temps, en bas de l'écran, toujours ouverte : l'histoire de la dernière fiche ouverte (sa lignée,
-  // ses durées, ses événements ; calculée par le serveur, voir omnipotent/edition/frise.py). Elle reste
-  // affichée sur les autres pages et suit la fiche suivante. Un clic sur un bloc ou un trait ouvre la fiche.
+  // ses périodes en bandes de fond, ses durées sur une ligne par modèle, ses événements ; calculée par le
+  // serveur, voir omnipotent/edition/frise.py). Elle reste affichée sur les autres pages et suit la fiche
+  // suivante. Molette (ou Ctrl + molette) : zoom ; glisser : se déplacer ; la mini-frise du haut montre tout
+  // et la partie visible. Un trait vertical suit la souris : date, durée écoulée, événement le plus proche.
+  // Un clic sur un bloc ou un trait ouvre la fiche.
   import { api } from "./api.js";
   import { aller } from "./route.svelte.js";
   import { dateFr } from "./format.js";
@@ -9,40 +12,147 @@
   let { id } = $props();
   let f = $state(null);
   let erreur = $state("");
+  let vue = $state({ de: 0, a: 1 });  // partie visible de l'axe du temps (en années)
+  let corps = $state(null), mini = $state(null);
+  let curseur = $state(null);         // position de la souris, en années (null : hors de la frise)
 
   $effect(() => {
     const ici = id;
     if (!ici) return;
     erreur = "";
-    api.frise(ici).then((r) => { if (id === ici) f = r; }).catch((e) => (erreur = e.message));
+    api.frise(ici).then((r) => {
+      if (id !== ici) return;
+      f = r;
+      if (r.axe) vue = { ...r.axe };
+    }).catch((e) => (erreur = e.message));
   });
 
-  const de = $derived(f?.axe?.de ?? 0);
-  const etendue = $derived(f?.axe ? Math.max(f.axe.a - f.axe.de, 1e-6) : 1);
-  const pos = (a) => ((a - de) / etendue) * 100;
-  const larg = (a0, a1) => Math.max(pos(a1) - pos(Math.max(a0, de)), 0.25);
+  const etendue = $derived(Math.max(vue.a - vue.de, 1e-6));
+  const pos = (a) => ((a - vue.de) / etendue) * 100;
+  // un bloc à l'écran : coupé aux bords de la partie visible ; null s'il est entièrement dehors
+  const place = (a0, a1) => {
+    if (a1 < vue.de || a0 > vue.a) return null;
+    const g = Math.max(pos(a0), -1), d = Math.min(pos(a1), 101);
+    const largeur = Math.max(d - g, 0.2);
+    return { left: g + "%", width: largeur + "%", texte: largeur > 2 };  // trop étroit : sans texte (nom au survol)
+  };
 
   const voies = (elements) => {
     const n = elements.length ? Math.max(0, ...elements.map((e) => e.voie ?? 0)) + 1 : 0;
     return Array.from({ length: n }, (_, i) => elements.filter((e) => e.voie === i));
   };
   const lignee = $derived(f ? voies(f.blocs) : []);
-  const durees = $derived(f ? voies(f.durees) : []);
+  const periodes = $derived(f ? voies(f.periodes ?? []) : []);
+  // une ligne (ou plusieurs, si elles se chevauchent) par modèle, dans l'ordre où le serveur les range
+  const groupes = $derived.by(() => {
+    if (!f) return [];
+    const parType = new Map();
+    for (const d of f.durees) (parType.get(d.type) ?? parType.set(d.type, []).get(d.type)).push(d);
+    return [...parType].map(([type, liste]) => ({ type, voies: voies(liste) }));
+  });
 
-  // années repères de l'axe : un pas rond (1, 2, 5, 10, 25, 50, 100…) pour une dizaine de graduations
+  // années repères : un pas rond pour une dizaine de graduations (du mois au millénaire)
+  const PAS = [1 / 12, 1 / 4, 1 / 2, 1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500, 1000, 2000, 5000, 10000];
   const graduations = $derived.by(() => {
     if (!f?.axe) return [];
     const brut = etendue / 10;
-    const puissance = 10 ** Math.floor(Math.log10(brut));
-    const pas = [1, 2, 2.5, 5, 10].map((k) => k * puissance).find((p) => p >= brut) ?? brut;
+    const pas = PAS.find((p) => p >= brut) ?? 10 ** Math.ceil(Math.log10(brut));
     const res = [];
-    for (let y = Math.ceil(f.axe.de / pas) * pas; y <= f.axe.a; y += pas) res.push(Math.round(y));
+    for (let y = Math.ceil(vue.de / pas) * pas; y <= vue.a && res.length < 40; y += pas) res.push({ y, pas });
     return res;
   });
+  // une position sur l'axe (années) → date lisible, au mois près quand on est assez zoomé
+  const dateDe = (y, auMois) => {
+    const an = Math.floor(y + 1e-9);
+    if (!auMois) return dateFr(String(an));
+    const mois = Math.min(12, Math.floor((y - an) * 12 + 1e-6) + 1);
+    return dateFr(`${an}-${String(mois).padStart(2, "0")}`);
+  };
 
   const an = (texte) => (texte ? dateFr(/^-?\d+/.exec(texte)?.[0] ?? texte) : "");
   const bornes = (b) => `${an(b.debut)} – ${b.en_cours ? "aujourd'hui" : b.fin ? an(b.fin) : "?"}`;
   const titre = (b) => `${b.nom} (${b.type})\n${dateFr(b.debut)} – ${b.en_cours ? "en cours" : b.fin ? dateFr(b.fin) : "fin inconnue"}`;
+
+  // --- zoom (molette, avec ou sans Ctrl) et déplacement (glisser) ---
+  const piste = () => corps?.querySelector(".frise-piste");
+  const anneeA = (clientX) => {
+    const r = piste()?.getBoundingClientRect();
+    return r ? vue.de + ((clientX - r.left) / r.width) * etendue : null;
+  };
+  const bornerVue = (de, a) => {
+    const lim = f?.etendue ?? f?.axe;
+    const total = lim ? lim.a - lim.de : a - de;
+    const largeur = Math.min(Math.max(a - de, 1 / 24), total);  // au plus près : deux semaines
+    if (lim) de = Math.min(Math.max(de, lim.de), lim.a - largeur);
+    return { de, a: de + largeur };
+  };
+  function zoomer(e) {
+    if (!f?.axe) return;
+    e.preventDefault();  // pas de défilement de la page, ni du zoom du navigateur (Ctrl + molette)
+    const centre = anneeA(e.clientX) ?? (vue.de + vue.a) / 2;
+    const k = Math.exp(Math.max(-1, Math.min(1, e.deltaY * 0.0015)));
+    vue = bornerVue(centre - (centre - vue.de) * k, centre + (vue.a - centre) * k);
+  }
+  $effect(() => {
+    const el = corps;
+    if (!el) return;
+    el.addEventListener("wheel", zoomer, { passive: false });
+    return () => el.removeEventListener("wheel", zoomer);
+  });
+
+  let glisse = $state(null);  // { x, de, a } au début d'un glissement
+  let aGlisse = false;        // un glissement vient d'avoir lieu : le clic qui suit n'ouvre pas de fiche
+  function appuyer(e) {
+    if (e.button !== 0) return;
+    glisse = { x: e.clientX, de: vue.de, a: vue.a };
+    aGlisse = false;
+  }
+  function bouger(e) {
+    curseur = anneeA(e.clientX);
+    if (!glisse) return;
+    const r = piste()?.getBoundingClientRect();
+    if (!r) return;
+    const dx = e.clientX - glisse.x;
+    if (Math.abs(dx) > 3) aGlisse = true;
+    if (aGlisse) {
+      const decalage = (dx / r.width) * (glisse.a - glisse.de);
+      vue = bornerVue(glisse.de - decalage, glisse.a - decalage);
+    }
+  }
+  const lacher = () => (glisse = null);
+  const ouvrir = (fid) => { if (!aGlisse) aller("objet", fid); };
+
+  // mini-frise : toute l'étendue, la partie visible encadrée ; un clic (ou un glissement) y déplace la vue
+  const lim = $derived(f?.etendue ?? f?.axe ?? { de: 0, a: 1 });
+  const posMini = (a) => ((a - lim.de) / Math.max(lim.a - lim.de, 1e-6)) * 100;
+  let surMini = false;
+  function viserMini(e) {
+    const r = mini?.getBoundingClientRect();
+    if (!r) return;
+    const centre = lim.de + ((e.clientX - r.left) / r.width) * (lim.a - lim.de);
+    vue = bornerVue(centre - etendue / 2, centre + etendue / 2);
+  }
+  const graduationsMini = $derived.by(() => {
+    const total = lim.a - lim.de, brut = total / 8;
+    const pas = PAS.find((p) => p >= brut) ?? 10 ** Math.ceil(Math.log10(brut));
+    const res = [];
+    for (let y = Math.ceil(lim.de / pas) * pas; y <= lim.a && res.length < 20; y += pas) res.push(y);
+    return res;
+  });
+
+  // --- trait vertical qui suit la souris ---
+  const bulle = $derived.by(() => {
+    if (curseur === null || !f?.axe || glisse) return null;
+    const morceaux = [dateDe(curseur, etendue < 30)];
+    for (const b of f.blocs.filter((b) => b.voie === 0 && b.a0 <= curseur && curseur <= b.a1)) {
+      const ans = Math.floor(curseur - b.a0);
+      morceaux.push(`${b.nom} : ${ans < 1 ? "moins d'un an" : ans === 1 ? "1 an" : ans + " ans"}`);
+    }
+    const seuil = etendue / 100;  // événement à moins de 1 % de la largeur
+    const proche = f.evenements.reduce((m, e) => (Math.abs(e.a - curseur) < Math.abs((m?.a ?? Infinity) - curseur) ? e : m), null);
+    if (proche && Math.abs(proche.a - curseur) <= seuil) morceaux.push(`${proche.nom} (${dateFr(proche.date)})`);
+    return morceaux.join(" · ");
+  });
 </script>
 
 <section class="frise-dock" aria-label="Frise du temps">
@@ -50,54 +160,104 @@
     <p class="erreur">Frise : {erreur}</p>
   {:else if f}
     <div class="frise-tete"><b>Frise : {f.nom}</b>
-      {#if !f.axe}<span class="discret">aucune date pour cette fiche ni pour ce qui lui est lié</span>{/if}
+      {#if f.axe}
+        <span class="discret">molette (ou Ctrl + molette) : zoomer · glisser : se déplacer</span>
+        <button class="lien" onclick={() => (vue = { ...f.axe })}>Vue de départ</button>
+        {#if f.etendue}<button class="lien" onclick={() => (vue = { ...f.etendue })}>Tout voir</button>{/if}
+      {:else}<span class="discret">aucune date pour cette fiche ni pour ce qui lui est lié</span>{/if}
     </div>
     {#if f.axe}
-      <div class="frise-corps">
-        <div class="frise-reperes">{#each graduations as y (y)}<div class="frise-repere" style:left={pos(y) + "%"}></div>{/each}</div>
+      <div class="frise-mini-ligne">
+        <span class="frise-etiquette"></span>
+        <!-- svelte-ignore a11y_no_static_element_interactions -->
+        <div class="frise-mini" bind:this={mini} title="Toute la frise : cliquer pour y aller"
+             onpointerdown={(e) => { surMini = true; viserMini(e); }} onpointermove={(e) => surMini && viserMini(e)}
+             onpointerup={() => (surMini = false)} onpointerleave={() => (surMini = false)}>
+          {#each f.blocs.filter((b) => b.voie === 0) as b, i (b.id)}
+            <i class:alterne={i % 2} style:left={posMini(b.a0) + "%"} style:width={Math.max(posMini(b.a1) - posMini(b.a0), 0.2) + "%"}></i>
+          {/each}
+          <div class="frise-fenetre" style:left={posMini(vue.de) + "%"} style:width={Math.max(posMini(vue.a) - posMini(vue.de), 0.5) + "%"}></div>
+          {#each graduationsMini as y (y)}<span style:left={posMini(y) + "%"}>{an(String(y))}</span>{/each}
+        </div>
+      </div>
+      <!-- svelte-ignore a11y_no_static_element_interactions -->
+      <div class="frise-corps" class:glisse={!!glisse} bind:this={corps} onpointerdown={appuyer} onpointermove={bouger}
+           onpointerup={lacher} onpointerleave={() => { lacher(); curseur = null; }}>
+        <div class="frise-reperes">
+          {#each graduations as g (g.y)}<div class="frise-repere" style:left={pos(g.y) + "%"}></div>{/each}
+          {#each periodes[0] ?? [] as p, j (p.id)}
+            {@const ici = place(p.a0, p.a1)}
+            {#if ici}<div class="frise-bande" class:alterne={j % 2} style:left={ici.left} style:width={ici.width}></div>{/if}
+          {/each}
+          {#if bulle !== null}<div class="frise-curseur" style:left={pos(curseur) + "%"}></div>{/if}
+        </div>
+        <div class="frise-voie frise-axe">
+          <span class="frise-etiquette"></span>
+          <div class="frise-piste">
+            {#each graduations as g (g.y)}<span style:left={pos(g.y) + "%"}>{dateDe(g.y, g.pas < 1)}</span>{/each}
+          </div>
+        </div>
+        <div class="frise-voie frise-ligne-bulle">
+          <span class="frise-etiquette"></span>
+          <div class="frise-piste">{#if bulle !== null}<span class="frise-bulle" style:left={`clamp(15%, ${pos(curseur)}%, 85%)`}>{bulle}</span>{/if}</div>
+        </div>
+        {#each periodes as voie, i (i)}
+          <div class="frise-voie fine">
+            <span class="frise-etiquette">{i === 0 ? "Périodes" : ""}</span>
+            <div class="frise-piste">
+              {#each voie as p (p.id)}
+                {@const ici = place(p.a0, p.a1)}
+                {#if ici}<button class="frise-periode" style:left={ici.left} style:width={ici.width} title={titre(p)}
+                                 onclick={() => ouvrir(p.id)}>{ici.texte ? p.nom : ""}</button>{/if}
+              {/each}
+            </div>
+          </div>
+        {/each}
         {#each lignee as voie, i (i)}
           <div class="frise-voie" class:mince={i > 0}>
             <span class="frise-etiquette">{i === 0 ? (f.blocs.length > 1 ? "Lignée" : "Fiche") : ""}</span>
             <div class="frise-piste">
               {#each voie as b (b.id)}
-                <button class="frise-bloc" class:alterne={f.blocs.indexOf(b) % 2} class:interlude={b.interlude}
-                        class:ouverte={b.ouverte} class:coupe={b.a0 < de} class:sans-fin={b.fin_inconnue}
-                        style:left={pos(Math.max(b.a0, de)) + "%"} style:width={larg(b.a0, b.a1) + "%"}
-                        title={titre(b)} onclick={() => aller("objet", b.id)}>
-                  {b.a0 < de ? "← " : ""}{b.nom}{#if b.voie === 0}<small>{bornes(b)}</small>{/if}
-                </button>
+                {@const ici = place(b.a0, b.a1)}
+                {#if ici}
+                  <button class="frise-bloc" class:alterne={f.blocs.indexOf(b) % 2} class:interlude={b.interlude}
+                          class:ouverte={b.ouverte} class:coupe={b.a0 < vue.de} class:sans-fin={b.fin_inconnue}
+                          style:left={ici.left} style:width={ici.width} title={titre(b)} onclick={() => ouvrir(b.id)}>
+                    {#if ici.texte}{b.a0 < vue.de ? "← " : ""}{b.nom}{#if b.voie === 0}<small>{bornes(b)}</small>{/if}{/if}
+                  </button>
+                {/if}
               {/each}
             </div>
           </div>
         {/each}
-        {#each durees as voie, i (i)}
-          <div class="frise-voie mince">
-            <span class="frise-etiquette">{i === 0 ? "Durées" : ""}</span>
-            <div class="frise-piste">
-              {#each voie as d (d.id)}
-                <button class="frise-bloc duree" style:left={pos(Math.max(d.a0, de)) + "%"} style:width={larg(d.a0, d.a1) + "%"}
-                        title={titre(d)} onclick={() => aller("objet", d.id)}>{d.nom}</button>
-              {/each}
-            </div>
-          </div>
-        {/each}
-        {#if f.durees_cachees}<div class="frise-voie mince"><span class="frise-etiquette"></span><span class="discret">+ {f.durees_cachees} autres durées</span></div>{/if}
         {#if f.evenements.length}
           <div class="frise-voie mince">
             <span class="frise-etiquette">Événements</span>
             <div class="frise-piste">
               {#each f.evenements as e (e.id)}
-                <button class="frise-trait" class:passage={e.passage} style:left={pos(e.a) + "%"}
-                        title={`${e.nom} (${e.type})\n${dateFr(e.date)}`} aria-label={e.nom}
-                        onclick={() => aller("objet", e.id)}></button>
+                {#if e.a >= vue.de && e.a <= vue.a}
+                  <button class="frise-trait" class:passage={e.passage} style:left={pos(e.a) + "%"}
+                          title={`${e.nom} (${e.type})\n${dateFr(e.date)}`} aria-label={e.nom}
+                          onclick={() => ouvrir(e.id)}></button>
+                {/if}
               {/each}
             </div>
           </div>
         {/if}
-        <div class="frise-voie frise-axe">
-          <span class="frise-etiquette"></span>
-          <div class="frise-piste">{#each graduations as y (y)}<span style:left={pos(y) + "%"}>{an(String(y))}</span>{/each}</div>
-        </div>
+        {#each groupes as g (g.type)}
+          {#each g.voies as voie, i (i)}
+            <div class="frise-voie mince">
+              <span class="frise-etiquette" title={g.type}>{i === 0 ? g.type : ""}</span>
+              <div class="frise-piste">
+                {#each voie as d (d.id)}
+                  {@const ici = place(d.a0, d.a1)}
+                  {#if ici}<button class="frise-bloc duree" style:left={ici.left} style:width={ici.width}
+                                   title={titre(d)} onclick={() => ouvrir(d.id)}>{ici.texte ? d.nom : ""}</button>{/if}
+                {/each}
+              </div>
+            </div>
+          {/each}
+        {/each}
       </div>
     {/if}
   {/if}
