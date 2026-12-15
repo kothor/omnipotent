@@ -18,12 +18,14 @@ TOUCHE_WINDOWS = [
     "omnipotent/essai.py",       # « Essayer une PR » : venv, processus, effacement de dossiers
     "omnipotent/presence.py",    # marque de présence (git)
     "omnipotent/base.py",        # ouverture de la base, fichiers verrouillés
+    "omnipotent/mise_a_jour.py", # mise à jour du code : git, nouvelle version détachée, pip
     "*.bat", "*.ps1", "*.ico",
     "pyproject.toml",
     ".github/workflows/*",
     "outils/ci_windows.py",
     "tests/test_synchro.py", "tests/test_donnees.py", "tests/test_conflits.py", "tests/test_sans_fenetre.py",
     "tests/test_raccourci.py", "tests/test_essai.py", "tests/test_presence.py", "tests/test_garde_fou_envoi.py",
+    "tests/test_mise_a_jour.py",
 ]
 
 
