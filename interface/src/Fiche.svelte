@@ -2,6 +2,7 @@
   import { marked } from "marked";
   import { api } from "./api.js";
   import { aller, ficheOuverte } from "./route.svelte.js";
+  import { signalerEdition } from "./editions.js";
   import Recherche from "./Recherche.svelte";
   import Pastille from "./Pastille.svelte";
   import { typesCibles, nouveauLien } from "./liens.js";
@@ -48,6 +49,8 @@
   let erreur = $state("");
   let message = $state("");
   let edition = $state(false);
+  // mode Modifier : noté pour l'avertissement de la mise à jour d'omnipotent (qui recharge tous les onglets)
+  $effect(() => { if (edition && f) return signalerEdition(`la fiche « ${f.noms[0]?.texte ?? f.id} » est en cours de modification`); });
   let tout = $state(false);
   let historique = $state(null);
 

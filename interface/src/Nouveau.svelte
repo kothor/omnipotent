@@ -1,11 +1,15 @@
 <script>
   import { api } from "./api.js";
   import { aller } from "./route.svelte.js";
+  import { signalerEdition } from "./editions.js";
 
   let { type = "", types = [] } = $props();
   let d = $state({ type: "", nom: "", note: "", etat: "validée", source: "", extrait: "" });
   let erreur = $state("");
   $effect(() => { d.type = type || d.type; });
+  // une fiche commencée : notée pour l'avertissement de la mise à jour d'omnipotent
+  const commencee = $derived(Boolean(d.nom || d.note || d.source || d.extrait));
+  $effect(() => { if (commencee) return signalerEdition("une nouvelle fiche est en cours de création"); });
 
   async function creer(e) {
     e.preventDefault();

@@ -15,6 +15,7 @@
   import Accueil from "./Accueil.svelte";
   import ATester from "./ATester.svelte";
   import Frise from "./Frise.svelte";
+  import { editionsEnCours } from "./editions.js";
   import { univers, choisirUnivers } from "./univers.svelte.js";
   import { calendrier, chargerCalendriers, choisirCalendrier } from "./calendrier.svelte.js";
 
@@ -25,6 +26,17 @@
   let resultats = $state([]);
   let corbeille = $state([]);
   let quitter = $state("");  // "" | "confirmer" | "arrete"
+  // nouvelle version du code (PR fusionnée) : annoncée après chaque synchronisation ; « Mettre à jour » la prend
+  // et redémarre omnipotent, puis la page se recharge. Ce qui pourrait gêner est dit avant, et demande confirmation.
+  let maj = $state("");  // "" | "confirmer" | "redemarrage"
+  let editions = $state(editionsEnCours());  // fiches en cours de modification, dans tous les onglets
+  window.addEventListener("storage", (e) => { if (e.key === "omnipotent:editions-en-cours") editions = editionsEnCours(); });
+  const nouvelle = $derived(etat?.mise_a_jour?.disponible || etat?.mise_a_jour?.en_preparation ? etat.mise_a_jour : null);
+  const risquesMaj = $derived([...editions.map((t) => t + " : ce qui n'est pas enregistré serait perdu"),
+    ...(nouvelle?.risques ?? [])]);
+  const prsMaj = $derived(nouvelle ? (nouvelle.prs.length
+    ? nouvelle.prs.slice().reverse().map((p) => `PR #${p.numero}${p.titre ? " " + p.titre : ""}`).join(" ; ")
+    : `${nouvelle.changements} changement${nouvelle.changements > 1 ? "s" : ""}`) : "");
   let version = $state(0);   // change quand la base a été mise à jour : la page se recharge
   let demarrage = $state(true);  // récupération de l'ouverture : la page attend qu'elle finisse
   let suivi = false;
@@ -77,6 +89,10 @@
         await new Promise((r) => setTimeout(r, 400));
       }
       const t = etat.travail;
+      const nouveauCode = t.resultat?.mise_a_jour;
+      if (nouveauCode?.code === "relance") { attendreNouvelleVersion(); return; }
+      if (nouveauCode?.code === "erreur") synchro.erreur = "Mise à jour d'omnipotent impossible : " + nouveauCode.erreur;
+      if (nouveauCode?.code === "a-jour") synchro.message = "omnipotent est à jour (rien à recharger).";
       if (t.erreur) synchro.erreur = (etat.voyant?.couleur === "rouge" && etat.voyant.detail) || t.erreur;  // détail complet au survol du voyant
       else if (recu(t.resultat)) {
         if (t.auto) synchro.message = "Des changements venus d'ailleurs sont arrivés : ils s'afficheront en rouvrant les fiches.";
@@ -90,8 +106,9 @@
   suivre();
   // coup d'œil régulier : sauvegarde automatique en cours, changements à synchroniser
   setInterval(async () => {
-    if (suivi || quitter === "arrete") return;
+    if (suivi || quitter === "arrete" || maj === "redemarrage") return;
     try { etat = await api.etat(); } catch { return; }
+    editions = editionsEnCours();
     if (etat.version && codeServeur && etat.version !== codeServeur) { location.reload(); return; }
     codeServeur ??= etat.version;
     if (etat.travail?.en_cours) suivre();
@@ -188,8 +205,31 @@
 
   async function synchroniser() {
     synchro = { message: "", erreur: "" };
-    try { await api.synchroniser(); } catch (e) { synchro.erreur = e.message; return; }
+    editions = editionsEnCours();
+    // une nouvelle version du code est prise en même temps, sauf si une fiche est en cours de modification
+    // (le serveur vérifie le reste) : sinon elle est seulement annoncée, avec « Mettre à jour »
+    try { await api.synchroniser(!editions.length); } catch (e) { synchro.erreur = e.message; return; }
     await suivre();
+  }
+  async function mettreAJour(confirme = false) {
+    editions = editionsEnCours();
+    if (!confirme && risquesMaj.length) { maj = "confirmer"; return; }
+    maj = "";
+    synchro = { message: "", erreur: "" };
+    try { await api.miseAJour(confirme); } catch (e) { synchro.erreur = e.message; return; }
+    await suivre();
+  }
+  // le serveur a lancé la nouvelle version, qui remplace l'ancienne : on attend qu'elle réponde, puis on recharge
+  async function attendreNouvelleVersion() {
+    const avant = etat?.version;
+    maj = "redemarrage";
+    const fin = Date.now() + 5 * 60 * 1000;  // installer de nouveaux composants peut prendre quelques minutes
+    while (Date.now() < fin) {
+      await new Promise((r) => setTimeout(r, 1000));
+      try { const e = await api.etat(); if (e.version && e.version !== avant && !e.arret) { location.reload(); return; } } catch {}
+    }
+    maj = "";
+    synchro.erreur = "La nouvelle version d'omnipotent n'a pas démarré : relancer omnipotent (raccourci du bureau). Le détail est dans omnipotent.log.";
   }
   async function demanderQuitter(synchroniserAvant = false) {
     if (synchroniserAvant) { await synchroniser(); if (synchro.erreur) { quitter = ""; return; } }
@@ -330,9 +370,11 @@
       {/if}
       {#if etat?.synchro}
         <div class="synchro">
-          <button onclick={synchroniser} disabled={etat.travail?.en_cours}
+          <button onclick={synchroniser} disabled={etat.travail?.en_cours || maj === "redemarrage"}
                   title="Envoyer mes changements et récupérer ceux faits ailleurs (cloud)">⇅ Synchroniser</button>
-          {#if etat.voyant}
+          {#if maj === "redemarrage"}
+            <span class="voyant en-cours"><span class="pastille" aria-hidden="true"></span>Nouvelle version d'omnipotent : redémarrage…</span>
+          {:else if etat.voyant}
             {@const v = etat.voyant}
             <span class={"voyant " + v.couleur}
                   title={[v.detail, v.complet && v.complet !== v.detail ? v.complet : ""].filter(Boolean).join("\n\n")}>
@@ -364,6 +406,27 @@
         pas visible dans le cloud tant que ce n'est pas synchronisé.
         <button onclick={() => demanderQuitter(true)}>Synchroniser puis quitter</button>
         <button onclick={() => demanderQuitter()}>Quitter quand même</button> <button onclick={() => (quitter = "")}>Annuler</button></p>
+    {/if}
+    {#if nouvelle && maj !== "redemarrage"}
+      <div class="nouvelle-version">
+        <p><strong>⬆ {nouvelle.en_preparation ? "Nouvelle version d'omnipotent en préparation" : "Nouvelle version d'omnipotent disponible"}</strong>
+          {nouvelle.prs.length > 1 ? `(${nouvelle.prs.length} PR fusionnées)` : ""} : {prsMaj}.
+          {#if nouvelle.en_preparation}
+            <span class="discret">GitHub construit l'interface : le bouton « Mettre à jour » apparaîtra dans quelques minutes.</span>
+          {:else if !risquesMaj.length}
+            <button class="principal" onclick={() => mettreAJour()} disabled={etat.travail?.en_cours}
+                    title="Synchroniser, prendre la nouvelle version et redémarrer omnipotent (la page se recharge seule)">⬆ Mettre à jour</button>
+          {/if}</p>
+        {#if risquesMaj.length && !nouvelle.en_preparation}
+          <p class="attention">⚠ Mettre à jour maintenant pose problème : {risquesMaj.join(" ; ")}.
+            {#if maj !== "confirmer"}<button onclick={() => mettreAJour()} disabled={etat.travail?.en_cours}>⬆ Mettre à jour</button>{/if}</p>
+          {#if maj === "confirmer"}
+            <p class="attention">Mettre à jour quand même ?
+              <button class="principal" onclick={() => mettreAJour(true)}>Oui, mettre à jour</button>
+              <button onclick={() => (maj = "")}>Annuler</button></p>
+          {/if}
+        {/if}
+      </div>
     {/if}
     {#if synchro.message}<p class="ok">{synchro.message}</p>{/if}
     {#if synchro.erreur}<p class="erreur">{synchro.erreur}</p>{/if}
