@@ -1,0 +1,1 @@
+- Page aléatoire (demandé par Kothor) : un bouton « 🎲 Page aléatoire » sous le logo, en haut à gauche, ouvre une fiche tirée au hasard (hors corbeille, brouillons et éléments spéciaux) ; la petite flèche à côté permet de choisir les modèles dont les fiches peuvent sortir (Histoire, Faction…).

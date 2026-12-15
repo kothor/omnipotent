@@ -89,6 +89,7 @@ from omnipotent.edition.recherche import (
     CANDIDATS_RECHERCHE,
     chercher,
     chercher_termes,
+    fiche_au_hasard,
     lister,
 )
 from omnipotent.edition.univers import (
@@ -147,6 +148,7 @@ __all__ = [
     "duree_en_annees",
     "encart",
     "fiche",
+    "fiche_au_hasard",
     "fiche_en_texte",
     "fiches_du_fichier",
     "fichiers_joints",
