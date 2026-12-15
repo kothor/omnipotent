@@ -207,12 +207,14 @@
 {#if essais}<Essais onfermer={() => (essais = false)} />{/if}
 <div class="cadre">
   <aside>
+    <div class="tete-barre">
     <a class="logo" href="#/"><img src="/logo.svg" alt="" />omnipotent</a>
     <div class="au-hasard">
       <button class="tirer" onclick={pageAleatoire}
               title="Ouvrir une fiche tirée au hasard (hors corbeille, brouillons et éléments spéciaux)">🎲 Page aléatoire</button>
       <button class="choisir" class:actif={hasard.length} onclick={() => (choixHasard = !choixHasard)}
               title="Choisir les modèles dont les fiches peuvent sortir">{choixHasard ? "▴" : "▾"}</button>
+    </div>
     </div>
     {#if choixHasard}
       <div class="choix-hasard">

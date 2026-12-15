@@ -123,15 +123,28 @@ def test_bouton_reste_en_haut_et_sans_texte_gris():
     app = (SRC / "App.svelte").read_text(encoding="utf-8")
     assert "Rien de coché" not in app
     css = (SRC / "style.css").read_text(encoding="utf-8")
-    regle = css[css.index("aside .au-hasard {"):]
+    regle = css[css.index("aside .tete-barre {"):]
     regle = regle[:regle.index("}")]
     assert "position: sticky" in regle and "top:" in regle
+    # le logo et le bouton sont tous deux dans la tête fixe de la barre
+    tete = app[app.index('<div class="tete-barre">'):app.index("<nav>")]
+    assert 'class="logo"' in tete and 'class="au-hasard"' in tete
 
 
-def test_barre_de_gauche_ne_fait_pas_defiler_la_page():
-    """Kothor, 15/12 : au bout de la barre de gauche, la molette ne fait pas défiler la page (le bouton restait
-    sinon caché) : la barre garde son défilement pour elle."""
+def test_gauche_et_droite_defilent_chacune_pour_elle():
+    """Kothor, 15/12 : parties gauche et droite décorrélées. La page entière ne défile jamais (le bandeau d'essai
+    restait collé en haut et cachait le bouton) : la barre de gauche et la partie droite ont chacune leur
+    défilement, et la molette au bout de l'une ne fait pas bouger l'autre."""
     css = (SRC / "style.css").read_text(encoding="utf-8")
-    regle = css[css.index("\naside {"):]
-    regle = regle[:regle.index("}")]
-    assert "overscroll-behavior: contain" in regle and "position: sticky" in regle
+
+    def regle(selecteur: str) -> str:
+        r = css[css.index("\n" + selecteur + " {"):]
+        return r[:r.index("}")]
+    assert "height: 100vh" in regle("#app")
+    assert "minmax(0, 1fr)" in regle(".cadre")
+    for cote in ("aside", ".principal-zone"):
+        assert "overflow-y: auto" in regle(cote) and "overscroll-behavior: contain" in regle(cote)
+    assert "position: sticky" not in regle(".bandeau-essai")
+    assert "flex-shrink: 0" in regle(".principal-zone > *")  # la frise du bas ne s'écrase pas
+    liste = (SRC / "Liste.svelte").read_text(encoding="utf-8")
+    assert "window.scrollTo" not in liste  # changer de page de liste remonte la partie droite

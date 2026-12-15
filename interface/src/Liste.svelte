@@ -177,7 +177,7 @@
     clearTimeout(minuteur);
     minuteur = setTimeout(() => { decalage = 0; charger(); }, 250);
   }
-  function pager(d) { decalage = Math.max(0, decalage + d); charger(); window.scrollTo(0, 0); }
+  function pager(d) { decalage = Math.max(0, decalage + d); charger(); document.querySelector(".principal-zone")?.scrollTo(0, 0); }
 </script>
 
 {#snippet cellule(c, v)}
