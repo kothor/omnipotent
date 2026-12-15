@@ -129,19 +129,35 @@ export function deplacerEncart(lignes, de, vers) {
 
 // Ce que l'API attend : les clés dans l'ordre, avec le libellé choisi.
 // ``details`` n'est envoyé que s'il change (sinon le serveur garde le réglage de la ligne).
-export const lignesAEnvoyer = (lignes) => lignes.map((l) => (l.details !== undefined
-  ? { cle: l.cle, libelle: l.libelle, details: l.details } : { cle: l.cle, libelle: l.libelle }));
+// Une ligne calculée envoie son réglage (``calcul``) et ``max`` (lignes visibles).
+export const lignesAEnvoyer = (lignes) => lignes.map((l) => {
+  const x = { cle: l.cle, libelle: l.libelle };
+  if (l.details !== undefined) x.details = l.details;
+  if (l.calcul) { x.calcul = l.calcul; x.max = l.max ?? null; }
+  return x;
+});
 
-// Déplier une ligne de lien : cocher ou décocher ce qu'elle montre de chaque fiche liée (ajouté à la fin).
-export function basculerDetail(choisis, cle) {
-  return choisis.includes(cle) ? choisis.filter((c) => c !== cle) : [...choisis, cle];
+// Valeur calculée (ƒ) : une ligne qui a un réglage de formule, ou une ligne d'avant les formules qui en a un
+// équivalent (Dates, Durée, Naissance…). Les autres montrent une propriété telle quelle.
+export const estCalculee = (l) => !!(l.calcul || l.equivalent);
+
+// Valider le réglage d'une valeur calculée : la ligne (rang ``i``, ou une nouvelle à la fin si i < 0) prend ce
+// réglage ; une ligne d'avant les formules devient une ligne calculée (nouvel identifiant, même place).
+export function poserCalcul(lignes, i, libelle, calcul, max) {
+  const ancienne = i >= 0 ? lignes[i] : null;
+  const cle = ancienne?.calcul ? ancienne.cle : `calcul:${idCalcul(lignes)}`;
+  const ligne = { cle, libelle: libelle || "Valeur calculée", calcul, max: max ?? null, propriete: "valeur calculée" };
+  return i >= 0 ? lignes.map((l, j) => (j === i ? ligne : l)) : [...lignes, ligne];
 }
 
-// Propriétés proposées en dépliant : celles déjà montrées d'abord, dans leur ordre, puis les autres.
-export function detailsOrdonnes(proprietes, choisis) {
-  const rang = (p) => (choisis.includes(p.cle) ? choisis.indexOf(p.cle) : choisis.length);
-  return [...proprietes].sort((a, b) => rang(a) - rang(b));
+function idCalcul(lignes) {
+  let n = 1;
+  while (lignes.some((l) => l.cle === `calcul:f${n}`)) n++;
+  return `f${n}`;
 }
+
+// Nom d'une entrée dans la formule : entre crochets s'il a des espaces (comme le serveur, formules.ref).
+export const refEntree = (nom) => (/^[\p{L}_][\p{L}\p{N}_'’-]*$/u.test(nom) && nom !== "fiche" ? nom : `[${nom}]`);
 
 // --- Changements en attente (rien n'est écrit avant « Enregistrer ») -------------------------------------
 // ``attente`` : { regles: {propriété: règle, ou null pour reprendre celle du parent}, encart: undefined (pas
@@ -157,7 +173,8 @@ export function defautsEstimes(p, regle) {
 }
 
 const memesLignes = (a, b) => a.length === b.length
-  && a.every((l, i) => l.cle === b[i].cle && l.libelle === b[i].libelle && JSON.stringify(l.details ?? null) === JSON.stringify(b[i].details ?? null));
+  && a.every((l, i) => l.cle === b[i].cle && l.libelle === b[i].libelle && JSON.stringify(l.details ?? null) === JSON.stringify(b[i].details ?? null)
+    && JSON.stringify(l.calcul ?? null) === JSON.stringify(b[i].calcul ?? null) && (l.max ?? null) === (b[i].max ?? null));
 
 export function appliquerAttente(m, attente) {
   if (!m) return m;

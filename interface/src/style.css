@@ -338,7 +338,6 @@ ol.lignes-encart button.libelle-encart { background: none; border: none; padding
 ol.lignes-encart .propriete-encart { font-size: 0.78em; }
 ol.lignes-encart button.x { margin-left: auto; }
 ol.lignes-encart input.renommer { flex: 1; min-width: 0; padding: 1px 6px; }
-aside.encart-modele .calculees { margin: 10px 0 0; font-size: 0.85em; }
 aside.encart-modele .aide-encart { margin: 8px 0 0; font-size: 0.78em; }
 aside.encart-modele .vide { margin: 4px 0; }
 .ligne-propriete .case-encart { text-align: center; }
@@ -357,12 +356,59 @@ aside.encart-modele .vide { margin: 4px 0; }
 }
 ol.lignes-encart button.deplier { padding: 0 2px; margin-left: auto; }
 ol.lignes-encart button.deplier + button.x { margin-left: 0; }
-ol.lignes-encart li.details-encart { display: block; cursor: default; padding: 4px 8px 8px 22px; background: var(--fond); border-top: none; }
-ol.lignes-encart li.details-encart p { margin: 0 0 4px; font-size: 0.8em; }
-ol.lignes-encart li.details-encart label { display: flex; align-items: center; gap: 6px; font-size: 0.88em; padding: 1px 0; cursor: pointer; }
-ol.lignes-encart li.details-encart input { accent-color: var(--accent); }
-ol.lignes-encart li.details-encart .rang { margin-left: auto; font-variant-numeric: tabular-nums; }
-ol.lignes-encart li.details-encart button { margin-top: 4px; font-size: 0.85em; }
+/* valeurs calculées (ƒ) de l'encart : réglage déplié sous sa ligne, ou en grand à la place de la page */
+ol.lignes-encart button.fx, .reglage-calcul .fx { font: italic 700 0.85em Georgia, serif; color: var(--accent); background: var(--accent-clair);
+  border: none; border-radius: 4px; padding: 0 5px; cursor: pointer; }
+ol.lignes-encart button.fx.actif { outline: 2px solid var(--accent); }
+ol.lignes-encart li.reglage-dans-encart { display: block; cursor: default; padding: 0; border-top: none; }
+ol.lignes-encart li.reglage-dans-encart:hover { background: none; }
+.reglage-dans-encart .reglage-calcul { margin: 2px 0 8px; padding: 8px 9px; border: 1.5px solid var(--accent); border-radius: 8px;
+  background: var(--fond); font-size: 0.86em; }
+.reglage-calcul .et { display: block; font-weight: 700; font-size: 0.78em; text-transform: uppercase; letter-spacing: .05em;
+  color: var(--discret); margin: 10px 0 4px; }
+.reglage-calcul .colonnes-calcul > div > .et:first-child { margin-top: 0; }
+.reglage-calcul .actions-calcul { float: right; display: flex; gap: 2px; }
+.reglage-calcul .actions-calcul .lien { font-size: 0.92em; }
+.reglage-calcul .entree-calcul { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 6px; padding: 4px 0;
+  border-bottom: 1px solid var(--bord); }
+.reglage-calcul .nom-entree { width: 9em; font-family: var(--police-code); color: var(--nature-classement-texte);
+  background: var(--nature-classement-fond); border: 1px solid transparent; border-radius: 4px; padding: 0 5px; }
+.reglage-calcul .entree-calcul .x { margin-left: auto; }
+.reglage-calcul .texte-absente { width: 9em; }
+.reglage-calcul .pastille-regle { border-radius: 999px; padding: 0 7px; font-size: 0.85em; font-weight: 600; }
+.reglage-calcul .pastille-regle.obligatoire { background: var(--accent-clair); color: var(--accent); }
+.reglage-calcul .pastille-regle.facultatif { background: var(--attention-clair); color: var(--attention); }
+.reglage-calcul .ajout-entree { padding-top: 5px; }
+.reglage-calcul select { max-width: 100%; }
+.reglage-calcul .onglets-calcul { display: inline-flex; margin-bottom: 5px; }
+.reglage-calcul .onglets-calcul button { border-radius: 0; font-size: 0.92em; padding: 2px 10px; }
+.reglage-calcul .onglets-calcul button:first-child { border-radius: 6px 0 0 6px; }
+.reglage-calcul .onglets-calcul button:last-child { border-radius: 0 6px 6px 0; }
+.reglage-calcul .onglets-calcul button.actif { background: var(--accent); color: var(--sur-accent); border-color: var(--accent); font-weight: 700; }
+.reglage-calcul textarea.formule { width: 100%; box-sizing: border-box; font: 1em/1.6 var(--police-code); background: var(--panneau);
+  color: var(--texte); border: 1px solid var(--bord); border-radius: 6px; padding: 5px 7px; resize: vertical; }
+.reglage-calcul .aides { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 4px; }
+.reglage-calcul button.aide { font-size: 0.82em; border-radius: 999px; padding: 0 7px; color: var(--discret); background: none; }
+.reglage-calcul button.aide.entree { color: var(--nature-classement-texte); background: var(--nature-classement-fond); border-color: transparent; }
+.reglage-calcul button.aide.propriete { color: var(--nature-champ-texte); background: var(--nature-champ-fond); border-color: transparent; }
+.reglage-calcul .petit { font-size: 0.85em; margin: 4px 0 0; }
+.reglage-calcul .deux-calcul { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; align-items: center; }
+.reglage-calcul .nombre-lignes { width: 4.5em; }
+.reglage-calcul .apercu-calcul { border-left: 3px solid var(--accent); padding: 4px 9px; background: var(--panneau); border-radius: 0 6px 6px 0; }
+.reglage-calcul .apercu-calcul div { display: flex; justify-content: space-between; gap: 10px; padding: 2px 0; }
+.reglage-calcul .boutons-calcul { display: flex; gap: 8px; justify-content: flex-end; margin-top: 10px; }
+.reglage-calcul.grand { margin-top: 6px; }
+.reglage-calcul.grand .barre-calcul { display: flex; align-items: center; gap: 12px; margin: 4px 0 14px; padding-bottom: 10px;
+  border-bottom: 1px solid var(--bord); }
+.reglage-calcul.grand .titre-calcul { font: 700 1.3em var(--police-titre); background: transparent; color: var(--texte); border: none;
+  border-bottom: 1px dashed var(--bord); padding: 2px 4px; min-width: 16em; }
+.reglage-calcul.grand .colonnes-calcul { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 28px;
+  padding: 16px 18px; border: 1px solid var(--bord); border-radius: 8px; background: var(--panneau); }
+.reglage-calcul.grand .apercu-calcul, .reglage-calcul.grand textarea.formule { background: var(--fond); }
+button.ajout-calcul { display: block; width: 100%; margin: 10px 0 2px; padding: 5px; border: 1.5px dashed var(--accent); background: transparent;
+  color: var(--accent); border-radius: 8px; font-weight: 600; }
+.encart .a-remplir { color: var(--attention); font-style: italic; }
+.encart .erreur-formule { color: var(--erreur); font-size: 0.85em; }
 /* éléments spéciaux (Univers, Calendrier, Ligne temporelle, Source…) : à part, sous les modèles ordinaires */
 aside .speciaux, .arbre-modeles h2.speciaux {
   margin: 14px 0 4px; padding-top: 8px; border-top: 1px solid var(--bord);

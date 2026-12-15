@@ -89,12 +89,12 @@ def test_api(tmp_path):
 
 
 @pytest.mark.skipif(not shutil.which("node"), reason="node absent")
-def test_deplier_dans_l_interface():
+def test_le_depliage_est_remplace_par_les_valeurs_calculees():
+    """Le dépliage ▸ de l'écran Modèle laisse la place au réglage ƒ (valeur calculée) ; l'ancien réglage
+    « details » reste lu (fiches inchangées) mais l'écran ne le propose plus."""
     script = (f"const m = await import({json.dumps((SRC / 'modeles.js').as_uri())});"
-              "const P = [{cle: 'nom'}, {cle: 'a'}, {cle: 'b'}];"
-              "console.log(JSON.stringify([m.basculerDetail(['a'], 'b'), m.basculerDetail(['a', 'b'], 'a'),"
-              "m.detailsOrdonnes(P, ['b', 'a']).map((p) => p.cle)]));")
+              "console.log(JSON.stringify([typeof m.basculerDetail, typeof m.estCalculee]));")
     sortie = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True, check=True)
-    assert json.loads(sortie.stdout) == [["a", "b"], ["b"], ["b", "a", "nom"]]
+    assert json.loads(sortie.stdout) == ["undefined", "function"]
     page = (SRC / "Modele.svelte").read_text(encoding="utf-8")
-    assert "detailsEncart" in page and "couverts" in page
+    assert "details-encart" not in page and "<Calcul" in page and "couverts" in page

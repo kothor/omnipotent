@@ -19,7 +19,10 @@ dépasse la limite de son modèle est en défaut, et un lien, un classement ou u
 """
 
 import json
+import re
 import sqlite3
+
+from omnipotent import formules
 
 REGLES = ("obligatoire", "facultatif", "interdit")
 PAR_DEFAUT = "facultatif"
@@ -804,10 +807,14 @@ def deduire(cx: sqlite3.Connection) -> dict[str, dict[str, str]]:
 SORTE = "sorte:"
 LIGNES_CALCULEES = {"periode": "Dates", "duree": "Durée", "modele": "Modèle"}  # voir edition.encart
 AXE_UNIVERS = "univers"  # rangé comme une ligne « univers » (avec les pastilles et l'héritage des lignes)
+CALCUL = "calcul:"  # ligne calculée par une formule (voir omnipotent/formules.py) : « calcul:<id> »
 
 
 def cle_entree(e: dict) -> str | None:
-    """Clé de propriété (« code », « ~code », « axe:code », « champ:code », « sorte:… ») d'une entrée d'encart."""
+    """Clé de propriété (« code », « ~code », « axe:code », « champ:code », « sorte:… », « calcul:id ») d'une
+    entrée d'encart."""
+    if "calcul" in e:
+        return CALCUL + e.get("id", "")
     if "lien" in e:
         return e["lien"]
     if "inverse" in e:
@@ -849,6 +856,8 @@ def encart_effectif(cx: sqlite3.Connection, type_id: str) -> tuple[list[dict], s
 
 def libelle_propriete(cx: sqlite3.Connection, cle: str) -> str:
     """Nom d'une propriété tel que l'écran des modèles l'affiche."""
+    if cle.startswith(CALCUL):
+        return "valeur calculée"
     if cle.startswith(SORTE):
         return LIGNES_CALCULEES.get(cle[len(SORTE):], cle[len(SORTE):])
     if cle.startswith(AXE):
@@ -873,9 +882,14 @@ def encart_du_modele(cx: sqlite3.Connection, type_code: str) -> dict:
             if cle:
                 nom = libelle_propriete(cx, cle)
                 lien = "lien" in e or "inverse" in e
-                ligne = {"cle": cle, "libelle": e.get("libelle") or nom, "propriete": nom, "lien": lien}
+                ligne = {"cle": cle, "libelle": e.get("libelle") or nom, "propriete": nom, "lien": lien,
+                         "max": e.get("max")}
                 if lien:  # ce que la ligne montre de chaque fiche liée (None : l'affichage par défaut)
                     ligne["details"] = e.get("details")
+                if "calcul" in e:
+                    ligne["calcul"] = e["calcul"]
+                else:  # une ligne d'avant les formules : la formule qui donne le même affichage (ƒ), ou None
+                    ligne["equivalent"] = formules.equivalent(cx, e)
                 lignes.append(ligne)
         return lignes
 
@@ -903,6 +917,9 @@ def nouvel_encart(cx: sqlite3.Connection, type_id: str, lignes: list) -> list[di
         if cle in vues:
             raise ErreurModele(f"« {cle} » est deux fois dans l'encart")
         vues.add(cle)
+        if cle.startswith(CALCUL):
+            res.append(_ligne_calculee(cx, types, propres, type_id, cle, libelle, x, avant.get(cle)))
+            continue
         if cle == AXE + AXE_UNIVERS and not cx.execute("SELECT 1 FROM axe WHERE code=?", (AXE_UNIVERS,)).fetchone():
             pass  # la ligne « Univers » marche même sans axe des univers (base sans arbre des concepts)
         elif cle.startswith(SORTE):
@@ -917,6 +934,8 @@ def nouvel_encart(cx: sqlite3.Connection, type_id: str, lignes: list) -> list[di
                                    "pas dans l'encart")
         e = dict(avant.get(cle) or entree_cle(cle))
         e["libelle"] = (libelle or "").strip() or e.get("libelle") or libelle_propriete(cx, cle)
+        if isinstance(x, dict) and "max" in x:
+            _max(e, x["max"])
         details = ... if isinstance(x, str) else x.get("details", ...)
         if details is not ...:
             if not ("lien" in e or "inverse" in e):
@@ -927,6 +946,46 @@ def nouvel_encart(cx: sqlite3.Connection, type_id: str, lignes: list) -> list[di
                 e["details"] = [_cle_detail(cx, d) for d in details]
         res.append(e)
     return res
+
+
+def _max(e: dict, n) -> None:
+    if n in (None, ""):
+        e.pop("max", None)
+    else:
+        e["max"] = max(1, int(n))
+
+
+def _ligne_calculee(cx, types, propres, type_id, cle, libelle, x, avant) -> dict:
+    """Entrée d'encart d'une ligne calculée (« calcul:<id> ») : son réglage vérifié (formule lisible, entrées
+    connues et pas interdites dans ce modèle)."""
+    if not re.fullmatch(r"calcul:[\w\-]{1,40}", cle):
+        raise ErreurModele(f"identifiant de ligne calculée impossible : « {cle} »")
+    calcul = x.get("calcul") if isinstance(x, dict) else None
+    if calcul is None and avant is None:
+        raise ErreurModele(f"« {cle} » : réglage de la valeur calculée manquant")
+    e = dict(avant or {})
+    e["id"] = cle[len(CALCUL):]
+    if calcul is not None:
+        try:
+            e["calcul"] = formules.verifier(cx, calcul)
+        except formules.ErreurFormule as err:
+            raise ErreurModele(f"« {(libelle or e.get('libelle') or '').strip() or cle} » : {err}") from None
+        for entree in e["calcul"]["entrees"]:
+            k = formules._cle(cx, entree["cle"])
+            if k[0] not in ("#axe", "#champ") and _effective(types, propres, type_id, k)[0] == "interdit":
+                raise ErreurModele(f"« {entree['nom']} » est interdit dans ce modèle : pas en entrée")
+    e["libelle"] = (libelle or "").strip() or e.get("libelle") or "Valeur calculée"
+    if isinstance(x, dict) and "max" in x:
+        _max(e, x["max"])
+    return e
+
+
+def regle_entree(cx: sqlite3.Connection, type_id: str, cle: str) -> str:
+    """La règle d'une propriété (clé d'entrée de formule) dans un modèle : obligatoire, facultatif, interdit."""
+    try:
+        return _effective(_types(cx), _regles_propres(cx), type_id, formules._cle(cx, cle))[0]
+    except (ErreurModele, formules.ErreurFormule):
+        return PAR_DEFAUT
 
 
 # -- ce qu'une ligne de lien montre de chaque fiche liée (« Naissance » : sa date et son lieu) -------------
@@ -959,10 +1018,16 @@ def couverts(cx: sqlite3.Connection, entrees: list[dict]) -> dict[str, str]:
     """{propriété: libellé de la ligne qui la montre déjà} : un lien calculé « A puis B » (« Lieu de naissance » =
     le lieu de la naissance) est déjà dans l'encart si la ligne A y montre B. Pour ne pas le cocher deux fois."""
     lignes = {cle_entree(e): e for e in entrees if "lien" in e}
+    montres = {cle: set(details_effectifs(cx, e)) for cle, e in lignes.items()}
+    for e in entrees:  # une ligne calculée d'une seule entrée de lien montre ce que sa formule lit de cette entrée
+        if len((e.get("calcul") or {}).get("entrees", [])) == 1 and e["calcul"].get("formule"):
+            entree = e["calcul"]["entrees"][0]
+            lignes.setdefault(entree["cle"], e)
+            montres.setdefault(entree["cle"], set()).update(formules.cles_lues(cx, e["calcul"], entree["nom"]))
     res = {}
     for code, calcul in cx.execute("SELECT code, calcul FROM type_relation WHERE calcul IS NOT NULL"):
         chemin = json.loads(calcul)
-        if len(chemin) == 2 and chemin[0] in lignes and chemin[1] in details_effectifs(cx, lignes[chemin[0]]):
+        if len(chemin) == 2 and chemin[0] in lignes and chemin[1] in montres.get(chemin[0], ()):
             res[code] = lignes[chemin[0]].get("libelle") or chemin[0]
     return res
 

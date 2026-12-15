@@ -159,7 +159,7 @@ def test_details_des_lignes_de_l_encart_attendent_aussi_enregistrer(client):
 
 
 @pytest.mark.skipif(not shutil.which("node"), reason="node absent")
-def test_details_en_attente_dans_l_ecran():
+def test_reglages_de_l_encart_en_attente_dans_l_ecran():
     enregistre = {"propre": True, "lignes": [{"cle": "n", "libelle": "Naissance", "details": None}]}
     r = _node(f"""
       const E = {json.dumps(enregistre)};
@@ -171,7 +171,7 @@ def test_details_en_attente_dans_l_ecran():
       console.log(JSON.stringify(r));""")
     assert r == [["l'encart"], [{"cle": "n", "libelle": "Naissance", "details": ["nom"]}], True]
     page = (SRC / "Modele.svelte").read_text(encoding="utf-8")
-    debut = page.index("function reglerDetails")
+    debut = page.index("function validerCalcul")
     assert "api." not in page[debut:page.index("\n  }\n", debut)]  # pas d'envoi au clic
 
 

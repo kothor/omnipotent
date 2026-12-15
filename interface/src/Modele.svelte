@@ -11,7 +11,8 @@
   import { api } from "./api.js";
   import { CHOIX, blocs, aAjouter, deposable, dansEncart, basculerEncart, deplacerEncart, attenteVide,
     appliquerAttente, noterRegle, noterEncart, noterLimite, noterMinimum, nombreEnAttente, resumeAttente,
-    corpsEnregistrement, basculerDetail, detailsOrdonnes, entreeEncart, sortieEncart, lireLimite, lireMinimum, limiteGrise } from "./modeles.js";
+    corpsEnregistrement, entreeEncart, sortieEncart, lireLimite, lireMinimum, limiteGrise, estCalculee, poserCalcul } from "./modeles.js";
+  import Calcul from "./Calcul.svelte";
   import { garder } from "./route.svelte.js";
   import { signalerEdition } from "./editions.js";
 
@@ -33,7 +34,11 @@
   let renomme = $state(-1);      // ligne de l'encart dont on change le libellé
   let dansChamp = $state(null);  // propriété dont la souris est sur une case « Au moins » / « Au plus »
   let saisie = $state(null);     // propriété dont on tape la limite « au plus » (sa ligne ne se glisse plus)
-  let deplie = $state(null);     // ligne de lien de l'encart dépliée : {cle, modele, proprietes, choisis} ou "chargement"
+  // valeur calculée (ƒ) dont le réglage est ouvert : clé de sa ligne, « nouveau » (+ Ajouter), ou null (tout
+  // fermé : l'encart reste lisible) ; un seul à la fois. ``grand`` : en grand, à la place de la page du modèle.
+  let ouvert = $state(null);
+  let grand = $state(false);
+  let brouillons = $state({});   // {clé: réglage en cours} gardé quand on réduit ou agrandit
 
   async function charger() {
     erreur = "";
@@ -68,7 +73,6 @@
     glisse = null; survol = null; survolEncart = false; cibleEncart = -1;
     if (peutEntrer(p)) reglerEncart(entreeEncart(encart, p, rang));
   }
-  const calculees = $derived((vue?.encart?.calculees ?? []).filter((c) => dansEncart(encart, c.cle) < 0));
   const candidates = $derived(vue && ajout !== null ? aAjouter(vue.liens, ajoutees, ajout) : []);
   const nombre = (n) => n.toLocaleString("fr");
   const chemin = $derived(m ? [...(m.ascendance_libelles ?? m.ascendance)].reverse() : []);
@@ -94,7 +98,7 @@
     try {
       m = await api.enregistrerModele(type, corpsEnregistrement(attente));
       attente = attenteVide();
-      ouverts = {}; deplie = null;
+      ouverts = {}; ouvert = null; grand = false; brouillons = {};
       message = "Modèle enregistré.";
       window.dispatchEvent(new Event("omnipotent:change"));
     } catch (e) { erreur = e.message; }
@@ -103,7 +107,7 @@
 
   function annuler() {
     attente = attenteVide();
-    ajoutees = []; renomme = -1; deplie = null; erreur = ""; message = "";
+    ajoutees = []; renomme = -1; ouvert = null; grand = false; brouillons = {}; erreur = ""; message = "";
   }
 
   // Colonne « Au plus » : combien de fois une fiche peut avoir la propriété (vide : pas de limite propre).
@@ -150,36 +154,24 @@
     return () => { window.removeEventListener("beforeunload", avantFermeture); lacher(); };
   });
 
-  // Déplier une ligne de lien : ce qu'elle montre de chaque fiche liée. Les propriétés proposées viennent du
-  // serveur ; ce qui est coché tient compte d'un changement pas encore enregistré.
-  async function deplier(l) {
-    if (deplie && deplie !== "chargement" && deplie.cle === l.cle) { deplie = null; return; }
-    deplie = "chargement";
-    try {
-      const d = await api.detailsEncart(type, l.cle);
-      const ligne = encart.find((x) => x.cle === l.cle);
-      if (vue.encart.enAttente && ligne && ligne.details !== undefined) {
-        d.choisis = ligne.details ?? d.defaut ?? d.choisis;
-        d.par_defaut = ligne.details === null;
-      }
-      deplie = avecAutresChoisis(d);
-    } catch (e) { deplie = null; erreur = e.message; }
+  // Valeurs calculées : ouvrir / fermer le réglage (un seul ouvert), le valider (la ligne passe en attente)
+  function ouvrir(cle) {
+    if (ouvert === cle && !grand) { ouvert = null; return; }
+    ouvert = cle; grand = false;
   }
-
-  // une propriété « plus rare » cochée remonte avec les autres (sinon elle disparaîtrait de la liste)
-  function avecAutresChoisis(d) {
-    const montes = (d.autres ?? []).filter((x) => d.choisis.includes(x.cle));
-    if (!montes.length) return d;
-    return { ...d, proprietes: [...d.proprietes, ...montes], autres: d.autres.filter((x) => !d.choisis.includes(x.cle)) };
+  const ligneOuverte = $derived(ouvert && ouvert !== "nouveau" ? encart.find((l) => l.cle === ouvert) ?? null : null);
+  function validerCalcul(libelle, calcul, max) {
+    const i = ouvert === "nouveau" ? -1 : encart.findIndex((l) => l.cle === ouvert);
+    reglerEncart(poserCalcul(encart, i, libelle, calcul, max));
+    delete brouillons[ouvert];
+    ouvert = null; grand = false;
   }
-
-  // ce que la ligne montre de chaque fiche liée (null : l'affichage par défaut) : en attente, comme le reste
-  function reglerDetails(cle, details) {
-    reglerEncart(encart.map((l) => (l.cle === cle ? { ...l, details } : l)));
-    if (deplie && deplie !== "chargement" && deplie.cle === cle) {
-      deplie = avecAutresChoisis({ ...deplie, choisis: details ?? deplie.defaut ?? [], par_defaut: details === null });
-    }
+  function annulerCalcul() { delete brouillons[ouvert]; ouvert = null; grand = false; }
+  function reduireCalcul(etat) {
+    brouillons[ouvert] = etat;
+    if (grand) grand = false; else ouvert = null;
   }
+  function agrandirCalcul(etat) { brouillons[ouvert] = etat; grand = true; }
 
   function renommer(i, texte) {
     renomme = -1;
@@ -227,6 +219,12 @@
     <p class="erreur alerte-modele">⚠ {nombre(m.defauts)} fiche{m.defauts > 1 ? "s" : ""} en défaut : voir les lignes marquées ⚠.</p>
   {/if}
 
+  {#if grand && ouvert}
+    {#key ouvert}
+      <Calcul {type} ligne={ligneOuverte} etat={brouillons[ouvert] ?? null} proprietes={vue.liens} grand {envoi}
+              valider={validerCalcul} annuler={annulerCalcul} reduire={reduireCalcul} agrandir={agrandirCalcul} />
+    {/key}
+  {:else}
   <div class="modele-et-encart">
   <aside class="encart-modele" class:en-attente={vue.encart.enAttente} class:survol={survolEncart} aria-label="Encart des fiches"
          ondragover={(e) => { if (peutEntrer(glisse)) { e.preventDefault(); survolEncart = true; } }}
@@ -260,42 +258,21 @@
                      onblur={(e) => renommer(i, e.currentTarget.value)} />
             {:else}
               <button class="libelle-encart" title="Cliquer pour changer le libellé" onclick={() => (renomme = i)}>{l.libelle}</button>
-              {#if l.propriete && l.propriete !== l.libelle}<span class="discret propriete-encart">{l.propriete}</span>{/if}
+              {#if l.propriete && l.propriete !== l.libelle && !estCalculee(l)}<span class="discret propriete-encart">{l.propriete}</span>{/if}
             {/if}
-            {#if l.lien}
-              <button class="lien deplier" title="Choisir ce que la ligne montre de chaque fiche liée (date, lieu…)"
-                      onclick={() => deplier(l)}>{deplie?.cle === l.cle ? "▾" : "▸"}</button>
+            {#if estCalculee(l)}
+              <button class="fx" class:actif={ouvert === l.cle} title="Valeur calculée : cliquer pour ouvrir ou fermer son réglage"
+                      onclick={() => ouvrir(l.cle)}>ƒ</button>
             {/if}
             <button class="x" disabled={envoi} title="Retirer de l'encart (va dans le corps de la page)"
                     onclick={() => reglerEncart(encart.filter((x) => x.cle !== l.cle))}>×</button>
           </li>
-          {#if deplie && deplie !== "chargement" && deplie.cle === l.cle}
-            <li class="details-encart">
-              <p class="discret">Montrer de chaque fiche liée{deplie.modele ? ` (modèle « ${deplie.modele} »)` : ""} :</p>
-              {#each detailsOrdonnes(deplie.proprietes, deplie.choisis) as d (d.cle)}
-                <label class:obligatoire={d.regle === "obligatoire" && d.cle !== "nom"}>
-                  <input type="checkbox" checked={deplie.choisis.includes(d.cle)} disabled={envoi}
-                         onchange={() => reglerDetails(l.cle, basculerDetail(deplie.choisis, d.cle))} />
-                  {d.libelle}{#if d.regle === "obligatoire" && d.cle !== "nom"} <span class="discret">obligatoire</span>{/if}
-                  {#if deplie.choisis.includes(d.cle)}<span class="discret rang">{deplie.choisis.indexOf(d.cle) + 1}</span>{/if}
-                </label>
-              {/each}
-              {#if deplie.autres?.length}
-                {#if deplie.voirAutres}
-                  {#each deplie.autres as d (d.cle)}
-                    <label>
-                      <input type="checkbox" checked={false} disabled={envoi}
-                             onchange={() => reglerDetails(l.cle, basculerDetail(deplie.choisis, d.cle))} />
-                      {d.libelle} <span class="discret">{nombre(d.fiches)} fiches</span>
-                    </label>
-                  {/each}
-                {:else}
-                  <button class="lien" onclick={() => (deplie.voirAutres = true)}>▸ {deplie.autres.length} autres, plus rares</button>
-                {/if}
-              {/if}
-              {#if !deplie.par_defaut}
-                <button class="lien" disabled={envoi} onclick={() => reglerDetails(l.cle, null)}>↺ Affichage par défaut</button>
-              {/if}
+          {#if ouvert === l.cle && !grand}
+            <li class="reglage-dans-encart">
+              {#key ouvert}
+                <Calcul {type} ligne={l} etat={brouillons[l.cle] ?? null} proprietes={vue.liens} {envoi}
+                        valider={validerCalcul} annuler={annulerCalcul} reduire={reduireCalcul} agrandir={agrandirCalcul} />
+              {/key}
             </li>
           {/if}
         {/each}
@@ -303,10 +280,13 @@
     {:else}
       <p class="discret vide">Vide : tout va dans le corps de la page. Glisser des lignes ici, ou les cocher dans la colonne « Encart ».</p>
     {/if}
-    {#if calculees.length}
-      <p class="discret calculees">Lignes calculées :
-        {#each calculees as c (c.cle)}<button class="lien" disabled={envoi} onclick={() => reglerEncart([...encart, { cle: c.cle, libelle: c.libelle }])}>+ {c.libelle}</button>{/each}
-      </p>
+    {#if ouvert === "nouveau" && !grand}
+      <div class="reglage-dans-encart">
+        <Calcul {type} etat={brouillons.nouveau ?? null} proprietes={vue.liens} {envoi}
+                valider={validerCalcul} annuler={annulerCalcul} reduire={reduireCalcul} agrandir={agrandirCalcul} />
+      </div>
+    {:else}
+      <button class="ajout-calcul" disabled={envoi} onclick={() => ouvrir("nouveau")}>+ Ajouter une valeur calculée</button>
     {/if}
     <p class="discret aide-encart">Glisser une ligne pour la déplacer ; cliquer sur son nom pour le changer. On peut aussi y glisser une ligne des blocs, ou l'en sortir en la glissant vers un bloc.</p>
   </aside>
@@ -422,6 +402,8 @@
   </div>
   </div>
   </div>
+
+  {/if}
 
   <!-- toujours visible en bas de l'écran : rien n'est écrit avant « Enregistrer » (comme pour les fiches) -->
   <div class="barre-edition barre-modele" class:a-enregistrer={nAttente > 0}>

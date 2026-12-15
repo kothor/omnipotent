@@ -4,7 +4,7 @@ import json
 import re
 import sqlite3
 
-from omnipotent import calendriers, fichiers, formes, modeles, tableaux
+from omnipotent import calendriers, fichiers, formes, formules, modeles, tableaux
 from omnipotent.edition.catalogue import (
     libelle_famille,
     libelles_types,
@@ -224,6 +224,15 @@ def encart(cx: sqlite3.Connection, o: str, f: dict) -> list[dict]:
         elif e.get("sorte") == "modele":  # le modèle de la fiche (« Guerre », « Parti politique »…)
             valeurs = [[{"texte": libelles_types(cx).get(f["type"], f["type"])}]]
             total = 1
+        elif "calcul" in e:  # valeur calculée par une formule (voir omnipotent/formules.py)
+            obligatoires = {x["cle"] for x in e["calcul"].get("entrees", [])
+                            if modeles.regle_entree(cx, f["_type_id"], x["cle"]) == "obligatoire"}
+            try:
+                valeurs = formules.calculer(cx, o, f, e["calcul"], obligatoires) or []
+            except formules.ErreurFormule as err:
+                valeurs = [[{"texte": f"formule à revoir : {err}", "erreur": True}]]
+            total = len(valeurs)
+            valeurs = valeurs[:ENCART_PLAFOND]
         elif e.get("sorte") == "univers":
             valeurs = [[{"texte": u, "pastille": f.get("pastilles", {}).get(u)}] for u in f["univers"]]
             total = len(valeurs)
@@ -231,6 +240,11 @@ def encart(cx: sqlite3.Connection, o: str, f: dict) -> list[dict]:
             reste = max(0, total - len(valeurs))
             # ce que l'encart montre en entier (même en défilant) n'est plus répété dans la page
             cache = {k: e[k] for k in ("lien", "inverse", "axe", "champ", "sorte") if k in e} if not reste else {}
+            entrees_calcul = (e.get("calcul") or {}).get("entrees", [])
+            if len(entrees_calcul) == 1 and not reste:  # une ligne calculée d'une entrée la montre déjà
+                cache = modeles.entree_cle(entrees_calcul[0]["cle"])
+            elif "calcul" in e and not entrees_calcul and not reste:  # les dates ou univers de la fiche
+                cache = formules.cache_fiche(e["calcul"])
             lignes.append({"libelle": e.get("libelle", ""), "valeurs": valeurs, "max": maxi,
                            "reste": reste, "cache": cache})
     return lignes

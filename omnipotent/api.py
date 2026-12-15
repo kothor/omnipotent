@@ -12,6 +12,7 @@ import time
 import traceback
 from datetime import datetime
 from pathlib import Path
+from typing import Any
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
@@ -19,7 +20,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
-from omnipotent import calendriers, copies, fichiers, modeles, presence, tableaux, vues
+from omnipotent import calendriers, copies, fichiers, formules, modeles, presence, tableaux, vues
 from omnipotent import edition as ed
 from omnipotent.base import ouvrir
 from omnipotent.essai import ErreurEssai, Essais, info_essai
@@ -70,16 +71,20 @@ class Limites(BaseModel):
 
 
 class Encart(BaseModel):
-    lignes: list[str | dict[str, str | list[str] | None]] | None  # propriétés de l'encart dans l'ordre ({cle, libelle?, details?}) ; None : hérité
+    lignes: list[str | dict[str, Any]] | None  # propriétés de l'encart dans l'ordre ({cle, libelle?, details?}) ; None : hérité
 
 
 class EnregistrementModele(BaseModel):
     """« Enregistrer » de l'écran des modèles : tout ce qui attendait, d'un bloc. ``encart`` absent : inchangé ;
     null : reprendre celui du parent."""
     regles: dict[str, str | None] = {}
-    encart: list[str | dict[str, str | list[str] | None]] | None = None
+    encart: list[str | dict[str, Any]] | None = None
     limites: dict[str, int | None] = {}   # « au plus N » (None : plus de limite propre)
     minimums: dict[str, int | None] = {}  # « au moins N » (0 facultative, 1 obligatoire…)
+
+
+class Calcul(BaseModel):
+    calcul: dict[str, Any]  # réglage d'une ligne calculée de l'encart (voir omnipotent/formules.py)
 
 
 class NouveauModele(BaseModel):
@@ -558,6 +563,14 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
     @app.get("/api/modeles/{code}/encart/details")
     def details_encart(code: str, cle: str):
         return modeles.details_ligne(cx(), code, cle)
+
+    @app.post("/api/modeles/{code}/calcul/apercu")
+    def apercu_calcul(code: str, d: Calcul):
+        return formules.apercu(cx(), code, d.calcul)
+
+    @app.get("/api/formules/aide")
+    def aide_formules():
+        return formules.aide()
 
     @app.post("/api/modeles/{code}/encart")
     def regler_encart(code: str, d: Encart):
