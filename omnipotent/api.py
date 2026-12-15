@@ -187,6 +187,15 @@ class DemandeRestauration(BaseModel):
     nom: str
 
 
+class DemandeCopie(BaseModel):
+    titre: str = ""
+
+
+class NomCopie(BaseModel):
+    nom: str
+    titre: str = ""
+
+
 class DemandeEssai(BaseModel):
     numero: int
     titre: str = ""
@@ -347,14 +356,15 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
         dossier_copies = copies.dossier_par_defaut(donnees)
     app.state.copie = {"en_cours": False, "erreur": "", "derniere": None}
 
-    def faire_copie(raison: str = "à la demande", quotidienne: bool = False) -> dict | None:
+    def faire_copie(raison: str = "à la demande", quotidienne: bool = False, titre: str = "") -> dict | None:
         """Copie en arrière-plan de l'interface : le verrou n'est tenu que pour enregistrer les changements."""
         app.state.copie = {**app.state.copie, "en_cours": True, "erreur": ""}
         try:
             if quotidienne:
                 c = copies.copie_du_jour(donnees, base, dossier_copies, auteur, verrou=travail.ecriture)
             else:
-                c = copies.faire_copie(donnees, base, dossier_copies, raison, auteur, verrou=travail.ecriture)
+                c = copies.faire_copie(donnees, base, dossier_copies, raison, auteur, verrou=travail.ecriture,
+                                       titre=titre)
                 copies.nettoyer(dossier_copies)
             if c is not None:
                 app.state.copie["derniere"] = c
@@ -716,16 +726,46 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
     def lister_copies():
         dossier = dossier_copies_()
         return {"dossier": str(Path(dossier).resolve()), "copies": copies.lister(dossier), **app.state.copie,
-                "garder": {"par_sorte": copies.PAR_SORTE, "semaines": copies.SEMAINES}}
+                "garder": {"par_sorte": copies.PAR_SORTE, "semaines": copies.SEMAINES, "nommees": copies.NOMMEES,
+                           "longueur_nom": copies.LONGUEUR_NOM}}
 
     @app.post("/api/copies")
-    def nouvelle_copie():
-        dossier_copies_()
+    def nouvelle_copie(d: DemandeCopie | None = None):
+        dossier = dossier_copies_()
         if app.state.copie["en_cours"]:
             raise HTTPException(400, "une copie est déjà en cours : attendre qu'elle se termine")
+        try:
+            titre = copies.verifier_titre(Path(dossier), d.titre) if d and d.titre.strip() else ""
+        except copies.ErreurCopie as e:
+            raise HTTPException(400, str(e)) from e
         app.state.copie["en_cours"] = True  # tout de suite, pour la page qui suit l'avancement
-        threading.Thread(target=faire_copie, daemon=True).start()
+        threading.Thread(target=faire_copie, kwargs={"titre": titre}, daemon=True).start()
         return {"lance": True}
+
+    def copies_libres():
+        if app.state.copie["en_cours"]:
+            raise HTTPException(400, "une copie est en cours : attendre qu'elle se termine")
+        if travail.etat["en_cours"]:
+            raise HTTPException(400, "une synchronisation ou une restauration est en cours : réessayer dans un instant")
+
+    @app.post("/api/copies/nommer")
+    def nommer_copie(d: NomCopie):
+        dossier = dossier_copies_()
+        copies_libres()
+        try:
+            return copies.nommer(dossier, d.nom, d.titre)
+        except copies.ErreurCopie as e:
+            raise HTTPException(400, str(e)) from e
+
+    @app.post("/api/copies/supprimer")
+    def supprimer_copie(d: DemandeRestauration):
+        dossier = dossier_copies_()
+        copies_libres()
+        try:
+            copies.supprimer(dossier, d.nom)
+        except copies.ErreurCopie as e:
+            raise HTTPException(400, str(e)) from e
+        return {"supprime": d.nom}
 
     @app.post("/api/copies/restaurer")
     def restaurer_copie(d: DemandeRestauration):

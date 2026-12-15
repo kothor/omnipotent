@@ -50,6 +50,8 @@ button { background: var(--panneau); border: 1px solid var(--bord); border-radiu
 button:hover:not(:disabled) { border-color: var(--accent); }
 button:disabled { opacity: .5; cursor: default; }
 button.principal { background: var(--accent); color: var(--sur-accent); border-color: var(--accent); }
+/* grisé pour de vrai : un bouton principal désactivé ne garde pas la couleur de l'accent (Kothor, 15/12) */
+button.principal:disabled { background: var(--neutre-fond); color: var(--neutre-texte); border-color: var(--bord); opacity: 1; }
 button.lien { background: none; border: none; color: var(--accent); padding: 0 4px; }
 button.x { background: none; border: none; color: var(--discret); padding: 0 3px; margin-left: 2px; }
 button.x:hover { color: var(--erreur); }
@@ -108,6 +110,14 @@ table.liste th { text-align: left; color: var(--discret); font-weight: 500; bord
 table.liste td { padding: 4px; border-bottom: 1px solid var(--bord); }
 table.liste tr:hover td { background: var(--panneau); cursor: pointer; }
 table.copies tr:hover td { cursor: default; }
+table.copies td { vertical-align: middle; }
+table.copies td.nom-copie input { width: 220px; }
+table.copies td.actions-copie { white-space: nowrap; }
+table.copies td.actions-copie .erreur { margin: 0 6px 0 0; }
+table.copies .garde { font-size: .8em; color: var(--accent2); background: var(--attention-clair); border-radius: 999px; padding: 1px 8px; margin: 0 4px; }
+.copie-nouvelle { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.copie-nouvelle input { width: 320px; }
+button.danger { background: var(--erreur); color: var(--sur-couleur); border-color: var(--erreur); }
 .pagination { display: flex; gap: 12px; align-items: center; margin: 12px 0; }
 .entete-fiche { display: flex; flex-wrap: wrap; align-items: baseline; gap: 12px; }
 .entete-fiche h1 { margin-bottom: 4px; }
