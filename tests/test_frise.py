@@ -233,7 +233,8 @@ def test_le_haut_de_la_frise_ne_se_decale_pas_en_defilant():
     # chaque ligne fixe se colle exactement là où elle est déjà : pas de marge entre elles, pas de « -6px »
     style = (SRC / "style.css").read_text(encoding="utf-8")
     frise = style[style.index(".frise-dock {"): style.index(".frise-mini span")]
-    assert "top: -" not in frise and "bottom: -" not in frise
+    collees = [r for r in frise.split("}") if "position: sticky" in r]
+    assert len(collees) >= 5 and not any("top: -" in r or "bottom: -" in r for r in collees)
     tete = frise[frise.index(".frise-tete {"):]
     assert "top: 0" in tete[: tete.index("}")] and "margin-bottom" not in tete[: tete.index("}")]
     mini = frise[frise.index(".frise-mini-ligne {"):]
