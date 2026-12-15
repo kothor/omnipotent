@@ -13,6 +13,7 @@
     appliquerAttente, noterRegle, noterEncart, noterLimite, noterMinimum, nombreEnAttente, resumeAttente,
     corpsEnregistrement, basculerDetail, detailsOrdonnes, entreeEncart, sortieEncart, lireLimite, lireMinimum, limiteGrise } from "./modeles.js";
   import { garder } from "./route.svelte.js";
+  import { signalerEdition } from "./editions.js";
 
   let { type } = $props();
   let m = $state(null);           // le modèle tel qu'enregistré
@@ -49,6 +50,8 @@
   const AUTRES = { obligatoire: "obligatoires", facultatif: "facultatives", interdit: "interdites" };
   const vue = $derived(appliquerAttente(m, attente));  // ce que l'écran montre : l'enregistré + l'attente
   const nAttente = $derived(nombreEnAttente(attente));
+  // changements pas enregistrés : notés pour l'avertissement de la mise à jour d'omnipotent
+  $effect(() => { if (nAttente) return signalerEdition(`le modèle « ${m?.libelle ?? type} » a des changements pas enregistrés`); });
   const encart = $derived(vue?.encart?.lignes ?? []);
   const groupes = $derived(vue ? blocs(vue.liens, [...ajoutees, ...encart.map((l) => l.cle)]) : null);
   // début et fin sont montrés par la ligne calculée « Dates » quand elle est dans l'encart (comme sur la fiche)

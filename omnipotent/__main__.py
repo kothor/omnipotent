@@ -108,6 +108,8 @@ def main(argv: list[str] | None = None) -> int:
     ihm.add_argument("--port", type=int, default=8765)
     ihm.add_argument("--auteur", default="Kothor")
     ihm.add_argument("--sans-navigateur", action="store_true")
+    ihm.add_argument("--installer-composants", action="store_true",
+                     help="(mise à jour) installer les composants après l'arrêt de l'ancienne version")
     ihm.add_argument("--recuperer", action="store_true", help="récupérer les données à l'ouverture")
     ihm.add_argument("--sauvegarde-auto", type=float, default=3, metavar="MINUTES",
                      help="synchroniser les changements toutes les N minutes (0 : jamais)")
@@ -138,6 +140,7 @@ def main(argv: list[str] | None = None) -> int:
     rac.add_argument("--sans-bureau", action="store_true", help="seulement dans le dossier d'omnipotent")
     ajouter_commandes(sous)
     a = p.parse_args(argv)
+    a.brut = list(sys.argv[1:] if argv is None else argv)  # pour relancer la même interface après une mise à jour
     try:
         if a.commande in MODIFIENT | {"envoyer", "synchroniser", "restaurer-copie"} or (
                 (a.commande in COMMANDES_MASSE or a.commande == "modele") and a.appliquer):  # modifier, supprimer : même avec un filtre
@@ -396,9 +399,7 @@ def _interface(a) -> int:
     import threading
     import webbrowser
 
-    import uvicorn
-
-    from omnipotent.api import creer_app, version_code
+    from omnipotent.mise_a_jour import MiseAJour, installer_composants, version_code
 
     url = f"http://127.0.0.1:{a.port}/"
     lance = _serveur_lance(url)
@@ -412,11 +413,18 @@ def _interface(a) -> int:
             lance = _serveur_lance(url)
         else:
             lance = None
+    if a.installer_composants and lance is None:  # mise à jour : l'ancienne version est arrêtée, ses fichiers libres
+        print("Installation des nouveaux composants…")
+        installer_composants(RACINE)
     if lance is not None:  # déjà lancée, à jour : on ouvre juste un onglet
         if not a.sans_navigateur:
             webbrowser.open(url)
         print(f"omnipotent tourne déjà sur {url}")
         return 0
+    import uvicorn  # après l'installation éventuelle des composants
+
+    from omnipotent.api import creer_app
+
     donnees = a.donnees if Path(a.donnees).exists() else None
     serveur = None
 
@@ -425,12 +433,18 @@ def _interface(a) -> int:
 
     from omnipotent.essai import Essais, info_essai
     # « Essayer une PR » : seulement dans la version normale, installée avec git (pas dans un essai)
-    essais = Essais(RACINE, Path(a.base), url) if (RACINE / ".git").exists() and info_essai() is None else None
+    normale = (RACINE / ".git").exists() and info_essai() is None
+    essais = Essais(RACINE, Path(a.base), url) if normale else None
+    # mise à jour du code depuis l'interface : la nouvelle version est relancée avec les mêmes options
+    relance = [sys.executable, "-m", "omnipotent", *a.brut]
+    if "--sans-navigateur" not in relance:
+        relance.append("--sans-navigateur")  # la page ouverte se recharge seule
+    mise_a_jour = MiseAJour(RACINE, relance, version=version_code()) if normale else None
     # une version d'essai (essais/pr-N dans le dossier du code) lit aussi les images des vraies données
     lecture = [] if info_essai() is None else [RACINE.parent.parent.parent / "omnipotent-donnees" / "fichiers"]
     app = creer_app(a.base, donnees, a.auteur, recuperer_au_demarrage=a.recuperer, arreter=arreter,
                     sauvegarde_auto=a.sauvegarde_auto * 60 or None, poste=_poste(a), essais=essais,
-                    fichiers_lecture=lecture, copie_quotidienne=True)
+                    fichiers_lecture=lecture, copie_quotidienne=True, mise_a_jour=mise_a_jour)
     serveur = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=a.port, log_level="warning",
                                             log_config=None))
     print(f"Interface sur {url} (bouton « Quitter » ou Ctrl+C pour arrêter)")

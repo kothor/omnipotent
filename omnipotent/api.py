@@ -23,6 +23,11 @@ from omnipotent import calendriers, copies, fichiers, modeles, presence, tableau
 from omnipotent import edition as ed
 from omnipotent.base import ouvrir
 from omnipotent.essai import ErreurEssai, Essais, info_essai
+from omnipotent.mise_a_jour import (
+    ErreurMiseAJour,
+    MiseAJour,
+    version_code,
+)
 from omnipotent.synchro import (
     ErreurSynchro,
     a_envoyer,
@@ -53,22 +58,6 @@ def page_interface(statique: Path = STATIQUE) -> str:
         empreinte = hashlib.sha256(logo.read_bytes()).hexdigest()[:10]
         page = page.replace('href="/logo.svg"', f'href="/logo.svg?v={empreinte}"')
     return page
-
-
-def version_code() -> str:
-    """Empreinte du code installé (Python + interface construite).
-
-    Un serveur lancé avant une mise à jour garde l'ancienne empreinte : le lanceur la compare à
-    celle des fichiers sur le disque et redémarre le serveur quand elles diffèrent.
-    """
-    h = hashlib.sha256()
-    dossier = Path(__file__).parent
-    fichiers = sorted(dossier.rglob("*.py")) + [STATIQUE / "index.html"]
-    for f in fichiers:
-        if f.is_file() and "__pycache__" not in f.parts:
-            h.update(f.relative_to(dossier).as_posix().encode())
-            h.update(f.read_bytes())
-    return h.hexdigest()[:12]
 
 
 class Regles(BaseModel):
@@ -187,6 +176,14 @@ class DemandeRestauration(BaseModel):
     nom: str
 
 
+class DemandeSynchro(BaseModel):
+    mettre_a_jour: bool = False  # « Synchroniser » à la main, sans rien qui gêne dans l'interface : nouveau code aussi
+
+
+class DemandeMiseAJour(BaseModel):
+    forcer: bool = False  # mettre à jour malgré les risques annoncés (confirmé dans l'interface)
+
+
 class DemandeEssai(BaseModel):
     numero: int
     titre: str = ""
@@ -258,7 +255,8 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
               recuperer_au_demarrage: bool = False, arreter=None, sauvegarde_auto: float | None = None,
               poste: str | None = None, surveillance: float = 120, essais: Essais | None = None,
               fichiers_lecture: list[Path] = (), dossier_copies: str | Path | None = None,
-              copie_quotidienne: bool = False) -> FastAPI:
+              copie_quotidienne: bool = False, mise_a_jour: MiseAJour | None = None,
+              regard_code: float = 600) -> FastAPI:
     """``recuperer_au_demarrage`` : lance la récupération dès l'ouverture (l'interface affiche l'avancement).
     ``arreter`` : fonction qui arrête le serveur (bouton « Quitter »).
     ``sauvegarde_auto`` : toutes les N secondes, synchronise s'il y a des changements pas encore envoyés.
@@ -268,7 +266,10 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
     ``fichiers_lecture`` : autres dossiers où lire les fichiers joints (une version d'essai lit ceux des
     vraies données, sans jamais y écrire).
     ``dossier_copies`` : où ranger les copies de sauvegarde datées (par défaut ``omnipotent-copies``, à côté
-    des données) ; ``copie_quotidienne`` : en faire une par jour, après la récupération de l'ouverture."""
+    des données) ; ``copie_quotidienne`` : en faire une par jour, après la récupération de l'ouverture.
+    ``mise_a_jour`` : regarde après chaque synchronisation si le code a une nouvelle version (PR fusionnée)
+    et permet de la prendre depuis l'interface (version normale seulement, installée avec git) ; regarde aussi
+    toutes les ``regard_code`` secondes."""
     base = Path(base)
     # fichiers joints (images…) : avec les données, pour qu'ils voyagent avec la synchronisation
     dossier_fichiers = (Path(donnees) if donnees is not None else base.parent) / fichiers.DOSSIER
@@ -284,12 +285,42 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
     def lancer_recuperation() -> bool:
         return travail.lancer(lambda progres: recuperer(donnees, base, progres))
 
-    def lancer_synchronisation(auto: bool = False) -> bool:
+    def prendre_nouvelle_version(progres, forcer: bool) -> dict | None:
+        """Après une synchronisation : regarde s'il y a un nouveau code, et le prend si c'est demandé et que
+        rien ne gêne (ou ``forcer``). Une erreur ici n'est pas un échec de la synchronisation."""
+        if mise_a_jour is None:
+            return None
+        progres("Recherche d'une nouvelle version", 0, 0)
+        etat = mise_a_jour.regarder()
+        if not etat["disponible"] or etat["en_preparation"] or (mise_a_jour.risques(essais) and not forcer):
+            return None
+        try:
+            return mise_a_jour.appliquer(progres)
+        except ErreurMiseAJour as e:
+            return {"code": "erreur", "erreur": str(e)}
+
+    def lancer_synchronisation(auto: bool = False, mettre_a_jour: bool = False) -> bool:
         def synchroniser_(progres):
             r = synchroniser(donnees, base, auteur, progres=progres, poste=poste)
             app.state.presences = [m for m in presences(donnees) if m.get("poste") != poste]  # venues avec
+            maj = prendre_nouvelle_version(progres, forcer=False) if mettre_a_jour else None
+            if mise_a_jour is not None and not mettre_a_jour:
+                mise_a_jour.regarder()  # synchronisation automatique : seulement l'annoncer
+            if maj is not None:
+                r["mise_a_jour"] = maj
             return r
         return travail.lancer(synchroniser_, auto=auto)
+
+    def regarder_le_code():
+        """À l'ouverture, puis régulièrement (la synchronisation automatique ne passe que s'il y a des
+        changements à envoyer) : y a-t-il une nouvelle version du code ?"""
+        while True:
+            if not travail.etat["en_cours"]:
+                mise_a_jour.regarder()
+            time.sleep(regard_code)
+
+    if mise_a_jour is not None:
+        threading.Thread(target=regarder_le_code, daemon=True).start()
 
     app.state.arret = False  # « Quitter » demandé : le serveur finit son ménage puis s'arrête
     app.state.presences = []  # marques des autres postes (le cloud), vues lors du dernier coup d'œil
@@ -394,6 +425,7 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
     @app.exception_handler(modeles.ErreurModele)
     @app.exception_handler(ErreurSynchro)
     @app.exception_handler(ErreurEssai)
+    @app.exception_handler(ErreurMiseAJour)
     async def erreur(_: Request, e: Exception):
         return JSONResponse(status_code=400, content={"detail": str(e)})
 
@@ -417,6 +449,8 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
                    "sauvegarde_auto": sauvegarde_auto, "version": version, "arret": app.state.arret, "essai": essai}
         if essais is not None:
             reponse["essais"] = dict(essais.etat)
+        if mise_a_jour is not None:
+            reponse["mise_a_jour"] = {**mise_a_jour.etat, "risques": mise_a_jour.risques(essais)}
         if donnees is not None and not t["en_cours"]:
             attente = en_attente(donnees, base)
             reponse["a_envoyer"] = bool(attente["texte"])
@@ -689,11 +723,35 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
         return {"lance": lancer_recuperation()}  # avancement : /api/etat
 
     @app.post("/api/synchro")
-    def synchro():
-        """Récupère puis envoie (bouton « Synchroniser ») ; avancement : /api/etat."""
+    def synchro(d: DemandeSynchro | None = None):
+        """Récupère puis envoie (bouton « Synchroniser ») ; avancement : /api/etat. ``mettre_a_jour`` : prend
+        aussi le nouveau code s'il y en a un et que rien ne gêne (sinon, il est seulement annoncé)."""
         if donnees is None:
             raise HTTPException(400, "pas de dossier de données configuré")
-        return {"lance": lancer_synchronisation()}
+        return {"lance": lancer_synchronisation(mettre_a_jour=bool(d and d.mettre_a_jour))}
+
+    @app.post("/api/mise-a-jour")
+    def mettre_a_jour_(d: DemandeMiseAJour):
+        """Bouton « Mettre à jour » : synchronise, puis prend le nouveau code et redémarre omnipotent. Avec des
+        risques annoncés, il faut ``forcer`` (l'interface demande d'abord confirmation)."""
+        if mise_a_jour is None:
+            raise HTTPException(400, "mise à jour impossible ici (seulement depuis la version normale, "
+                                     "installée avec git)")
+        risques = mise_a_jour.risques(essais)
+        if risques and not d.forcer:
+            raise ErreurMiseAJour("Mettre à jour maintenant pose problème : " + " ; ".join(risques) + ".")
+
+        def synchroniser_puis_mettre_a_jour(progres):
+            r = synchroniser(donnees, base, auteur, progres=progres, poste=poste) if donnees is not None else {}
+            r["mise_a_jour"] = prendre_nouvelle_version(progres, forcer=True) or {
+                "code": "erreur", "erreur": mise_a_jour.etat.get("erreur") or (
+                    "la nouvelle version est encore en préparation sur GitHub : réessayer dans quelques minutes"
+                    if mise_a_jour.etat.get("en_preparation") else "pas de nouvelle version")}
+            return r
+
+        if not travail.lancer(synchroniser_puis_mettre_a_jour):
+            raise HTTPException(400, "une synchronisation est en cours : réessayer dans un instant")
+        return {"lance": True}
 
     @app.post("/api/synchro/envoyer")
     def synchro_envoyer(d: Envoi):
