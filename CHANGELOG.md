@@ -1,6 +1,7 @@
 # Journal des changements
 
 ## v0.0.2 (en cours)
+- Frise repliée quand rien n'est daté (demandé par Kothor) : la frise ne montre que la fiche ouverte ; ailleurs (accueil, recherche, listes, modèles) ou sur une fiche sans aucune date, elle est repliée et son bouton « Afficher » est grisé ; rien n'est gardé en mémoire ; elle ne monte jamais plus haut que ses lignes.
 - Bonne icône dans l'onglet du navigateur (demandé par Kothor) : l'adresse du logo change quand le logo change, donc le navigateur ne garde plus l'ancien ; « /favicon.ico » donne aussi le logo.
 - Annuler un envoi sans le PC (demandé par Kothor) : `restaurer-copie --annuler-envoi VERSION` remet comme avant ce qu'un lot déjà envoyé a changé, fiche par fiche, en gardant ce qui a changé depuis ; les fiches rechangées depuis sont sautées et listées, les fiches créées vont à la corbeille, et l'historique dit « annulation de l'envoi … ».
 - Tout déplier / tout replier (demandé par Kothor) : sous « Page aléatoire », deux boutons ouvrent ou ferment d'un coup tous les modèles de la barre de gauche (chacun disparaît quand il n'a rien à faire).
