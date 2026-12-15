@@ -250,6 +250,8 @@ table.tableau-liens td.nombre { text-align: right; font-variant-numeric: tabular
 a.bouton { background: var(--panneau); border: 1px solid var(--bord); border-radius: 6px; padding: 4px 10px; color: var(--texte); }
 a.bouton:hover { border-color: var(--accent); text-decoration: none; }
 .bandeau-essai { flex-shrink: 0; max-height: 45vh; overflow-y: auto; z-index: 20; background: var(--essai-fond); color: var(--essai-texte); padding: 8px 20px; border-bottom: 2px solid var(--essai-bord); display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.bandeau-essai .donnees-essai { display: inline-flex; gap: 6px; align-items: center; font-size: .9em; opacity: .9; }
+.bandeau-essai .donnees-essai button { background: var(--essai-encart); color: var(--essai-texte); border: 1px solid var(--essai-marque); }
 .bandeau-essai a.bouton { margin-left: auto; background: var(--essai-encart); }
 .fond-essais { position: fixed; inset: 0; background: var(--voile); z-index: 30; display: flex; align-items: flex-start; justify-content: center; padding-top: 8vh; }
 .panneau-essais { background: var(--fond); border: 1px solid var(--bord); border-radius: 10px; padding: 18px 24px; width: min(760px, 92vw); max-height: 80vh; overflow-y: auto; box-shadow: 0 8px 30px var(--ombre); }

@@ -254,6 +254,8 @@
       title="Ouvrir la PR sur GitHub : description, fichiers changés, bouton de fusion">PR #{etat.essai.numero} ↗</a>{:else}PR #{etat.essai.numero}{/if}</strong>{etat.essai.titre ? " — " + etat.essai.titre : ""}.
     <Consigne valeur={etat.essai.consigne} />
     Tes changements ne seront pas gardés (copie de ta base, rien n'est synchronisé).
+    <span class="donnees-essai">Données du 15/12 à 21 h 05
+      <button title="Recopier ta base telle qu'elle est maintenant (l'essai redémarre ; ce que tu as changé dans l'essai est perdu)">↻ Mettre à jour les données</button></span>
     <a class="bouton" href={etat.essai.retour + "?fermer-essai=1"}>Fermer l'essai et revenir</a>
     {#if etat.essai.a_tester?.length}
       <ATester rubriques={etat.essai.a_tester} />
