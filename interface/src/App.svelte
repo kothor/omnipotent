@@ -337,7 +337,8 @@
         <span class="pli"></span>
         <a href="#/modeles" class:actif={route.page === "modeles" || route.page === "modele"}>⚙ Modèles</a>
       </div>
-      {#if etat?.synchro && !etat?.essai}
+      <!-- version d'essai : la page des copies montre des copies témoins (les vraies ne sont pas touchées) -->
+      {#if etat?.synchro || etat?.essai}
         <div class="type">
           <span class="pli"></span>
           <a href="#/copies" class:actif={route.page === "copies"}>💾 Copies de sauvegarde</a>

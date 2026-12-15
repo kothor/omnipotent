@@ -7,6 +7,7 @@ la machine elle-même (127.0.0.1) : rien n'est exposé au réseau.
 
 import hashlib
 import shutil
+import sqlite3
 import threading
 import time
 import traceback
@@ -176,6 +177,15 @@ class DemandeRestauration(BaseModel):
     nom: str
 
 
+class DemandeCopie(BaseModel):
+    titre: str = ""
+
+
+class NomCopie(BaseModel):
+    nom: str
+    titre: str = ""
+
+
 class DemandeSynchro(BaseModel):
     mettre_a_jour: bool = False  # « Synchroniser » à la main, sans rien qui gêne dans l'interface : nouveau code aussi
 
@@ -256,7 +266,7 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
               poste: str | None = None, surveillance: float = 120, essais: Essais | None = None,
               fichiers_lecture: list[Path] = (), dossier_copies: str | Path | None = None,
               copie_quotidienne: bool = False, mise_a_jour: MiseAJour | None = None,
-              regard_code: float = 600) -> FastAPI:
+              regard_code: float = 600, copies_temoins: str | Path | None = None) -> FastAPI:
     """``recuperer_au_demarrage`` : lance la récupération dès l'ouverture (l'interface affiche l'avancement).
     ``arreter`` : fonction qui arrête le serveur (bouton « Quitter »).
     ``sauvegarde_auto`` : toutes les N secondes, synchronise s'il y a des changements pas encore envoyés.
@@ -269,7 +279,9 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
     des données) ; ``copie_quotidienne`` : en faire une par jour, après la récupération de l'ouverture.
     ``mise_a_jour`` : regarde après chaque synchronisation si le code a une nouvelle version (PR fusionnée)
     et permet de la prendre depuis l'interface (version normale seulement, installée avec git) ; regarde aussi
-    toutes les ``regard_code`` secondes."""
+    toutes les ``regard_code`` secondes.
+    ``copies_temoins`` (version d'essai) : dossier de copies témoins, sans les fiches (voir ``copies``), pour
+    essayer la page des copies sans toucher les vraies."""
     base = Path(base)
     # fichiers joints (images…) : avec les données, pour qu'ils voyagent avec la synchronisation
     dossier_fichiers = (Path(donnees) if donnees is not None else base.parent) / fichiers.DOSSIER
@@ -378,14 +390,17 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
         dossier_copies = copies.dossier_par_defaut(donnees)
     app.state.copie = {"en_cours": False, "erreur": "", "derniere": None}
 
-    def faire_copie(raison: str = "à la demande", quotidienne: bool = False) -> dict | None:
+    def faire_copie(raison: str = "à la demande", quotidienne: bool = False, titre: str = "") -> dict | None:
         """Copie en arrière-plan de l'interface : le verrou n'est tenu que pour enregistrer les changements."""
         app.state.copie = {**app.state.copie, "en_cours": True, "erreur": ""}
         try:
-            if quotidienne:
+            if copies_temoins is not None:
+                c = copies.faire_temoin(copies_temoins, raison, titre, fiches=_nombre_de_fiches())
+            elif quotidienne:
                 c = copies.copie_du_jour(donnees, base, dossier_copies, auteur, verrou=travail.ecriture)
             else:
-                c = copies.faire_copie(donnees, base, dossier_copies, raison, auteur, verrou=travail.ecriture)
+                c = copies.faire_copie(donnees, base, dossier_copies, raison, auteur, verrou=travail.ecriture,
+                                       titre=titre)
                 copies.nettoyer(dossier_copies)
             if c is not None:
                 app.state.copie["derniere"] = c
@@ -396,6 +411,16 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
             return None
         finally:
             app.state.copie["en_cours"] = False
+
+    def _nombre_de_fiches() -> int | None:
+        try:
+            cx = ouvrir(base)
+            try:
+                return cx.execute("SELECT count(*) FROM objet").fetchone()[0]
+            finally:
+                cx.close()
+        except sqlite3.Error:
+            return None
 
     def copier_chaque_jour():
         time.sleep(1)
@@ -766,6 +791,8 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
 
     # copies de sauvegarde ------------------------------------------------------------------------
     def dossier_copies_():
+        if copies_temoins is not None:
+            return copies_temoins
         if donnees is None:
             raise HTTPException(400, "pas de copies de sauvegarde ici (version d'essai, ou pas de dossier de données)")
         return dossier_copies
@@ -774,20 +801,54 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
     def lister_copies():
         dossier = dossier_copies_()
         return {"dossier": str(Path(dossier).resolve()), "copies": copies.lister(dossier), **app.state.copie,
-                "garder": {"par_sorte": copies.PAR_SORTE, "semaines": copies.SEMAINES}}
+                "temoins": copies_temoins is not None,
+                "garder": {"par_sorte": copies.PAR_SORTE, "semaines": copies.SEMAINES, "nommees": copies.NOMMEES,
+                           "longueur_nom": copies.LONGUEUR_NOM}}
 
     @app.post("/api/copies")
-    def nouvelle_copie():
-        dossier_copies_()
+    def nouvelle_copie(d: DemandeCopie | None = None):
+        dossier = dossier_copies_()
         if app.state.copie["en_cours"]:
             raise HTTPException(400, "une copie est déjà en cours : attendre qu'elle se termine")
+        try:
+            titre = copies.verifier_titre(Path(dossier), d.titre) if d and d.titre.strip() else ""
+        except copies.ErreurCopie as e:
+            raise HTTPException(400, str(e)) from e
         app.state.copie["en_cours"] = True  # tout de suite, pour la page qui suit l'avancement
-        threading.Thread(target=faire_copie, daemon=True).start()
+        threading.Thread(target=faire_copie, kwargs={"titre": titre}, daemon=True).start()
         return {"lance": True}
+
+    def copies_libres():
+        if app.state.copie["en_cours"]:
+            raise HTTPException(400, "une copie est en cours : attendre qu'elle se termine")
+        if travail.etat["en_cours"]:
+            raise HTTPException(400, "une synchronisation ou une restauration est en cours : réessayer dans un instant")
+
+    @app.post("/api/copies/nommer")
+    def nommer_copie(d: NomCopie):
+        dossier = dossier_copies_()
+        copies_libres()
+        try:
+            return copies.nommer(dossier, d.nom, d.titre)
+        except copies.ErreurCopie as e:
+            raise HTTPException(400, str(e)) from e
+
+    @app.post("/api/copies/supprimer")
+    def supprimer_copie(d: DemandeRestauration):
+        dossier = dossier_copies_()
+        copies_libres()
+        try:
+            copies.supprimer(dossier, d.nom)
+        except copies.ErreurCopie as e:
+            raise HTTPException(400, str(e)) from e
+        return {"supprime": d.nom}
 
     @app.post("/api/copies/restaurer")
     def restaurer_copie(d: DemandeRestauration):
         dossier = dossier_copies_()
+        if copies_temoins is not None:
+            raise HTTPException(400, "pas de restauration dans une version d'essai : ce sont des copies témoins, "
+                                     "sans les fiches")
         if app.state.copie["en_cours"]:
             raise HTTPException(400, "une copie est en cours : attendre qu'elle se termine")
         if not copies.NOM.match(d.nom) or not (Path(dossier) / d.nom).is_file():

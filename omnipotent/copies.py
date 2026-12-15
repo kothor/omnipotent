@@ -11,10 +11,19 @@ les catalogues, l'historique et les fichiers joints (images), tels qu'enregistr�
   sur les 4 semaines d'avant, les 5 plus récentes à la demande, les 5 plus récentes avant une restauration :
   20 au plus ; dès qu'une copie est faite, la plus ancienne de la même sorte est effacée. On compte les copies, pas le calendrier : après deux mois sans lancer omnipotent, les
   anciennes copies restent.
+- **Nom** (Kothor, 15/12) : une copie peut recevoir un nom, à part de sa date (fichier ``<copie>.nom`` à côté
+  du zip). Une copie nommée est **gardée** : le ménage ne l'efface jamais et elle ne compte pas dans les plafonds
+  ci-dessus ; mais on n'en garde que ``NOMMEES`` à la fois (en dur, pour ne jamais remplir le disque). Retirer
+  le nom la rend au ménage. Une copie peut aussi être supprimée à la main (``supprimer``).
 - **Restaurer** : remet les données dans l'état de la copie, en ne
   réécrivant que ce qui diffère, met la base à jour et enregistre le tout comme un changement (commit), que la
   synchronisation suivante envoie. Une copie de l'état d'avant est faite
   d'abord : une restauration s'annule en restaurant cette copie-là.
+
+Dans une **version d'essai** (« Essayer une PR »), pas de dossier de données : la page des copies travaille
+sur des **copies témoins** (``preparer_temoins``) rangées dans le dossier de l'essai, avec la date, la raison,
+le nombre de fiches et le nom des vraies copies mais sans les fiches. On peut y essayer nommer, supprimer et
+« Faire une copie maintenant » sans jamais toucher les vraies copies ; restaurer y est refusé.
 
 Les changements de la base pas encore envoyés sont enregistrés (commit local) avant la copie, pour qu'elle
 les contienne. Le zip est produit par ``git archive`` à partir de cet enregistrement : la copie est cohérente
@@ -46,7 +55,10 @@ DOSSIER = "omnipotent-copies"
 # limites écrites en dur (choix de Kothor : un défaut ne doit jamais pouvoir remplir le disque de copies)
 PAR_SORTE = {"quotidienne": 6, "à la demande": 5, "avant une restauration": 5}  # les plus récentes de chaque sorte
 SEMAINES = 4  # en plus, des quotidiennes plus anciennes : la plus récente de chacune des 4 semaines d'avant
+NOMMEES = 10  # copies nommées (gardées hors ménage) en même temps, au plus
+LONGUEUR_NOM = 80
 MANIFESTE = "copie.json"
+TEMOINS = "copies-temoins"  # dossier des copies témoins d'une version d'essai
 NOM = re.compile(r"^copie-(\d{4}-\d{2}-\d{2})_(\d{6})\.zip$")
 # ce qu'une restauration remet d'accord avec la copie (les fichiers joints, jamais modifiés une fois écrits,
 # sont seulement complétés ; les marques de présence ne bougent pas)
@@ -74,9 +86,9 @@ def _date_du_nom(nom: str) -> datetime | None:
 
 def faire_copie(donnees: str | Path, base: str | Path, dossier: str | Path, raison: str = "à la demande",
                 auteur: str = "Kothor", maintenant: datetime | None = None, progres: Progres = _rien,
-                verrou=None) -> dict:
+                verrou=None, titre: str = "") -> dict:
     """Fait une copie datée des données (avec les changements de la base pas encore envoyés). Renvoie sa
-    description (comme ``lister``). ``verrou`` : tenu seulement le temps d'enregistrer les changements (dans
+    description (comme ``lister``). ``titre`` : nom donné à la copie (voir ``nommer``). ``verrou`` : tenu seulement le temps d'enregistrer les changements (dans
     l'interface, pour ne pas croiser une synchronisation) ; l'écriture du zip, plus longue, se fait sans."""
     donnees, dossier = Path(donnees), Path(dossier)
     if not (donnees / ".git").exists():
@@ -84,6 +96,7 @@ def faire_copie(donnees: str | Path, base: str | Path, dossier: str | Path, rais
     with verrou if verrou is not None else nullcontext():
         enregistrer_localement(donnees, base, auteur, progres=progres)
         version = _version(donnees)
+    titre = verifier_titre(dossier, titre) if titre else ""
     if not version:
         raise ErreurCopie("les données sont vides : rien à copier")
     progres("Copie de sauvegarde", 0, 0)
@@ -105,17 +118,107 @@ def faire_copie(donnees: str | Path, base: str | Path, dossier: str | Path, rais
         partielle.replace(cible)
     finally:
         partielle.unlink(missing_ok=True)
+    if titre:
+        _fichier_titre(cible).write_text(titre, encoding="utf-8")
     return _decrire(cible)
 
 
+def _ecrire_temoin(cible: Path, manifeste: dict) -> None:
+    with zipfile.ZipFile(cible, "w") as z:
+        z.writestr(MANIFESTE, json.dumps({**manifeste, "temoin": True}, ensure_ascii=False, indent=1))
+
+
+def preparer_temoins(temoins: str | Path, vraies: str | Path) -> Path:
+    """Pour une version d'essai : le dossier ``temoins`` reçoit une copie témoin (sans les fiches) de chaque
+    vraie copie de ``vraies``, avec son nom. Les vraies copies ne sont que lues. Déjà préparé : laissé tel quel
+    (ce qu'on a essayé dans la version d'essai reste jusqu'à sa fermeture)."""
+    temoins = Path(temoins)
+    if temoins.is_dir():
+        return temoins
+    partiel = temoins.with_name(temoins.name + ".partiel")
+    partiel.mkdir(parents=True, exist_ok=True)
+    for c in lister(vraies):
+        _ecrire_temoin(partiel / c["nom"], {"le": c["le"], "raison": c["raison"], "fiches": c["fiches"],
+                                            "taille": c["taille"]})
+        if c["titre"]:
+            _fichier_titre(partiel / c["nom"]).write_text(c["titre"], encoding="utf-8")
+    partiel.replace(temoins)
+    return temoins
+
+
+def faire_temoin(dossier: str | Path, raison: str = "à la demande", titre: str = "",
+                 fiches: int | None = None, maintenant: datetime | None = None) -> dict:
+    """Comme ``faire_copie``, dans une version d'essai : une copie témoin (sans les fiches), puis ménage."""
+    dossier = Path(dossier)
+    titre = verifier_titre(dossier, titre) if titre else ""
+    quand = (maintenant or _maintenant()).replace(microsecond=0)
+    dossier.mkdir(parents=True, exist_ok=True)
+    while (dossier / f"copie-{quand:%Y-%m-%d_%H%M%S}.zip").exists():
+        quand += timedelta(seconds=1)
+    cible = dossier / f"copie-{quand:%Y-%m-%d_%H%M%S}.zip"
+    _ecrire_temoin(cible, {"le": quand.isoformat(), "raison": raison, "fiches": fiches})
+    if titre:
+        _fichier_titre(cible).write_text(titre, encoding="utf-8")
+    nettoyer(dossier)
+    return _decrire(cible)
+
+
+def _fichier_titre(copie: Path) -> Path:
+    return copie.with_name(copie.name + ".nom")
+
+
+def _lire_titre(copie: Path) -> str:
+    try:
+        return _fichier_titre(copie).read_text(encoding="utf-8").strip()
+    except (OSError, UnicodeDecodeError):
+        return ""
+
+
+def verifier_titre(dossier: Path, titre: str, sauf: str = "") -> str:
+    """Le nom nettoyé (espaces, longueur) ; refus si ``NOMMEES`` copies ont déjà un nom (sauf ``sauf``)."""
+    titre = " ".join(titre.split())
+    if len(titre) > LONGUEUR_NOM:
+        raise ErreurCopie(f"nom trop long ({len(titre)} caractères, {LONGUEUR_NOM} au plus)")
+    nommees = [c for c in lister(dossier) if c["titre"] and c["nom"] != sauf]
+    if titre and len(nommees) >= NOMMEES:
+        raise ErreurCopie(f"déjà {NOMMEES} copies nommées (le maximum) : retirer le nom d'une autre, ou la "
+                          "supprimer, avant d'en nommer une nouvelle")
+    return titre
+
+
+def nommer(dossier: str | Path, nom: str, titre: str) -> dict:
+    """Donne le nom ``titre`` à la copie ``nom`` (fichier zip) : elle est alors gardée, hors ménage. Un nom vide
+    retire le nom : la copie redevient soumise au ménage (effacée tout de suite si elle est en trop)."""
+    dossier = Path(dossier)
+    chemin = _chemin_copie(dossier, nom)
+    titre = verifier_titre(dossier, titre, sauf=nom)
+    if titre:
+        _fichier_titre(chemin).write_text(titre, encoding="utf-8")
+    else:
+        _fichier_titre(chemin).unlink(missing_ok=True)
+        nettoyer(dossier)
+    return _decrire(chemin) if chemin.exists() else {"nom": nom, "efface": True}
+
+
+def supprimer(dossier: str | Path, nom: str) -> None:
+    """Efface la copie ``nom`` (et son nom). Définitif : la copie n'est pas mise à la corbeille."""
+    chemin = _chemin_copie(Path(dossier), nom)
+    chemin.unlink()
+    _fichier_titre(chemin).unlink(missing_ok=True)
+
+
 def _decrire(chemin: Path) -> dict:
-    d = {"nom": chemin.name, "taille": chemin.stat().st_size, "le": None, "raison": "", "fiches": None}
+    d = {"nom": chemin.name, "taille": chemin.stat().st_size, "le": None, "raison": "", "fiches": None,
+         "titre": _lire_titre(chemin)}
     quand = _date_du_nom(chemin.name)
     if quand is not None:
         d["le"] = quand.isoformat()
     try:
         with zipfile.ZipFile(chemin) as z:
-            d.update({k: v for k, v in json.loads(z.read(MANIFESTE)).items() if k in ("le", "raison", "fiches")})
+            manifeste = json.loads(z.read(MANIFESTE))
+        d.update({k: v for k, v in manifeste.items() if k in ("le", "raison", "fiches")})
+        if manifeste.get("temoin"):  # copie témoin d'une version d'essai : la taille de la vraie copie
+            d.update(temoin=True, taille=manifeste.get("taille", d["taille"]))
     except (OSError, KeyError, ValueError, zipfile.BadZipFile):
         d["raison"] = d["raison"] or "illisible"
     return d
@@ -148,14 +251,15 @@ def sorte(raison: str) -> str:
 
 
 def a_garder(liste: list[dict], par_sorte: dict[str, int] | None = None, semaines: int = SEMAINES) -> set[str]:
-    """Parmi des copies (comme ``lister`` les donne) : les plus récentes de chaque sorte (``par_sorte``) ; puis,
+    """Parmi des copies (comme ``lister`` les donne) : les copies nommées (toujours, hors compte) ; les plus récentes de chaque sorte (``par_sorte``) ; puis,
     parmi les quotidiennes plus anciennes, la plus récente de chacune des ``semaines`` semaines d'avant qui en
     ont une (une semaine déjà représentée par une quotidienne gardée ne compte pas)."""
     par_sorte = PAR_SORTE if par_sorte is None else par_sorte
     par = {}
-    for c in sorted((c for c in liste if _date_du_nom(c["nom"])), key=lambda c: c["nom"], reverse=True):
+    for c in sorted((c for c in liste if _date_du_nom(c["nom"]) and not c.get("titre")), key=lambda c: c["nom"],
+                    reverse=True):
         par.setdefault(sorte(c["raison"]), []).append(c["nom"])
-    garder = set()
+    garder = {c["nom"] for c in liste if c.get("titre")}
     for nom_sorte, noms in par.items():
         garder.update(noms[:par_sorte[nom_sorte]])
     n_quotidiennes = par_sorte["quotidienne"]
@@ -180,11 +284,15 @@ def nettoyer(dossier: str | Path, par_sorte: dict[str, int] | None = None, semai
         return []
     for f in dossier.glob("copie-*.zip.partielle"):
         f.unlink(missing_ok=True)
+    for f in dossier.glob("copie-*.zip.nom"):  # nom resté seul (copie effacée à la main)
+        if not f.with_name(f.name[:-4]).exists():
+            f.unlink(missing_ok=True)
     liste = lister(dossier)
     garder = a_garder(liste, par_sorte, semaines)
     effaces = sorted(c["nom"] for c in liste if c["nom"] not in garder)
     for n in effaces:
         (dossier / n).unlink(missing_ok=True)
+        _fichier_titre(dossier / n).unlink(missing_ok=True)
     return effaces
 
 
@@ -289,7 +397,7 @@ def restaurer(donnees: str | Path, base: str | Path, dossier: str | Path, nom: s
         if MANIFESTE not in z.namelist() or not any(n.startswith("objets/") for n in z.namelist()):
             raise ErreurCopie(f"{nom} n'est pas une copie complète : restauration refusée")
         _membres_surs(z)
-        avant = faire_copie(donnees, base, dossier, f"avant la restauration de la copie du {_jour(copie)}",
+        avant = faire_copie(donnees, base, dossier, f"avant la restauration de la copie {_jour(copie)}",
                             auteur, maintenant, progres)
         progres("Comparaison avec la copie", 0, 0)
         c = _comparer_par_git(donnees, z) or _comparer(donnees, z)
@@ -326,16 +434,17 @@ def restaurer(donnees: str | Path, base: str | Path, dossier: str | Path, nom: s
     _git(donnees, "add", "-A", "--", ".", f":(exclude){presence.DOSSIER}")
     if not _ok(donnees, "diff", "--cached", "--quiet"):
         _git(donnees, "-c", f"user.name={auteur}", "-c", "user.email=omnipotent@localhost",
-             "commit", "-q", "-m", f"Restauration de la copie de sauvegarde du {_jour(copie)}")
+             "commit", "-q", "-m", f"Restauration de la copie de sauvegarde {_jour(copie)}")
     _ecrire_repere(donnees, base)
     nettoyer(dossier)
     return {"copie": copie, "avant": avant, "fiches": len(fiches)}
 
 
 def _jour(copie: dict) -> str:
-    """« 13/12/2026 à 17 h 55 », pour les messages."""
+    """« du 13/12/2026 à 17 h 55 » (« « Avant l'import » du … » si elle a un nom), pour les messages."""
     try:
         q = datetime.fromisoformat(copie["le"])
     except (TypeError, ValueError):
         return copie["nom"]
-    return f"{q:%d/%m/%Y} à {q.hour} h {q:%M}"
+    nom = f"« {copie['titre']} » " if copie.get("titre") else ""
+    return f"{nom}du {q:%d/%m/%Y} à {q.hour} h {q:%M}"
