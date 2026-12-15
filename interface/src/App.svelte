@@ -46,6 +46,9 @@
     if (route.page === "objet" && route.param && route.param !== ficheFrise) {
       ficheFrise = route.param;
       localStorage.setItem(CLE_FRISE, ficheFrise);
+    } else if (route.page === "modele" && ficheFrise) {  // un modèle n'a pas de date : frise repliée, vide
+      ficheFrise = "";
+      localStorage.removeItem(CLE_FRISE);
     }
   });
   let essais = $state(false);  // panneau « Essayer une PR » ouvert
@@ -415,7 +418,7 @@
         {#key version}<Accueil auteur={etat?.auteur} synchro={etat?.synchro} />{/key}
       {/if}
     </main>
-    {#if ficheFrise && etat?.base_presente && !attente}{#key `${version}|${calendrier.choix}`}<Frise id={ficheFrise} />{/key}{/if}
+    {#if etat?.base_presente && !attente}{#key `${version}|${calendrier.choix}`}<Frise id={ficheFrise} />{/key}{/if}
   </div>
 </div>
 {/if}

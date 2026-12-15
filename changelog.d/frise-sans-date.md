@@ -1,1 +1,1 @@
-- Frise : fiches sans date et frise agrandie (demandé par Kothor) : ouvrir une fiche sans aucune date (un modèle, une théorie…) ne vide plus la frise, elle garde la dernière fiche datée et le dit ; une frise agrandie au-delà de ses lignes s'étire jusqu'en bas, avec les dates du bas tout en bas.
+- Frise repliée quand rien n'est daté (demandé par Kothor) : un modèle ou une fiche sans aucune date replie la frise, son bouton « Afficher » est grisé, et elle ne garde pas l'ancienne fiche ; la frise ne monte jamais plus haut que ses lignes.
