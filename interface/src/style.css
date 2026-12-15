@@ -158,6 +158,11 @@ button.quitter { margin-left: auto; }
 .voyant.orange { color: var(--attention); } .voyant.orange .pastille { background: var(--voyant-orange); }
 .voyant.rouge { color: var(--erreur); } .voyant.rouge .pastille { background: var(--voyant-rouge); }
 .voyant.en-cours .pastille { background: var(--accent); animation: clignote 1s ease-in-out infinite alternate; }
+/* nouvelle version du code (PR fusionnée) : encadré sous la barre du haut, avertissement en ocre */
+.nouvelle-version { margin: 8px 20px; padding: 8px 14px; border-left: 3px solid var(--accent); background: var(--accent-clair); border-radius: 4px; }
+.nouvelle-version p { margin: 4px 0; }
+.nouvelle-version .attention { color: var(--attention); }
+.nouvelle-version button { margin-left: 8px; }
 @keyframes clignote { from { opacity: 1; } to { opacity: .3; } }
 .presence { font-size: .9em; padding: 2px 8px; border-radius: 10px; background: var(--accent-clair); color: var(--accent); }
 .actions-fiche { display: flex; gap: 6px; }
