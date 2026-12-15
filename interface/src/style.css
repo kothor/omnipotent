@@ -69,7 +69,7 @@ aside .tete-barre .logo { margin-bottom: 8px; }
 aside .au-hasard { display: flex; gap: 4px; }
 aside .au-hasard .tirer { flex: 1; text-align: left; }
 aside .au-hasard .choisir.actif { border-color: var(--accent); color: var(--accent); }
-aside .choix-hasard { margin: -6px 0 12px; padding: 6px 10px; border: 1px solid var(--bord); border-radius: 6px; }
+aside .choix-hasard { margin: 8px 0 0; max-height: 50vh; overflow-y: auto; overscroll-behavior: contain; padding: 6px 10px; border: 1px solid var(--bord); border-radius: 6px; }
 aside .choix-hasard label { display: block; padding: 1px 0; }
 aside .choix-hasard input { accent-color: var(--accent); }
 aside .choix-hasard p { margin: 2px 0; font-size: 0.85em; }

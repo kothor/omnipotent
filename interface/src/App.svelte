@@ -215,7 +215,6 @@
       <button class="choisir" class:actif={hasard.length} onclick={() => (choixHasard = !choixHasard)}
               title="Choisir les modèles dont les fiches peuvent sortir">{choixHasard ? "▴" : "▾"}</button>
     </div>
-    </div>
     {#if choixHasard}
       <div class="choix-hasard">
         <p class="discret">Fiches tirées parmi :</p>
@@ -229,6 +228,7 @@
             onclick={() => majHasard(arbre.ordinaires.map((t) => t.code))}>Tout cocher</button>{/if}</p>
       </div>
     {/if}
+    </div>
     <nav>
       <!-- un modèle et, dépliés, ses sous-modèles (à toute profondeur). Fiche ouverte : son modèle est surligné
            (« modele-fiche »), ses ascendants marqués (« chemin-fiche »). -->

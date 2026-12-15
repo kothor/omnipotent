@@ -148,3 +148,11 @@ def test_gauche_et_droite_defilent_chacune_pour_elle():
     assert "flex-shrink: 0" in regle(".principal-zone > *")  # la frise du bas ne s'écrase pas
     liste = (SRC / "Liste.svelte").read_text(encoding="utf-8")
     assert "window.scrollTo" not in liste  # changer de page de liste remonte la partie droite
+
+
+def test_menu_des_modeles_fixe_aussi():
+    """Kothor, 15/12 : le menu des modèles reste lui aussi en haut, même si la barre est descendue."""
+    app = (SRC / "App.svelte").read_text(encoding="utf-8")
+    tete = app[app.index('<div class="tete-barre">'):app.index("<nav>")]
+    assert 'class="choix-hasard"' in tete
+    assert tete.rstrip().endswith("</div>") and tete.count("<div") == tete.count("</div>")
