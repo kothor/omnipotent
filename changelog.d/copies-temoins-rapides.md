@@ -1,0 +1,1 @@
+- Copies de sauvegarde lues plus vite (demandé par Kothor) : pour afficher la date et le nom d'une copie, omnipotent ne lit plus que la fin du fichier au lieu de toute sa table des matières. L'essai d'une PR démarre environ 9 s plus vite avec 30 copies, et la page des copies s'ouvre tout de suite.

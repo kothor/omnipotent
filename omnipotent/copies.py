@@ -33,7 +33,9 @@ même si une modification arrive pendant qu'elle s'écrit.
 import json
 import re
 import sqlite3
+import struct
 import zipfile
+import zlib
 from contextlib import nullcontext
 from datetime import datetime, timedelta
 from pathlib import Path, PurePosixPath
@@ -207,6 +209,46 @@ def supprimer(dossier: str | Path, nom: str) -> None:
     _fichier_titre(chemin).unlink(missing_ok=True)
 
 
+def _manifeste_rapide(chemin: Path) -> dict | None:
+    """Le manifeste lu sans ouvrir toute la table des matières du zip (76 000 fichiers, plusieurs Mo pour une
+    vraie copie) : il est écrit en dernier, donc sa fiche est tout à la fin du fichier. None si ce n'est pas le
+    cas (copie ancienne ou inattendue) : ``lire_manifeste`` lit alors le zip normalement."""
+    nom = MANIFESTE.encode()
+    with open(chemin, "rb") as f:
+        f.seek(0, 2)
+        taille = f.tell()
+        f.seek(max(0, taille - 65536))
+        fin = f.read()
+        i = fin.rfind(b"PK\x01\x02")  # dernière fiche de la table des matières
+        if i < 0 or fin[i + 46:i + 46 + len(nom)] != nom or len(fin) < i + 46:
+            return None
+        methode, comprime, longueur_nom = (struct.unpack_from("<H", fin, i + 10)[0],
+                                           struct.unpack_from("<I", fin, i + 20)[0],
+                                           struct.unpack_from("<H", fin, i + 28)[0])
+        position = struct.unpack_from("<I", fin, i + 42)[0]
+        if longueur_nom != len(nom) or 0xFFFFFFFF in (comprime, position) or methode not in (0, 8):
+            return None
+        f.seek(position)
+        entete = f.read(30)
+        if entete[:4] != b"PK\x03\x04":
+            return None
+        f.seek(position + 30 + struct.unpack_from("<H", entete, 26)[0] + struct.unpack_from("<H", entete, 28)[0])
+        donnees = f.read(comprime)
+    return json.loads(zlib.decompress(donnees, -15) if methode == 8 else donnees)
+
+
+def lire_manifeste(chemin: Path) -> dict:
+    """Le manifeste (copie.json) d'une copie : date, raison, nombre de fiches…"""
+    try:
+        m = _manifeste_rapide(chemin)
+    except (OSError, ValueError, struct.error, zlib.error):
+        m = None
+    if m is None:
+        with zipfile.ZipFile(chemin) as z:
+            m = json.loads(z.read(MANIFESTE))
+    return m
+
+
 def _decrire(chemin: Path) -> dict:
     d = {"nom": chemin.name, "taille": chemin.stat().st_size, "le": None, "raison": "", "fiches": None,
          "titre": _lire_titre(chemin)}
@@ -214,8 +256,7 @@ def _decrire(chemin: Path) -> dict:
     if quand is not None:
         d["le"] = quand.isoformat()
     try:
-        with zipfile.ZipFile(chemin) as z:
-            manifeste = json.loads(z.read(MANIFESTE))
+        manifeste = lire_manifeste(chemin)
         d.update({k: v for k, v in manifeste.items() if k in ("le", "raison", "fiches")})
         if manifeste.get("temoin"):  # copie témoin d'une version d'essai : la taille de la vraie copie
             d.update(temoin=True, taille=manifeste.get("taille", d["taille"]))
