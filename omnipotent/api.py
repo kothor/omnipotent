@@ -193,6 +193,7 @@ class DemandeMiseAJour(BaseModel):
 class DemandeEssai(BaseModel):
     numero: int
     titre: str = ""
+    rafraichir: bool = False  # bouton « Mettre à jour les données » de la version d'essai : copie neuve
 
 
 def voyant(travail: "Travail", a_envoyer_: bool, sauvegarde_auto: float | None, attente: str = "") -> dict:
@@ -881,11 +882,12 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
 
     @app.get("/api/essais/prs")
     def essais_prs():
+        essais_().copier_en_avance(copier_hors_synchro)  # pendant que Kothor choisit : la copie se prépare
         return essais_().lister()
 
     @app.post("/api/essais/lancer")
     def essais_lancer(d: DemandeEssai):
-        return {"lance": essais_().lancer(d.numero, d.titre, copier=copier_hors_synchro)}
+        return {"lance": essais_().lancer(d.numero, d.titre, copier=copier_hors_synchro, rafraichir=d.rafraichir)}
 
     @app.post("/api/essais/fermer")
     def essais_fermer():

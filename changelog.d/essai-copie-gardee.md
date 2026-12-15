@@ -1,0 +1,1 @@
+- « Essayer une PR » démarre plus vite (demandé par Kothor) : la copie de ta base est gardée d'un essai à l'autre si tu n'y as rien changé, et elle commence dès que tu ouvres la liste des PR. Le bandeau de l'essai montre la date des données, et un bouton « ↻ Mettre à jour les données » refait une copie neuve. Le mot de passe de git n'est plus demandé qu'une fois par essai.

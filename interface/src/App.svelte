@@ -54,7 +54,20 @@
   // frise du bas : la fiche ouverte, et elle seule (rien gardé en mémoire). Ailleurs (accueil, recherche,
   // listes, modèles…) ou sur une fiche sans date, la frise est repliée et son bouton grisé.
   const ficheFrise = $derived(route.page === "objet" && route.param ? route.param : "");
-  let essais = $state(false);  // panneau « Essayer une PR » ouvert
+  let essais = $state(false);  // panneau « Essayer une PR » ouvert (ou {numero, titre} : essai à relancer)
+  // date de la copie de la base d'un essai : « 15/12 à 21 h 05 »
+  const dateEssai = (iso) => {
+    const d = new Date(iso);
+    return `${d.toLocaleDateString("fr", { day: "2-digit", month: "2-digit" })} à ${d.getHours()} h ${String(d.getMinutes()).padStart(2, "0")}`;
+  };
+  // bouton « Mettre à jour les données » d'une version d'essai : on relance le même essai sur une copie neuve
+  {
+    const p = new URLSearchParams(location.search);
+    if (p.has("rafraichir-essai")) {
+      history.replaceState(null, "", location.pathname + location.hash);
+      essais = { numero: Number(p.get("rafraichir-essai")), titre: p.get("titre") || "" };
+    }
+  }
   // retour d'une version d'essai (bouton « Fermer l'essai ») : on l'arrête et on efface sa copie
   if (new URLSearchParams(location.search).has("fermer-essai")) {
     history.replaceState(null, "", location.pathname + location.hash);
@@ -254,6 +267,12 @@
       title="Ouvrir la PR sur GitHub : description, fichiers changés, bouton de fusion">PR #{etat.essai.numero} ↗</a>{:else}PR #{etat.essai.numero}{/if}</strong>{etat.essai.titre ? " — " + etat.essai.titre : ""}.
     <Consigne valeur={etat.essai.consigne} />
     Tes changements ne seront pas gardés (copie de ta base, rien n'est synchronisé).
+    {#if etat.essai.donnees_le}
+      <span class="donnees-essai">Données du {dateEssai(etat.essai.donnees_le)}
+        <button onclick={() => (location.href = etat.essai.retour + "?rafraichir-essai=" + etat.essai.numero + "&titre="
+          + encodeURIComponent(etat.essai.titre || ""))}
+          title="Recopier ta base telle qu'elle est maintenant (l'essai redémarre ; ce que tu as changé dans l'essai est perdu)">↻ Mettre à jour les données</button></span>
+    {/if}
     <a class="bouton" href={etat.essai.retour + "?fermer-essai=1"}>Fermer l'essai et revenir</a>
     {#if etat.essai.a_tester?.length}
       <ATester rubriques={etat.essai.a_tester} />
@@ -262,7 +281,7 @@
     {/if}
   </div>
 {/if}
-{#if essais}<Essais onfermer={() => (essais = false)} />{/if}
+{#if essais}<Essais relancer={essais === true ? null : essais} onfermer={() => (essais = false)} />{/if}
 <div class="cadre">
   <aside>
     <div class="tete-barre" bind:this={teteBarre}>
