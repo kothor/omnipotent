@@ -8,6 +8,8 @@
   // Un clic sur un bloc ou un trait ouvre la fiche. Le bord du haut se glisse pour changer la hauteur de la
   // frise, jusqu'à la moitié de l'écran (gardée d'une fois sur l'autre ; double-clic : hauteur d'origine). Le
   // bouton en haut à droite la masque (seule la ligne du titre reste) ou la réaffiche ; ce choix est gardé.
+  // Une fiche sans aucune date (ni elle ni ce qui lui est lié) ne vide pas la frise : elle garde la dernière
+  // fiche datée (gardée aussi d'une fois sur l'autre) et le dit sur la ligne du titre.
   import { api } from "./api.js";
   import { aller } from "./route.svelte.js";
   import { dateFr } from "./format.js";
@@ -59,15 +61,47 @@
     localStorage.removeItem(CLE_HAUTEUR);
   }
 
+  const CLE_DATEE = "omnipotent:frise-datee";  // dernière fiche qui avait des dates
+  let sansDate = $state("");  // nom de la fiche ouverte qui n'a pas de date (la frise garde la précédente)
+  const montrer = (r) => {
+    f = r;
+    if (r.axe) vue = { ...r.axe };
+  };
+  async function charger(ici) {
+    try {
+      const r = await api.frise(ici);
+      if (id !== ici) return;
+      if (r.axe) {
+        montrer(r);
+        sansDate = "";
+        localStorage.setItem(CLE_DATEE, ici);
+        return;
+      }
+      if (f?.axe) {  // une frise est déjà affichée : on la garde
+        sansDate = r.nom;
+        return;
+      }
+      const avant = localStorage.getItem(CLE_DATEE);  // rien d'affiché : reprendre la dernière fiche datée
+      if (avant && avant !== ici) {
+        const r2 = await api.frise(avant).catch(() => null);
+        if (id !== ici) return;
+        if (r2?.axe) {
+          montrer(r2);
+          sansDate = r.nom;
+          return;
+        }
+      }
+      montrer(r);
+      sansDate = "";
+    } catch (e) {
+      erreur = e.message;
+    }
+  }
   $effect(() => {
     const ici = id;
     if (!ici) return;
     erreur = "";
-    api.frise(ici).then((r) => {
-      if (id !== ici) return;
-      f = r;
-      if (r.axe) vue = { ...r.axe };
-    }).catch((e) => (erreur = e.message));
+    charger(ici);
   });
 
   const etendue = $derived(Math.max(vue.a - vue.de, 1e-6));
@@ -231,9 +265,10 @@
   <div class="frise-tete" bind:clientHeight={hauteurTete}><b>Frise{f ? " : " + f.nom : ""}</b>
     {#if f && !erreur && !masquee}
       {#if f.axe}
-        <span class="discret">molette : zoomer · Maj + molette ou glisser : gauche/droite · Ctrl + molette : haut/bas</span>
+        {#if !sansDate}<span class="discret">molette : zoomer · Maj + molette ou glisser : gauche/droite · Ctrl + molette : haut/bas</span>{/if}
         <button class="lien" onclick={() => (vue = { ...f.axe })}>Vue de départ</button>
         {#if f.etendue}<button class="lien" onclick={() => (vue = { ...f.etendue })}>Tout voir</button>{/if}
+        {#if sansDate}<span class="discret frise-garde">« {sansDate} » n'a pas de date : la frise garde la dernière fiche datée</span>{/if}
       {:else}<span class="discret">aucune date pour cette fiche ni pour ce qui lui est lié</span>{/if}
     {/if}
     <button class="frise-masquer" onclick={basculer} aria-expanded={!masquee}

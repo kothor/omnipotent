@@ -239,3 +239,19 @@ def test_le_haut_de_la_frise_ne_se_decale_pas_en_defilant():
     assert "top: 0" in tete[: tete.index("}")] and "margin-bottom" not in tete[: tete.index("}")]
     mini = frise[frise.index(".frise-mini-ligne {"):]
     assert "top: var(--frise-tete);" in mini[: mini.index("}")]
+
+
+def test_fiche_sans_date_garde_la_derniere_fiche_datee():
+    frise = (SRC / "Frise.svelte").read_text(encoding="utf-8")
+    assert "omnipotent:frise-datee" in frise  # gardée d'une fois sur l'autre
+    charger = frise[frise.index("async function charger"):]
+    charger = charger[: charger.index("\n  }\n")]
+    assert "if (f?.axe)" in charger and "sansDate = r.nom" in charger  # une frise datée affichée reste
+    assert "n'a pas de date : la frise garde la dernière fiche datée" in frise
+
+
+def test_frise_agrandie_au_dela_de_ses_lignes_s_etire():
+    style = (SRC / "style.css").read_text(encoding="utf-8")
+    assert ".frise-dock > .frise-corps { flex-grow: 1;" in style
+    bas = style[style.index(".frise-axe-bas {"):]
+    assert "margin-top: auto" in bas[: bas.index("}")]  # les dates du bas restent en bas
