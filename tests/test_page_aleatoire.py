@@ -126,3 +126,12 @@ def test_bouton_reste_en_haut_et_sans_texte_gris():
     regle = css[css.index("aside .au-hasard {"):]
     regle = regle[:regle.index("}")]
     assert "position: sticky" in regle and "top:" in regle
+
+
+def test_barre_de_gauche_ne_fait_pas_defiler_la_page():
+    """Kothor, 15/12 : au bout de la barre de gauche, la molette ne fait pas défiler la page (le bouton restait
+    sinon caché) : la barre garde son défilement pour elle."""
+    css = (SRC / "style.css").read_text(encoding="utf-8")
+    regle = css[css.index("\naside {"):]
+    regle = regle[:regle.index("}")]
+    assert "overscroll-behavior: contain" in regle and "position: sticky" in regle

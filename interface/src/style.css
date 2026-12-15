@@ -55,7 +55,8 @@ input, select, textarea { background: var(--fond); border: 1px solid var(--bord)
 textarea { width: 100%; font-family: var(--police-code); font-size: 13px; }
 .discret { color: var(--discret); font-size: .9em; }
 .cadre { display: grid; grid-template-columns: 250px 1fr; min-height: 100vh; }
-aside { background: var(--panneau); border-right: 1px solid var(--bord); padding: 12px; position: sticky; top: 0; height: 100vh; overflow-y: auto; }
+aside { background: var(--panneau); border-right: 1px solid var(--bord); padding: 12px; position: sticky; top: 0; height: 100vh; overflow-y: auto;
+  overscroll-behavior: contain; }  /* au bout de la barre, la molette ne fait pas défiler la page (Kothor, 15/12) */
 .logo { font-family: var(--police-titre); font-stretch: var(--titre-largeur); font-weight: 700; font-size: 19px; display: flex; align-items: center; gap: 8px; margin-bottom: 12px; color: var(--texte); }
 .logo img { width: 26px; height: 26px; }
 aside .au-hasard { display: flex; gap: 4px; margin: -4px -12px 8px; padding: 4px 12px 8px;
