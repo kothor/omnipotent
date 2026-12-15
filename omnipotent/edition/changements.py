@@ -159,8 +159,10 @@ def resumer_changement(cx: sqlite3.Connection, action: str, avant: str | dict | 
     src_b = {tuple(c) for c in b.get("citations", [])}
     res += [f"source ajoutée : {c[1] or _nom_ou_id(cx, c[0])}" for c in sorted(src_b - src_a, key=str)]
     res += [f"source retirée : {c[1] or _nom_ou_id(cx, c[0])}" for c in sorted(src_a - src_b, key=str)]
+    annule = b.get("annulation")  # annulation d'un envoi (omnipotent.annulation) : on dit lequel
+    tete = f"annulation de l'envoi « {annule['message']} » ({annule['version']}) : " if annule else ""
     if not res:
-        return ("réimport depuis Notion" if auteur == "import" else action) + " (sans changement visible)"
+        return tete + ("réimport depuis Notion" if auteur == "import" else action) + " (sans changement visible)"
     if len(res) > maximum:
         res = res[:maximum] + [f"et {len(res) - maximum} autres changements"]
-    return " ; ".join(res)
+    return tete + " ; ".join(res)

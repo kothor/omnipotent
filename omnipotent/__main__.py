@@ -28,6 +28,8 @@ Filtres communs : --type, --classe, --sauf-classe, --nom-contient, --ids <fichie
 
 Copies de sauvegarde datées (dossier omnipotent-copies, à côté des données ; une par jour à l'ouverture
 de l'interface) : copie, copies (liste), restaurer-copie <nom>.
+Annuler un envoi, aussi depuis le cloud (aperçu, puis --appliquer, puis envoyer) :
+    restaurer-copie --annuler-envoi VERSION
 
 Présence (Claude, avant de modifier depuis le cloud) :
     python -m omnipotent presence                       qui travaille en ce moment, et où
@@ -119,8 +121,17 @@ def main(argv: list[str] | None = None) -> int:
     cop = sous.add_parser("copie", help="faire une copie de sauvegarde datée des données (dossier omnipotent-copies)")
     cop.add_argument("--raison", default="à la demande")
     lis = sous.add_parser("copies", help="lister les copies de sauvegarde datées")
-    res = sous.add_parser("restaurer-copie", help="remettre les données dans l'état d'une copie de sauvegarde")
-    res.add_argument("nom", help="nom du fichier de la copie (voir « copies »), ex. copie-2026-12-13_175502.zip")
+    res = sous.add_parser("restaurer-copie", help="remettre les données dans l'état d'une copie de sauvegarde, "
+                                                  "ou annuler un envoi (--annuler-envoi, aussi depuis le cloud)")
+    res.add_argument("nom", nargs="?",
+                     help="nom du fichier de la copie (voir « copies »), ex. copie-2026-12-13_175502.zip")
+    res.add_argument("--annuler-envoi", metavar="VERSION",
+                     help="remettre comme avant ce qu'un envoi a changé (version donnée par « envoyer »), fiche par "
+                          "fiche, en gardant ce qui a changé depuis ; aperçu sauf avec --appliquer")
+    res.add_argument("--appliquer", action="store_true", help="avec --annuler-envoi : écrire (sinon : aperçu)")
+    res.add_argument("--auteur", default="Claude", help="avec --annuler-envoi : auteur dans l'historique")
+    res.add_argument("--journal", default="journaux-corrections",
+                     help="avec --annuler-envoi : dossier du journal TSV (« - » : aucun)")
     for c in (cop, lis, res):
         c.add_argument("--dossier", help="dossier des copies (par défaut : omnipotent-copies, à côté des données)")
     rac = sous.add_parser("raccourci", help="Windows : raccourci « omnipotent » avec le logo")
@@ -178,6 +189,10 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if a.commande == "pastille":
             return _pastille(a)
+        if a.commande == "restaurer-copie" and a.annuler_envoi:
+            return _annuler_envoi(a)
+        if a.commande == "restaurer-copie" and not a.nom:
+            raise ErreurSynchro("restaurer-copie <nom de la copie> ou restaurer-copie --annuler-envoi VERSION")
         if a.commande in ("copie", "copies", "restaurer-copie"):
             return _copies(a)
         if a.commande == "raccourci":
@@ -259,6 +274,28 @@ def _copies(a) -> int:
         return 1
     return 0
 
+
+
+def _annuler_envoi(a) -> int:
+    from datetime import datetime
+
+    from omnipotent import annulation
+    if a.nom:
+        print("donner soit une copie, soit --annuler-envoi VERSION, pas les deux", file=sys.stderr)
+        return 1
+    bilan = annulation.annuler_envoi(a.donnees, a.base, a.annuler_envoi, a.auteur, a.appliquer)
+    print(annulation.texte_bilan(bilan, a.appliquer))
+    texte = annulation.journal(bilan)
+    if texte and a.journal != "-":
+        dossier = Path(a.journal)
+        dossier.mkdir(parents=True, exist_ok=True)
+        chemin = dossier / f"{datetime.now().astimezone():%Y-%m-%d_%H%M%S}_annuler-envoi.tsv"
+        chemin.write_text("id\tnom\tchangement\n" + texte, encoding="utf-8")
+        print(f"Journal : {chemin}")
+    if a.appliquer and (bilan["remises"] or bilan["corbeille"]):
+        print(f"Pour partager : python -m omnipotent envoyer \"Annule l'envoi {bilan['envoi']['version'][:10]}\" "
+              f"--auteur {a.auteur}")
+    return 0
 
 
 def _pastille(a) -> int:
