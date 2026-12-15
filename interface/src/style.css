@@ -112,8 +112,16 @@ table.liste tr:hover td { background: var(--panneau); cursor: pointer; }
 table.copies tr:hover td { cursor: default; }
 table.copies td { vertical-align: middle; }
 table.copies td.nom-copie, table.copies td.actions-copie, table.copies td.date-copie { white-space: nowrap; }
-table.copies td.nom-copie input { width: 240px; }
-table.copies td.raison-copie { min-width: 200px; }
+table.copies td.nom-copie input { width: 260px; }
+table.copies { table-layout: fixed; }
+/* la page des copies prend toute la largeur : chaque ligne tient sur une hauteur, la raison comprise */
+main:has(table.copies) { max-width: 1700px; }
+table.copies col.c-nom { width: 500px; } table.copies col.c-date { width: 175px; }
+table.copies col.c-fiches { width: 70px; } table.copies col.c-taille { width: 60px; }
+table.copies col.c-actions { width: 440px; }
+table.copies td.nom-copie { overflow: hidden; text-overflow: ellipsis; }
+table.copies td, table.copies th { height: 44px; }
+table.copies .question-copie { display: inline-block; width: 200px; }
 table.copies td.nom-copie > * { vertical-align: middle; }
 /* « Nommer », « Renommer », « Retirer le nom » : un retour visuel au survol (Kothor, 15/12) */
 table.copies button.lien { border-radius: 6px; padding: 3px 6px; }

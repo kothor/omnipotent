@@ -11,6 +11,14 @@
   let titreEdite = $state("");
   let titreNouvelle = $state("");  // nom de la prochaine copie faite à la main (facultatif)
   let occupe = $state(false);     // une demande (nommer, supprimer) attend la réponse
+  let confirmerPret = $state(false);  // « Oui » cliquable seulement un instant après la question (pas de double clic)
+
+  $effect(() => {
+    confirmerPret = false;
+    if (!confirmer) return;
+    const minuterie = setTimeout(() => (confirmerPret = true), 600);
+    return () => clearTimeout(minuterie);
+  });
 
   async function charger() {
     try { info = await api.copies(); erreur = info.erreur || ""; } catch (e) { erreur = e.message; }
@@ -115,7 +123,10 @@
 
 {#if info}
   {#if info.copies.length}
+    <!-- largeurs fixes : nommer, confirmer… ne décalent jamais le reste de la page -->
     <table class="liste copies">
+      <colgroup><col class="c-nom" /><col class="c-date" /><col class="c-fiches" /><col class="c-taille" />
+        <col class="c-raison" /><col class="c-actions" /></colgroup>
       <thead><tr><th>Nom</th><th>Date</th><th>Fiches</th><th>Taille</th><th>Raison</th><th></th></tr></thead>
       <tbody>
         {#each info.copies as c (c.nom)}
@@ -143,14 +154,16 @@
             <td>{taille(c.taille)}</td>
             <td class="raison-copie">{c.raison}</td>
             <td class="actions-copie">
+              <!-- la question prend la place des deux boutons (sous la souris : du texte, pas un bouton) ;
+                   « Annuler » vient ensuite, « Oui » tout au bout, et « Oui » n'est cliquable qu'après un instant -->
               {#if confirmer?.nom === c.nom && confirmer.quoi === "restaurer"}
-                <span class="erreur">Remplacer toute la base ?</span>
-                <button class="principal" onclick={() => restaurer(c.nom)}>Oui, restaurer</button>
+                <span class="erreur question-copie">Remplacer toute la base ?</span>
                 <button onclick={() => (confirmer = null)}>Annuler</button>
+                <button class="principal" onclick={() => restaurer(c.nom)} disabled={!confirmerPret}>Oui, restaurer</button>
               {:else if confirmer?.nom === c.nom && confirmer.quoi === "supprimer"}
-                <span class="erreur">Supprimer définitivement ?</span>
-                <button class="danger" onclick={() => supprimer(c)}>Oui, supprimer</button>
+                <span class="erreur question-copie">Supprimer définitivement ?</span>
                 <button onclick={() => (confirmer = null)}>Annuler</button>
+                <button class="danger" onclick={() => supprimer(c)} disabled={!confirmerPret}>Oui, supprimer</button>
               {:else}
                 <button onclick={() => (confirmer = { nom: c.nom, quoi: "restaurer" })} disabled={bloque || info.temoins}
                         title={info.temoins ? "Pas de restauration dans une version d'essai" : ""}>Restaurer</button>

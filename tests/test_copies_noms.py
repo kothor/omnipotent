@@ -198,3 +198,16 @@ def test_le_lanceur_donne_les_temoins_a_une_version_d_essai():
     assert "copies.preparer_temoins(RACINE / copies.TEMOINS" in lanceur and "copies_temoins=temoins" in lanceur
     page = (SRC / "Copies.svelte").read_text(encoding="utf-8")
     assert "copies témoins" in page and "info.temoins" in page
+
+
+def test_page_des_copies_sans_decalage_ni_clic_trop_rapide():
+    page = (SRC / "Copies.svelte").read_text(encoding="utf-8")
+    style = (SRC / "style.css").read_text(encoding="utf-8")
+    # colonnes de largeur fixe : nommer ou confirmer ne décale rien
+    assert "<colgroup>" in page and "table.copies { table-layout: fixed; }" in style
+    # la question prend la place des boutons, « Annuler » vient avant « Oui », et « Oui » attend un instant
+    for oui in ("Oui, supprimer", "Oui, restaurer"):
+        bloc = page[:page.index(oui)].rsplit("question-copie", 1)[1]
+        assert "Annuler" in bloc
+    assert page.count("disabled={!confirmerPret}") == 2 and "setTimeout(() => (confirmerPret = true)" in page
+    assert ".question-copie { display: inline-block; width:" in style
