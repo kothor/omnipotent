@@ -107,3 +107,11 @@ def test_choix_des_modeles_dans_la_barre_de_gauche():
     assert "Fiches tirées parmi" in app and "omnipotent:au-hasard-modeles" in app
     assert "{#each arbre.ordinaires as t (t.code)}" in app[app.index("choix-hasard"):]  # les modèles de la barre
     assert "api.auHasard(univers.choix, hasardValide.join(" in app
+
+
+def test_tout_cocher_et_tout_decocher():
+    """« Tout décocher » disparaît quand rien n'est coché, « Tout cocher » quand tout est coché (Kothor, 15/12)."""
+    app = (SRC / "App.svelte").read_text(encoding="utf-8")
+    assert "{#if hasardValide.length}<button class=\"lien\" onclick={() => majHasard([])}>Tout décocher" in app
+    i = app.index("{#if hasardValide.length < arbre.ordinaires.length}")
+    assert "majHasard(arbre.ordinaires.map((t) => t.code))}>Tout cocher</button>{/if}" in app[i:i + 200]

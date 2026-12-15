@@ -222,7 +222,9 @@
             {t.libelle ?? t.code}</label>
         {/each}
         <p class="discret">{hasardValide.length ? "" : "Rien de coché : tous les modèles."}
-          {#if hasardValide.length}<button class="lien" onclick={() => majHasard([])}>Tout décocher</button>{/if}</p>
+          {#if hasardValide.length}<button class="lien" onclick={() => majHasard([])}>Tout décocher</button>{/if}
+          {#if hasardValide.length < arbre.ordinaires.length}<button class="lien"
+            onclick={() => majHasard(arbre.ordinaires.map((t) => t.code))}>Tout cocher</button>{/if}</p>
       </div>
     {/if}
     <nav>
