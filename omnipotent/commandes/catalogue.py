@@ -28,7 +28,8 @@ def ajouter_commandes(sous) -> None:
                    help="rôle : « debut » = lien vers l'événement qui commence la fiche et la date "
                         "(naissance, début d'un événement prolongé), « fin » = celui qui la termine, « lieu »… ; "
                         "« precedent » = la cible précède la fiche (Hérite de, Scission de), « interlude » = la cible "
-                        "l'interrompt : la frise en tire la lignée ; sur un type existant : change son rôle "
+                        "l'interrompt : la frise en tire la lignée ; « periode » = l'une des deux est une période de l'autre "
+                        "(bande de fond de la frise) ; sur un type existant : change son rôle "
                         "(« aucun » : le retire)")
     c.add_argument("--auteur", default="Claude")
     c = ajouter("nouveau-champ", "créer un champ d'un modèle (catalogue)")
