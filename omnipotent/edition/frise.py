@@ -7,8 +7,10 @@ Tout est calculé à partir des liens, rien n'est recopié ni codé en dur :
   interrompt la fiche : la Terreur, les Cent-Jours). Pour un État, ce sont ses régimes successifs, ses
   branches et ses interludes ; une fiche sans ces liens est seule sur sa ligne (un personnage : sa vie).
   Les rôles se posent dans le catalogue : ``type-lien CODE --role precedent``.
-- **les durées** : les fiches de l'arbre d'Histoire liées à la fiche ouverte qui ont un début et une fin
-  (guerres, périodes…) ; pour un événement, toutes les fiches datées qu'il touche (factions, personnes…) ;
+- **les périodes** : les fiches reliées à la lignée par un type de lien de rôle « periode » (« Périodes »
+  d'une faction) : bandes de fond ;
+- **les durées** : les fiches de l'arbre d'Histoire liées à la lignée qui ont un début et une fin (guerres,
+  crises…), rangées sur une ligne par modèle ; pour un événement, toutes les fiches datées qu'il touche ;
 - **les événements** : celles qui n'ont qu'une date, et les événements qui ouvrent ou ferment chaque fiche
   de la lignée (changements de régime).
 
@@ -23,12 +25,10 @@ from omnipotent import formes
 from omnipotent.edition.commun import nom_principal, type_de
 from omnipotent.edition.lecture import _date_champ, _date_effective, _date_parts
 
-# rôles des types de lien qui forment la lignée (colonne type_relation.role_temps)
-PRECEDENT, INTERLUDE = "precedent", "interlude"
+# rôles des types de lien qui forment la lignée, et celui des périodes (colonne type_relation.role_temps)
+PRECEDENT, INTERLUDE, PERIODE = "precedent", "interlude", "periode"
 LIGNEE_PLAFOND = 150      # fiches de la lignée au plus (la plus grande, dans la vraie base : 113)
-EVENEMENTS_PLAFOND = 400  # événements et durées au plus
-VOIES_PLAFOND = 4         # lignes de durées au plus (le reste est compté, pas dessiné)
-DUREE_LISIBLE = 0.02      # part de l'axe sous laquelle une durée est montrée comme un trait
+EVENEMENTS_PLAFOND = 5000  # fiches liées lues au plus (garde-fou de vitesse ; la France entière : ~700)
 
 
 def annee(texte: str | None) -> float | None:
@@ -80,23 +80,16 @@ def _lignee(cx: sqlite3.Connection, o: str) -> tuple[list[str], set[str]]:
     return ordre, interludes
 
 
-def _ranger(elements: list[dict], plafond: int | None = None) -> int:
-    """Range des intervalles sur des lignes (« voie ») sans chevauchement, le premier qui commence d'abord ;
-    renvoie le nombre de ceux qui n'ont pas trouvé de place sous le plafond (voie None)."""
+def _ranger(elements: list[dict]) -> None:
+    """Range des intervalles sur des lignes (« voie ») sans chevauchement, le premier qui commence d'abord."""
     fins: list[float] = []
-    perdus = 0
     for e in sorted(elements, key=lambda e: (e["a0"], -(e["a1"] - e["a0"]))):
         voie = next((i for i, f in enumerate(fins) if f <= e["a0"]), None)
         if voie is None:
-            if plafond is not None and len(fins) >= plafond:
-                e["voie"] = None
-                perdus += 1
-                continue
             fins.append(0.0)
             voie = len(fins) - 1
         fins[voie] = max(e["a1"], e["a0"] + 1e-6)
         e["voie"] = voie
-    return perdus
 
 
 def frise(cx: sqlite3.Connection, o: str) -> dict:
@@ -120,20 +113,22 @@ def frise(cx: sqlite3.Connection, o: str) -> dict:
                       not b.get("en_cours"), "a0": a0, "a1": max(a1 if a1 is not None else maintenant, a0),
                       "interlude": x in interludes, "ouverte": x == o})
     dans_lignee = set(ids)
-    # les fiches datées liées à la fiche ouverte (dans un sens ou dans l'autre) : durées et événements
+    # les fiches datées liées à la lignée (dans un sens ou dans l'autre) : périodes, durées et événements.
+    # Pour un événement : tout ce qu'il touche (factions, personnes…) ; pour le reste : ce qui lui est arrivé
+    # (les fiches de l'arbre d'Histoire).
     datees = formes.types_dates(cx)
-    marques = ",".join("?" * len(datees))
-    durees: list[dict] = []
-    # pour un événement : tout ce qu'il touche (factions, personnes, autres événements) ; pour le reste : ce qui
-    # lui est arrivé (les fiches de l'arbre d'Histoire)
     est_evenement = cx.execute("SELECT type_id FROM objet WHERE id=?", (o,)).fetchone()[0] in datees
-    filtre = "" if est_evenement else f"AND x.type_id IN ({marques})"
+    marques_l = ",".join("?" * len(ids))
+    filtre = "" if est_evenement or not datees else f"AND x.type_id IN ({','.join('?' * len(datees))})"
     lies = cx.execute(
-        "SELECT DISTINCT x.id FROM relation r JOIN objet x ON x.id = CASE WHEN r.source_id = ? THEN r.cible_id "
-        "ELSE r.source_id END WHERE (r.source_id = ? OR r.cible_id = ?) AND x.supprime_le IS NULL "
-        f"{filtre} LIMIT {EVENEMENTS_PLAFOND}", (o, o, o, *([] if est_evenement else datees))).fetchall() \
-        if datees else []
-    for (x,) in lies:
+        f"SELECT x.id, max(t.role_temps = ?) FROM relation r JOIN type_relation t ON t.id = r.type_relation_id "
+        f"JOIN objet x ON x.id = CASE WHEN r.source_id IN ({marques_l}) THEN r.cible_id ELSE r.source_id END "
+        f"WHERE (r.source_id IN ({marques_l}) OR r.cible_id IN ({marques_l})) AND x.supprime_le IS NULL {filtre} "
+        f"GROUP BY x.id LIMIT {EVENEMENTS_PLAFOND}",
+        (PERIODE, *ids, *ids, *ids, *([] if est_evenement else datees))).fetchall()
+    durees: list[dict] = []
+    periodes: list[dict] = []
+    for x, est_periode in lies:
         if x in dans_lignee or x in evenements:
             continue
         b = _bornes(cx, x)
@@ -141,19 +136,28 @@ def frise(cx: sqlite3.Connection, o: str) -> dict:
         if a0 is None:
             continue
         lie = {"id": x, "nom": nom_principal(cx, x), "type": type_de(cx, x), "debut": b["debut"], "fin": b["fin"]}
-        if a1 is not None and a1 > a0:
+        if est_periode:  # reliée par un lien de rôle « periode » : une bande de fond
+            periodes.append({**lie, "a0": a0, "a1": a1 if a1 is not None and a1 > a0 else maintenant})
+        elif a1 is not None and a1 > a0:
             durees.append({**lie, "a0": a0, "a1": a1})
         else:
             evenements[x] = {**lie, "date": b["debut"], "a": a0, "passage": False}
     _ranger(blocs)
+    _ranger(periodes)
+    for t in {d["type"] for d in durees}:  # une ligne (ou plusieurs) par modèle
+        _ranger([d for d in durees if d["type"] == t])
+    durees.sort(key=lambda d: (d["type"], d["voie"], d["a0"]))
     evs = sorted(evenements.values(), key=lambda e: e["a"])
-    # l'axe : de la première à la dernière date. Un premier bloc très long (« ancien régime » depuis 481)
-    # n'écrase pas le reste : on n'en montre que le bout, il est marqué comme coupé.
+    # l'axe : de la première à la dernière date (« etendue », pour dézoomer). La vue de départ (« axe ») ne
+    # laisse pas un premier bloc très long (« ancien régime » depuis 481) écraser le reste : elle n'en montre
+    # que le bout, marqué comme coupé (on le voit en entier en dézoomant).
     points = [b["a0"] for b in blocs] + [b["a1"] for b in blocs] + [d["a0"] for d in durees] + \
         [d["a1"] for d in durees] + [e["a"] for e in evs]
-    axe = None
+    axe = etendue = None
     if points:
         lo, hi = min(points), max(points)
+        marge = max((hi - lo) * 0.01, 0.5)
+        etendue = {"de": lo - marge, "a": hi + marge}
         if len(blocs) > 1:
             premier = min(blocs, key=lambda b: b["a0"])
             reste = [p for p in points if p >= premier["a1"]]
@@ -164,12 +168,5 @@ def frise(cx: sqlite3.Connection, o: str) -> dict:
                     premier["coupe"] = True
         marge = max((hi - lo) * 0.01, 0.5)
         axe = {"de": lo - marge, "a": hi + marge}
-        # une durée trop courte pour se lire à cette échelle (moins de 2 % de l'axe) devient un trait
-        court = (axe["a"] - axe["de"]) * DUREE_LISIBLE
-        for d in [d for d in durees if d["a1"] - d["a0"] < court]:
-            durees.remove(d)
-            evs.append({**{k: d[k] for k in ("id", "nom", "type")}, "date": d["debut"], "a": d["a0"], "passage": False})
-        evs.sort(key=lambda e: e["a"])
-    perdus = _ranger(durees, VOIES_PLAFOND)
-    return {"id": o, "nom": nom_principal(cx, o), "blocs": blocs, "durees": [d for d in durees if d["voie"] is not None],
-            "durees_cachees": perdus, "evenements": evs, "axe": axe}
+    return {"id": o, "nom": nom_principal(cx, o), "blocs": blocs, "durees": durees, "periodes": periodes,
+            "evenements": evs, "axe": axe, "etendue": etendue}

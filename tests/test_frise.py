@@ -139,3 +139,103 @@ def test_frise_en_bas_de_l_interface():
     assert "frise: (id) =>" in (SRC / "api.js").read_text(encoding="utf-8")
     frise = (SRC / "Frise.svelte").read_text(encoding="utf-8")
     assert "api.frise(" in frise and 'aller("objet"' in frise
+
+
+def test_periodes_en_bandes_de_fond_par_un_role_de_lien(cx):
+    """Les fiches reliées à la lignée par un lien de rôle « periode » sont des bandes de fond, pas des durées."""
+    p = _pays(cx)
+    e = ed.Edition(cx, "Claude")
+    e.creer_type_relation("Essai:Période de", "Période de (essai)", "Périodes (essai)", role="periode")
+    e.creer_type_relation("Essai:Concerne", "Concerne (essai)", "Concernée par (essai)")
+    periode = e.creer("Événement", "Période d'essai (1815–1848)", champs={"début": "1815", "fin": "1848"},
+                      classements=REEL)
+    e.lier(periode, "Essai:Période de", p["royaume"])  # liée à un AUTRE régime de la lignée
+    e.lier(p["guerre"], "Essai:Concerne", p["empire"])
+    f = ed.frise(cx, p["republique"])
+    assert [x["nom"] for x in f["periodes"]] == ["Période d'essai (1815–1848)"]
+    assert "Période d'essai (1815–1848)" not in {d["nom"] for d in f["durees"]}
+    # ce qui est lié aux autres régimes de la lignée est aussi sur la frise
+    assert "Guerre d'essai" in {d["nom"] for d in f["durees"]}
+
+
+def test_lignes_par_modele_et_etendue_pour_dezoomer(cx):
+    e = ed.Edition(cx, "Claude")
+    e.creer_type_relation("Lignée:Hérite de", "Hérite de (essai)", "Héritage (essai)", role="precedent")
+    e.creer_type_relation("Essai:Concerne", "Concerne (essai)", "Concernée par (essai)")
+    ancien = _regime(e, "Ancien régime d'essai", "481", "1789")
+    suivant = _regime(e, "Suivant d'essai", "1789", "1850")
+    e.lier(suivant, "Lignée:Hérite de", ancien)
+    # deux durées qui se chevauchent, de deux modèles différents : chacune sur la 1re ligne de son modèle
+    for modele, nom in (("Événement prolongé", "Crise d'essai"), ("Événement ponctuel", "Guerre longue d'essai")):
+        x = e.creer(modele, nom, champs={"début": "1800", "fin": "1810"}, classements=REEL)
+        e.lier(x, "Essai:Concerne", suivant)
+    f = ed.frise(cx, suivant)
+    assert {(d["type"], d["voie"]) for d in f["durees"]} == {("Événement prolongé", 0), ("Événement ponctuel", 0)}
+    # la vue de départ coupe le très long premier régime ; « etendue » va jusqu'au bout (pour dézoomer)
+    assert f["etendue"]["de"] < 481 and f["axe"]["de"] > 1700
+
+
+def test_zoom_deplacement_et_curseur_dans_l_interface():
+    frise = (SRC / "Frise.svelte").read_text(encoding="utf-8")
+    # molette (avec ou sans Ctrl) : zoom, sans laisser le navigateur défiler ni zoomer la page
+    assert 'addEventListener("wheel", zoomer, { passive: false })' in frise and "e.preventDefault()" in frise
+    assert "onpointerdown={appuyer}" in frise and "onpointermove={bouger}" in frise  # glisser
+    assert 'class="frise-mini"' in frise and 'class="frise-fenetre"' in frise        # mini-frise
+    assert 'class="frise-curseur"' in frise and 'class="frise-bulle"' in frise       # trait vertical
+    assert 'class="frise-bande"' in frise                                            # périodes en fond
+    assert "{#each groupes as g (g.type)}" in frise                                  # une ligne par modèle
+
+
+def test_hauteur_reglable_en_glissant_le_bord_du_haut():
+    frise = (SRC / "Frise.svelte").read_text(encoding="utf-8")
+    style = (SRC / "style.css").read_text(encoding="utf-8")
+    assert 'class="frise-bord"' in frise and "onpointermove={bougerBord}" in frise
+    assert "omnipotent:frise-hauteur" in frise  # gardée d'une fois sur l'autre
+    assert "ondblclick={bordParDefaut}" in frise
+    assert ".frise-bord {" in style and "ns-resize" in style
+
+
+def test_hauteur_limitee_a_la_moitie_de_l_ecran_et_bouton_masquer():
+    frise = (SRC / "Frise.svelte").read_text(encoding="utf-8")
+    style = (SRC / "style.css").read_text(encoding="utf-8")
+    assert "HAUTEUR_MAX = 0.5" in frise
+    dock = style[style.index(".frise-dock {"):]
+    assert "max-height: 50vh" in dock[: dock.index("}")]
+    assert 'class="frise-masquer"' in frise and "omnipotent:frise-masquee" in frise  # choix gardé
+    assert ".frise-masquer {" in style and "margin-left: auto" in style  # en haut à droite
+
+
+def test_dates_en_haut_et_en_bas_et_molette_maj_ctrl():
+    frise = (SRC / "Frise.svelte").read_text(encoding="utf-8")
+    assert frise.count('class="frise-voie frise-axe') == 2  # dates en haut et en bas
+    style = (SRC / "style.css").read_text(encoding="utf-8")
+    for ligne in (".frise-axe-haut {", ".frise-axe-bas {"):  # toujours visibles quand on fait défiler la frise
+        assert ligne in style and "position: sticky" in style[style.index(ligne):].split("}")[0]
+    zoom = frise[frise.index("function zoomer(e)"):]
+    zoom = zoom[: zoom.index("\n  }\n")]
+    assert "e.ctrlKey" in zoom and "dock.scrollTop" in zoom  # Ctrl + molette : haut / bas
+    assert "e.shiftKey" in zoom  # Maj + molette : gauche / droite
+
+
+def test_mini_frise_fixe_molette_et_calendrier_choisi():
+    frise = (SRC / "Frise.svelte").read_text(encoding="utf-8")
+    style = (SRC / "style.css").read_text(encoding="utf-8")
+    app = (SRC / "App.svelte").read_text(encoding="utf-8")
+    cal = (SRC / "calendriers.js").read_text(encoding="utf-8")
+    mini = style[style.index(".frise-mini-ligne {"):]
+    assert "position: sticky" in mini[: mini.index("}")]  # la mini-frise reste en haut quand on descend
+    assert 'addEventListener("wheel", defilerMini' in frise  # molette sur la mini-frise : gauche / droite
+    assert "export function reperesDansLeCalendrierActif" in cal and "reperesDansLeCalendrierActif(" in frise
+    assert "{#key `${version}|${calendrier.choix}`}<Frise" in app  # redessinée quand on change de calendrier
+
+
+def test_le_haut_de_la_frise_ne_se_decale_pas_en_defilant():
+    # chaque ligne fixe se colle exactement là où elle est déjà : pas de marge entre elles, pas de « -6px »
+    style = (SRC / "style.css").read_text(encoding="utf-8")
+    frise = style[style.index(".frise-dock {"): style.index(".frise-mini span")]
+    collees = [r for r in frise.split("}") if "position: sticky" in r]
+    assert len(collees) >= 5 and not any("top: -" in r or "bottom: -" in r for r in collees)
+    tete = frise[frise.index(".frise-tete {"):]
+    assert "top: 0" in tete[: tete.index("}")] and "margin-bottom" not in tete[: tete.index("}")]
+    mini = frise[frise.index(".frise-mini-ligne {"):]
+    assert "top: var(--frise-tete);" in mini[: mini.index("}")]

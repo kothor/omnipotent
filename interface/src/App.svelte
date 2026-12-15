@@ -399,7 +399,7 @@
         {#key version}<Accueil auteur={etat?.auteur} synchro={etat?.synchro} />{/key}
       {/if}
     </main>
-    {#if ficheFrise && etat?.base_presente && !attente}{#key version}<Frise id={ficheFrise} />{/key}{/if}
+    {#if ficheFrise && etat?.base_presente && !attente}{#key `${version}|${calendrier.choix}`}<Frise id={ficheFrise} />{/key}{/if}
   </div>
 </div>
 {/if}
