@@ -122,6 +122,8 @@ def main(argv: list[str] | None = None) -> int:
     pas.add_argument("pastille", nargs="?", help="« 🟣 », « #c0392b », « #c0392b ☭ » ; vide (\"\") : celle par défaut")
     cop = sous.add_parser("copie", help="faire une copie de sauvegarde datée des données (dossier omnipotent-copies)")
     cop.add_argument("--raison", default="à la demande")
+    cop.add_argument("--nom", default="", help="nom de la copie, à part de sa date : une copie nommée est gardée "
+                                                "(le ménage ne l'efface jamais ; 10 au plus)")
     lis = sous.add_parser("copies", help="lister les copies de sauvegarde datées")
     res = sous.add_parser("restaurer-copie", help="remettre les données dans l'état d'une copie de sauvegarde, "
                                                   "ou annuler un envoi (--annuler-envoi, aussi depuis le cloud)")
@@ -258,7 +260,7 @@ def _copies(a) -> int:
     dossier = Path(a.dossier) if a.dossier else copies.dossier_par_defaut(a.donnees)
     try:
         if a.commande == "copie":
-            c = copies.faire_copie(a.donnees, a.base, dossier, a.raison)
+            c = copies.faire_copie(a.donnees, a.base, dossier, a.raison, titre=a.nom)
             effacees = copies.nettoyer(dossier)
             print(f"Copie faite : {dossier / c['nom']} ({c['fiches']} fiches, {_taille(c['taille'])})"
                   + (f" ; {len(effacees)} ancienne(s) effacée(s)" if effacees else ""))
@@ -266,7 +268,7 @@ def _copies(a) -> int:
             liste = copies.lister(dossier)
             for c in liste:
                 print(f"{c['nom']}  {c['fiches'] if c['fiches'] is not None else '?'} fiches  {_taille(c['taille'])}"
-                      f"  {c['raison']}")
+                      f"  {c['raison']}" + (f"  « {c['titre']} » (gardée)" if c["titre"] else ""))
             print(f"{len(liste)} copie(s) dans {dossier}")
         else:
             r = copies.restaurer(a.donnees, a.base, dossier, a.nom)
@@ -442,9 +444,15 @@ def _interface(a) -> int:
     mise_a_jour = MiseAJour(RACINE, relance, version=version_code()) if normale else None
     # une version d'essai (essais/pr-N dans le dossier du code) lit aussi les images des vraies données
     lecture = [] if info_essai() is None else [RACINE.parent.parent.parent / "omnipotent-donnees" / "fichiers"]
+    # … et montre des copies témoins (sans les fiches) des vraies copies, qui ne sont que lues
+    temoins = None
+    if info_essai() is not None:
+        from omnipotent import copies
+        temoins = copies.preparer_temoins(RACINE / copies.TEMOINS, RACINE.parent.parent.parent / copies.DOSSIER)
     app = creer_app(a.base, donnees, a.auteur, recuperer_au_demarrage=a.recuperer, arreter=arreter,
                     sauvegarde_auto=a.sauvegarde_auto * 60 or None, poste=_poste(a), essais=essais,
-                    fichiers_lecture=lecture, copie_quotidienne=True, mise_a_jour=mise_a_jour)
+                    fichiers_lecture=lecture, copie_quotidienne=True, mise_a_jour=mise_a_jour,
+                    copies_temoins=temoins)
     serveur = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=a.port, log_level="warning",
                                             log_config=None))
     print(f"Interface sur {url} (bouton « Quitter » ou Ctrl+C pour arrêter)")

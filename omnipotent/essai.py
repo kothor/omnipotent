@@ -25,6 +25,7 @@ import tomllib
 import urllib.error
 import urllib.request
 import zipfile
+from datetime import datetime
 from pathlib import Path
 
 from omnipotent.processus import CREATE_NO_WINDOW, lancer
@@ -72,8 +73,22 @@ def depot_github(url: str) -> tuple[str, str] | None:
     return (m.group(1), m.group(2)) if m else None
 
 
+_JETONS: dict[str, tuple[float, str | None]] = {}
+DUREE_JETON = 120  # secondes : un essai demande le jeton plusieurs fois, git n'est appelé qu'une fois
+
+
 def jeton(code: Path) -> str | None:
-    """Le mot de passe (jeton) que git utilise pour github.com, sans rien demander à l'écran."""
+    """Le mot de passe (jeton) que git utilise pour github.com, sans rien demander à l'écran. Gardé deux minutes :
+    sous Windows, chaque demande lance le gestionnaire d'identifiants de git (lent)."""
+    cle = str(Path(code).resolve())
+    if cle in _JETONS and time.monotonic() - _JETONS[cle][0] < DUREE_JETON:
+        return _JETONS[cle][1]
+    valeur = _jeton(code)
+    _JETONS[cle] = (time.monotonic(), valeur)
+    return valeur
+
+
+def _jeton(code: Path) -> str | None:
     try:
         sortie = _git(code, "credential", "fill", entree="protocol=https\nhost=github.com\n\n", timeout=20)
     except (ErreurEssai, OSError, subprocess.TimeoutExpired):
@@ -384,6 +399,28 @@ def copier_base(source: Path, cible: Path, historique: int | None = None, comple
         dst.close()
 
 
+def _annexes(base: Path) -> list[Path]:
+    return [base.with_name(base.name + "-wal"), base.with_name(base.name + "-shm")]
+
+
+def _wal_non_vide(base: Path) -> bool:
+    """Des changements restés dans le journal (-wal) : la base a été modifiée (ou l'essai a été coupé net)."""
+    wal = _annexes(base)[0]
+    return wal.exists() and wal.stat().st_size > 0
+
+
+def _deplacer(source: Path, cible: Path) -> None:
+    """Déplace un fichier (instantané sur le même disque) ; sous Windows, il peut rester verrouillé un instant."""
+    for i in range(10):
+        try:
+            source.replace(cible)
+            return
+        except PermissionError:
+            if i == 9:
+                raise
+            time.sleep(0.5)
+
+
 def _python_de(venv: Path) -> Path:
     if sys.platform == "win32":
         return venv / "Scripts" / ("pythonw.exe" if (venv / "Scripts" / "pythonw.exe").exists() else "python.exe")
@@ -416,6 +453,10 @@ class Essais:
         self.etat: dict = {"statut": "aucun"}  # aucun | preparation | lance | erreur
         self.durees: list[tuple[str, float]] = []  # (étape, secondes) de la dernière préparation
         self._etape_en_cours: tuple[str, float] | None = None
+        # copie de la base gardée d'un essai à l'autre (tant que l'essai n'y a rien changé), avec sa date
+        self.gardee = self.dossier / "base-gardee.db"
+        self._infos_gardee = self.dossier / "base-gardee.json"
+        self._copie_en_avance: threading.Thread | None = None
 
     @property
     def url(self) -> str:
@@ -424,14 +465,103 @@ class Essais:
     def lister(self) -> dict:
         return prs_ouvertes(self.code, self.api)
 
-    def lancer(self, numero: int, titre: str = "", copier=None, attente: float = 90) -> bool:
+    # copie gardée ---------------------------------------------------------------------------------
+    def date_gardee(self) -> str | None:
+        """Date (ISO) de la copie gardée, si elle est là et utilisable ; sinon None."""
+        try:
+            infos = json.loads(self._infos_gardee.read_text(encoding="utf-8"))
+            st = self.gardee.stat()
+        except (OSError, ValueError):
+            return None
+        if (st.st_size, st.st_mtime_ns) != (infos.get("taille"), infos.get("modifiee")) or _wal_non_vide(self.gardee):
+            return None
+        return infos.get("copiee_le")
+
+    def _noter_gardee(self, chemin: Path, copiee_le: str) -> None:
+        st = chemin.stat()
+        (chemin.parent / "base-essai.json").write_text(json.dumps(
+            {"copiee_le": copiee_le, "taille": st.st_size, "modifiee": st.st_mtime_ns}), encoding="utf-8")
+
+    def _oublier_gardee(self) -> None:
+        for f in (self.gardee, self._infos_gardee, *_annexes(self.gardee)):
+            f.unlink(missing_ok=True)
+
+    def copier_en_avance(self, copier=None) -> bool:
+        """Dès que la liste des PR s'ouvre : prépare la copie gardée en arrière-plan s'il n'y en a pas, pour que
+        l'essai choisi démarre sans attendre la copie. Renvoie True si une copie a été lancée."""
+        with self.verrou:
+            if self.etat["statut"] in ("preparation", "lance") or self.date_gardee() is not None or (
+                    self._copie_en_avance is not None and self._copie_en_avance.is_alive()):
+                return False
+            self._copie_en_avance = threading.Thread(target=self._copier_gardee, args=(copier or copier_base,),
+                                                     daemon=True)
+            self._copie_en_avance.start()
+        return True
+
+    def _copier_gardee(self, copier) -> None:
+        provisoire = self.dossier / "base-en-copie.db"
+        try:
+            self.dossier.mkdir(parents=True, exist_ok=True)
+            self._oublier_gardee()
+            le = datetime.now().astimezone().isoformat(timespec="seconds")
+            copier(self.base, provisoire)
+            provisoire.replace(self.gardee)
+            st = self.gardee.stat()
+            self._infos_gardee.write_text(json.dumps({"copiee_le": le, "taille": st.st_size,
+                                                      "modifiee": st.st_mtime_ns}), encoding="utf-8")
+        except Exception:  # noqa: BLE001 — l'essai refera la copie lui-même
+            for f in (provisoire, *_annexes(provisoire)):
+                f.unlink(missing_ok=True)
+
+    def _prendre_base(self, cible: Path, copier, rafraichir: bool) -> str:
+        """Met la base de l'essai en place : la copie gardée si elle est utilisable (déplacée, instantané), sinon
+        une copie neuve. Renvoie sa date (ISO)."""
+        if self._copie_en_avance is not None:
+            self._etape("Copie de ta base (commencée à l'ouverture de la liste)")
+            self._copie_en_avance.join()
+            self._copie_en_avance = None
+        le = None if rafraichir else self.date_gardee()
+        if le is not None:
+            self._etape("Reprise de la copie de ta base du dernier essai")
+            _deplacer(self.gardee, cible)
+            self._infos_gardee.unlink(missing_ok=True)
+        else:
+            self._etape("Copie de ta base (tes vraies données ne sont pas touchées)")
+            self._oublier_gardee()
+            le = datetime.now().astimezone().isoformat(timespec="seconds")
+            copier(self.base, cible)
+        self._noter_gardee(cible, le)
+        return le
+
+    def _garder_base(self, dossier: Path) -> None:
+        """À la fermeture : la base de l'essai est gardée pour le prochain, si l'essai n'y a rien changé."""
+        base, infos = dossier / "omnipotent.db", dossier / "base-essai.json"
+        try:
+            i = json.loads(infos.read_text(encoding="utf-8"))
+            st = base.stat()
+        except (OSError, ValueError):
+            return
+        if (st.st_size, st.st_mtime_ns) != (i.get("taille"), i.get("modifiee")) or _wal_non_vide(base):
+            return  # l'essai a écrit dedans : copie neuve au prochain essai
+        try:
+            self._oublier_gardee()
+            _deplacer(base, self.gardee)
+            for f in _annexes(base):
+                f.unlink(missing_ok=True)
+            self._infos_gardee.write_text(json.dumps(i), encoding="utf-8")
+        except OSError:
+            self._oublier_gardee()
+
+    def lancer(self, numero: int, titre: str = "", copier=None, attente: float = 90, rafraichir: bool = False) -> bool:
         """Prépare et lance l'essai en arrière-plan (avancement dans ``etat``). ``copier`` : fonction
-        qui fait la copie de la base (par défaut ``copier_base`` ; l'interface l'appelle hors synchronisation)."""
+        qui fait la copie de la base (par défaut ``copier_base`` ; l'interface l'appelle hors synchronisation).
+        ``rafraichir`` : copie neuve de la base, même si celle du dernier essai est gardée (bouton « Mettre à jour
+        les données »)."""
         with self.verrou:
             if self.etat["statut"] == "preparation":
                 return False
             self.etat = {"statut": "preparation", "numero": numero, "titre": titre, "etape": "Démarrage"}
-        threading.Thread(target=self._preparer, args=(int(numero), titre, copier or copier_base, attente),
+        threading.Thread(target=self._preparer, args=(int(numero), titre, copier or copier_base, attente, rafraichir),
                          daemon=True).start()
         return True
 
@@ -453,7 +583,7 @@ class Essais:
         lignes += [f"  {d:6.1f} s  {texte}" for texte, d in self.durees]
         print("\n".join(lignes), flush=True)
 
-    def _preparer(self, numero: int, titre: str, copier, attente: float) -> None:
+    def _preparer(self, numero: int, titre: str, copier, attente: float, rafraichir: bool = False) -> None:
         self.durees, self._etape_en_cours = [], None
         try:
             self._etape("Arrêt d'un essai précédent")
@@ -498,10 +628,9 @@ class Essais:
                 lancer([str(pip), "-m", "pip", "install", "-q", *dependances(dossier / "pyproject.toml")],
                        check=True, capture_output=True, timeout=600)
                 python = str(_python_de(venv))
-            self._etape("Copie de ta base (tes vraies données ne sont pas touchées)")
-            copier(self.base, dossier / "omnipotent.db")
+            donnees_le = self._prendre_base(dossier / "omnipotent.db", copier, rafraichir)
             self._etape("Lecture de ce qui est à tester (GitHub)")
-            info = {"numero": numero, "titre": titre, "retour": self.url_principale,
+            info = {"numero": numero, "titre": titre, "retour": self.url_principale, "donnees_le": donnees_le,
                     **infos_pr(self.code, numero, self.api),
                     "a_tester": avertissements + a_tester(self.code, numero, self.api)}
             self._etape("Lancement de la version d'essai")
@@ -564,7 +693,11 @@ class Essais:
             self.processus = None
         if self.dossier.exists():
             for d in self.dossier.iterdir():
-                _effacer(d) if d.is_dir() else d.unlink(missing_ok=True)
+                if d.is_dir():
+                    self._garder_base(d)  # copie de la base gardée pour le prochain essai, si inchangée
+                    _effacer(d)
+                elif d not in (self.gardee, self._infos_gardee) and not d.name.startswith("base-en-copie"):
+                    d.unlink(missing_ok=True)  # (une copie en avance en cours n'est pas touchée)
         try:
             for ref in _git(self.code, "for-each-ref", "--format=%(refname)", "refs/omnipotent-essai/").split():
                 _git(self.code, "update-ref", "-d", ref)

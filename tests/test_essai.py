@@ -212,6 +212,7 @@ def test_essai_sur_une_copie_puis_fermeture(depots, tmp_path, monkeypatch):
         assert (dossier / "omnipotent" / "nouveau.py").exists()  # le code de la PR, pas celui de main
         assert not (depots / "omnipotent" / "nouveau.py").exists()  # le code normal n'a pas bougé
         e = http(essais.url + "api/etat")
+        assert e["essai"].pop("donnees_le")  # date de la copie de la base (bandeau)
         assert e["essai"] == {"numero": 7, "titre": "Titre de la PR", "retour": "http://127.0.0.1:8765/",
                               **es.infos_pr(depots, 7, faux_github),  # lien vers GitHub et consigne de test
                               "a_tester": es.a_tester(depots, 7, faux_github)}  # affiché dans le bandeau
@@ -311,7 +312,10 @@ class FauxEssais:
     def lister(self):
         return {"prs": [{"numero": 3, "titre": "x"}], "complet": True, "remarque": ""}
 
-    def lancer(self, numero, titre="", copier=None):
+    def copier_en_avance(self, copier=None):
+        pass
+
+    def lancer(self, numero, titre="", copier=None, rafraichir=False):
         self.lances.append((numero, titre, copier))
         return True
 

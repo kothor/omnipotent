@@ -201,9 +201,17 @@ def attendre(client) -> dict:
     raise AssertionError("synchronisation sans fin")
 
 
-def test_synchroniser_prend_la_nouvelle_version_quand_rien_ne_gene(depots, appli):
+def test_synchroniser_a_la_main_annonce_seulement_puis_bouton_mettre_a_jour(depots, appli):
+    """Jamais de mise à jour toute seule, même par « Synchroniser » à la main sans rien qui gêne (Kothor, 15/12) :
+    l'encadré et son bouton « Mettre à jour » apparaissent systématiquement."""
     fusionner_pr(depots.dev, 117, "Recharger l'appli", {"omnipotent/coeur.py": "VERSION = 2\n"})
+    avant = tete(depots.pc)
     assert appli.client.post("/api/synchro", json={"mettre_a_jour": True}).json() == {"lance": True}
+    etat = attendre(appli.client)
+    assert "mise_a_jour" not in etat["travail"]["resultat"]
+    assert etat["mise_a_jour"]["disponible"] is True and etat["mise_a_jour"]["risques"] == []
+    assert tete(depots.pc) == avant and appli.lanceur.lancees == []
+    assert appli.client.post("/api/mise-a-jour", json={}).json() == {"lance": True}  # le bouton
     etat = attendre(appli.client)
     assert etat["travail"]["resultat"]["mise_a_jour"]["code"] == "relance"
     assert len(appli.lanceur.lancees) == 1 and tete(depots.pc) == tete(depots.github, "main")
@@ -274,8 +282,8 @@ def test_interface_annonce_avertit_confirme_et_recharge():
     assert "Nouvelle version d'omnipotent disponible" in app and "⬆ Mettre à jour" in app
     assert "Mettre à jour maintenant pose problème" in app and "Mettre à jour quand même ?" in app
     assert "Nouvelle version d'omnipotent : redémarrage…" in app and "location.reload()" in app
-    assert "api.synchroniser(!editions.length)" in app  # « Synchroniser » à la main prend aussi le nouveau code
+    assert "api.synchroniser()" in app and "api.synchroniser(!" not in app  # jamais de mise à jour sans le bouton
     api_js = (SRC / "api.js").read_text(encoding="utf-8")
-    assert '"/api/mise-a-jour"' in api_js and "mettre_a_jour: mettreAJour" in api_js
+    assert '"/api/mise-a-jour"' in api_js and "mettre_a_jour" not in api_js
     for ecran in ("Fiche.svelte", "Nouveau.svelte", "Modele.svelte"):  # modifications en cours : avertissement
         assert "signalerEdition(" in (SRC / ecran).read_text(encoding="utf-8"), ecran
