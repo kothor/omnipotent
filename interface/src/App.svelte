@@ -155,12 +155,26 @@
   // « Page aléatoire » : une fiche du monde tirée au hasard (dans l'univers choisi, s'il y en a un), parmi les
   // modèles cochés (gardés dans le navigateur ; rien de coché : tous)
   const CLE_HASARD = "omnipotent:au-hasard-modeles";
-  let hasard = $state(JSON.parse(localStorage.getItem(CLE_HASARD) || "[]"));
+  const memorise = localStorage.getItem(CLE_HASARD);
+  let hasard = $state(memorise ? JSON.parse(memorise) : null);  // null : jamais choisi = tout coché
+  $effect(() => { if (hasard === null && arbre.ordinaires.length) hasard = arbre.ordinaires.map((t) => t.code); });
   let choixHasard = $state(false);
-  let hasardValide = $derived(hasard.filter((c) => arbre.ordinaires.some((t) => t.code === c)));  // modèle disparu : oublié
+  let hasardValide = $derived((hasard ?? []).filter((c) => arbre.ordinaires.some((t) => t.code === c)));  // modèle disparu : oublié
   function majHasard(codes) { hasard = codes; localStorage.setItem(CLE_HASARD, JSON.stringify(codes)); }
-  const basculerHasard = (code) => majHasard(hasard.includes(code) ? hasard.filter((c) => c !== code) : [...hasard, code]);
+  const basculerHasard = (code) =>
+    majHasard(hasardValide.includes(code) ? hasardValide.filter((c) => c !== code) : [...hasardValide, code]);
+  // la molette sur la partie fixe (logo, bouton, menu des modèles) fait défiler la liste des modèles en dessous
+  let teteBarre = $state();
+  $effect(() => {
+    const tete = teteBarre;
+    if (!tete) return;
+    const defiler = (e) => { e.preventDefault(); tete.parentElement.scrollBy(0, e.deltaY * (e.deltaMode === 1 ? 16 : 1)); };
+    tete.addEventListener("wheel", defiler, { passive: false });
+    return () => tete.removeEventListener("wheel", defiler);
+  });
   async function pageAleatoire() {
+    // rien de coché : tout se coche d'abord, pour que le tirage sur tous les modèles se voie
+    if (!hasardValide.length) majHasard(arbre.ordinaires.map((t) => t.code));
     try {
       const f = await api.auHasard(univers.choix, hasardValide.join(","));
       if (f) aller("objet", f.id); else synchro.erreur = "Aucune fiche à tirer au hasard.";
@@ -207,19 +221,19 @@
 {#if essais}<Essais onfermer={() => (essais = false)} />{/if}
 <div class="cadre">
   <aside>
-    <div class="tete-barre">
+    <div class="tete-barre" bind:this={teteBarre}>
     <a class="logo" href="#/"><img src="/logo.svg" alt="" />omnipotent</a>
     <div class="au-hasard">
       <button class="tirer" onclick={pageAleatoire}
               title="Ouvrir une fiche tirée au hasard (hors corbeille, brouillons et éléments spéciaux)">🎲 Page aléatoire</button>
-      <button class="choisir" class:actif={hasard.length} onclick={() => (choixHasard = !choixHasard)}
+      <button class="choisir" class:actif={hasardValide.length && hasardValide.length < arbre.ordinaires.length} onclick={() => (choixHasard = !choixHasard)}
               title="Choisir les modèles dont les fiches peuvent sortir">{choixHasard ? "▴" : "▾"}</button>
     </div>
     {#if choixHasard}
       <div class="choix-hasard">
         <p class="discret">Fiches tirées parmi :</p>
         {#each arbre.ordinaires as t (t.code)}
-          <label><input type="checkbox" checked={hasard.includes(t.code)} onchange={() => basculerHasard(t.code)} />
+          <label><input type="checkbox" checked={hasardValide.includes(t.code)} onchange={() => basculerHasard(t.code)} />
             {t.libelle ?? t.code}</label>
         {/each}
         <p class="discret">

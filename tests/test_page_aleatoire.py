@@ -127,7 +127,7 @@ def test_bouton_reste_en_haut_et_sans_texte_gris():
     regle = regle[:regle.index("}")]
     assert "position: sticky" in regle and "top:" in regle
     # le logo et le bouton sont tous deux dans la tête fixe de la barre
-    tete = app[app.index('<div class="tete-barre">'):app.index("<nav>")]
+    tete = app[app.index('<div class="tete-barre"'):app.index("<nav>")]
     assert 'class="logo"' in tete and 'class="au-hasard"' in tete
 
 
@@ -153,6 +153,24 @@ def test_gauche_et_droite_defilent_chacune_pour_elle():
 def test_menu_des_modeles_fixe_aussi():
     """Kothor, 15/12 : le menu des modèles reste lui aussi en haut, même si la barre est descendue."""
     app = (SRC / "App.svelte").read_text(encoding="utf-8")
-    tete = app[app.index('<div class="tete-barre">'):app.index("<nav>")]
+    tete = app[app.index('<div class="tete-barre"'):app.index("<nav>")]
     assert 'class="choix-hasard"' in tete
     assert tete.rstrip().endswith("</div>") and tete.count("<div") == tete.count("</div>")
+
+
+def test_rien_de_coche_tout_se_coche_avant_le_tirage():
+    """Kothor, 15/12 : rien de coché puis clic sur « Page aléatoire » : tout se coche d'abord (un tirage sur
+    tout avec des cases vides était bizarre). Jamais choisi : tout est coché."""
+    app = (SRC / "App.svelte").read_text(encoding="utf-8")
+    tirer = app[app.index("async function pageAleatoire()"):]
+    tirer = tirer[:tirer.index("api.auHasard(")]
+    assert "if (!hasardValide.length) majHasard(arbre.ordinaires.map((t) => t.code));" in tirer
+    assert "hasard = arbre.ordinaires.map((t) => t.code)" in app  # premier lancement : tout coché
+
+
+def test_molette_sur_la_partie_fixe_fait_defiler_les_modeles():
+    """Kothor, 15/12 : la molette sur le logo, le bouton ou le menu des modèles fait défiler la liste des modèles."""
+    app = (SRC / "App.svelte").read_text(encoding="utf-8")
+    assert '<div class="tete-barre" bind:this={teteBarre}>' in app
+    assert 'tete.addEventListener("wheel", defiler, { passive: false })' in app
+    assert "tete.parentElement.scrollBy(0, e.deltaY" in app
