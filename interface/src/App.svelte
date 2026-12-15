@@ -131,6 +131,17 @@
   });
   $effect(() => { if (!modeleFiche) deplie = ""; });
 
+  // les plis de la barre (modèles qui ont des sous-modèles, à toute profondeur ; liste des univers) : boutons
+  // « Tout déplier » / « Tout replier »
+  let plis = $derived.by(() => {
+    const codes = [];
+    const parcourir = (t) => { if (t.enfants.length) { codes.push(t.code); t.enfants.forEach(parcourir); } };
+    [...arbre.ordinaires, ...arbre.speciaux].forEach(parcourir);
+    if (listeUnivers.length) codes.push("*univers");
+    return codes;
+  });
+  function plier(ouvrir) { for (const c of plis) ouverts[c] = ouvrir; }
+
   $effect(() => {
     if (route.page === "chercher" && route.param) api.chercher(route.param, undefined, univers.choix).then((r) => (resultats = r));
   });
@@ -229,6 +240,11 @@
       <button class="choisir" class:actif={hasardValide.length && hasardValide.length < arbre.ordinaires.length} onclick={() => (choixHasard = !choixHasard)}
               title="Choisir les modèles dont les fiches peuvent sortir">{choixHasard ? "▴" : "▾"}</button>
     </div>
+    <!-- tout déplier / tout replier les modèles de la barre (comme « Tout cocher » / « Tout décocher ») -->
+    <p class="plis">
+      {#if plis.some((c) => !ouverts[c])}<button class="lien" onclick={() => plier(true)}>Tout déplier</button>{/if}
+      {#if plis.some((c) => ouverts[c])}<button class="lien" onclick={() => plier(false)}>Tout replier</button>{/if}
+    </p>
     {#if choixHasard}
       <div class="choix-hasard">
         <p class="discret">Fiches tirées parmi :</p>
