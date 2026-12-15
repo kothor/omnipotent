@@ -1,1 +1,0 @@
-- Bonne icône dans l'onglet du navigateur (demandé par Kothor) : l'adresse du logo change quand le logo change, donc le navigateur ne garde plus l'ancien ; « /favicon.ico » donne aussi le logo.
