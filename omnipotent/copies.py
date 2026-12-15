@@ -20,6 +20,11 @@ les catalogues, l'historique et les fichiers joints (images), tels qu'enregistr�
   synchronisation suivante envoie. Une copie de l'état d'avant est faite
   d'abord : une restauration s'annule en restaurant cette copie-là.
 
+Dans une **version d'essai** (« Essayer une PR »), pas de dossier de données : la page des copies travaille
+sur des **copies témoins** (``preparer_temoins``) rangées dans le dossier de l'essai, avec la date, la raison,
+le nombre de fiches et le nom des vraies copies mais sans les fiches. On peut y essayer nommer, supprimer et
+« Faire une copie maintenant » sans jamais toucher les vraies copies ; restaurer y est refusé.
+
 Les changements de la base pas encore envoyés sont enregistrés (commit local) avant la copie, pour qu'elle
 les contienne. Le zip est produit par ``git archive`` à partir de cet enregistrement : la copie est cohérente
 même si une modification arrive pendant qu'elle s'écrit.
@@ -53,6 +58,7 @@ SEMAINES = 4  # en plus, des quotidiennes plus anciennes : la plus récente de c
 NOMMEES = 10  # copies nommées (gardées hors ménage) en même temps, au plus
 LONGUEUR_NOM = 80
 MANIFESTE = "copie.json"
+TEMOINS = "copies-temoins"  # dossier des copies témoins d'une version d'essai
 NOM = re.compile(r"^copie-(\d{4}-\d{2}-\d{2})_(\d{6})\.zip$")
 # ce qu'une restauration remet d'accord avec la copie (les fichiers joints, jamais modifiés une fois écrits,
 # sont seulement complétés ; les marques de présence ne bougent pas)
@@ -117,6 +123,46 @@ def faire_copie(donnees: str | Path, base: str | Path, dossier: str | Path, rais
     return _decrire(cible)
 
 
+def _ecrire_temoin(cible: Path, manifeste: dict) -> None:
+    with zipfile.ZipFile(cible, "w") as z:
+        z.writestr(MANIFESTE, json.dumps({**manifeste, "temoin": True}, ensure_ascii=False, indent=1))
+
+
+def preparer_temoins(temoins: str | Path, vraies: str | Path) -> Path:
+    """Pour une version d'essai : le dossier ``temoins`` reçoit une copie témoin (sans les fiches) de chaque
+    vraie copie de ``vraies``, avec son nom. Les vraies copies ne sont que lues. Déjà préparé : laissé tel quel
+    (ce qu'on a essayé dans la version d'essai reste jusqu'à sa fermeture)."""
+    temoins = Path(temoins)
+    if temoins.is_dir():
+        return temoins
+    partiel = temoins.with_name(temoins.name + ".partiel")
+    partiel.mkdir(parents=True, exist_ok=True)
+    for c in lister(vraies):
+        _ecrire_temoin(partiel / c["nom"], {"le": c["le"], "raison": c["raison"], "fiches": c["fiches"],
+                                            "taille": c["taille"]})
+        if c["titre"]:
+            _fichier_titre(partiel / c["nom"]).write_text(c["titre"], encoding="utf-8")
+    partiel.replace(temoins)
+    return temoins
+
+
+def faire_temoin(dossier: str | Path, raison: str = "à la demande", titre: str = "",
+                 fiches: int | None = None, maintenant: datetime | None = None) -> dict:
+    """Comme ``faire_copie``, dans une version d'essai : une copie témoin (sans les fiches), puis ménage."""
+    dossier = Path(dossier)
+    titre = verifier_titre(dossier, titre) if titre else ""
+    quand = (maintenant or _maintenant()).replace(microsecond=0)
+    dossier.mkdir(parents=True, exist_ok=True)
+    while (dossier / f"copie-{quand:%Y-%m-%d_%H%M%S}.zip").exists():
+        quand += timedelta(seconds=1)
+    cible = dossier / f"copie-{quand:%Y-%m-%d_%H%M%S}.zip"
+    _ecrire_temoin(cible, {"le": quand.isoformat(), "raison": raison, "fiches": fiches})
+    if titre:
+        _fichier_titre(cible).write_text(titre, encoding="utf-8")
+    nettoyer(dossier)
+    return _decrire(cible)
+
+
 def _fichier_titre(copie: Path) -> Path:
     return copie.with_name(copie.name + ".nom")
 
@@ -169,7 +215,10 @@ def _decrire(chemin: Path) -> dict:
         d["le"] = quand.isoformat()
     try:
         with zipfile.ZipFile(chemin) as z:
-            d.update({k: v for k, v in json.loads(z.read(MANIFESTE)).items() if k in ("le", "raison", "fiches")})
+            manifeste = json.loads(z.read(MANIFESTE))
+        d.update({k: v for k, v in manifeste.items() if k in ("le", "raison", "fiches")})
+        if manifeste.get("temoin"):  # copie témoin d'une version d'essai : la taille de la vraie copie
+            d.update(temoin=True, taille=manifeste.get("taille", d["taille"]))
     except (OSError, KeyError, ValueError, zipfile.BadZipFile):
         d["raison"] = d["raison"] or "illisible"
     return d

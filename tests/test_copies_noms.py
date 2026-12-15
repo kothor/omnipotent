@@ -2,6 +2,7 @@
 pendant le chargement de la page (Kothor, 15/12)."""
 
 import json
+import time
 import zipfile
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -142,3 +143,58 @@ def poste_simple(tmp_path):
     importer(ouvrir(tmp_path / "pc.db"), Export(ICI / "echantillon"))
     envoyer(tmp_path / "pc", tmp_path / "pc.db", "Import initial")
     return tmp_path
+
+
+# version d'essai : copies témoins (sans les fiches), les vraies ne sont que lues -----------------------------
+
+def _empreinte(dossier: Path) -> dict:
+    return {f.name: (f.stat().st_size, f.read_bytes()) for f in dossier.iterdir()}
+
+
+def test_copies_temoins_d_une_version_d_essai(tmp_path):
+    vraies = tmp_path / "omnipotent-copies"
+    n1 = fausse(vraies, DEBUT)
+    n2 = fausse(vraies, DEBUT + timedelta(hours=1), "à la demande")
+    copies.nommer(vraies, n1, "Juste après l'import")
+    avant = _empreinte(vraies)
+    temoins = copies.preparer_temoins(tmp_path / "essai" / copies.TEMOINS, vraies)
+    liste = copies.lister(temoins)
+    assert [c["nom"] for c in liste] == [n2, n1] and liste[1]["titre"] == "Juste après l'import"
+    assert all(c["temoin"] for c in liste) and liste[0]["taille"] == copies.lister(vraies)[0]["taille"]
+    with zipfile.ZipFile(temoins / n1) as z:
+        assert z.namelist() == [copies.MANIFESTE]  # sans les fiches
+    # on essaie : nommer, supprimer, faire une copie ; les vraies copies ne bougent pas
+    copies.nommer(temoins, n2, "essai")
+    copies.supprimer(temoins, n1)
+    c = copies.faire_temoin(temoins, titre="Nouvelle", fiches=42)
+    assert c["titre"] == "Nouvelle" and c["fiches"] == 42 and c["temoin"]
+    assert _empreinte(vraies) == avant
+    # relancé : ce qu'on a essayé reste
+    assert copies.preparer_temoins(temoins, vraies) == temoins and not (temoins / n1).exists()
+
+
+def test_page_des_copies_dans_une_version_d_essai(tmp_path):
+    vraies = tmp_path / "vraies"
+    n1 = fausse(vraies, DEBUT)
+    temoins = copies.preparer_temoins(tmp_path / copies.TEMOINS, vraies)
+    client = TestClient(creer_app(tmp_path / "essai.db", copies_temoins=temoins))
+    info = client.get("/api/copies").json()
+    assert info["temoins"] is True and [c["nom"] for c in info["copies"]] == [n1]
+    assert client.post("/api/copies/nommer", json={"nom": n1, "titre": "Test"}).json()["titre"] == "Test"
+    r = client.post("/api/copies/restaurer", json={"nom": n1})
+    assert r.status_code == 400 and "version d'essai" in r.json()["detail"]
+    assert client.post("/api/copies", json={"titre": "Faite en essai"}).json() == {"lance": True}
+    for _ in range(100):
+        info = client.get("/api/copies").json()
+        if not info["en_cours"]:
+            break
+        time.sleep(0.05)
+    assert not info["erreur"] and info["copies"][0]["titre"] == "Faite en essai"
+    assert [c["nom"] for c in copies.lister(vraies)] == [n1] and not copies.lister(vraies)[0]["titre"]
+
+
+def test_le_lanceur_donne_les_temoins_a_une_version_d_essai():
+    lanceur = (ICI.parent / "omnipotent" / "__main__.py").read_text(encoding="utf-8")
+    assert "copies.preparer_temoins(RACINE / copies.TEMOINS" in lanceur and "copies_temoins=temoins" in lanceur
+    page = (SRC / "Copies.svelte").read_text(encoding="utf-8")
+    assert "copies témoins" in page and "info.temoins" in page

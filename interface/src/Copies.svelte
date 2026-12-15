@@ -96,6 +96,11 @@
   ne l'efface jamais ({maxNommees} copies nommées au plus).
   {#if info?.dossier}<br />Dossier : <code>{info.dossier}</code>{/if}
 </p>
+{#if info?.temoins}
+  <p class="info">Version d'essai : ce sont des <strong>copies témoins</strong> de tes vraies copies (mêmes dates et
+    noms, sans les fiches). Nommer, supprimer et faire de nouvelles copies s'essaient ici sans toucher tes vraies
+    copies ; « Restaurer » n'est pas possible.</p>
+{/if}
 <p class="copie-nouvelle">
   <input type="text" placeholder="Nom (facultatif), ex. Avant le grand ménage" bind:value={titreNouvelle}
          maxlength={info?.garder?.longueur_nom ?? 80} disabled={bloque}
@@ -146,7 +151,8 @@
                 <button class="danger" onclick={() => supprimer(c)}>Oui, supprimer</button>
                 <button onclick={() => (confirmer = null)}>Annuler</button>
               {:else}
-                <button onclick={() => (confirmer = { nom: c.nom, quoi: "restaurer" })} disabled={bloque}>Restaurer</button>
+                <button onclick={() => (confirmer = { nom: c.nom, quoi: "restaurer" })} disabled={bloque || info.temoins}
+                        title={info.temoins ? "Pas de restauration dans une version d'essai" : ""}>Restaurer</button>
                 <button class="x" onclick={() => (confirmer = { nom: c.nom, quoi: "supprimer" })} disabled={bloque}
                         title="Supprimer cette copie (une confirmation est demandée)">🗑 Supprimer</button>
               {/if}

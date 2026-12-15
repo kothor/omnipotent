@@ -7,6 +7,7 @@ la machine elle-même (127.0.0.1) : rien n'est exposé au réseau.
 
 import hashlib
 import shutil
+import sqlite3
 import threading
 import time
 import traceback
@@ -267,7 +268,7 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
               recuperer_au_demarrage: bool = False, arreter=None, sauvegarde_auto: float | None = None,
               poste: str | None = None, surveillance: float = 120, essais: Essais | None = None,
               fichiers_lecture: list[Path] = (), dossier_copies: str | Path | None = None,
-              copie_quotidienne: bool = False) -> FastAPI:
+              copie_quotidienne: bool = False, copies_temoins: str | Path | None = None) -> FastAPI:
     """``recuperer_au_demarrage`` : lance la récupération dès l'ouverture (l'interface affiche l'avancement).
     ``arreter`` : fonction qui arrête le serveur (bouton « Quitter »).
     ``sauvegarde_auto`` : toutes les N secondes, synchronise s'il y a des changements pas encore envoyés.
@@ -277,7 +278,9 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
     ``fichiers_lecture`` : autres dossiers où lire les fichiers joints (une version d'essai lit ceux des
     vraies données, sans jamais y écrire).
     ``dossier_copies`` : où ranger les copies de sauvegarde datées (par défaut ``omnipotent-copies``, à côté
-    des données) ; ``copie_quotidienne`` : en faire une par jour, après la récupération de l'ouverture."""
+    des données) ; ``copie_quotidienne`` : en faire une par jour, après la récupération de l'ouverture.
+    ``copies_temoins`` (version d'essai) : dossier de copies témoins, sans les fiches (voir ``copies``), pour
+    essayer la page des copies sans toucher les vraies."""
     base = Path(base)
     # fichiers joints (images…) : avec les données, pour qu'ils voyagent avec la synchronisation
     dossier_fichiers = (Path(donnees) if donnees is not None else base.parent) / fichiers.DOSSIER
@@ -360,7 +363,9 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
         """Copie en arrière-plan de l'interface : le verrou n'est tenu que pour enregistrer les changements."""
         app.state.copie = {**app.state.copie, "en_cours": True, "erreur": ""}
         try:
-            if quotidienne:
+            if copies_temoins is not None:
+                c = copies.faire_temoin(copies_temoins, raison, titre, fiches=_nombre_de_fiches())
+            elif quotidienne:
                 c = copies.copie_du_jour(donnees, base, dossier_copies, auteur, verrou=travail.ecriture)
             else:
                 c = copies.faire_copie(donnees, base, dossier_copies, raison, auteur, verrou=travail.ecriture,
@@ -375,6 +380,16 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
             return None
         finally:
             app.state.copie["en_cours"] = False
+
+    def _nombre_de_fiches() -> int | None:
+        try:
+            cx = ouvrir(base)
+            try:
+                return cx.execute("SELECT count(*) FROM objet").fetchone()[0]
+            finally:
+                cx.close()
+        except sqlite3.Error:
+            return None
 
     def copier_chaque_jour():
         time.sleep(1)
@@ -718,6 +733,8 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
 
     # copies de sauvegarde ------------------------------------------------------------------------
     def dossier_copies_():
+        if copies_temoins is not None:
+            return copies_temoins
         if donnees is None:
             raise HTTPException(400, "pas de copies de sauvegarde ici (version d'essai, ou pas de dossier de données)")
         return dossier_copies
@@ -726,6 +743,7 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
     def lister_copies():
         dossier = dossier_copies_()
         return {"dossier": str(Path(dossier).resolve()), "copies": copies.lister(dossier), **app.state.copie,
+                "temoins": copies_temoins is not None,
                 "garder": {"par_sorte": copies.PAR_SORTE, "semaines": copies.SEMAINES, "nommees": copies.NOMMEES,
                            "longueur_nom": copies.LONGUEUR_NOM}}
 
@@ -770,6 +788,9 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
     @app.post("/api/copies/restaurer")
     def restaurer_copie(d: DemandeRestauration):
         dossier = dossier_copies_()
+        if copies_temoins is not None:
+            raise HTTPException(400, "pas de restauration dans une version d'essai : ce sont des copies témoins, "
+                                     "sans les fiches")
         if app.state.copie["en_cours"]:
             raise HTTPException(400, "une copie est en cours : attendre qu'elle se termine")
         if not copies.NOM.match(d.nom) or not (Path(dossier) / d.nom).is_file():
