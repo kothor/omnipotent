@@ -1,8 +1,8 @@
 <script>
   // Page d'une valeur (mode « Valeurs »), mise en page comme un modèle. Une liste de tags se règle ici : ses choix
   // (tags pris un par un, jamais deux qui ne vont pas ensemble : grisés dans la recherche, avec la raison), combien
-  // une fiche en choisit (au moins / au plus) ; rien n'est écrit avant « Enregistrer ». En lecture, déduits : la
-  // présence des autres tags (d'après les choix) et la présence dans les modèles (réglée sur la page de chaque modèle).
+  // une fiche en choisit (au moins / au plus) ; rien n'est écrit avant « Enregistrer ». En lecture, un seul jeu de blocs
+  // « Présence » : les autres tags (déduits des choix) et les modèles (réglés sur la page de chaque modèle).
   import { api } from "./api.js";
   import BlocsRegles from "./BlocsRegles.svelte";
   import Recherche from "./Recherche.svelte";
@@ -18,8 +18,8 @@
   let axes = $state({});       // id de l'axe → libellé
   const n = (x) => x.toLocaleString("fr");
   const lienTag = (id) => "#/tag/" + encodeURIComponent(id);
-  const AIDES = { obligatoire: "Chaque fiche du modèle doit l'avoir.", facultatif: "Une fiche du modèle peut l'avoir.",
-                  interdit: "Aucune fiche du modèle ne doit l'avoir." };
+  const AIDES = { obligatoire: "Toujours avec cette valeur.", facultatif: "Peut aller avec cette valeur.",
+                  interdit: "Jamais avec cette valeur." };
 
   function charger(x) {
     v = x;
@@ -108,21 +108,23 @@
       <button class="principal" disabled={!changements.length || envoi} onclick={enregistrer}>Enregistrer</button>
       <button disabled={!changements.length || envoi} onclick={annuler}>Annuler</button>
     </div>
-    <!-- déduite des choix enregistrés : un tag que tous les choix exigent, ou excluent ; sinon, selon le choix -->
-    <BlocsRegles titre="Présence des autres tags (déduite des choix)" entetes={["Pourquoi"]}
-      vide="Aucun : les choix n'exigent ni n'excluent d'autre tag."
-      aides={{ obligatoire: "Une fiche qui fait un choix a aussi ce tag.", facultatif: "Dépend du choix fait.",
-               interdit: "Une fiche qui fait un choix n'a jamais ce tag." }}
-      lignes={v.liste.presence.map((p) => ({ cle: p.id, libelle: p.libelle, href: lienTag(p.id), regle: p.regle,
-        nature: "tag", colonnes: [p.raison] }))} />
   {:else}
     <p class="discret">{n(v.fiches)} fiche{v.fiches > 1 ? "s" : ""} ont cette valeur</p>
   {/if}
-  <BlocsRegles titre="Présence dans les modèles" entetes={["Nom dans ce modèle", "Au plus", "Fiches qui l'ont"]}
+  <!-- un seul jeu de blocs « Présence » (Kothor, 16/12 : pareil partout) : les autres tags (déduits des choix, pour
+       une liste) et les modèles (réglés sur la page de chaque modèle), leur nature sur chaque ligne -->
+  <BlocsRegles titre="Présence" entetes={["D'où ça vient", "Au plus", "Fiches qui l'ont"]}
     aides={AIDES} vide="Aucun."
-    lignes={v.modeles.map((m) => ({ cle: m.type, libelle: m.type, href: "#/modele/" + encodeURIComponent(m.type),
-      regle: m.regle, verrouillee: m.verrouillee, nature: "modèle",
-      colonnes: [m.libelle_champ, m.maximum ?? "∞", `${n(m.fiches_qui_ont)} / ${n(m.fiches)}`] }))} />
-  <p class="discret">En lecture : la présence dans un modèle se règle sur la page du modèle.</p>
+    lignes={[
+      ...(v.liste?.presence ?? []).map((p) => ({ cle: p.id, libelle: p.libelle, href: lienTag(p.id), regle: p.regle,
+        nature: "tag", colonnes: [p.raison, "", ""] })),
+      ...v.modeles.map((m) => ({ cle: "modele:" + m.type, libelle: m.type, href: "#/modele/" + encodeURIComponent(m.type),
+        regle: m.regle, verrouillee: m.verrouillee, nature: "modèle",
+        colonnes: [m.libelle_champ !== v.libelle ? `réglée sur le modèle, nommée « ${m.libelle_champ} »` : "réglée sur le modèle",
+          m.maximum ?? "∞", `${n(m.fiches_qui_ont)} / ${n(m.fiches)}`] })),
+    ]} />
+  <p class="discret">En lecture : la présence dans un modèle se règle sur la page du modèle{#if v.liste}{" ; "}celle des
+    autres tags se déduit des choix (obligatoire : tous les choix l'exigent ; interdit : tous l'excluent ; sinon
+    selon le choix){/if}.</p>
 {:else}<p class="discret">Chargement…</p>{/if}
 </section>

@@ -129,3 +129,5 @@ def test_interface_modeles_en_lecture_et_liste():
     assert "reglerListe" in valeur and "Présence" in valeur and "Ajouter un tag à la liste" in valeur
     assert "Se règle sur la page du modèle" in tag and "Ajouter un tag…" in tag
     assert "Nouvelle liste de tags" in barre
+    # un seul jeu de blocs « Présence » : autres tags et modèles mélangés, comme sur la page d'un tag (Kothor, 16/12)
+    assert valeur.count("<BlocsRegles") == 1 and 'titre="Présence"' in valeur and 'titre="Présence"' in tag

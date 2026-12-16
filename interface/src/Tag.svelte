@@ -107,7 +107,7 @@
     <p class="discret">Tag parent : ses règles se posent sur chacun des tags dessous.</p>
   {:else}
     <!-- un seul jeu de blocs (Kothor, 16/12) : les autres tags et les modèles ensemble, leur nature sur chaque ligne -->
-    <BlocsRegles titre="Présence avec ce tag" entetes={["D'où vient la règle"]} {lignes} {deplacer} {retirer}
+    <BlocsRegles titre="Présence" entetes={["D'où vient la règle"]} {lignes} {deplacer} {retirer}
       aides={{ obligatoire: "Toujours avec ce tag.", facultatif: "Peut aller avec ce tag.",
                interdit: "Jamais avec ce tag." }} />
     <div class="ajout-tag">
