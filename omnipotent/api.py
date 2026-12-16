@@ -539,7 +539,7 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
         return ed.historique(c, ed.resoudre(c, ref))
 
     @app.get("/api/derniers-changements")
-    def derniers_changements(limite: int = 30, auteur: str | None = None):
+    def derniers_changements(limite: int = 100, auteur: str | None = None):
         return ed.derniers_changements(cx(), min(max(limite, 1), 500), auteur or None)
 
     @app.post("/api/apercus")

@@ -1,6 +1,7 @@
 """Page d'accueil (demandé par Kothor) : « Derniers changements » (fiches changées récemment, et par qui : Kothor
 sur le PC ou Claude depuis le cloud) et « Fiches ouvertes récemment »."""
 
+import inspect
 from pathlib import Path
 
 import pytest
@@ -100,3 +101,44 @@ def test_l_interface_affiche_l_accueil():
     assert "localStorage" in recentes
     css = (SRC / "style.css").read_text(encoding="utf-8").split("Page d'accueil", 1)[1]
     assert ".accueil" in css and "var(--accent)" in css and "#" not in css.replace(".", "")  # aucune couleur en dur
+
+
+def _plans_sur_l_historique(cx, appel) -> list[tuple[str, str]]:
+    """Les requêtes sur l'historique faites par ``appel``, avec le plan que SQLite choisit pour chacune."""
+    requetes: list[str] = []
+    cx.set_trace_callback(requetes.append)
+    try:
+        appel()
+    finally:
+        cx.set_trace_callback(None)
+    plans = []
+    for sql in requetes:
+        if "FROM historique" in sql and "WHERE id=" not in sql:
+            plan = " / ".join(r[3] for r in cx.execute("EXPLAIN QUERY PLAN " + sql))
+            plans.append((sql, plan))
+    return plans
+
+
+@pytest.mark.parametrize("auteur", [None, "Kothor"])
+def test_ne_relit_pas_tout_l_historique(cx, auteur):
+    """Kothor (16/12) : la page était lente. L'historique garde la fiche entière avant/après chaque changement
+    (des centaines de Mo) : l'accueil doit le lire du plus récent au plus ancien et s'arrêter tôt, sans tout relire
+    pour le trier (« TEMP B-TREE ») ni passer par l'index des fiches (historique_ligne)."""
+    ed.Edition(cx, "Kothor").modifier(PANIPO, ajout_note="Sur le PC.")
+    plans = _plans_sur_l_historique(cx, lambda: ed.derniers_changements(cx, auteur=auteur))
+    assert len(plans) == 2  # les changements, puis la liste des auteurs
+    for sql, plan in plans:
+        assert "TEMP B-TREE" not in plan and "historique_ligne" not in plan, (sql, plan)
+    assert "COVERING INDEX historique_auteur" in plans[1][1]  # les auteurs : sans lire les photos des fiches
+
+
+def test_index_des_auteurs_dans_la_base(cx):
+    index = {n for (n,) in cx.execute("SELECT name FROM sqlite_master WHERE type='index' AND tbl_name='historique'")}
+    assert "historique_auteur" in index
+
+
+def test_cent_derniers_changements_par_page():
+    """Kothor (16/12) : l'accueil montre les 100 derniers changements (puis « Voir plus »)."""
+    accueil = (SRC / "Accueil.svelte").read_text(encoding="utf-8")
+    assert "const PAS = 100;" in accueil
+    assert inspect.signature(ed.derniers_changements).parameters["limite"].default == 100
