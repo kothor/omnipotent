@@ -30,9 +30,9 @@
     return res;
   });
   const nAttente = $derived(Object.keys(attente).length);
-  // le sens se voit dès l'ajout (avant « Enregistrer ») : ↔ si l'autre tag entraîne déjà celui-ci
+  // à l'ajout, on ne précise le sens que s'il y a déjà un lien (l'autre tag entraîne celui-ci : ↔) (Kothor, 16/12)
   const sensDe = (double) => (double ? "↔ dans les deux sens" : "→ sens unique");
-  const sens = (e) => sensDe(e.double) + (e.enAttente ? " · à enregistrer" : "");
+  const sens = (e) => (e.enAttente ? (e.double ? "↔ dans les deux sens · à enregistrer" : "ajouté, à enregistrer") : sensDe(e.double));
 
   function retirer(cle) {
     const a = { ...attente };
@@ -67,7 +67,7 @@
     return tousTags.filter((x) => x.id !== id && x.libelle.toLocaleLowerCase("fr").includes(q)).slice(0, 12)
       .map((x) => deja.has(x.id)
         ? { cle: x.id, nom: x.libelle, quoi: "tag · déjà entraîné", raison: "Déjà entraîné par ce tag" }
-        : { cle: x.id, nom: x.libelle, quoi: "tag · " + sensDe(retour.has(x.id)) });
+        : { cle: x.id, nom: x.libelle, quoi: retour.has(x.id) ? `tag · entraîne déjà « ${t.libelle} » (↔ dans les deux sens)` : "tag" });
   }
 </script>
 
