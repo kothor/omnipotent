@@ -1,1 +1,0 @@
-- Page d'un modèle sans les anciennes lignes par axe (demandé par Kothor) : Champ, Sorte… ne sont plus des lignes de propriétés, leurs termes sont des tags. Univers et un axe rendu obligatoire restent.
