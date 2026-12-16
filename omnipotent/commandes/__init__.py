@@ -20,7 +20,7 @@ DOMAINES = (lecture, fiches, liens, catalogue)
 COMMANDES_EDITION = set().union(*(d.COMMANDES for d in DOMAINES))
 COMMANDES_MASSE = en_masse.COMMANDES
 MODIFIENT = {"creer", "modifier", "citation", "lier", "delier", "supprimer", "restaurer", "pastille", "calendrier",
-             "joindre", "detacher", "type-lien", "nouveau-champ", "retyper", "terme", "ligne"}
+             "joindre", "detacher", "type-lien", "nouveau-champ", "retyper", "terme", "ligne", "valeur"}
 
 __all__ = ["COMMANDES_EDITION", "COMMANDES_MASSE", "MODIFIENT", "ajouter_commandes", "executer_edition",
            "executer_masse", "filtre_de"]

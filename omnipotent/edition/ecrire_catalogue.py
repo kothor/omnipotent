@@ -109,10 +109,13 @@ class EcrireCatalogue:
             if self.cx.execute(f"SELECT 1 FROM champ WHERE code = ? COLLATE NOCASE AND type_id IN "
                                f"({','.join('?' * len(famille))})", (code_, *famille)).fetchone():
                 raise ErreurEdition(f"le champ « {code_} » existe déjà pour ce modèle (ou un modèle parent ou enfant)")
+            self._valeur_existante(code_, nature)  # même code qu'une valeur partagée : même type
+            general = self.cx.execute("SELECT libelle FROM valeur_def WHERE code = ?", (code_,)).fetchone()
+            libelle_ = libelle or (general and general[0])
             type_code_ = self.cx.execute("SELECT code FROM type WHERE objet_id=?", (tid,)).fetchone()[0]
             cid = f"champ:{type_code_}:{code_}"
             self.cx.execute("INSERT INTO champ (id, type_id, code, libelle, nature) VALUES (?,?,?,?,?)",
-                            (cid, tid, code_, (libelle or code_).strip(), nature))
+                            (cid, tid, code_, (libelle_ or code_).strip(), nature))
             return cid
         return self._transaction(faire)
 
