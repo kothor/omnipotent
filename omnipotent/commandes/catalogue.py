@@ -4,7 +4,9 @@ import json
 from pathlib import Path
 
 from omnipotent import edition as ed
+from omnipotent import familles
 from omnipotent.commandes.communs import JOURNAUX, parseur
+from omnipotent.edition.commun import regroupe
 
 COMMANDES = {'type-lien', 'nouveau-champ', 'terme', 'ligne', 'modele', 'calendrier'}
 
@@ -47,6 +49,9 @@ def ajouter_commandes(sous) -> None:
     c.add_argument("--renommer", metavar="NOUVEAU", help="nouveau libellé (les fiches classées le gardent)")
     c.add_argument("--parent", help="terme du même axe qui le regroupe ; « racine » : à la racine")
     c.add_argument("--definition", help="ce que le terme recouvre (vide : aucune)")
+    c.add_argument("--avec", action="append", default=[], metavar="AXE:TERME=REGLE",
+                   help="un terme est un tag : avec quel autre tag il va dans un modèle (obligatoire : le modèle "
+                        "reçoit aussi l'autre ; interdit : jamais ensemble ; facultatif ; aucune : plus de règle)")
     c.add_argument("--auteur", default="Claude")
     c = ajouter("ligne", "faire d'un univers une ligne temporelle qui part d'une autre à une date")
     c.add_argument("univers", help="univers (terme de l'axe « univers »), ex. « Eternal Crisis »")
@@ -68,7 +73,20 @@ def ajouter_commandes(sous) -> None:
     c.add_argument("--appliquer", action="store_true")
     c.add_argument("--tout", action="store_true", help="montrer aussi les liens jamais utilisés")
     c.add_argument("--nouveau", metavar="NOM", help="créer un modèle (sous TYPE s'il est donné)")
-    c.add_argument("--deplacer", metavar="PARENT", help="ranger le modèle TYPE sous PARENT (« racine » : à la racine)")
+    c.add_argument("--deplacer", metavar="PARENT", help="ranger le modèle TYPE sous PARENT (« racine » : à la racine) ; "
+                   "chez un parent d'une autre famille, avec --famille ; ce qu'il tenait des anciens parents (champs, "
+                   "règles, encart) est gardé")
+    c.add_argument("--tag", action="append", default=[], metavar="AXE:TERME=REGLE",
+                   help="tag du modèle : obligatoire (le modèle et toutes ses fiches l'ont), interdit (aucune fiche "
+                        "ne peut l'avoir), facultatif ; « herite » : reprendre celle du parent ; répétable")
+    c.add_argument("--famille", metavar="FAMILLE",
+                   help="famille du modèle : Événement (une date), Entité (un début et une fin : événements de début "
+                        "et de fin), Article (aucune date) ; seule chose codée en dur d'un modèle ; posée sur un "
+                        "modèle racine (ou avec --nouveau, --deplacer), héritée par ses sous-modèles")
+    c.add_argument("--regroupe", choices=["oui", "non"],
+                   help="oui : le modèle racine ne fait que regrouper (Entité au-dessus de Faction, Personnage…) ; "
+                        "aucune fiche à lui, et ce qu'est une fiche (nom affiché, recherche, liens proposés) suit sa "
+                        "branche")
     c.add_argument("--reprendre-axe", metavar="AXE",
                    help="les termes de l'axe deviennent des sous-modèles de TYPE, et leurs fiches y passent "
                         "(bilan ; --appliquer pour le faire)")
@@ -143,6 +161,14 @@ def executer(a, cx) -> tuple[object, str]:
             raise ed.ErreurEdition("--creer et --renommer : créer directement le terme sous son nom")
         o = e.creer_terme(a.axe, a.terme, a.parent, a.definition, a.nouvel_axe)
         texte = f"Terme créé : {o} (catalogue : à envoyer)"
+    elif a.commande == "terme" and a.avec:
+        if a.renommer is not None or a.parent is not None or a.definition is not None or a.nouvel_axe:
+            raise ed.ErreurEdition("--avec : seul (les autres changements du terme à part)")
+        o = e.regler_tag(f"{a.axe}:{a.terme}", _paires(a.avec, "--avec"))
+        from omnipotent import tags
+        regles = tags.regles_entre(cx).get(o, {})
+        texte = (f"Tag « {tags.nom(cx, o)} » : " + (", ".join(f"{r} avec {tags.nom(cx, b)}" for b, r in sorted(
+            regles.items(), key=lambda x: tags.nom(cx, x[0]))) or "aucune règle") + " (catalogue : à envoyer)")
     elif a.commande == "terme":
         if a.nouvel_axe:
             raise ed.ErreurEdition("--nouvel-axe : seulement avec --creer")
@@ -168,8 +194,11 @@ def _modele(cx, a) -> tuple[object, str]:
         fin = "règles posées." if a.appliquer else "rien n'est posé (relancer avec --appliquer)."
         return sortie, "\n".join(lignes + [f"{len(sortie)} types racines : {fin}"])
     if a.nouveau:
-        o = ed.Edition(cx, a.auteur).creer_modele(a.nouveau, a.type)
-        return {"id": o}, f"Modèle « {a.nouveau} » créé" + (f" sous {a.type}." if a.type else " (racine).")
+        o = ed.Edition(cx, a.auteur).creer_modele(a.nouveau, a.type, famille=a.famille)
+        if a.regroupe:
+            ed.Edition(cx, a.auteur).regler_regroupe(a.nouveau, a.regroupe == "oui")
+        return {"id": o}, (f"Modèle « {a.nouveau} » créé" + (f" sous {a.type}" if a.type else " (racine)")
+                           + f", famille {familles.LIBELLES[familles.famille(cx, o)]}.")
     if a.reprendre_axe:
         if not a.type:
             raise ed.ErreurEdition("préciser le modèle parent (ex. : modele Événement --reprendre-axe sorte)")
@@ -196,7 +225,13 @@ def _modele(cx, a) -> tuple[object, str]:
         raise ed.ErreurEdition("préciser le type (ou --deduire)")
     if a.deplacer:
         parent = None if a.deplacer.casefold() == "racine" else a.deplacer
-        ed.Edition(cx, a.auteur).deplacer_modele(a.type, parent)
+        ed.Edition(cx, a.auteur).deplacer_modele(a.type, parent, famille=a.famille)
+    elif a.famille:
+        ed.Edition(cx, a.auteur).regler_famille(a.type, a.famille)
+    if a.regroupe:
+        ed.Edition(cx, a.auteur).regler_regroupe(a.type, a.regroupe == "oui")
+    if a.tag:
+        ed.Edition(cx, a.auteur).regler_tags_modele(a.type, _paires(a.tag, "--tag"))
     if a.regle:
         regles = {}
         for x in a.regle:
@@ -229,20 +264,41 @@ def _modele(cx, a) -> tuple[object, str]:
         m = modeles.modele(cx, a.type)
     except modeles.ErreurModele as e:
         raise ed.ErreurEdition(str(e)) from None
-    lignes = [f"Modèle de {m['type']}" + (f" (hérite de {m['parent']})" if m["parent"] else "")
+    famille = familles.LIBELLES[familles.famille(cx, modeles._type_id(cx, a.type))]
+    lignes = [f"Modèle de {m['type']}" + (f" (hérite de {m['parent']})" if m["parent"] else "") + f", famille {famille}"
+              + (", ne fait que regrouper" if regroupe(cx, modeles._type_id(cx, a.type)) else "")
               + f" : {m['fiches']} fiches, {m['regles_en_defaut']} règles non respectées ({m['defauts']} défauts)"]
     for x in m["liens"]:
         if not (a.tout or x["fiches"] or x["propre"] or x["regle"] != "facultatif" or x.get("maximum")):
             continue
-        origine = "posée ici" if x["propre"] else f"héritée de {x['herite_de']}" if x["herite_de"] else "par défaut"
+        origine = f"imposée par la famille {x['verrouillee']}, verrouillée" if x.get("verrouillee") else \
+            "posée ici" if x["propre"] else f"héritée de {x['herite_de']}" if x["herite_de"] else "par défaut"
         lignes.append(f"{x['lien']} « {x['libelle']} » : {x['regle']} ({origine})"
                       + (f", au moins {x['minimum']}" if x.get("minimum", 0) > 1 else "")
                       + (f", au plus {x['maximum']}" if x.get("maximum") else "") + f" — {x['fiches']} fiches"
                       + (f", {x['defauts']} EN DÉFAUT" if x["defauts"] else "")
                       + (f" (dont {x['trop']} au-delà de la limite)" if x.get("trop") else "")
                       + (f" (dont {x['trop_peu']} sous le minimum)" if x.get("trop_peu") else ""))
+    from omnipotent import tags
+    tags_ = tags.du_modele(cx, modeles._type_id(cx, a.type))
+    types_ = modeles._types(cx)
+    lignes.append("Tags : " + (", ".join(
+        f"{tags.nom(cx, k)} {r}" + (f" (hérité de {types_[ou]['code']})" if ou and ou != modeles._type_id(cx, a.type)
+                                    else "" if ou else " (exigé par un autre tag)")
+        for k, (r, ou) in sorted(tags_.items(), key=lambda x: tags.nom(cx, x[0]))) or "aucun"))
     enc = m["encart"]
     lignes.append("Encart" + (f" (hérité de {enc['herite_de']})" if enc["herite_de"] else "") + " : "
                   + (", ".join(f"{x['libelle']} [{x['cle']}]" for x in enc["lignes"]) or "vide"))
     return m, "\n".join(lignes)
 
+
+
+def _paires(valeurs: list[str], option: str) -> dict[str, str | None]:
+    """[« axe:terme=regle »…] → {« axe:terme »: regle} (« herite », « aucune » : None)."""
+    res = {}
+    for x in valeurs:
+        if "=" not in x:
+            raise ed.ErreurEdition(f"{option} attend AXE:TERME=REGLE, reçu « {x} »")
+        ref, regle = (y.strip() for y in x.rsplit("=", 1))
+        res[ref] = None if regle.casefold() in ("herite", "hérité", "héritée", "aucune") else regle
+    return res

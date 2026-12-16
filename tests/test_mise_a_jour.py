@@ -266,7 +266,7 @@ def test_le_lanceur_relance_la_meme_interface_sans_navigateur(tmp_path, monkeypa
 
     monkeypatch.setattr(api, "creer_app", creer)
     monkeypatch.setattr(principal, "_serveur_lance", lambda url: None)
-    monkeypatch.setattr(uvicorn.Server, "run", lambda self: None)
+    monkeypatch.setattr(uvicorn.Server, "run", lambda self, sockets=None: None)
     monkeypatch.setattr("webbrowser.open", lambda *a, **k: None)
     args = ["--donnees", str(tmp_path / "d"), "--base", str(tmp_path / "b.db"), "interface", "--port", "8799",
             "--sans-navigateur"]

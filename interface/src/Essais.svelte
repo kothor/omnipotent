@@ -17,11 +17,18 @@
   async function essayer(pr, rafraichir = false) {
     erreur = "";
     try { await api.lancerEssai({ numero: pr.numero, titre: pr.titre, rafraichir }); } catch (e) { erreur = e.message; return; }
+    let perdu = 0;  // omnipotent a redémarré pendant la préparation : il ne la connaît plus
     for (;;) {
       await new Promise((r) => setTimeout(r, 700));
-      try { essai = (await api.etat()).essais; } catch (e) { erreur = e.message; return; }
-      if (essai?.statut === "lance") { location.href = essai.url; return; }
-      if (essai?.statut === "erreur") { erreur = essai.erreur; essai = null; return; }
+      let etat;
+      try { etat = (await api.etat()).essais; } catch (e) { erreur = e.message; essai = null; return; }
+      if (etat?.statut === "lance") { location.href = etat.url; return; }
+      if (etat?.statut === "erreur") { erreur = etat.erreur; essai = null; return; }
+      if (etat?.statut === "preparation") { essai = etat; perdu = 0; continue; }
+      if (++perdu >= 8) {  // l'essai qui tournait déjà a été cherché au redémarrage : il n'y en a pas
+        erreur = "La préparation de l'essai a été interrompue (omnipotent a redémarré entre-temps). Relance l'essai.";
+        essai = null; return;
+      }
     }
   }
 </script>

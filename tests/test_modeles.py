@@ -133,7 +133,10 @@ def test_regles_de_depart_deduites_des_fiches(cx):
     assert cx.execute("SELECT count(*) FROM regle_lien").fetchone()[0] == 0  # rien d'écrit
     ed.Edition(cx, "Claude").deduire_regles(appliquer=True)
     assert modeles.regle(cx, "Région", "Personnages:Espèce") == "interdit"
-    assert all(m["defauts"] == 0 for m in (modeles.modele(cx, t) for t in ("Faction", "Lieu", "Événement")))
+    assert all(m["defauts"] == 0 for m in (modeles.modele(cx, t) for t in ("Faction", "Lieu")))
+    # Événement : seuls restent les écarts aux règles de sa famille (4 événements ont une date de fin)
+    assert [(x["lien"], x["defauts"]) for x in modeles.modele(cx, "Événement")["liens"] if x["defauts"]] == [
+        ("champ:fin", 4)]
     assert "Faction" not in modeles.deduire(cx)  # un type déjà réglé n'est pas touché
 
 
@@ -187,7 +190,7 @@ def test_page_montre_d_abord_les_regles_en_defaut_et_cache_les_liens_inutiles():
 
 def test_page_modele_dans_l_interface():
     app = (SRC / "App.svelte").read_text(encoding="utf-8")
-    assert 'route.page === "modele"' in app and "#/modeles" in app
+    assert 'route.page === "modele" || route.page === "modeles"' in app
     assert "#/modele/" in (SRC / "Liste.svelte").read_text(encoding="utf-8")
     page = (SRC / "Modele.svelte").read_text(encoding="utf-8")
     assert "enregistrerModele" in page and "defautsModele" in page  # les règles attendent « Enregistrer »

@@ -49,13 +49,14 @@ def test_toutes_les_obligatoires_remplies_ou_non(cx):
 
 
 def test_champ_obligatoire_herite(cx):
-    # la règle posée sur Événement (affiché « Histoire ») vaut pour un Événement ponctuel
-    ed.Edition(cx, "Kothor").regler_liens("Événement", {"champ:fin": "obligatoire", "champ:début": "obligatoire"})
-    assert _resume(cx, NAISSANCE) == [
+    # la date, obligatoire pour la famille Événement (posée sur la racine, affichée « Histoire »), vaut pour un
+    # Événement ponctuel ; une règle posée sur Événement aussi
+    ed.Edition(cx, "Kothor").regler_liens("Événement", {"Histoire:Factions (événements)": "obligatoire"})
+    assert [x for x in _resume(cx, NAISSANCE) if x[1] == "champ" or x[2].startswith("Histoire:Factions")] == [
         ("champ:début", "champ", "début", "début", 1, False),
-        ("champ:fin", "champ", "fin", "fin", 0, True),
+        ("Histoire:Factions (événements)", "lien", "Histoire:Factions (événements)", "Factions", 0, True),
     ]
-    o = modeles.obligatoires_fiche(cx, NAISSANCE)[1]
+    o = modeles.obligatoires_fiche(cx, NAISSANCE)[0]
     assert (o["modele"], o["modele_libelle"], o["minimum"]) == ("Événement", "Histoire", 1)
 
 

@@ -18,6 +18,9 @@
   --nature-classement-fond: #dfe5ee; --nature-classement-texte: #24508f;
   --nature-champ-fond: #dde8d6; --nature-champ-texte: #2d6a2d;
   --a-choisir: #b5407a;
+  /* bouton de mode de la barre (Kothor, 16/12) : « Fiches » est un bouton comme « Page aléatoire » ; « Modèles » prend
+     les couleurs de bouton de l'autre thème (beige : charbon ; sombre : beige) */
+  --mode-modeles-fond: #24221f; --mode-modeles-texte: #efe8dc;
   --frise-1: #d9c3a5; --frise-2: #c9a98a; --frise-interlude: #ead9bd; --frise-duree: #d6d9de;
   --frise-bande-1: rgba(122,92,20,.06); --frise-bande-2: rgba(122,92,20,.13);
   font-family: var(--police-texte); font-size: 15px; color: var(--texte);
@@ -37,6 +40,7 @@
     --nature-classement-fond: #24303f; --nature-classement-texte: #a9c4ee;
     --nature-champ-fond: #243524; --nature-champ-texte: #a8d6a2;
     --a-choisir: #e57fb0;
+    --mode-modeles-fond: #e5dccb; --mode-modeles-texte: #201c18;
     --frise-1: #5e4433; --frise-2: #4b3528; --frise-interlude: #6e5a3e; --frise-duree: #343a42;
     --frise-bande-1: rgba(227,194,122,.04); --frise-bande-2: rgba(227,194,122,.10);
   }
@@ -71,6 +75,20 @@ aside .tete-barre { position: sticky; top: -12px; z-index: 2; margin: -12px -12p
   background: var(--panneau); }
 aside .tete-barre .logo { margin-bottom: 8px; }
 aside .au-hasard { display: flex; gap: 4px; }
+/* mode de la barre (Kothor, 15/12) : « Fiches » (un modèle ouvre ses fiches) ou « Modèles » (son réglage) */
+aside .mode-barre { display: block; width: 100%; text-align: left; margin: 0 0 4px; }
+aside .mode-barre.modeles { background: var(--mode-modeles-fond); color: var(--mode-modeles-texte); }
+/* mode « Modèles » : « + » au survol (sous-modèle), glisser un modèle sur un autre pour l'y ranger */
+/* « + » posé par-dessus, à gauche du nombre : il ne prend pas de place (sinon les noms longs passent à la ligne) */
+aside .type { position: relative; }
+aside .type button.plus { position: absolute; right: 34px; border: none; background: var(--panneau); color: var(--accent);
+  padding: 0 4px; visibility: hidden; }
+aside .type:hover button.plus { visibility: visible; }
+aside .type[draggable="true"] { cursor: grab; }
+aside .type.survol { outline: 2px dashed var(--accent); background: var(--accent-clair); border-radius: 4px; }
+aside .racine-modeles button.lien { padding: 0; }
+aside input.nouveau-modele { flex: 1; min-width: 0; }
+aside .avis-modeles { margin: 0 0 6px; font-size: 0.85em; }
 aside .plis { margin: 4px 0 0; font-size: 0.85em; min-height: 1.4em; }
 aside .au-hasard .tirer { flex: 1; text-align: left; }
 aside .au-hasard .choisir.actif { border-color: var(--accent); color: var(--accent); }
@@ -79,13 +97,15 @@ aside .choix-hasard label { display: block; padding: 1px 0; }
 aside .choix-hasard input { accent-color: var(--accent); }
 aside .choix-hasard p { margin: 2px 0; font-size: 0.85em; }
 .type { display: flex; align-items: center; gap: 4px; padding: 2px 0; }
-.type a { flex: 1; color: var(--texte); }
-.type a.actif { color: var(--accent); font-weight: 600; }
+/* un nom ne passe jamais à la ligne (Kothor, 16/12 : « Relation entre factions » décalait la barre au clic) ;
+   le modèle choisi est en faux gras (ombre du texte) : il ne change pas de largeur */
+.type a { flex: 1; min-width: 0; color: var(--texte); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.type a.actif { color: var(--accent); text-shadow: 0.35px 0 0 currentColor, -0.35px 0 0 currentColor; }
 .type.sous { padding-left: 16px; }
 /* fiche ouverte : son modèle surligné dans l'arbre de gauche, ses ascendants marqués */
 .type.modele-fiche { background: var(--accent-clair); box-shadow: inset 3px 0 0 var(--accent); border-radius: 4px; }
-.type.modele-fiche a { color: var(--accent); font-weight: 600; }
-.type.chemin-fiche > a { font-weight: 600; }
+.type.modele-fiche a { color: var(--accent); text-shadow: 0.35px 0 0 currentColor, -0.35px 0 0 currentColor; }
+.type.chemin-fiche > a { text-shadow: 0.35px 0 0 currentColor, -0.35px 0 0 currentColor; }
 .titre-univers { color: var(--texte); }
 .pli { width: 18px; padding: 0; border: none; background: none; color: var(--discret); }
 .principal-zone { min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; overscroll-behavior: contain; }
@@ -174,6 +194,8 @@ h3.discret { font-size: 14px; margin: 14px 0 4px; }
 .progression { max-width: 560px; margin: 60px auto; }
 .progression progress { width: 100%; height: 14px; }
 .arrete { max-width: 560px; margin: 120px auto; text-align: center; }
+/* onglets d'omnipotent en trop (onglets.svelte.js) : bandeau dans l'onglet qui marche */
+.autres-onglets { flex-basis: 100%; margin: 0; padding: 6px 14px; border-left: 3px solid var(--attention); background: var(--attention-clair); color: var(--attention); border-radius: 4px; }
 button.quitter { margin-left: auto; }
 .a-envoyer { color: var(--attention); font-size: 0.9em; }
 .synchro { display: flex; gap: 8px; align-items: center; }
@@ -304,20 +326,6 @@ table.modele .nature { display: inline-block; min-width: 6.5em; font-size: 0.75e
 table.modele .nature.classement { background: var(--nature-classement-fond); color: var(--nature-classement-texte); }
 table.modele .nature.champ { background: var(--nature-champ-fond); color: var(--nature-champ-texte); }
 ul.arbre-modeles { list-style: none; padding: 0; line-height: 1.7; }
-/* écran des modèles : arbre à gauche, modèle choisi à droite */
-.ecran-modeles { display: flex; gap: 24px; align-items: flex-start; }
-.ecran-modeles nav.arbre-modeles { flex: 0 0 300px; position: sticky; top: 0; max-height: calc(100vh - 80px); overflow-y: auto; }
-.ecran-modeles nav.arbre-modeles ul { list-style: none; padding: 0; margin: 8px 0; }
-.ecran-modeles li.noeud { display: flex; align-items: center; gap: 4px; padding: 2px 4px; border-radius: 4px; cursor: grab; }
-.ecran-modeles li.noeud:hover { background: var(--panneau); }
-.ecran-modeles li.noeud.choisi { background: var(--accent-clair); font-weight: 600; }
-.ecran-modeles li.noeud.survol, .ecran-modeles .racine.survol { outline: 2px dashed var(--accent); background: var(--accent-clair); }
-.ecran-modeles .pli { width: 18px; border: none; background: none; padding: 0; cursor: pointer; color: var(--discret); }
-.ecran-modeles button.plus { margin-left: auto; visibility: hidden; border: none; background: none; color: var(--accent); font-size: 1.1em; cursor: pointer; padding: 0 6px; }
-.ecran-modeles li.noeud:hover button.plus { visibility: visible; }
-.ecran-modeles .racine { padding: 6px; border-radius: 4px; color: var(--discret); }
-.ecran-modeles input.nouveau-modele { width: 100%; }
-.ecran-modeles section.detail-modele { flex: 1; min-width: 0; }
 .detail-modele .titre-modele { margin: 0 0 4px; font-size: 1.6em; }
 .detail-modele .chemin { margin: 0; }
 .bloc-regle { margin: 14px 0; padding: 8px 14px 10px; border: 1px solid var(--bord); border-left: 4px solid var(--bord);

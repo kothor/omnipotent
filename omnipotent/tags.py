@@ -1,0 +1,192 @@
+"""Tags : les termes de classement (« sorte:Guerre », « cadre:Histoire »…), sauf les univers, qui restent à part.
+
+Un tag se pose sur une fiche (un classement, comme avant) ou sur un **modèle** :
+
+- **obligatoire** : le modèle, ses sous-modèles et toutes leurs fiches ont le tag, sans rien écrire sur les fiches
+  (la bataille de Waterloo est de l'Histoire parce que son modèle l'est) ;
+- **interdit** : aucune fiche du modèle ne peut l'avoir ;
+- **facultatif** : chaque fiche choisit (c'est le cas sans règle).
+
+Un sous-modèle hérite des tags de ses parents et peut seulement durcir (un tag obligatoire ou interdit chez le
+parent le reste). Un tag dit aussi avec quels autres tags il va dans un modèle : **obligatoire** (le modèle qui le
+reçoit reçoit aussi l'autre), **interdit** (les deux ne vont pas ensemble dans un modèle), **facultatif** (permis,
+dit explicitement). Tables ``tag_modele`` et ``tag_regle`` (migration 0015).
+"""
+
+import sqlite3
+
+from omnipotent.organisation import AXE_UNIVERS
+
+REGLES = ("obligatoire", "facultatif", "interdit")
+
+
+class ErreurTag(ValueError):
+    pass
+
+
+# -- noms -------------------------------------------------------------------------------------------
+def tag_id(cx: sqlite3.Connection, ref: str) -> str:
+    """« axe:terme » (code de l'axe, libellé ou synonyme du terme) → id du terme ; ErreurTag sinon. Les univers ne
+    sont pas des tags."""
+    if ":" not in (ref or ""):
+        raise ErreurTag(f"tag attendu sous la forme axe:terme, reçu « {ref} »")
+    axe, libelle = (x.strip() for x in ref.split(":", 1))
+    if axe.casefold() == AXE_UNIVERS:
+        raise ErreurTag("les univers ne sont pas des tags (ils restent à part)")
+    r = cx.execute(
+        "SELECT t.id FROM terme t JOIN axe a ON a.id = t.axe_id WHERE a.code = ? COLLATE NOCASE AND (t.libelle = ? "
+        "COLLATE NOCASE OR t.id IN (SELECT terme_id FROM synonyme WHERE texte = ? COLLATE NOCASE))",
+        (axe, libelle, libelle)).fetchone()
+    if not r:
+        raise ErreurTag(f"tag inconnu : « {ref} » (liste : « termes {axe} » ; créer : « terme {axe} … --creer »)")
+    return r[0]
+
+
+def nom(cx: sqlite3.Connection, terme_id: str) -> str:
+    """id du terme → « axe:Libellé »."""
+    r = cx.execute("SELECT a.code, t.libelle FROM terme t JOIN axe a ON a.id = t.axe_id WHERE t.id=?",
+                   (terme_id,)).fetchone()
+    return f"{r[0]}:{r[1]}" if r else terme_id
+
+
+# -- règles entre tags ------------------------------------------------------------------------------
+def regles_entre(cx: sqlite3.Connection) -> dict[str, dict[str, str]]:
+    """{tag: {autre tag: règle}}."""
+    res: dict[str, dict[str, str]] = {}
+    for t, autre, regle in cx.execute("SELECT terme_id, autre_id, regle FROM tag_regle"):
+        res.setdefault(t, {})[autre] = regle
+    return res
+
+
+def avec_les_obligatoires(cx: sqlite3.Connection, tags: set[str], regles: dict | None = None) -> set[str]:
+    """Les tags, plus ceux qu'ils rendent obligatoires (de proche en proche)."""
+    regles = regles_entre(cx) if regles is None else regles
+    res, a_voir = set(tags), list(tags)
+    while a_voir:
+        for autre, regle in regles.get(a_voir.pop(), {}).items():
+            if regle == "obligatoire" and autre not in res:
+                res.add(autre)
+                a_voir.append(autre)
+    return res
+
+
+def incompatibles(cx: sqlite3.Connection, tags: set[str], regles: dict | None = None) -> list[tuple[str, str]]:
+    """Paires (a, b) de ces tags qui ne vont pas ensemble (a interdit b)."""
+    regles = regles_entre(cx) if regles is None else regles
+    return sorted((a, b) for a in tags for b, regle in regles.get(a, {}).items() if regle == "interdit" and b in tags)
+
+
+# -- tags des modèles -------------------------------------------------------------------------------
+def _arbre(cx: sqlite3.Connection) -> dict[str, str | None]:
+    return dict(cx.execute("SELECT objet_id, parent_id FROM type").fetchall())
+
+
+def _ascendance(arbre: dict, tid: str) -> list[str]:
+    chaine = []
+    while tid and tid not in chaine and tid in arbre:
+        chaine.append(tid)
+        tid = arbre[tid]
+    return chaine
+
+
+def propres(cx: sqlite3.Connection) -> dict[str, dict[str, str]]:
+    """{modèle: {tag: règle}} : posés sur chaque modèle, sans héritage."""
+    res: dict[str, dict[str, str]] = {}
+    for t, terme, regle in cx.execute("SELECT type_id, terme_id, regle FROM tag_modele"):
+        res.setdefault(t, {})[terme] = regle
+    return res
+
+
+def du_modele(cx: sqlite3.Connection, type_id: str, propres_: dict | None = None,
+              regles: dict | None = None, arbre: dict | None = None) -> dict[str, tuple[str, str | None]]:
+    """{tag: (règle, modèle qui la pose ; None : rendu obligatoire par un autre tag)} qui s'appliquent au modèle :
+    la règle du plus proche modèle de son ascendance, plus les tags que ses tags obligatoires rendent
+    obligatoires."""
+    propres_ = propres(cx) if propres_ is None else propres_
+    arbre = _arbre(cx) if arbre is None else arbre
+    res: dict[str, tuple[str, str | None]] = {}
+    for t in _ascendance(arbre, type_id):
+        for terme, regle in propres_.get(t, {}).items():
+            res.setdefault(terme, (regle, t))
+    obligatoires = {k for k, (r, _) in res.items() if r == "obligatoire"}
+    for k in avec_les_obligatoires(cx, obligatoires, regles) - obligatoires:
+        res[k] = ("obligatoire", None)
+    return res
+
+
+def obligatoires(cx: sqlite3.Connection, type_id: str) -> set[str]:
+    return {k for k, (r, _) in du_modele(cx, type_id).items() if r == "obligatoire"}
+
+
+def modeles_avec(cx: sqlite3.Connection, terme_id: str) -> list[str]:
+    """Les modèles qui ont ce tag obligatoire (posé, hérité ou rendu obligatoire par un autre tag)."""
+    p, regles, arbre = propres(cx), regles_entre(cx), _arbre(cx)
+    if not any(terme_id in d for d in p.values()) and not any(terme_id in d for d in regles.values()):
+        return []
+    return sorted(t for t in arbre if du_modele(cx, t, p, regles, arbre).get(terme_id, ("",))[0] == "obligatoire")
+
+
+def sql_a_le_tag(cx: sqlite3.Connection, alias: str, terme_id: str) -> tuple[str, list]:
+    """Condition SQL « la fiche ``alias`` a ce tag » : classée ainsi, ou son modèle l'a obligatoire."""
+    modeles_ = modeles_avec(cx, terme_id)
+    sql = f"{alias}.id IN (SELECT objet_id FROM classement WHERE terme_id = ?)"
+    if modeles_:
+        sql = f"({sql} OR {alias}.type_id IN ({','.join('?' * len(modeles_))}))"
+    return sql, [terme_id, *modeles_]
+
+
+def ecarts_modele(cx: sqlite3.Connection, type_id: str, propres_: dict | None = None, regles: dict | None = None,
+                  arbre: dict | None = None) -> list[str]:
+    """Ce qui ne va pas dans les tags d'un modèle : deux tags obligatoires qui ne vont pas ensemble, un tag rendu
+    obligatoire mais interdit. Phrases prêtes à afficher ; vide : tout va bien."""
+    regles = regles_entre(cx) if regles is None else regles
+    tags = du_modele(cx, type_id, propres_, regles, arbre)
+    obl = {k for k, (r, _) in tags.items() if r == "obligatoire"}
+    res = [f"« {nom(cx, a)} » ne va pas avec « {nom(cx, b)} »" for a, b in incompatibles(cx, obl, regles)]
+    # un tag interdit par le modèle mais rendu obligatoire par un autre tag
+    for k in avec_les_obligatoires(cx, obl, regles):
+        if tags.get(k, ("",))[0] == "interdit":
+            res.append(f"« {nom(cx, k)} » est interdit mais rendu obligatoire par un autre tag")
+    return res
+
+
+def modeles_en_ecart(cx: sqlite3.Connection) -> dict[str, list[str]]:
+    """{modèle: écarts} pour tous les modèles qui en ont."""
+    p, regles, arbre = propres(cx), regles_entre(cx), _arbre(cx)
+    res = {}
+    for t in arbre:
+        e = ecarts_modele(cx, t, p, regles, arbre)
+        if e:
+            res[t] = e
+    return res
+
+
+# -- fiches -----------------------------------------------------------------------------------------
+def interdit_pour(cx: sqlite3.Connection, objet: str, terme_id: str) -> str | None:
+    """Le modèle qui interdit ce tag à la fiche (code), ou None."""
+    r = cx.execute("SELECT type_id FROM objet WHERE id=?", (objet,)).fetchone()
+    if not r:
+        return None
+    regle, ou = du_modele(cx, r[0]).get(terme_id, ("facultatif", None))
+    if regle != "interdit":
+        return None
+    return cx.execute("SELECT code FROM type WHERE objet_id=?", (ou,)).fetchone()[0]
+
+
+def defauts(cx: sqlite3.Connection, objet: str) -> list[dict]:
+    """Tags interdits par le modèle et pourtant posés sur la fiche, au format de ``modeles.defauts_fiche``."""
+    r = cx.execute("SELECT o.type_id, t.code FROM objet o JOIN type t ON t.objet_id = o.type_id WHERE o.id=?",
+                   (objet,)).fetchone()
+    if not r:
+        return []
+    interdits = {k: ou for k, (regle, ou) in du_modele(cx, r[0]).items() if regle == "interdit"}
+    if not interdits:
+        return []
+    res = []
+    for (terme,) in cx.execute("SELECT DISTINCT terme_id FROM classement WHERE objet_id=?", (objet,)):
+        if terme in interdits:
+            code = cx.execute("SELECT code FROM type WHERE objet_id=?", (interdits[terme],)).fetchone()[0]
+            res.append({"propriete": "tag:" + nom(cx, terme), "libelle": nom(cx, terme), "regle": "interdit",
+                        "nombre": 1, "borne": None, "modele": code, "modele_libelle": code,
+                        "message": f"Tag « {nom(cx, terme)} » interdit par le modèle « {code} »"})
+    return res

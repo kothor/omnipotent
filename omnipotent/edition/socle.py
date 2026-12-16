@@ -5,7 +5,7 @@ import re
 import sqlite3
 import uuid
 
-from omnipotent import calculs, calendriers, formes, modeles
+from omnipotent import calculs, calendriers, formes, modeles, tags
 from omnipotent.edition.commun import (
     ESPACE,
     INVERSE,
@@ -14,6 +14,7 @@ from omnipotent.edition.commun import (
     ErreurEdition,
     _nombre,
     ascendance,
+    branche,
     nom_principal,
     resoudre,
     resoudre_type,
@@ -77,6 +78,16 @@ class Socle:
                                  "WHERE t.objet_id = ?", (o,)).fetchone()
         if parent:  # fiche d'un sous-modèle : le modèle dont il hérite
             etat["modele_parent"] = parent[0]
+        famille = self.cx.execute("SELECT famille FROM type WHERE objet_id = ?", (o,)).fetchone()
+        if famille and famille[0]:  # fiche d'un modèle racine qui a sa famille (Événement, Entité, Article)
+            etat["famille"] = famille[0]
+        regroupe_ = self.cx.execute("SELECT regroupe FROM type WHERE objet_id = ?", (o,)).fetchone()
+        if regroupe_ and regroupe_[0]:
+            etat["regroupe"] = True  # fiche d'un modèle qui ne fait que regrouper (Entité)
+        tags_ = {tags.nom(self.cx, t): r for t, r in self.cx.execute(
+            "SELECT terme_id, regle FROM tag_modele WHERE type_id = ?", (o,))}
+        if tags_:  # fiche d'un modèle qui pose des tags (obligatoires, interdits, facultatifs)
+            etat["tags"] = dict(sorted(tags_.items()))
         ligne = self.cx.execute("SELECT parente_id, divergence_giga, divergence_reste, divergence_precision "
                                 "FROM ligne_temporelle WHERE objet_id = ?", (o,)).fetchone()
         if ligne and ligne[0]:  # fiche d'une ligne temporelle qui part d'une autre (Thanarchy)
@@ -178,7 +189,7 @@ class Socle:
         if not creer:
             raise ErreurEdition(f"le type « {type_de(self.cx, o)} » n'a pas de champ « {code} » "
                                 f"(liste : « champs {type_de(self.cx, o)} » ; pour le créer : --creer-champ)")
-        racine = chaine[-1]  # le champ est déclaré sur le type racine : tous les sous-types en héritent
+        racine = branche(self.cx, type_id)  # déclaré sur la branche (Faction, pas Entité) : ses sous-types en héritent
         nature = "nombre" if _nombre(exemple) is not None else "texte"
         cid = f"champ:{racine[5:]}:{code}"
         self.cx.execute("INSERT INTO champ (id, type_id, code, libelle, nature) VALUES (?,?,?,?,?)",
@@ -193,6 +204,9 @@ class Socle:
         modeles.verifier_propriete(self.cx, o, modeles.AXE + axe)
         deja = self.cx.execute("SELECT 1 FROM classement WHERE objet_id=? AND terme_id=?", (o, terme)).fetchone()
         modeles.verifier_nombre(self.cx, o, ("#axe", axe), 0 if deja else 1)
+        ou = tags.interdit_pour(self.cx, o, terme)
+        if ou and not deja:
+            raise ErreurEdition(f"tag « {tags.nom(self.cx, terme)} » interdit par le modèle « {ou} »")
 
     def _poser_valeur(self, o: str, code: str, valeur: str, creer: bool) -> None:
         champ = self._champ(o, code, creer, valeur)

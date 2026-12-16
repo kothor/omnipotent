@@ -138,8 +138,9 @@ def test_evenement_date_ne_prend_pas_la_date_d_une_periode_liee(cx):
     """Un événement qui a sa propre date et qui clôt une période (lien de rôle « fin ») : la date de la
     période ne s'ajoute pas comme sa date de fin (Révolution bolchevique · 1867)."""
     e = ed.Edition(cx, "Test")
-    periode = e.creer("Événement", "Domination coloniale", champs={"début": "1867", "fin": "1917"})
+    e.deplacer_modele("Période", None, famille="Entité")  # une période est datée par ses événements
+    periode = e.creer("Période", "Domination coloniale")
     revolution = e.creer("Événement", "Révolution", champs={"début": "1917-11-07"})
     tr = cx.execute("SELECT code FROM type_relation WHERE role_temps = 'fin' ORDER BY code").fetchone()[0]
-    e.lier(revolution, tr, periode)
+    e.lier(periode, tr, revolution)
     assert ed.fiche(cx, revolution)["periode"] == {"debut": "1917-11-07", "fin": None, "propre": True}

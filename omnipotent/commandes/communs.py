@@ -40,12 +40,15 @@ def options_masse(c: argparse.ArgumentParser, filtre: bool = True) -> None:
         g.add_argument("--ids", metavar="FICHIER",
                        help="identifiants, un par ligne (ou 1re colonne d'un TSV, ex. un journal)")
         g.add_argument("--vides", action="store_true", help="ni note, ni champ, ni lien")
+        g.add_argument("--forme", choices=["ponctuel", "prolongé"],
+                       help="ponctuel : une date seule ; prolongé : une fin, ou un événement de début ou de fin "
+                            "(pour ranger un modèle mixte : --forme prolongé --nouveau-type …)")
 
 
 def filtre_de(a):
     from omnipotent import masse
     return masse.Filtre(a.types, a.classes, a.sauf_classes, a.nom_contient,
-                        masse.lire_ids(a.ids) if a.ids else None, a.vides)
+                        masse.lire_ids(a.ids) if a.ids else None, a.vides, a.forme)
 
 
 def note(a) -> str | None:

@@ -18,9 +18,8 @@ FICHE = Path(__file__).parent.parent / "interface" / "src" / "Fiche.svelte"
 def _cadre(cx):
     """Liens « Début » / « Fin » et case « en cours », comme dans la vraie base après la mise en place."""
     e = ed.Edition(cx, "Claude")
-    e.creer_type_relation("Histoire:Début", "Début", "Début de", role="debut")
-    e.creer_type_relation("Histoire:Fin", "Fin", "Fin de", role="fin")
     e.creer_champ("Événement", "en cours", "booléen")
+    e.deplacer_modele("Événement prolongé", None, famille="Entité")  # un prolongé est une entité (vraie base)
     return e
 
 
@@ -46,7 +45,7 @@ def test_nouveau_lien_avec_un_role_et_nouveau_champ_booleen(cx):
     with pytest.raises(ed.ErreurEdition, match="rôle inconnu"):
         e.creer_type_relation("X:Y", "Yyy", role="milieu")
     with pytest.raises(ed.ErreurEdition, match="existe déjà"):
-        e.creer_champ("Événement prolongé", "en cours", "booléen")  # hérité d'Événement
+        e.creer_champ("Événement prolongé", "en cours", "booléen")  # gardé en quittant Événement
     with pytest.raises(ed.ErreurEdition, match="nature inconnue"):
         e.creer_champ("Événement", "couleur", "rouge")
 
@@ -54,11 +53,12 @@ def test_nouveau_lien_avec_un_role_et_nouveau_champ_booleen(cx):
 def test_commandes_nouveau_lien_role_et_nouveau_champ(tmp_path):
     base = str(tmp_path / "o.db")
     _preparer(ouvrir(base)).close()
-    assert main(["--base", base, "type-lien", "Histoire:Début", "--creer", "Début", "--inverse", "Début de",
-                 "--role", "debut"]) == 0
+    assert main(["--base", base, "type-lien", "Histoire:Commencement", "--creer", "Commencement", "--inverse",
+                 "Commencement de", "--role", "debut"]) == 0
     assert main(["--base", base, "nouveau-champ", "Événement prolongé", "en cours", "--nature", "booléen"]) == 0
     cx = ouvrir(base)
-    assert cx.execute("SELECT role_temps FROM type_relation WHERE code='Histoire:Début'").fetchone()[0] == "debut"
+    assert cx.execute("SELECT role_temps FROM type_relation WHERE code='Histoire:Commencement'").fetchone()[0] \
+        == "debut"
     assert tuple(cx.execute("SELECT type_id, nature FROM champ WHERE code='en cours'").fetchone()) == (
         "type:Événement prolongé", "booléen")
 
@@ -97,7 +97,7 @@ def test_tableaux_dates_tri_et_filtres(cx):
     e = ed.Edition(cx, "Kothor")
     _guerre(e, "Conflit A", "1900-01-01", "1905-01-01")
     _guerre(e, "Conflit B", "1850-01-01", "1860-01-01")
-    e.creer("Événement prolongé", "Conflit C", champs={"début": "1870"})  # encore datée à l'ancienne
+    _guerre(e, "Conflit C", "1870", None)  # pas encore finie
     cols = [{"sorte": "champ", "code": "début"}, {"sorte": "champ", "code": "fin"}]
     t = vues.tableau(cx, "Événement prolongé", colonnes=cols, recherche="Conflit ",
                      tri={"colonne": cols[0], "sens": "asc"})
@@ -139,20 +139,18 @@ def test_ecarts_de_forme(cx):
     g = _guerre(e, "Guerre continue", fin=None)
     e.modifier(g, champs={"en cours": "oui"})
     assert not _ecarts(cx, g)
-    double = _guerre(e, "Guerre datée deux fois")
-    e.modifier(double, champs={"début": "1847"})
-    d = _ecarts(cx, double)["forme:date-et-debut"]
-    assert d["regle"] == "interdit" and "Date et événement de début" in d["message"]
+    with pytest.raises(modeles.ErreurModele, match="interdit"):  # une entité n'a pas de date (famille)
+        e.modifier(_guerre(e, "Guerre datée deux fois"), champs={"début": "1847"})
     vide = e.creer("Événement prolongé", "Guerre sans rien")
-    assert "Ni date ni événement de début" in _ecarts(cx, vide)["champ:début"]["message"]
+    assert "Pas d'événement de début" in _ecarts(cx, vide)["forme:debut"]["message"]
     assert not _ecarts(cx, e.creer("Événement ponctuel", "Élection", champs={"début": "1981-05-10"}))
     assert not [k for k in _ecarts(cx, e.creer("Faction", "Parti sans date")) if k.startswith(("forme:", "champ:"))]
 
 
 def test_pas_de_double_ecart_avec_la_regle_du_modele(cx):
     e = ed.Edition(cx, "Kothor")
-    e.regler_lien("Événement", "champ:début", "obligatoire")
-    vide = e.creer("Événement prolongé", "Guerre sans rien")
+    e.regler_lien("Événement", "champ:début", "obligatoire")  # déjà imposé par la famille : accepté
+    vide = e.creer("Événement ponctuel", "Élection sans date")
     ecarts = modeles.defauts_fiche(cx, vide)
     assert [d["propriete"] for d in ecarts].count("champ:début") == 1
     # la règle du modèle n'empêche pas un événement prolongé d'être daté par son événement de début

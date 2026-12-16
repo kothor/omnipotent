@@ -132,8 +132,56 @@ def libelle_lien(cx: sqlite3.Connection, lien: str) -> str:
 
 
 # -- règles ------------------------------------------------------------------------------------------
+def regles_de_famille(cx: sqlite3.Connection, famille: str) -> dict[tuple[str, str], str]:
+    """Règles VERROUILLÉES que la famille (omnipotent/familles.py) impose à tous ses modèles : la date (champ
+    « début ») et la date de fin (champ « fin »), et les liens de rôle « debut » / « fin » (Début, Fin, Apparition,
+    Naissance…) portés par la fiche. Événement : une date obligatoire, ni fin ni événement de début ou de fin.
+    Entité : aucune date (elle est datée par ses événements de début et de fin). Article : rien d'imposé.
+    Elles ne sont pas écrites dans les données : elles découlent de la famille, et on ne peut pas les changer."""
+    from omnipotent import familles
+    from omnipotent.formes import DEBUT, FIN
+    if famille not in (familles.EVENEMENT, familles.ENTITE):
+        return {}  # Article : rien d'imposé (Univers, Source, Calendrier… seront d'autres familles)
+    res = {("#champ", DEBUT): "interdit", ("#champ", FIN): "interdit"}
+    if famille == familles.ENTITE:
+        return res
+    for (tr,) in cx.execute("SELECT id FROM type_relation WHERE role_temps IN ('debut', 'fin') AND symetrique = 0"):
+        res[(tr, "sortant")] = "interdit"
+    res[("#champ", DEBUT)] = "obligatoire"
+    return res
+
+
+def verrouillees(cx: sqlite3.Connection, type_id: str) -> tuple[str, dict[tuple[str, str], str]]:
+    """(famille du modèle, ses règles verrouillées par la famille)."""
+    from omnipotent import familles
+    f = familles.famille(cx, type_id)
+    return f, regles_de_famille(cx, f)
+
+
 def _regles_propres(cx: sqlite3.Connection) -> dict[str, dict[tuple[str, str], str]]:
-    """{type: {(type de relation, sens): règle}} : les règles posées sur chaque type, sans héritage."""
+    """{type: {(type de relation, sens): règle}} : les règles de chaque type, sans héritage. Les règles
+    verrouillées par la famille (``regles_de_famille``) sont rangées sur le modèle racine et l'emportent sur
+    toute règle écrite sur la même propriété dans l'arbre (elle est ignorée)."""
+    from omnipotent import familles
+    res = _regles_stockees(cx)
+    types, par_famille, de = _types(cx), {}, familles.toutes(cx)
+    for tid in types:
+        f = de.get(tid, familles.PAR_DEFAUT)
+        if f not in par_famille:
+            par_famille[f] = regles_de_famille(cx, f)
+        verrou = par_famille[f]
+        mien = {k: r for k, r in res.get(tid, {}).items() if k not in verrou}
+        if not types[tid]["parent"]:
+            mien.update(verrou)
+        if mien:
+            res[tid] = mien
+        else:
+            res.pop(tid, None)
+    return res
+
+
+def _regles_stockees(cx: sqlite3.Connection) -> dict[str, dict[tuple[str, str], str]]:
+    """Les règles écrites dans les données sur chaque type (sans héritage ni règles de famille)."""
     res: dict[str, dict[tuple[str, str], str]] = {}
     for tid, tr, sens, regle in cx.execute("SELECT type_id, type_relation_id, sens, regle FROM regle_lien"):
         res.setdefault(tid, {})[(tr, sens)] = regle
@@ -362,7 +410,7 @@ def obligatoires_type(cx: sqlite3.Connection, type_id: str) -> list[str]:
 
 def a_des_regles(cx: sqlite3.Connection, type_id: str) -> bool:
     """Le type, ou un de ses parents, a-t-il un modèle pour les liens (au moins une règle de lien) ?"""
-    propres = _regles_propres(cx)
+    propres = _regles_stockees(cx)  # les règles de famille seules ne font pas un modèle de liens
     return any(not k[0].startswith("#") for t in _ascendance(_types(cx), type_id) for k in propres.get(t, {}))
 
 
@@ -517,6 +565,7 @@ def modele(cx: sqlite3.Connection, type_code: str) -> dict:
     (sous-types compris) l'ont et combien sont en défaut. Propriétés (``nature``) : les classements (un par
     axe), les champs déclarés pour ce type ou ses parents, puis les liens (dans les deux sens)."""
     types, propres, trs = _types(cx), _regles_propres(cx), _types_relation(cx)
+    trs_id = {d["code"]: tr for tr, d in trs.items()}
     tid = _type_id(cx, type_code)
     famille = _descendance(types, tid)
     usages, totaux = _usages(cx, famille), _totaux(cx, famille)
@@ -551,9 +600,18 @@ def modele(cx: sqlite3.Connection, type_code: str) -> dict:
                          lambda t, tr=tr, sens=sens: usages.get((t, tr, sens), 0), totaux, limites, trop((tr, sens)),
                          minimums, peu((tr, sens))),
             })
+    from omnipotent import familles
+    famille_, verrou = verrouillees(cx, tid)
+    for x in proprietes:  # règle imposée par la famille : verrouillée (ni ici ni dans un sous-modèle)
+        k = ("#axe", x["code"]) if x["nature"] == "classement" else ("#champ", x["code"]) \
+            if x["nature"] == "champ" else (trs_id.get(x["code"]), x["sens"])
+        x["verrouillee"] = familles.LIBELLES[famille_] if k in verrou else None
+        if k in verrou:
+            x["propre"], x["imposee"] = None, x["regle"]
     parent = types[tid]["parent"]
     return {
         "type": types[tid]["code"],
+        "famille": famille_,
         "parent": types[parent]["code"] if parent in types else None,
         "ascendance": [types[t]["code"] for t in _ascendance(types, tid)],
         "sous_types": sorted(types[t]["code"] for t in famille if types[t]["parent"] == tid),
@@ -687,6 +745,8 @@ def defauts_fiche(cx: sqlite3.Connection, objet: str) -> list[dict]:
     from omnipotent import formes
     res = _defauts_regles(cx, objet)
     res += formes.defauts(cx, objet, {d["propriete"] for d in res})  # date ou début, fin ou « en cours »
+    from omnipotent import tags
+    res += tags.defauts(cx, objet)  # tag interdit par le modèle
     return sorted(res, key=lambda d: (d["libelle"].casefold(), d["propriete"]))
 
 
@@ -780,7 +840,7 @@ def deduire(cx: sqlite3.Connection) -> dict[str, dict[str, str]]:
     """Règles de départ déduites des fiches, pour les types racines qui n'ont encore aucune règle : un lien que
     des fiches du type (sous-types compris) ont déjà est facultatif, un lien qu'aucune n'a est interdit.
     Rien n'est obligatoire. Renvoie {type: {lien: règle}} sans rien écrire (voir ``Edition.deduire_regles``)."""
-    types, propres, trs = _types(cx), _regles_propres(cx), _types_relation(cx)
+    types, propres, trs = _types(cx), _regles_stockees(cx), _types_relation(cx)
     res: dict[str, dict[str, str]] = {}
     for tid, d in sorted(types.items(), key=lambda x: x[1]["code"]):
         if d["parent"] or propres.get(tid):
@@ -790,10 +850,11 @@ def deduire(cx: sqlite3.Connection) -> dict[str, dict[str, str]]:
             continue  # type sans fiche : rien à déduire
         usages = _usages(cx, famille)
         utilises = {(tr, sens) for (_, tr, sens), n in usages.items() if n}
-        regles = {}
+        regles, verrou = {}, verrouillees(cx, tid)[1]
         for tr, x in trs.items():
             for sens in (("sortant",) if x["symetrique"] else ("sortant", "entrant")):
-                regles[code_lien(x["code"], sens)] = "facultatif" if (tr, sens) in utilises else "interdit"
+                if (tr, sens) not in verrou:  # la famille la donne déjà
+                    regles[code_lien(x["code"], sens)] = "facultatif" if (tr, sens) in utilises else "interdit"
         res[d["code"]] = regles
     return res
 

@@ -7,6 +7,7 @@ from omnipotent.edition.commun import (
     INVERSE,
     _sous_types,
     ascendance,
+    branche,
     nom_principal,
     resoudre,
     resoudre_type,
@@ -17,15 +18,12 @@ from omnipotent.edition.univers import (
 
 
 def libelles_types(cx: sqlite3.Connection) -> dict[str, str]:
-    """{code du type: nom affiché}. Le nom de la fiche du type s'il a été changé (« Modifier » sur la fiche
-    du type), sinon celui de CONFIG["libelles_types"] (ex. « Événement » s'affiche « Histoire », comme la
-    base Notion), sinon le code."""
-    from omnipotent.notion.importer import CONFIG
-    defaut = CONFIG.get("libelles_types", {})
+    """{code du type: nom affiché} : le nom de la fiche du type (« Modifier » sur la fiche du type le change),
+    sinon le code."""
     res = {}
     for code, nom in cx.execute("SELECT t.code, (SELECT texte FROM nom WHERE objet_id = t.objet_id "
                                 "ORDER BY sorte != 'principal', id LIMIT 1) FROM type t"):
-        res[code] = nom if nom and nom != code else defaut.get(code, code)
+        res[code] = nom or code
     return res
 
 
@@ -33,7 +31,9 @@ def libelle_famille(cx: sqlite3.Connection, type_id: str) -> str:
     """Nom affiché du type d'une fiche, avec sa famille : « Histoire · ponctuel » pour un Événement ponctuel,
     « Histoire » pour un Événement, « Personnage » pour un Personnage."""
     libelles = libelles_types(cx)
-    codes = [r[0] for t in ascendance(cx, type_id) for r in cx.execute("SELECT code FROM type WHERE objet_id=?", (t,))]
+    chaine = ascendance(cx, type_id)
+    chaine = chaine[:chaine.index(branche(cx, type_id)) + 1] if chaine else chaine  # sans la racine qui regroupe
+    codes = [r[0] for t in chaine for r in cx.execute("SELECT code FROM type WHERE objet_id=?", (t,))]
     if not codes:
         return ""
     racine, code = libelles.get(codes[-1], codes[-1]), codes[0]
@@ -55,8 +55,11 @@ def lister_types(cx: sqlite3.Connection, univers: str | None = None) -> list[dic
     caches = set(CONFIG.get("types_caches", []))
     # « special » : rang de l'élément spécial (modèle racine seulement ; ses sous-modèles le suivent), sinon None ;
     # « cache » : modèle qu'aucun écran ne montre
+    from omnipotent.familles import toutes
+    familles = toutes(cx)
     types = [{"code": r[0], "libelle": libelles.get(r[0], r[0]), "parent": r[1], "objets": comptes.get(r[2], 0),
-              "special": speciaux.get(r[0]) if r[1] is None else None, "cache": r[0] in caches}
+              "special": speciaux.get(r[0]) if r[1] is None else None, "cache": r[0] in caches,
+              "famille": familles.get(r[2])}
              for r in cx.execute("SELECT t.code, p.code, t.objet_id FROM type t LEFT JOIN type p "
                                  "ON p.objet_id = t.parent_id")]
     return sorted(types, key=lambda t: t["libelle"].casefold())  # dans l'ordre des noms affichés
@@ -84,7 +87,7 @@ def lister_types_relation(cx: sqlite3.Connection, pour: str | None = None, entra
     """
     if pour:  # compter d'abord les liens des objets de ce type (index), puis nommer les types de relation
         type_id = cx.execute("SELECT type_id FROM objet WHERE id=?", (resoudre(cx, pour),)).fetchone()[0]
-        types = _sous_types(cx, ascendance(cx, type_id)[-1])  # toute la famille du type (racine comprise)
+        types = _sous_types(cx, branche(cx, type_id))  # toute la branche du type (Faction et ses sous-modèles)
         sql = ("SELECT t.code, t.libelle, t.libelle_inverse, t.symetrique, u.n, t.calcul FROM "
                "(SELECT r.type_relation_id, count(*) AS n FROM objet s JOIN relation r ON r.source_id = s.id "
                f" WHERE s.type_id IN ({','.join('?' * len(types))}) GROUP BY r.type_relation_id) u "
@@ -170,7 +173,7 @@ def _cibles_par_type_relation(cx: sqlite3.Connection, types_ici: list[str],
     comptes: dict[str, dict[str, int]] = {}
     for code, type_id, n in lignes:
         if type_id not in racines:
-            racine = ascendance(cx, type_id)[-1]
+            racine = branche(cx, type_id)
             racines[type_id] = cx.execute("SELECT code FROM type WHERE objet_id=?", (racine,)).fetchone()[0]
         par_type = comptes.setdefault(code, {})
         par_type[racines[type_id]] = par_type.get(racines[type_id], 0) + n

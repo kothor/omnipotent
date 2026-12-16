@@ -30,7 +30,7 @@ def historique(cx: sqlite3.Connection, o: str, limite: int = 20) -> list[dict]:
 AUTEURS_MACHINE = ("import",)  # auteurs qui ne sont ni Kothor ni un fil : l'import Notion (des dizaines de milliers)
 
 
-def derniers_changements(cx: sqlite3.Connection, limite: int = 30, auteur: str | None = None) -> dict:
+def derniers_changements(cx: sqlite3.Connection, limite: int = 100, auteur: str | None = None) -> dict:
     """Page d'accueil : les dernières fiches changées, une ligne par fiche (son dernier changement), les plus
     récentes d'abord, avec qui l'a changée (Kothor sur le PC, Claude depuis le cloud…) et ce qui a changé.
 
@@ -39,11 +39,17 @@ def derniers_changements(cx: sqlite3.Connection, limite: int = 30, auteur: str |
     récents (parmi ceux parcourus) ont été regroupés sur sa ligne.
     """
     exclus = ",".join("?" * len(AUTEURS_MACHINE))
-    sql = f"SELECT id, ligne_id FROM historique WHERE table_nom='objet' AND auteur NOT IN ({exclus})"
+    # L'historique est gros (photos avant/après de chaque fiche) : le parcourir du plus récent au plus ancien et
+    # s'arrêter dès qu'on a assez de fiches, sans tout relire ni trier. Un auteur : l'index historique_auteur ;
+    # tous : la table dans l'ordre de ses id (« +table_nom » écarte l'index historique_ligne, qui obligerait à
+    # tout relire puis trier).
+    sql = f"SELECT id, ligne_id FROM historique WHERE auteur NOT IN ({exclus})"
     params: list = list(AUTEURS_MACHINE)
     if auteur:
-        sql += " AND auteur = ?"
+        sql += " AND table_nom='objet' AND auteur = ?"
         params.append(auteur)
+    else:
+        sql += " AND +table_nom='objet'"
     sql += " ORDER BY id DESC"
     retenus: dict[str, list[int]] = {}  # fiche -> ses lignes d'historique (la plus récente d'abord)
     for hid, o in cx.execute(sql, params):
@@ -149,6 +155,16 @@ def resumer_changement(cx: sqlite3.Connection, action: str, avant: str | dict | 
     if a.get("encart") != b.get("encart"):
         res.append("encart : " + (", ".join(lib or cle for cle, lib in b["encart"]) or "vide")
                    if "encart" in b else "encart : celui du modèle parent")
+    if a.get("regroupe") != b.get("regroupe"):
+        res.append("ne fait que regrouper ses sous-modèles" if b.get("regroupe") else "ne fait plus que regrouper")
+    tags_a, tags_b = a.get("tags", {}), b.get("tags", {})
+    for t in sorted(set(tags_a) | set(tags_b)):
+        if tags_a.get(t) != tags_b.get(t):
+            res.append(f"tag « {t} » : {tags_b.get(t) or 'hérité'}" + (f" (avant : {tags_a[t]})" if t in tags_a else ""))
+    if a.get("famille") != b.get("famille"):
+        from omnipotent.familles import LIBELLES
+        res.append("famille : " + (LIBELLES.get(b["famille"], b["famille"]) if b.get("famille")
+                                   else "celle du modèle parent"))
     if a.get("modele_parent") != b.get("modele_parent"):
         res.append(f"sous-modèle de : {b.get('modele_parent') or '(aucun : modèle racine)'}")
     if a.get("provenance") != b.get("provenance") and b.get("provenance"):

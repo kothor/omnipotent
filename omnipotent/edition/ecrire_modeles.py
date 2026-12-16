@@ -3,7 +3,7 @@
 import json
 import uuid
 
-from omnipotent import modeles
+from omnipotent import familles, modeles
 from omnipotent.edition.commun import (
     INCHANGE,
     ErreurEdition,
@@ -35,6 +35,7 @@ class EcrireModeles:
                 raise ErreurEdition(str(e)) from None
             types, propres = modeles._types(self.cx), modeles._regles_propres(self.cx)
             for lien, regle in regles.items():
+                self._verifier_verrou(tid, lien, regle)
                 imp = modeles.imposee(types, propres, tid, modeles.lire_cle(self.cx, lien))
                 if regle is not None and imp and regle != imp[0]:
                     raise ErreurEdition(
@@ -49,6 +50,17 @@ class EcrireModeles:
             self._retirer_conflits(tid)
             return tid
         return self._transaction(faire)
+
+    def _verifier_verrou(self, tid: str, cle: str, regle: str | None) -> None:
+        """Refuse de changer une règle imposée par la famille du modèle (``modeles.regles_de_famille``) :
+        retirer une règle écrite (``None``) ou redonner la même reste permis."""
+        famille, verrou = modeles.verrouillees(self.cx, tid)
+        k = modeles.lire_cle(self.cx, cle)
+        if regle is not None and k in verrou and verrou[k] != regle:
+            raise ErreurEdition(
+                f"« {modeles.libelle_lien(self.cx, cle)} » est {verrou[k]} pour tout modèle de la famille "
+                f"{familles.LIBELLES[famille]} : règle verrouillée (pour la changer, ranger le modèle dans une "
+                "autre famille)")
 
     def limiter(self, type_code: str, limites: dict[str, int | None] | None = None,
                 minimums: dict[str, int | None] | None = None) -> str:
@@ -79,6 +91,8 @@ class EcrireModeles:
                     entier(cle, n, 0)
                     voulue = "obligatoire" if n >= 1 else "facultatif"
                     actuelle = modeles._effective(types, propres, tid, k)[0]
+                    if not (n == 0 and actuelle == "interdit"):
+                        self._verifier_verrou(tid, cle, voulue)
                     imp = modeles.imposee(types, propres, tid, k)
                     if n == 0 and actuelle == "interdit":
                         voulue = "interdit"  # au moins 0 : rien ne change pour une propriété interdite
@@ -220,9 +234,12 @@ class EcrireModeles:
                     self._ecrire_limite(t, k, quoi, None)
             self._historiser(t, "modification", avant, self._etat(t))
 
-    def creer_modele(self, nom: str, parent: str | None = None, note: str | None = None) -> str:
-        """Nouveau modèle (un type de fiche), sous ``parent`` s'il est donné : il en hérite toutes les règles.
-        Son code est son nom. Renvoie l'identifiant de sa fiche."""
+    def creer_modele(self, nom: str, parent: str | None = None, note: str | None = None,
+                     famille: str | None = None) -> str:
+        """Nouveau modèle (un type de fiche), sous ``parent`` s'il est donné : il en hérite toutes les règles et
+        la famille. ``famille`` (Événement, Entité, Article) : celle d'un modèle racine ; sous un parent, elle
+        doit être la sienne (on n'hérite qu'au sein de sa famille). Son code est son nom. Renvoie l'identifiant
+        de sa fiche."""
         def faire() -> str:
             code = " ".join(nom.split())
             if not code:
@@ -230,6 +247,9 @@ class EcrireModeles:
             if self.cx.execute("SELECT 1 FROM type WHERE code = ? COLLATE NOCASE", (code,)).fetchone():
                 raise ErreurEdition(f"le modèle « {code} » existe déjà")
             parent_id = modeles._type_id(self.cx, parent) if parent else None
+            voulue = self._lire_famille(famille)
+            if parent_id and voulue and voulue != familles.famille(self.cx, parent_id):
+                raise ErreurEdition(self._autre_famille(code, voulue, parent_id))
             o = f"type:{code}"
             if self.cx.execute("SELECT 1 FROM objet WHERE id=?", (o,)).fetchone():
                 o = f"type:{uuid.uuid4()}"
@@ -237,22 +257,115 @@ class EcrireModeles:
             self.cx.execute("INSERT INTO nom (objet_id, texte) VALUES (?,?)", (o, code))
             if note:
                 self.cx.execute("INSERT INTO note (objet_id, markdown) VALUES (?,?)", (o, note))
-            self.cx.execute("INSERT INTO type (objet_id, code, parent_id) VALUES (?,?,?)", (o, code, parent_id))
+            self.cx.execute("INSERT INTO type (objet_id, code, parent_id, famille) VALUES (?,?,?,?)",
+                            (o, code, parent_id, None if parent_id else voulue))
             self._rafraichir_recherche(o)
             self._historiser(o, "création", None, self._etat(o))
             return o
         return self._transaction(faire)
 
-    def deplacer_modele(self, code: str, parent: str | None) -> str:
-        """Range un modèle sous un autre (``parent``), ou à la racine (None). Refuse de le ranger sous lui-même
-        ou sous un de ses sous-modèles."""
+    @staticmethod
+    def _lire_famille(famille: str | None) -> str | None:
+        if famille is None or not famille.strip():
+            return None
+        try:
+            return familles.lire(famille)
+        except familles.ErreurFamille as e:
+            raise ErreurEdition(str(e)) from None
+
+    def _autre_famille(self, code: str, voulue: str, parent_id: str) -> str:
+        parent = modeles._types(self.cx)[parent_id]["code"]
+        return (f"« {parent} » est de la famille {familles.LIBELLES[familles.famille(self.cx, parent_id)]} : "
+                f"on n'hérite qu'au sein de sa famille, « {code} » ({familles.LIBELLES[voulue]}) ne peut pas "
+                f"être rangé dessous")
+
+    def regler_famille(self, code: str, famille: str) -> str:
+        """Change la famille d'un modèle racine (ses sous-modèles suivent). Un sous-modèle a celle de son parent :
+        pour en changer, le ranger ailleurs (``deplacer_modele`` avec ``famille``)."""
         def faire() -> str:
             tid = modeles._type_id(self.cx, code)
-            parent_id = modeles._type_id(self.cx, parent) if parent else None
-            if parent_id and parent_id in modeles._descendance(modeles._types(self.cx), tid):
-                raise ErreurEdition(f"« {parent} » est « {code} » ou un de ses sous-modèles")
+            voulue = self._lire_famille(famille)
+            if not voulue:
+                raise ErreurEdition("préciser la famille : " + ", ".join(familles.LIBELLES.values()))
+            parent_id = modeles._types(self.cx)[tid]["parent"]
+            if parent_id:
+                if voulue == familles.famille(self.cx, parent_id):
+                    raise ErreurEdition("rien à modifier")
+                raise ErreurEdition(self._autre_famille(code, voulue, parent_id)
+                                    + " (le ranger ailleurs : --deplacer PARENT --famille F, ou racine)")
             avant = self._etat(tid)
-            self.cx.execute("UPDATE type SET parent_id=? WHERE objet_id=?", (parent_id, tid))
+            self.cx.execute("UPDATE type SET famille=? WHERE objet_id=?", (voulue, tid))
+            apres = self._etat(tid)
+            if apres == avant:
+                raise ErreurEdition("rien à modifier")
+            self._historiser(tid, "modification", avant, apres)
+            return tid
+        return self._transaction(faire)
+
+    def regler_regroupe(self, code: str, oui: bool) -> str:
+        """Un modèle racine qui ne fait que regrouper (Entité au-dessus de Faction, Personnage…) : le nom affiché,
+        la recherche, les liens proposés et les champs créés à la volée suivent alors sa branche. Refusé pour un
+        sous-modèle, ou pour un modèle qui a des fiches à lui."""
+        def faire() -> str:
+            tid = modeles._type_id(self.cx, code)
+            if oui:
+                if modeles._types(self.cx)[tid]["parent"]:
+                    raise ErreurEdition(f"« {code} » est un sous-modèle : seul un modèle racine regroupe")
+                n = self.cx.execute("SELECT count(*) FROM objet WHERE type_id = ? AND supprime_le IS NULL",
+                                    (tid,)).fetchone()[0]
+                if n:
+                    raise ErreurEdition(f"« {code} » a {n} fiche{'s' if n > 1 else ''} à lui : un modèle qui regroupe "
+                                        "n'en a pas (les ranger d'abord dans un sous-modèle)")
+            avant = self._etat(tid)
+            self.cx.execute("UPDATE type SET regroupe=? WHERE objet_id=?", (1 if oui else None, tid))
+            apres = self._etat(tid)
+            if apres == avant:
+                raise ErreurEdition("rien à modifier")
+            self._historiser(tid, "modification", avant, apres)
+            return tid
+        return self._transaction(faire)
+
+    def deplacer_modele(self, code: str, parent: str | None, famille: str | None = None) -> str:
+        """Range un modèle sous un autre (``parent``), ou à la racine (None). Refuse de le ranger sous lui-même
+        ou sous un de ses sous-modèles.
+
+        On n'hérite qu'au sein de sa famille : ranger un modèle sous un parent d'une autre famille change sa
+        famille (et celle de ses sous-modèles), ce qui doit être demandé (``famille``) ; à la racine, ``famille``
+        change aussi la sienne. Rien de ce qui s'appliquait au modèle ne se perd : les champs, règles, limites
+        et l'encart qu'il tenait de ses anciens parents et que les nouveaux n'ont pas sont recopiés sur lui
+        (les champs des fiches suivent : même champ du nouveau parent s'il en a un, sinon copie sur le
+        modèle)."""
+        def faire() -> str:
+            types = modeles._types(self.cx)
+            tid = modeles._type_id(self.cx, code)
+            parent_id = modeles._type_id(self.cx, parent) if parent else None
+            if parent_id and parent_id in modeles._descendance(types, tid):
+                raise ErreurEdition(f"« {parent} » est « {code} » ou un de ses sous-modèles")
+            avant_famille = familles.famille(self.cx, tid)
+            voulue = self._lire_famille(famille)
+            if parent_id:
+                du_parent = familles.famille(self.cx, parent_id)
+                if voulue and voulue != du_parent:
+                    raise ErreurEdition(self._autre_famille(code, voulue, parent_id))
+                if du_parent != avant_famille and not voulue:
+                    raise ErreurEdition(
+                        f"« {code} » est de la famille {familles.LIBELLES[avant_famille]}, « {parent} » de la famille "
+                        f"{familles.LIBELLES[du_parent]} : on n'hérite qu'au sein de sa famille (pour changer sa "
+                        f"famille, le demander : --famille {familles.LIBELLES[du_parent]})")
+            ancienne = modeles._ascendance(types, tid)
+            avant = self._etat(tid)
+            self.cx.execute("UPDATE type SET parent_id=?, famille=? WHERE objet_id=?",
+                            (parent_id, None if parent_id else (voulue or avant_famille), tid))
+            for sous in modeles._descendance(types, tid)[1:]:  # la famille se pose sur la racine seulement
+                self.cx.execute("UPDATE type SET famille=NULL WHERE objet_id=?", (sous,))
+            self._garder_en_deplacant(tid, ancienne[1:])
+            from omnipotent import tags
+            self._retirer_tags_en_conflit(tid)  # rangé sous un modèle plus strict : il en prend les tags imposés
+            for t in modeles._descendance(modeles._types(self.cx), tid):
+                ecarts = tags.ecarts_modele(self.cx, t)
+                if ecarts:
+                    raise ErreurEdition(f"rangé là, « {modeles._types(self.cx)[t]['code']} » aurait des tags "
+                                        f"incohérents : {', '.join(ecarts)}")
             apres = self._etat(tid)
             if apres == avant:
                 raise ErreurEdition("rien à modifier")
@@ -260,6 +373,70 @@ class EcrireModeles:
             self._retirer_conflits(tid)  # rangé sous un modèle plus strict : il en prend les règles imposées
             return tid
         return self._transaction(faire)
+
+    def _garder_en_deplacant(self, tid: str, anciens: list[str]) -> None:
+        """Après un déplacement de ``tid`` : recopie sur lui ce qu'il tenait de ses anciens parents ``anciens``
+        et que sa nouvelle ascendance n'a pas (champs, règles, limites, encart)."""
+        types = modeles._types(self.cx)
+        nouvelle = modeles._ascendance(types, tid)
+        perdus = [t for t in anciens if t not in nouvelle]
+        if not perdus:
+            return
+        sous = modeles._descendance(types, tid)
+        # champs : les valeurs des fiches du modèle (et de ses sous-modèles) suivent
+        marques = ",".join("?" * len(nouvelle))
+        for cid, code, nature in self.cx.execute(
+                f"SELECT id, code, nature FROM champ WHERE type_id IN ({','.join('?' * len(perdus))}) "
+                "ORDER BY id", perdus).fetchall():
+            r = self.cx.execute(f"SELECT id, nature FROM champ WHERE type_id IN ({marques}) AND code = ? "
+                                "COLLATE NOCASE", (*nouvelle, code)).fetchone()
+            if r and r[1] != nature:
+                raise ErreurEdition(f"le champ « {code} » est un {nature} dans l'ancien parent, un {r[1]} dans le "
+                                    "nouveau")
+            if r:
+                nouveau = r[0]
+            else:
+                nouveau = f"champ:{types[tid]['code']}:{code}"
+                self.cx.execute("INSERT INTO champ (id, type_id, code, libelle, nature, unite, obligatoire, multiple) "
+                                "SELECT ?, ?, code, libelle, nature, unite, obligatoire, multiple FROM champ WHERE id=?",
+                                (nouveau, tid, cid))
+            self.cx.execute(f"UPDATE valeur SET champ_id=? WHERE champ_id=? AND objet_id IN (SELECT id FROM objet "
+                            f"WHERE type_id IN ({','.join('?' * len(sous))}))", (nouveau, cid, *sous))
+        # règles : celles qui s'appliquaient (ancienne ascendance) et que la nouvelle ne donne plus
+        propres = modeles._regles_propres(self.cx)
+        a_moi = propres.get(tid, {})
+        anciennes = {k for t in perdus for k in propres.get(t, {})}
+        avant_types = {**types, tid: {**types[tid], "parent": anciens[0] if anciens else None}}
+        temps = set(modeles.regles_de_famille(self.cx, familles.EVENEMENT))  # la famille les donne déjà
+        for k in anciennes:
+            if k in a_moi or k in temps:
+                continue
+            ancienne_regle, _ = modeles._effective(avant_types, propres, tid, k)
+            if modeles._effective(types, propres, tid, k)[0] != ancienne_regle:
+                self._ecrire_regle(tid, k, ancienne_regle)
+        for borne in ("maximum", "minimum"):
+            limites = modeles._limites_propres(self.cx, borne)
+            for k in {k for t in perdus for k in limites.get(t, {})} - set(limites.get(tid, {})):
+                vieille = next(limites[t][k] for t in anciens if k in limites.get(t, {}))
+                neuve = next((limites[t][k] for t in nouvelle[1:] if k in limites.get(t, {})), None)
+                if neuve != vieille:
+                    self._ecrire_limite(tid, k, borne, vieille)
+        # tags : ceux que les anciens parents posaient
+        from omnipotent import tags
+        tags_propres = tags.propres(self.cx)
+        a_moi_tags = tags_propres.get(tid, {})
+        neufs = tags.du_modele(self.cx, tid, tags_propres)
+        for terme in {k for t in perdus for k in tags_propres.get(t, {})} - set(a_moi_tags):
+            vieille = next(tags_propres[t][terme] for t in anciens if terme in tags_propres.get(t, {}))
+            if neufs.get(terme, ("facultatif",))[0] != vieille:
+                self.cx.execute("INSERT INTO tag_modele (type_id, terme_id, regle) VALUES (?,?,?)",
+                                (tid, terme, vieille))
+        # encart : celui d'un ancien parent, si le modèle n'a pas le sien
+        if modeles.encart_propre(self.cx, tid) is None:
+            vieux = next((t for t in anciens if modeles.encart_propre(self.cx, t) is not None), None)
+            if vieux and vieux in perdus and modeles.encart_effectif(self.cx, tid)[1] != vieux:
+                self.cx.execute("UPDATE type SET encart=(SELECT encart FROM type WHERE objet_id=?) WHERE objet_id=?",
+                                (vieux, tid))
 
     def reprendre_axe(self, axe: str, sous: str, remplace: list[str] = (), sauf: list[str] = (),
                       appliquer: bool = False) -> dict:

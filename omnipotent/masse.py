@@ -120,17 +120,20 @@ class Filtre:
 
     ``types`` : codes de types, sous-types compris ; ``classes`` / ``sauf_classes`` : « axe:terme » ;
     ``nom`` : texte contenu dans un des noms (sans tenir compte des majuscules) ; ``ids`` : identifiants
-    (ou noms exacts) ; ``vides`` : ni note, ni champ, ni lien, ni classement, ni source, ni image ; pas une source citée ailleurs, ni la fiche d'un modèle ou d'un terme."""
+    (ou noms exacts) ; ``vides`` : ni note, ni champ, ni lien, ni classement, ni source, ni image ; pas une source citée ailleurs, ni la fiche d'un modèle ou d'un terme ;
+    ``forme`` : « ponctuel » (une date, ni fin ni événement de début ou de fin) ou « prolongé » (une fin, ou un
+    événement de début ou de fin) : pour ranger les fiches d'un modèle mixte selon leur famille."""
     types: list[str] = field(default_factory=list)
     classes: list[str] = field(default_factory=list)
     sauf_classes: list[str] = field(default_factory=list)
     nom: str | None = None
     ids: list[str] | None = None
     vides: bool = False
+    forme: str | None = None
 
     def vide(self) -> bool:
         return not (self.types or self.classes or self.sauf_classes or self.nom or self.ids is not None
-                    or self.vides)
+                    or self.vides or self.forme)
 
     def condition(self, cx: sqlite3.Connection, e: Edition, alias: str = "o") -> tuple[str, list]:
         """(SQL, paramètres) à mettre dans un WHERE sur la table ``objet`` nommée ``alias``."""
@@ -139,12 +142,16 @@ class Filtre:
             ids = sorted({t for code in self.types for t in _sous_types(cx, resoudre_type(cx, code))})
             sql.append(f"{alias}.type_id IN ({','.join('?' * len(ids))})")
             p += ids
-        for ref in self.classes:
-            sql.append(f"{alias}.id IN (SELECT objet_id FROM classement WHERE terme_id = ?)")
-            p.append(e._terme(ref))
+        for ref in self.classes:  # classée ainsi, ou son modèle a ce tag obligatoire
+            from omnipotent import tags
+            condition, params = tags.sql_a_le_tag(cx, alias, e._terme(ref))
+            sql.append(condition)
+            p += params
         for ref in self.sauf_classes:
-            sql.append(f"{alias}.id NOT IN (SELECT objet_id FROM classement WHERE terme_id = ?)")
-            p.append(e._terme(ref))
+            from omnipotent import tags
+            condition, params = tags.sql_a_le_tag(cx, alias, e._terme(ref))
+            sql.append(f"NOT {condition}")
+            p += params
         if self.nom:
             sql.append(f"{alias}.id IN (SELECT objet_id FROM nom WHERE instr(lower(texte), lower(?)) > 0)")
             p.append(self.nom)
@@ -166,6 +173,9 @@ class Filtre:
                 f"AND NOT EXISTS (SELECT 1 FROM piece_jointe j WHERE j.objet_id = {alias}.id) "
                 f"AND NOT EXISTS (SELECT 1 FROM type t WHERE t.objet_id = {alias}.id) "
                 f"AND NOT EXISTS (SELECT 1 FROM terme t WHERE t.objet_id = {alias}.id)")
+        if self.forme:
+            from omnipotent import formes
+            sql.append(formes.sql_forme(alias, self.forme))
         return " AND ".join(sql), p
 
     def fiches(self, cx: sqlite3.Connection, e: Edition) -> list[str]:
@@ -177,7 +187,7 @@ class Filtre:
             + [f"classées « {c} »" for c in self.classes] + [f"non classées « {c} »" for c in self.sauf_classes] \
             + ([f"nom contenant « {self.nom} »"] if self.nom else []) \
             + ([f"{len(self.ids)} fiche(s) listée(s)"] if self.ids is not None else []) \
-            + (["vides"] if self.vides else [])
+            + (["vides"] if self.vides else []) + ([f"forme {self.forme}"] if self.forme else [])
         return " ; ".join(morceaux)
 
 
@@ -725,13 +735,23 @@ def fondre_modeles(e: Edition, anciens: list[str], cible: str, parent: str | Non
         if len(parents) != 1:
             raise ErreurEdition("les modèles à fondre n'ont pas le même parent : préciser --sous")
         parent = types[parents.pop()]["code"] if None not in parents else None
+    from omnipotent import familles
+    de_chacun = {familles.famille(cx, t) for t in ids.values()}
+    if cible_id:
+        de_chacun.add(familles.famille(cx, cible_id))
+    elif parent:
+        de_chacun.add(familles.famille(cx, modeles._type_id(cx, parent)))
+    if len(de_chacun) > 1:
+        raise ErreurEdition("ces modèles ne sont pas de la même famille ("
+                            + ", ".join(sorted(familles.LIBELLES[f] for f in de_chacun))
+                            + ") : on ne fond que des modèles d'une même famille")
     b = Bilan("modele-fondre", f"{', '.join(codes.values())} fondus dans « {cible} »", appliquer)
 
     def travail(fiches: _Fiches) -> None:
         nonlocal cible_id
         nouvelle = cible_id is None
         if nouvelle:
-            cible_id = e.creer_modele(cible, parent)
+            cible_id = e.creer_modele(cible, parent, famille=None if parent else next(iter(de_chacun)))
             b.remarques.append(f"Modèle créé : « {cible} »" + (f" sous « {parent} »" if parent else " (racine)"))
         cible_code = modeles._types(cx)[cible_id]["code"]
         a_fondre = [t for t in ids.values() if t != cible_id]
