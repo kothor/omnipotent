@@ -49,7 +49,6 @@ export const api = {
   fichesLien: (type, lien, avec) => appel("GET", `/api/modeles/${encodeURIComponent(type)}/fiches?${q({ lien, avec: avec ? "true" : "false" })}`),
   nouveauModele: (nom, parent, famille = null) => appel("POST", "/api/modeles", { nom, parent, famille }),
   creerTag: (corps) => appel("POST", "/api/tag/creer", corps),
-  creerValeur: (corps) => appel("POST", "/api/valeur/creer", corps),
   rangerModele: (type, parent) => appel("POST", `/api/modeles/${encodeURIComponent(type)}/parent`, { parent }),
   reglerModele: (type, regles) => appel("POST", `/api/modeles/${encodeURIComponent(type)}/regles`, { regles }),
   enregistrerModele: (type, corps) => appel("POST", `/api/modeles/${encodeURIComponent(type)}/enregistrer`, corps),

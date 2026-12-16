@@ -104,12 +104,6 @@ class NouveauTag(BaseModel):
     definition: str | None = None
 
 
-class NouvelleValeur(BaseModel):
-    """« + Nouvelle valeur » : son nom (sert aussi de code) et son type."""
-    libelle: str
-    nature: str = "texte"
-
-
 class ParentModele(BaseModel):
     parent: str | None = None  # None : modèle racine
 
@@ -564,13 +558,6 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
             return objets.valeur(cx(), code)
         except ValueError as e:
             raise HTTPException(404, str(e)) from None
-
-    @app.post("/api/valeur/creer")
-    def creer_valeur(d: NouvelleValeur):
-        from omnipotent.edition import objets
-        libelle = " ".join(d.libelle.split())
-        ecrire(lambda e: e.creer_valeur(libelle, d.nature, libelle))
-        return objets.valeur(cx(), libelle)
 
     @app.get("/api/axes/{code}/termes")
     def termes(code: str):
