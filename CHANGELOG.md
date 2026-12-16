@@ -1,6 +1,7 @@
 # Journal des changements
 
 ## v0.0.2 (en cours)
+- Page d'un tag : les tags qu'il entraîne (demandé par Kothor) : « + Ajouter un tag entraîné… » en haut, une pastille par tag (→ sens unique, ↔ dans les deux sens), × pour retirer, comme la bande « Tags » d'un modèle.
 - Page d'un modèle sans les anciennes lignes par axe (demandé par Kothor) : Champ, Sorte… ne sont plus des lignes de propriétés, leurs termes sont des tags. Univers et un axe rendu obligatoire restent.
 - Ajouter ou retirer un tag sur la page d'un modèle (demandé par Kothor) : « + Ajouter un tag… » en haut de la bande Tags, × sur un tag réglé ici ; enregistré avec le reste par « Enregistrer ».
 - La page d'un modèle montre ses tags (demandé par Kothor) : une bande « Tags » à part, au-dessus des blocs de propriétés, en lecture, avec leur origine (réglé ici, hérité d'un modèle parent, entraîné par un autre tag).

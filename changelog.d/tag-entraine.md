@@ -1,1 +1,0 @@
-- Page d'un tag : les tags qu'il entraîne (demandé par Kothor) : « + Ajouter un tag entraîné… » en haut, une pastille par tag (→ sens unique, ↔ dans les deux sens), × pour retirer, comme la bande « Tags » d'un modèle.
