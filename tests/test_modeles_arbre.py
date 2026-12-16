@@ -196,10 +196,10 @@ def test_page_filtre_les_proprietes_par_nature():
 
 
 def test_ecran_des_modeles():
-    """L'arbre est la barre de gauche en mode « Modèles » (créer avec « + », ranger en glissant) et, à droite, le
-    modèle choisi en trois blocs (obligatoires, facultatives, interdites)."""
+    """L'arbre est la barre de gauche en mode « Modèles » (ranger en glissant ; créer : « + Nouveau modèle » en haut)
+    et, à droite, le modèle choisi en trois blocs (obligatoires, facultatives, interdites)."""
     arbre = (SRC / "App.svelte").read_text(encoding="utf-8")
-    assert "nouveauModele" in arbre and "rangerModele" in arbre and "ondrop" in arbre and "<Modele " in arbre
+    assert "nouveauModele" in (SRC / "NouvelObjet.svelte").read_text(encoding="utf-8") and "rangerModele" in arbre and "ondrop" in arbre and "<Modele " in arbre
     page = (SRC / "Modele.svelte").read_text(encoding="utf-8")
     assert "Obligatoires" in page and "Facultatives" in page and "Interdites" in page
     assert "+ Ajouter une propriété" in page
