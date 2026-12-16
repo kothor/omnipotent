@@ -14,7 +14,7 @@
   import { noterOuverture } from "./recentes.js";
   const LIGNES_DEFILE = 10; // une liste qui défile dans l'encart montre au moins 10 lignes à la fois
 
-  let { id } = $props();
+  let { id, apercu = false } = $props();  // apercu : montrée dans le panneau de droite (ne touche pas la barre)
   let f = $state(null);
   // naissance, mort, apparition… : affichés à part, par leur date et leur lieu
   let evenements = $derived(f ? Object.entries(f.relations).filter(([, g]) => g.role)
@@ -82,9 +82,9 @@
   async function charger() {
     try { f = await api.fiche(id, tout); erreur = ""; historique = null; noterOuverture(f.id); }
     catch (e) { erreur = e.message; f = null; }
-    ficheOuverte.type = f?.type ?? null;  // la barre de gauche déplie l'arbre jusqu'à ce modèle
+    if (!apercu) ficheOuverte.type = f?.type ?? null;  // la barre de gauche déplie l'arbre jusqu'à ce modèle
   }
-  $effect(() => () => (ficheOuverte.type = null));  // fiche fermée : plus rien de surligné
+  $effect(() => () => { if (!apercu) ficheOuverte.type = null; });  // fiche fermée : plus rien de surligné
   $effect(() => { id; edition = false; tout = false; message = ""; confirmerSuppression = false; charger(); });
 
   // Les liens des notes importées pointent vers les pages Notion : on les ouvre dans omnipotent
