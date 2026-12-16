@@ -14,6 +14,7 @@ from omnipotent.edition.commun import (
     ErreurEdition,
     _nombre,
     ascendance,
+    branche,
     nom_principal,
     resoudre,
     resoudre_type,
@@ -83,6 +84,9 @@ class Socle:
         famille = self.cx.execute("SELECT famille FROM type WHERE objet_id = ?", (o,)).fetchone()
         if famille and famille[0]:  # fiche d'un modèle racine qui a sa famille (Événement, Entité, Article)
             etat["famille"] = famille[0]
+        regroupe_ = self.cx.execute("SELECT regroupe FROM type WHERE objet_id = ?", (o,)).fetchone()
+        if regroupe_ and regroupe_[0]:
+            etat["regroupe"] = True  # fiche d'un modèle qui ne fait que regrouper (Entité)
         tags_ = {tags.nom(self.cx, t): r for t, r in self.cx.execute(
             "SELECT terme_id, regle FROM tag_modele WHERE type_id = ?", (o,))}
         if tags_:  # fiche d'un modèle qui pose des tags (obligatoires, interdits, facultatifs)
@@ -188,7 +192,7 @@ class Socle:
         if not creer:
             raise ErreurEdition(f"le type « {type_de(self.cx, o)} » n'a pas de champ « {code} » "
                                 f"(liste : « champs {type_de(self.cx, o)} » ; pour le créer : --creer-champ)")
-        racine = chaine[-1]  # le champ est déclaré sur le type racine : tous les sous-types en héritent
+        racine = branche(self.cx, type_id)  # déclaré sur la branche (Faction, pas Entité) : ses sous-types en héritent
         nature = "nombre" if _nombre(exemple) is not None else "texte"
         cid = f"champ:{racine[5:]}:{code}"
         self.cx.execute("INSERT INTO champ (id, type_id, code, libelle, nature) VALUES (?,?,?,?,?)",
