@@ -1,6 +1,8 @@
-"""Écritures sur les tags : tags d'un modèle (obligatoire, interdit, facultatif) et règles entre tags."""
+"""Écritures sur les tags : en créer un, tags d'un modèle (obligatoire, interdit, facultatif) et règles entre tags."""
 
-from omnipotent import modeles, tags
+import unicodedata
+
+from omnipotent import listes, modeles, tags
 from omnipotent.edition.commun import ErreurEdition
 
 DURETE = {"facultatif": 0, "obligatoire": 1, "interdit": 1}
@@ -9,7 +11,41 @@ DURETE = {"facultatif": 0, "obligatoire": 1, "interdit": 1}
 class EcrireTags:
     """Partie de ``Edition`` : les tags (voir omnipotent/tags.py)."""
 
+    def creer_tag(self, nom: str, sous: str | None = None, definition: str | None = None) -> str:
+        """Nouveau tag (bouton « + Nouveau tag ») : ``sous`` est l'id d'un tag parent (« terme:… ») ou d'un axe
+        (« axe:… ») ; sans ``sous``, un tag racine (un axe, sous lequel on range ensuite des tags). Renvoie son id."""
+        def faire() -> str:
+            libelle = " ".join((nom or "").split())
+            if not libelle:
+                raise ErreurEdition("le nom du tag est obligatoire")
+            if not sous:
+                if self.cx.execute("SELECT 1 FROM axe WHERE libelle = ? COLLATE NOCASE", (libelle,)).fetchone():
+                    raise ErreurEdition(f"le tag racine « {libelle} » existe déjà")
+                base = unicodedata.normalize("NFKD", libelle.casefold()).encode("ascii", "ignore").decode()
+                code = "-".join("".join(c if c.isalnum() else " " for c in base).split()) or "tag"
+                code_, n = code, 2
+                while self.cx.execute("SELECT 1 FROM axe WHERE code = ? COLLATE NOCASE", (code_,)).fetchone():
+                    code_, n = f"{code}-{n}", n + 1
+                if code_.casefold() == tags.AXE_UNIVERS:
+                    raise ErreurEdition("les univers ne sont pas des tags")
+                self.cx.execute("INSERT INTO axe (id, code, libelle) VALUES (?,?,?)", (f"axe:{code_}", code_, libelle))
+                return f"axe:{code_}"
+            a = self.cx.execute("SELECT code FROM axe WHERE id = ?", (sous,)).fetchone()
+            if a:
+                return self.creer_terme(a[0], libelle, None, definition)
+            t = self.cx.execute("SELECT a.code, t.libelle FROM terme t JOIN axe a ON a.id = t.axe_id WHERE t.id = ?",
+                                (sous,)).fetchone()
+            if not t:
+                raise ErreurEdition(f"tag parent inconnu : « {sous} »")
+            return self.creer_terme(t[0], libelle, t[1], definition)
+        return self._transaction(faire)
+
     def _tag(self, ref: str) -> str:
+        """« axe:terme » ou l'id d'un terme (« terme:axe:libellé », celui des pages Tag) → id du terme."""
+        r = self.cx.execute("SELECT t.id FROM terme t JOIN axe a ON a.id = t.axe_id WHERE t.id = ? AND a.code != ? "
+                            "COLLATE NOCASE", (ref, tags.AXE_UNIVERS)).fetchone()
+        if r:
+            return r[0]
         try:
             return tags.tag_id(self.cx, ref)
         except tags.ErreurTag as e:
@@ -30,7 +66,7 @@ class EcrireTags:
             types = modeles._types(self.cx)
             detail = " ; ".join(f"{types[t]['code']} : {', '.join(e)}" for t, e in sorted(
                 ecarts.items(), key=lambda x: types[x[0]]["code"])[:5])
-            raise ErreurEdition(f"{quoi} rendrait des modèles incohérents ({len(ecarts)}) : {detail}")
+            raise ErreurEdition(f"pas possible, {quoi} rendrait des modèles incohérents ({len(ecarts)}) : {detail}")
 
     def regler_tags_modele(self, type_code: str, regles: dict[str, str | None]) -> str:
         """Tags d'un modèle : {« axe:terme »: « obligatoire » | « interdit » | « facultatif » | None (reprendre la
@@ -79,6 +115,30 @@ class EcrireTags:
                 if DURETE[du_parent] and regle != du_parent:
                     self.cx.execute("DELETE FROM tag_modele WHERE type_id=? AND terme_id=?", (t, terme))
 
+    def enregistrer_tag(self, ref: str, autres: dict[str, str | None] | None = None,
+                        modeles_: dict[str, str | None] | None = None) -> str:
+        """Tout ce qu'un « Enregistrer » de la page d'un tag envoie, d'un bloc (tout ou rien) : ses règles avec
+        d'autres tags (``regler_tag``) et ce tag dans des modèles ({code du modèle: règle | None},
+        ``regler_tags_modele``)."""
+        def faire() -> str:
+            terme = self._tag(ref)
+            if not autres and not modeles_:
+                raise ErreurEdition("rien à enregistrer")
+            if autres:
+                # une ligne « interdit » (vaut dans les deux sens) glissée dans un autre bloc : l'interdit part des
+                # deux côtés avant de poser la nouvelle règle (sinon il resterait posé sur l'autre tag)
+                for autre_ref, regle in autres.items():
+                    autre = self._tag(autre_ref)
+                    if regle not in (None, "interdit") and self.cx.execute(
+                            "SELECT 1 FROM tag_regle WHERE terme_id=? AND autre_id=? AND regle='interdit'",
+                            (autre, terme)).fetchone():
+                        self.regler_tag(terme, {autre: None})
+                self.regler_tag(terme, autres)
+            for code, regle in (modeles_ or {}).items():
+                self.regler_tags_modele(code, {terme: regle})
+            return terme
+        return self._transaction(faire)
+
     def regler_tag(self, ref: str, regles: dict[str, str | None]) -> str:
         """Avec quels tags ce tag va dans un modèle : {« axe:terme »: « obligatoire » (le modèle qui a ce tag reçoit
         aussi l'autre) | « interdit » (ils ne vont pas ensemble ; posé dans les deux sens) | « facultatif » | None
@@ -116,6 +176,9 @@ class EcrireTags:
                             r == "obligatoire" and d.get(b) == "interdit":
                         raise ErreurEdition(f"« {tags.nom(self.cx, a)} » ne peut pas à la fois exiger et exclure "
                                             f"« {tags.nom(self.cx, b)} »")
+            ecarts = listes.ecarts_listes(self.cx, regles_)  # jamais deux tags incompatibles dans une liste
+            if ecarts:
+                raise ErreurEdition(f"pas possible : {ecarts[0]}")
             self._verifier_modeles("cette règle")
             return terme
         return self._transaction(faire)

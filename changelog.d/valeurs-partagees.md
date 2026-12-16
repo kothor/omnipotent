@@ -1,1 +1,0 @@
-- Valeurs partagées (demandé par Kothor) : chaque valeur (Date, Fin, En cours, Population…) est définie une seule fois, avec son nom et son type, et tous les modèles peuvent la reprendre, comme un classement. Le nom qu'elle porte dans un modèle peut rester différent (« Date » pour Événement). Nouvelle commande `valeur` pour les lister, en créer et les renommer.

@@ -2,12 +2,14 @@
   // Champ de recherche avec suggestions. « onchoisir » reçoit l'objet choisi ({id, nom, type}).
   // « termes » (mode Modifier) : propose aussi les termes de classement (tous les axes si "", sinon cet axe ;
   // null : aucun) ; un terme choisi arrive avec « ref » et « terme ». « fiches » = false : termes seulement.
+  // « source » : fonction texte → [{cle, nom, quoi, raison?}] qui remplace la recherche des fiches (page d'un tag :
+  // tags et modèles) ; une suggestion avec « raison » est grisée (pas choisissable), la raison en infobulle.
   import { api } from "./api.js";
   import { fusionnerResultats } from "./liens.js";
   import { univers } from "./univers.svelte.js";
 
   let { onchoisir, onvalider = null, placeholder = "Chercher…", type = "", autofocus = false, parUnivers = false,
-    termes = null, fiches = true } = $props();
+    termes = null, fiches = true, source = null } = $props();
   let texte = $state("");
   let resultats = $state([]);
   let actif = $state(-1);
@@ -15,6 +17,7 @@
 
   function saisir() {
     clearTimeout(minuteur);
+    if (source) { resultats = texte.trim() ? source(texte.trim()) : []; actif = -1; return; }
     if (texte.trim().length < 2) { resultats = []; return; }
     minuteur = setTimeout(async () => {
       try {
@@ -29,6 +32,7 @@
   }
 
   function choisir(r) {
+    if (r.raison) return;
     onchoisir(r);
     texte = "";
     resultats = [];
@@ -54,8 +58,8 @@
     <ul class="suggestions">
       {#each resultats as r, i (r.cle)}
         <li class:actif={i === actif}>
-          <button type="button" onmousedown={() => choisir(r)}>
-            {r.nom} <span class="discret">{r.quoi}</span>
+          <button type="button" onmousedown={() => choisir(r)} disabled={!!r.raison} title={r.raison ?? ""}>
+            {#if r.raison}🔒 {/if}{r.nom} <span class="discret">{r.quoi}</span>
           </button>
         </li>
       {/each}

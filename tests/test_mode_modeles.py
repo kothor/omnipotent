@@ -1,7 +1,7 @@
 """Barre de gauche en deux modes (Kothor, 15/12), au lieu d'un écran « Modèles » avec sa propre colonne : en mode
 « Fiches », un clic sur un modèle ouvre la liste de ses fiches ; en mode « Modèles », il ouvre son réglage, sur
 toute la largeur. Basculer garde le même modèle. En mode « Modèles », la barre fait ce que faisait l'écran :
-modèles vides montrés, « + » pour un sous-modèle, « + Nouveau modèle », glisser pour ranger."""
+modèles vides montrés, glisser pour ranger (créer : bouton « + Nouveau modèle » de la barre du haut)."""
 
 import json
 import shutil
@@ -66,10 +66,11 @@ def test_interrupteur_sous_page_aleatoire_et_plus_de_lien_modeles_en_bas():
     assert 'href="#/modeles"' not in APP and not (SRC / "Modeles.svelte").exists()
 
 
-def test_en_mode_modeles_la_barre_cree_range_et_montre_les_modeles_vides():
+def test_en_mode_modeles_la_barre_range_et_montre_les_modeles_vides():
     assert "adresseModele(t.code, mode)" in APP
     assert "const garde = (t) => modeModeles || t.total > 0;" in APP
-    assert "commencerCreation(t.code)" in APP and "+ Nouveau modèle</button>" in APP
+    # Kothor, 16/12 : plus rien ne se crée depuis la barre de gauche (bouton « + Nouveau… » en haut)
+    assert "commencerCreation" not in APP
     assert "rangeable(types, glisse, t.code)" in APP and 'deposerModele("")' in APP
     # Univers et éléments spéciaux restent dans la barre, dans les deux modes
     nav = APP[APP.index("<nav>"):APP.index("</nav>")]
@@ -99,5 +100,4 @@ def test_un_clic_ne_decale_pas_la_barre():
     for regle in (".type a.actif {", ".type.modele-fiche a {", ".type.chemin-fiche > a {"):
         bloc = css[css.index(regle):]
         assert "font-weight" not in bloc[:bloc.index("}")]
-    plus = css[css.index("aside .type button.plus {"):]
-    assert "position: absolute" in plus[:plus.index("}")]
+    assert "aside .type button.plus" not in css  # plus de « + » dans la barre (Kothor, 16/12)

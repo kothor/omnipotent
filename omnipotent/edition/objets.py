@@ -6,10 +6,11 @@ les règle par la CLI (``terme … --avec``, ``modele … --tag``, ``valeur …`
 import json
 import sqlite3
 
-from omnipotent import modeles
+from omnipotent import listes, modeles, tags
 from omnipotent.tags import AXE_UNIVERS, sql_a_le_tag
 
-TYPES_VALEUR = {"texte": "texte", "nombre": "nombre", "date": "date", "booléen": "oui / non", "calcul": "calcul"}
+TYPES_VALEUR = {"texte": "texte", "nombre": "nombre", "date": "date", "booléen": "oui / non",
+                listes.NATURE: "liste de tags", "calcul": "calcul"}
 
 
 def encarts_avec(cx: sqlite3.Connection) -> dict[str, list[str]]:
@@ -93,13 +94,30 @@ def tag(cx: sqlite3.Connection, tid: str) -> dict:
         if not any(x["id"] == autre for x in regles):
             regles.append({"id": autre, "libelle": _libelle_tag(cx, autre), "regle": regle, "pose_ici": False})
     types = modeles._types(cx)
-    modeles_ = [{"type": types[t]["code"], "libelle": types[t]["code"], "regle": regle}
+    imposes = _imposes(cx, tid, types)
+    modeles_ = [{"type": types[t]["code"], "libelle": types[t]["code"], "regle": regle,
+                 "impose": imposes.get(types[t]["code"])}
                 for t, regle in cx.execute("SELECT type_id, regle FROM tag_modele WHERE terme_id = ?", (tid,))
                 if t in types]
     return {"id": tid, "libelle": r[0], "chemin": chemin, "definition": r[4], "fiches": fiches,
-            "sous_tags": _sous_tags(cx, tid),
+            "sous_tags": _sous_tags(cx, tid), "imposes": imposes, "listes": listes.listes_du_tag(cx, tid),
             "regles": sorted(regles, key=lambda x: x["libelle"].casefold()),
             "modeles": sorted(modeles_, key=lambda x: x["libelle"].casefold())}
+
+
+def _imposes(cx: sqlite3.Connection, tid: str, types: dict) -> dict[str, dict]:
+    """{code du modèle: {regle, par}} : les modèles dont un modèle parent rend ce tag obligatoire ou interdit. Un
+    sous-modèle ne peut que durcir : sur la page du tag, leur ligne ne se déplace pas (🔒, à changer sur « par »)."""
+    p, regles, arbre = tags.propres(cx), tags.regles_entre(cx), tags._arbre(cx)
+    res = {}
+    for d in types.values():
+        parent = d.get("parent")
+        if not parent:
+            continue
+        regle, ou = tags.du_modele(cx, parent, p, regles, arbre).get(tid, ("facultatif", None))
+        if regle in ("obligatoire", "interdit"):
+            res[d["code"]] = {"regle": regle, "par": types[ou]["code"] if ou in types else "un autre tag"}
+    return res
 
 
 def _sous_tags(cx: sqlite3.Connection, parent: str) -> list[dict]:
@@ -144,6 +162,9 @@ def valeur(cx: sqlite3.Connection, code: str) -> dict:
                          "fiches_qui_ont": p["fiches"] if p else 0, "fiches": m["fiches"]})
     res = {"code": code, "libelle": libelle, "nature": nature,
            "type": TYPES_VALEUR.get(nature, nature), "fiches": fiches, "modeles": modeles_}
+    if nature == listes.NATURE:
+        res["liste"] = _liste(cx, code)
+        res["fiches"] = res["liste"]["fiches"]
     if nature == "calcul":  # calculée : son réglage, les modèles qui la montrent, les valeurs qui la lisent
         from omnipotent import formules
         res["calcul"] = formules.definition(cx, code)[1]
@@ -153,3 +174,26 @@ def valeur(cx: sqlite3.Connection, code: str) -> dict:
             if any(x["cle"].casefold() == (formules.VALEUR + code).casefold()
                    for x in json.loads(t or "{}").get("entrees", []))]
     return res
+
+
+def _liste(cx: sqlite3.Connection, code: str) -> dict:
+    """Une liste de tags : ses choix (avec leur chemin), au moins / au plus par fiche, la présence des autres tags
+    déduite des choix, et les exclusions entre tags (pour griser ceux qu'on ne peut pas y ajouter)."""
+    vid, au_moins, au_plus = cx.execute("SELECT id, au_moins, au_plus FROM valeur_def WHERE code = ?",
+                                        (code,)).fetchone()
+    regles = tags.regles_entre(cx)
+    choix = listes.tags_de(cx, vid)
+    lignes = []
+    for t in choix:
+        libelle, sous = cx.execute("SELECT t.libelle, coalesce(p.libelle, a.libelle) FROM terme t JOIN axe a ON "
+                                   "a.id = t.axe_id LEFT JOIN terme p ON p.id = t.parent_id WHERE t.id = ?",
+                                   (t,)).fetchone()
+        lignes.append({"id": t, "libelle": libelle, "sous": sous})
+    fiches = 0
+    if choix:
+        fiches = cx.execute(f"SELECT count(DISTINCT c.objet_id) FROM classement c JOIN objet o ON o.id = c.objet_id "
+                            f"WHERE o.supprime_le IS NULL AND c.terme_id IN ({','.join('?' * len(choix))})",
+                            choix).fetchone()[0]
+    return {"tags": lignes, "au_moins": au_moins or 0, "au_plus": au_plus, "fiches": fiches,
+            "presence": listes.presence_deduite(cx, choix, au_moins, regles),
+            "exclusions": listes.exclusions(cx, regles)}

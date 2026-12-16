@@ -43,10 +43,18 @@ def ajouter_commandes(sous) -> None:
     c = ajouter("valeur", "valeurs partagées (Date, Fin, Population…) : la liste, une valeur et les modèles qui "
                 "l'ont, en créer une (--creer), changer son nom général (--libelle) (catalogue)")
     c.add_argument("code", nargs="?", help="code de la valeur, ex. « début » (sans : toutes les valeurs)")
-    c.add_argument("--creer", choices=(*ed.NATURES_CHAMP, "calcul"), metavar="TYPE",
-                   help="la créer, de ce type : texte, nombre, date ou booléen ; un modèle la reçoit ensuite par sa "
-                        "règle (« modele M --regle champ:CODE=facultatif »). « calcul » : calculée (--entree, "
-                        "--formule ou --code-calcul) ; elle se montre dans l'encart (clé « valeur:CODE »)")
+    c.add_argument("--creer", choices=(*ed.NATURES_CHAMP, "tags", "calcul"), metavar="TYPE",
+                   help="la créer, de ce type : texte, nombre, date, booléen, ou tags (une liste de tags) ; un modèle "
+                        "la reçoit ensuite par sa règle (« modele M --regle champ:CODE=facultatif »). « calcul » : "
+                        "calculée (--entree, --formule ou --code-calcul) ; elle se montre dans l'encart "
+                        "(clé « valeur:CODE »)")
+    c.add_argument("--ajouter-tag", action="append", default=[], metavar="AXE:TERME",
+                   help="liste de tags : y ajouter ce tag (répétable ; refusé s'il ne va pas avec un tag de la liste)")
+    c.add_argument("--retirer-tag", action="append", default=[], metavar="AXE:TERME",
+                   help="liste de tags : en retirer ce tag (répétable)")
+    c.add_argument("--au-moins", type=int, metavar="N", help="liste de tags : une fiche en choisit au moins N (0 : "
+                   "aucun minimum)")
+    c.add_argument("--au-plus", metavar="N", help="liste de tags : une fiche en choisit au plus N (∞ : pas de limite)")
     c.add_argument("--entree", action="append", default=[], metavar="NOM=CLE[=SI_ABSENTE]",
                    help="valeur calculée : une entrée, ex. « Naissance=Personnages:Naissance » ; SI_ABSENTE : "
                         "cacher (défaut), remplir, ou texte:… (répétable, dans l'ordre)")
@@ -257,11 +265,31 @@ def _valeur(cx, e, a) -> tuple[object, str]:
         morceau = f"Nom général de « {a.code.strip()} » : {a.libelle.strip()} (catalogue : à envoyer)\n"
     else:
         morceau = ""
+    if a.ajouter_tag or a.retirer_tag or a.au_moins is not None or a.au_plus is not None:
+        from omnipotent.edition.ecrire_valeurs import INCHANGE
+        plus = INCHANGE
+        if a.au_plus is not None:
+            texte = a.au_plus.strip()
+            if texte in ("∞", "", "aucun", "infini"):
+                plus = None
+            elif texte.isdigit():
+                plus = int(texte)
+            else:
+                raise ed.ErreurEdition(f"--au-plus : un nombre ou ∞, pas « {a.au_plus} »")
+        e.regler_liste(a.code, ajouter=a.ajouter_tag, retirer=a.retirer_tag,
+                       au_moins=INCHANGE if a.au_moins is None else a.au_moins, au_plus=plus)
+        morceau += f"Liste « {a.code.strip()} » réglée (catalogue : à envoyer)\n"
     try:
         v = objets.valeur(cx, a.code.strip())
     except ValueError as err:
         raise ed.ErreurEdition(f"{err} (liste : « valeur »)") from None
     lignes = [f"{v['libelle']} ({v['code']}) : {v['type']}" + ("" if v.get("calcul") else f", {v['fiches']} fiche(s)")]
+    if "liste" in v:
+        li = v["liste"]
+        lignes.append(f"  Choix ({len(li['tags'])}) : " + (", ".join(t["libelle"] for t in li["tags"]) or "aucun")
+                      + f" ; par fiche : au moins {li['au_moins']}, au plus {li['au_plus'] or '∞'}")
+        for p in li["presence"]:
+            lignes.append(f"  Présence de « {p['libelle']} » : {p['regle']} ({p['raison']})")
     if v.get("calcul"):
         c = v["calcul"]
         lignes += [f"  entrée {x['nom']} = {x['cle']} (si absente : {x['absente']})" for x in c["entrees"]]

@@ -4,10 +4,12 @@ le code) ; le nom qu'elle porte dans un modèle peut différer (``renommer_champ
 
 import json
 
-from omnipotent import formules
+from omnipotent import formules, listes, tags
 from omnipotent.edition.commun import NATURES_CHAMP, ErreurEdition, ascendance
 
 CALCUL = "calcul"  # nature d'une valeur calculée (pas saisie) : son réglage dans valeur_def.calcul
+NATURES_VALEUR = (*NATURES_CHAMP, listes.NATURE, CALCUL)
+INCHANGE = object()
 
 
 class EcrireValeurs:
@@ -16,15 +18,15 @@ class EcrireValeurs:
     def creer_valeur(self, code: str, nature: str = "texte", libelle: str | None = None,
                      calcul: dict | None = None) -> str:
         """Nouvelle valeur, déclarée sur aucun modèle (rangée dans catalogues/valeur_def.jsonl). ``nature`` :
-        texte, nombre, date ou booléen (saisie) ; un modèle la reçoit ensuite par sa règle (``modele M
-        --regle``). Ou « calcul » avec ``calcul`` (entrées, formule, voir omnipotent/formules.py) : elle se
-        montre dans l'encart des modèles (clé « valeur:<code> »)."""
+        texte, nombre, date, booléen ou « tags » (une liste de tags, choisis ensuite par ``regler_liste``). Un
+        modèle la reçoit ensuite par sa règle (``modele M --regle``). Ou « calcul » avec ``calcul`` (entrées,
+        formule, voir omnipotent/formules.py) : elle se montre dans l'encart des modèles (clé « valeur:<code> »)."""
         def faire() -> str:
             code_ = (code or "").strip()
             if not code_:
                 raise ErreurEdition("le code de la valeur est obligatoire")
-            if nature not in (*NATURES_CHAMP, CALCUL):
-                raise ErreurEdition(f"type inconnu : « {nature} » (au choix : {', '.join(NATURES_CHAMP)}, {CALCUL})")
+            if nature not in NATURES_VALEUR:
+                raise ErreurEdition(f"type inconnu : « {nature} » (au choix : {', '.join(NATURES_VALEUR)})")
             if (nature == CALCUL) != (calcul is not None):
                 raise ErreurEdition("une valeur calculée (et elle seule) a un réglage de calcul")
             if self.cx.execute("SELECT 1 FROM valeur_def WHERE code = ?", (code_,)).fetchone():
@@ -51,6 +53,61 @@ class EcrireValeurs:
                 raise ErreurEdition(f"la valeur « {code} » s'appelle déjà « {libelle_} »")
             self.cx.execute("UPDATE valeur_def SET libelle = ? WHERE id = ?", (libelle_, r[0]))
             return r[0]
+        return self._transaction(faire)
+
+    def regler_liste(self, code: str, tags_: list[str] | None = None, ajouter: list[str] = (),
+                     retirer: list[str] = (), au_moins=INCHANGE, au_plus=INCHANGE) -> str:
+        """Les choix d'une valeur « liste de tags » : ``tags_`` remplace toute la liste (dans cet ordre), ou
+        ``ajouter`` / ``retirer`` (« axe:terme » ou id du terme) ; ``au_moins`` / ``au_plus`` : combien de tags une
+        fiche en choisit (None : 0 / pas de limite). Refusé si deux tags de la liste ne vont pas ensemble, ou si les
+        bornes ne tiennent pas (au moins > au plus, au moins > nombre de tags)."""
+        def faire() -> str:
+            d = self.cx.execute("SELECT id, libelle, nature, au_moins, au_plus FROM valeur_def WHERE code = ?",
+                                ((code or "").strip(),)).fetchone()
+            if not d:
+                raise ErreurEdition(f"valeur inconnue : « {code} » (liste : « valeur »)")
+            vid, libelle, nature, moins_avant, plus_avant = d
+            if nature != listes.NATURE:
+                raise ErreurEdition(f"« {libelle} » est une valeur de type {nature}, pas une liste de tags")
+            avant = listes.tags_de(self.cx, vid)
+            choix = [self._tag(t) for t in tags_] if tags_ is not None else list(avant)
+            for t in ajouter:
+                t = self._tag(t)
+                if t in choix:
+                    raise ErreurEdition(f"« {listes._libelle(self.cx, t)} » est déjà dans la liste « {libelle} »")
+                choix.append(t)
+            for t in retirer:
+                t = self._tag(t)
+                if t not in choix:
+                    raise ErreurEdition(f"« {listes._libelle(self.cx, t)} » n'est pas dans la liste « {libelle} »")
+                choix.remove(t)
+            if len(set(choix)) != len(choix):
+                raise ErreurEdition("un tag est en double dans la liste")
+            regles = tags.regles_entre(self.cx)
+            for i, a in enumerate(choix):
+                for b in choix[i + 1:]:
+                    pourquoi = listes.incompatibilite(self.cx, a, b, regles)
+                    if pourquoi:
+                        raise ErreurEdition(f"pas dans la même liste : {pourquoi}")
+            moins = moins_avant if au_moins is INCHANGE else (au_moins or None)
+            plus = plus_avant if au_plus is INCHANGE else au_plus
+            for nom, n in (("au moins", moins), ("au plus", plus)):
+                if n is not None and n < 0:
+                    raise ErreurEdition(f"« {nom} » ne peut pas être négatif")
+            if plus == 0:
+                raise ErreurEdition("« au plus » 0 : la liste ne servirait à rien (vide : pas de limite)")
+            if moins and plus is not None and moins > plus:
+                raise ErreurEdition(f"au moins {moins} mais au plus {plus}")
+            if moins and moins > len(choix):
+                raise ErreurEdition(f"au moins {moins} tag{'s' if moins > 1 else ''} par fiche, mais la liste n'en a "
+                                    f"que {len(choix)}")
+            if choix == avant and (moins, plus) == (moins_avant, plus_avant):
+                raise ErreurEdition("rien à modifier")
+            self.cx.execute("DELETE FROM valeur_tag WHERE valeur_id = ?", (vid,))
+            self.cx.executemany("INSERT INTO valeur_tag (valeur_id, terme_id, rang) VALUES (?,?,?)",
+                                [(vid, t, i) for i, t in enumerate(choix)])
+            self.cx.execute("UPDATE valeur_def SET au_moins = ?, au_plus = ? WHERE id = ?", (moins, plus, vid))
+            return vid
         return self._transaction(faire)
 
     def _declarer_valeur(self, tid: str, code: str) -> str | None:
