@@ -105,10 +105,9 @@ aside .type-valeur-barre { font-size: 0.8em; white-space: nowrap; }
 .detail-objet h1 .type-valeur { font-size: 0.45em; vertical-align: middle; }
 .ligne-objet { display: grid; gap: 0 12px; align-items: center; padding: 4px 6px; border-top: 1px solid var(--bord); }
 .ligne-objet.entete { font-size: 0.8em; border-top: none; padding-bottom: 2px; }
-.ligne-propriete .poignee.cachee { visibility: hidden; }  /* ligne en lecture : alignée sur les autres */
-.ligne-objet .nature-objet, .ligne-propriete .nature-objet { display: inline-block; font-size: 0.75em; font-weight: 600; padding: 0 7px; margin-left: 8px;
+.ligne-objet .nature-objet { display: inline-block; font-size: 0.75em; font-weight: 600; padding: 0 7px; margin-left: 8px;
   border-radius: 9px; background: var(--neutre-fond); color: var(--neutre-texte); vertical-align: 1px; }
-.ligne-objet .nature-objet.tag, .ligne-propriete .nature-objet.tag { background: var(--nature-champ-fond); color: var(--nature-champ-texte); }
+.ligne-objet .nature-objet.tag { background: var(--nature-champ-fond); color: var(--nature-champ-texte); }
 .ligne-objet .cadenas { font-size: 0.75em; margin-right: 6px; opacity: 0.85; }
 .pastille-regle { display: inline-block; font-size: 0.8em; padding: 1px 9px; border-radius: 9px; border: 1px solid var(--bord); }
 .pastille-regle.obligatoire { background: var(--attention-clair); color: var(--attention); }
@@ -386,6 +385,16 @@ ul.arbre-modeles { list-style: none; padding: 0; line-height: 1.7; }
 .ligne-propriete .origine { color: var(--discret); font-size: 0.85em; min-width: 0; overflow-wrap: anywhere; }
 .blocs-modele { min-width: 0; }
 .bloc-regle { min-width: 0; overflow-x: auto; }
+/* tags du modèle : une bande de pastilles, à part des blocs de propriétés (Kothor, 16/12) */
+.tags-modele { margin: 4px 0 18px; }
+.tags-modele h3 { margin: 0 0 8px; font-size: 1.05em; }
+.tags-modele h3 .discret { font-weight: normal; font-size: 0.85em; margin-left: 6px; }
+.tags-modele ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.tags-modele .tag-modele { display: flex; flex-direction: column; padding: 5px 14px 6px; border-radius: 16px;
+  background: var(--nature-champ-fond); color: var(--nature-champ-texte); }
+.tags-modele .nom-tag { font-weight: 600; }
+.tags-modele .chemin-tag, .tags-modele .origine-tag { font-size: 0.8em; opacity: 0.85; }
+.tags-modele .vide { margin: 0; }
 .ligne-propriete .nombre { text-align: right; font-variant-numeric: tabular-nums; }
 .ligne-propriete .fiches-defaut { grid-column: 1 / -1; padding: 4px 12px; background: var(--fond); border-radius: 4px; cursor: default; }
 .bloc-regle .vide { margin: 0; }

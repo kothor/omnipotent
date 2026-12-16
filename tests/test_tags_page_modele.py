@@ -36,10 +36,11 @@ def test_api_modele_donne_ses_tags_et_d_ou_ils_viennent(base):
     assert client.get("/api/modeles/Faction").json()["tags"] == []
 
 
-def test_lignes_de_tags_dans_obligatoires_en_lecture():
+def test_tags_dans_un_bloc_a_part_en_lecture():
     modele = (SRC / "Modele.svelte").read_text(encoding="utf-8")
-    bloc = modele[modele.index("{#each lignesTags as x"):]
-    bloc = bloc[:bloc.index("{/each}")]
-    assert 'class="nature-objet tag"' in bloc and "origineTag(x)" in bloc
-    # en lecture : ni retrait, ni glisser
+    bloc = modele[modele.index('<section class="tags-modele">'):]
+    bloc = bloc[:bloc.index("</section>")]
+    assert "{#each lignesTags as x" in bloc and "origineTag(x)" in bloc and ">Tags <" in bloc
+    # en lecture : ni retrait, ni glisser ; et plus aucune ligne de tag dans les blocs de propriétés
     assert "onclick" not in bloc and "draggable" not in bloc
+    assert modele.count("lignesTags as x") == 1 and modele.index('class="tags-modele"') < modele.index("{#each CHOIX")
