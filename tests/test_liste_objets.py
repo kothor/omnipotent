@@ -47,7 +47,9 @@ def test_tags_en_arbre_sous_leur_axe_sans_univers(client):
 
 def test_page_d_un_tag_regles_dans_les_deux_sens_et_modeles(client):
     histoire = client.get("/api/tag", params={"id": "terme:cadre:Histoire"}).json()
-    assert histoire["chemin"] == ["Cadre"] and histoire["fiches"] > 0  # les fiches d'Événement l'ont
+    assert histoire["chemin"] == [{"id": "axe:cadre", "libelle": "Cadre"}] and histoire["fiches"] > 0  # Événement
+    axe = client.get("/api/tag", params={"id": "axe:cadre"}).json()  # un axe : un tag parent, avec ses tags dessous
+    assert axe["axe"] and [x["libelle"] for x in axe["sous_tags"]] == ["Histoire", "Récit"] and axe["fiches"] == 1
     assert histoire["regles"] == [{"id": "terme:cadre:Récit", "libelle": "Récit", "regle": "interdit", "pose_ici": True}]
     assert histoire["modeles"] == [{"type": "Événement", "libelle": "Événement", "regle": "obligatoire"}]
     recit = client.get("/api/tag", params={"id": "terme:cadre:Récit"}).json()  # l'interdit vaut dans l'autre sens

@@ -1,7 +1,8 @@
 <script>
-  // Page d'une valeur (mode « Valeurs ») : son nom, son type, combien de fiches l'ont et chaque modèle qui la
-  // déclare, avec sa règle. En lecture : les valeurs partagées (une définition, réglée par modèle) viendront ensuite.
+  // Page d'une valeur (mode « Valeurs »), mise en page comme un modèle : les modèles qui l'utilisent, en blocs
+  // Obligatoires / Facultatives / Interdites. En lecture : les valeurs partagées et réglables viendront ensuite.
   import { api } from "./api.js";
+  import BlocsRegles from "./BlocsRegles.svelte";
   let { code } = $props();
   let v = $state(null);
   let erreur = $state("");
@@ -13,24 +14,14 @@
 {#if erreur}<p class="erreur">{erreur}</p>
 {:else if v}
   <p class="discret chemin-objet">Valeur</p>
-  <h1>{v.libelle}</h1>
+  <h1>{v.libelle} <span class="type-valeur">{v.type}</span></h1>
   <p class="discret">{n(v.fiches)} fiche{v.fiches > 1 ? "s" : ""} ont cette valeur</p>
-  <div class="carte">
-    <h3>Réglage</h3>
-    <dl class="reglage-objet"><dt>Nom</dt><dd>{v.libelle}</dd><dt>Type</dt><dd><span class="type-valeur">{v.type}</span></dd></dl>
-  </div>
-  <div class="carte">
-    <h3>Modèles qui l'utilisent</h3>
-    <table><thead><tr><th>Modèle</th><th>Nom dans ce modèle</th><th>Règle</th><th>Au plus</th><th>Fiches qui l'ont</th></tr></thead><tbody>
-      {#each v.modeles as m (m.type)}
-        <tr><td><a href={"#/modele/" + encodeURIComponent(m.type)}>{m.type}</a></td>
-          <td>{m.libelle_champ}</td>
-          <td>{#if m.verrouillee}<span title={`Imposé par la famille ${m.verrouillee} : verrouillé`}>🔒</span> {/if}<span class={"pastille-regle " + m.regle}>{m.regle}</span></td>
-          <td>{m.maximum ?? "∞"}</td>
-          <td>{n(m.fiches_qui_ont)} / {n(m.fiches)}</td></tr>
-      {/each}
-    </tbody></table>
-  </div>
-  <p class="discret">Pour l'instant en lecture seule : une valeur partagée entre modèles et réglable ici vient ensuite.</p>
+  <BlocsRegles titre="Modèles" entetes={["Nom dans ce modèle", "Au plus", "Fiches qui l'ont"]}
+    aides={{ obligatoire: "Chaque fiche du modèle doit l'avoir.", facultatif: "Une fiche du modèle peut l'avoir.",
+             interdit: "Aucune fiche du modèle ne doit l'avoir." }}
+    lignes={v.modeles.map((m) => ({ cle: m.type, libelle: m.type, href: "#/modele/" + encodeURIComponent(m.type),
+      regle: m.regle, verrouillee: m.verrouillee,
+      colonnes: [m.libelle_champ, m.maximum ?? "∞", `${n(m.fiches_qui_ont)} / ${n(m.fiches)}`] }))} />
+  <p class="discret">En lecture pour l'instant : une valeur partagée entre modèles, réglable ici, vient ensuite.</p>
 {:else}<p class="discret">Chargement…</p>{/if}
 </section>

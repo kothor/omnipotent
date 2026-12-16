@@ -20,8 +20,8 @@
     {#if t.enfants}
       <button class="pli" onclick={() => (ouverts[t.id] = !ouverts[t.id])}>{ouverts[t.id] ? "▾" : "▸"}</button>
     {:else}<span class="pli"></span>{/if}
-    {#if t.axe}<span class="titre-axe" title="Axe : ses tags sont dessous">{t.libelle}</span>
-    {:else}<a href={"#/tag/" + encodeURIComponent(t.id)} class:actif={actif === t.id} title={t.libelle}>{t.libelle}</a>{/if}
+    <!-- un axe (Nature, Sorte…) s'affiche comme un tag parent -->
+    <a href={"#/tag/" + encodeURIComponent(t.id)} class:actif={actif === t.id} title={t.libelle}>{t.libelle}</a>
     {#if !t.axe && t.fiches}<span class="discret">{t.fiches.toLocaleString("fr")}</span>{/if}
   </div>
 {/each}

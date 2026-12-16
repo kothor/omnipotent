@@ -48,21 +48,30 @@ def _libelle_tag(cx: sqlite3.Connection, tid: str) -> str:
 
 
 def tag(cx: sqlite3.Connection, tid: str) -> dict:
-    """La page d'un tag : son chemin (axe, parents), ses fiches, ses règles avec d'autres tags (posées dans un
-    sens ou dans l'autre : un interdit vaut dans les deux) et les modèles qui le posent."""
-    r = cx.execute("SELECT t.libelle, t.parent_id, a.libelle, a.code, t.definition FROM terme t "
+    """La page d'un tag : son chemin (axe, tags parents), ses fiches, les tags dessous, ses règles avec d'autres
+    tags (un interdit vaut dans les deux sens) et les modèles qui le posent. Un axe (« axe:nature ») s'affiche
+    comme un tag parent : ses fiches sont celles de ses tags."""
+    a = cx.execute("SELECT libelle, code FROM axe WHERE id = ?", (tid,)).fetchone()
+    if a:
+        if a[1].casefold() == AXE_UNIVERS:
+            raise ValueError(f"tag inconnu : « {tid} »")
+        fiches = cx.execute("SELECT count(DISTINCT c.objet_id) FROM classement c JOIN terme t ON t.id = c.terme_id "
+                            "JOIN objet o ON o.id = c.objet_id WHERE t.axe_id = ? AND o.supprime_le IS NULL",
+                            (tid,)).fetchone()[0]
+        return {"id": tid, "libelle": a[0], "chemin": [], "definition": None, "fiches": fiches, "axe": True,
+                "sous_tags": _sous_tags(cx, tid), "regles": [], "modeles": []}
+    r = cx.execute("SELECT t.libelle, t.parent_id, a.libelle, a.code, t.definition, a.id FROM terme t "
                    "JOIN axe a ON a.id = t.axe_id WHERE t.id = ?", (tid,)).fetchone()
     if not r or r[3].casefold() == AXE_UNIVERS:
         raise ValueError(f"tag inconnu : « {tid} »")
-    chemin, p = [r[2]], r[1]
-    parents = []
+    parents, p = [], r[1]
     while p:
         q = cx.execute("SELECT libelle, parent_id FROM terme WHERE id = ?", (p,)).fetchone()
         if not q:
             break
-        parents.append(q[0])
+        parents.append({"id": p, "libelle": q[0]})
         p = q[1]
-    chemin += list(reversed(parents))
+    chemin = [{"id": r[5], "libelle": r[2]}, *reversed(parents)]
     cond, params = sql_a_le_tag(cx, "o", tid)  # classées ainsi, ou d'un modèle qui l'a obligatoire
     fiches = cx.execute(f"SELECT count(*) FROM objet o WHERE o.supprime_le IS NULL AND {cond}", params).fetchone()[0]
     regles = []
@@ -73,12 +82,22 @@ def tag(cx: sqlite3.Connection, tid: str) -> dict:
         if not any(x["id"] == autre for x in regles):
             regles.append({"id": autre, "libelle": _libelle_tag(cx, autre), "regle": regle, "pose_ici": False})
     types = modeles._types(cx)
-    modeles_ = [{"type": types[t]["code"], "libelle": types[t].get("libelle") or types[t]["code"], "regle": regle}
+    modeles_ = [{"type": types[t]["code"], "libelle": types[t]["code"], "regle": regle}
                 for t, regle in cx.execute("SELECT type_id, regle FROM tag_modele WHERE terme_id = ?", (tid,))
                 if t in types]
     return {"id": tid, "libelle": r[0], "chemin": chemin, "definition": r[4], "fiches": fiches,
+            "sous_tags": _sous_tags(cx, tid),
             "regles": sorted(regles, key=lambda x: x["libelle"].casefold()),
             "modeles": sorted(modeles_, key=lambda x: x["libelle"].casefold())}
+
+
+def _sous_tags(cx: sqlite3.Connection, parent: str) -> list[dict]:
+    """Les tags juste dessous (d'un tag, ou d'un axe pour ceux qui n'ont pas de tag parent)."""
+    if parent.startswith("axe:"):
+        lignes = cx.execute("SELECT id, libelle FROM terme WHERE axe_id = ? AND parent_id IS NULL", (parent,))
+    else:
+        lignes = cx.execute("SELECT id, libelle FROM terme WHERE parent_id = ?", (parent,))
+    return [{"id": i, "libelle": libelle} for i, libelle in sorted(lignes, key=lambda x: x[1].casefold())]
 
 
 def lister_valeurs(cx: sqlite3.Connection) -> list[dict]:
