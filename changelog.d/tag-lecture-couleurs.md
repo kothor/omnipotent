@@ -1,0 +1,1 @@
+- Couleurs des tags et page Tag en lecture (demandé par Kothor) : sur les pages Modèle et Tag, un tag hérité d'un modèle parent est en orange, un tag entraîné par un autre tag en bleu ; la page d'un tag montre aussi, en simple texte, les tags qui l'entraînent et les modèles qui l'ont obligatoire.

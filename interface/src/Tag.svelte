@@ -92,12 +92,21 @@
       {#if entraine.length}
         <ul>
           {#each entraine as e (e.id)}
-            <li class="tag-modele" class:en-attente={e.enAttente}><span class="nom-tag">{e.libelle}<button class="lien retirer-tag" disabled={envoi} title="Ne plus l'entraîner" onclick={() => retirer(e.id)}>×</button></span>
+            <li class="tag-modele entraine" class:en-attente={e.enAttente}><span class="nom-tag">{e.libelle}<button class="lien retirer-tag" disabled={envoi} title="Ne plus l'entraîner" onclick={() => retirer(e.id)}>×</button></span>
               <span class="origine-tag">{sens(e)}</span></li>
           {/each}
         </ul>
       {:else}<p class="discret vide">Aucun tag.</p>{/if}
     </section>
+    <!-- en lecture (Kothor, 16/12) : du simple texte, pour ne pas ressembler au bloc « Entraîne » -->
+    <div class="lecture-tag">
+      <h4>Entraîné par</h4>
+      <p>{#if t.entraine_par.length}{#each t.entraine_par as e, i (e.id)}{i ? ", " : ""}{e.libelle}{e.double ? " ↔" : ""}{/each}{:else}<span class="discret">Aucun tag.</span>{/if}</p>
+    </div>
+    <div class="lecture-tag">
+      <h4>Modèles qui l'ont obligatoire</h4>
+      <p>{#if t.obligatoire_dans.length}{t.obligatoire_dans.join(", ")} <span class="discret">(et leurs sous-modèles ; se règle sur la page du modèle)</span>{:else}<span class="discret">Aucun modèle.</span>{/if}</p>
+    </div>
     <div class="barre-edition barre-modele" class:a-enregistrer={nAttente > 0}>
       <span class="discret" class:erreur={!!erreur}>{#if envoi}Enregistrement…{:else if erreur}Pas enregistré : {erreur}{:else if nAttente}À enregistrer : {resume().join(", ")}{:else if message}{message}{:else}Aucun changement pour l'instant{/if}</span>
       <button class="principal" disabled={!nAttente || envoi} onclick={enregistrer}>Enregistrer</button>

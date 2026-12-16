@@ -59,7 +59,7 @@ def tag(cx: sqlite3.Connection, tid: str) -> dict:
                             "JOIN objet o ON o.id = c.objet_id WHERE t.axe_id = ? AND o.supprime_le IS NULL",
                             (tid,)).fetchone()[0]
         return {"id": tid, "libelle": a[0], "chemin": [], "definition": None, "fiches": fiches, "axe": True,
-                "sous_tags": _sous_tags(cx, tid), "regles": [], "modeles": [], "entraine": [], "retour": []}
+                "sous_tags": _sous_tags(cx, tid), "regles": [], "modeles": [], "entraine": [], "retour": [], "entraine_par": [], "obligatoire_dans": []}
     r = cx.execute("SELECT t.libelle, t.parent_id, a.libelle, a.code, t.definition, a.id FROM terme t "
                    "JOIN axe a ON a.id = t.axe_id WHERE t.id = ?", (tid,)).fetchone()
     if not r or r[3].casefold() == AXE_UNIVERS:
@@ -86,6 +86,10 @@ def tag(cx: sqlite3.Connection, tid: str) -> dict:
                                        (tid,))}
     entraine = [{"id": x["id"], "libelle": x["libelle"], "double": x["id"] in retour}
                 for x in regles if x["pose_ici"] and x["regle"] == "obligatoire"]
+    # en lecture : les tags qui l'entraînent (« double » : il les entraîne aussi) et les modèles qui l'ont obligatoire
+    vers = {x["id"] for x in entraine}
+    entraine_par = sorted(({"id": a, "libelle": _libelle_tag(cx, a), "double": a in vers} for a in retour),
+                          key=lambda x: x["libelle"].casefold())
     types = modeles._types(cx)
     imposes = _imposes(cx, tid, types)
     modeles_ = [{"type": types[t]["code"], "libelle": types[t]["code"], "regle": regle,
@@ -95,7 +99,9 @@ def tag(cx: sqlite3.Connection, tid: str) -> dict:
     return {"id": tid, "libelle": r[0], "chemin": chemin, "definition": r[4], "fiches": fiches,
             "sous_tags": _sous_tags(cx, tid), "imposes": imposes,
             "entraine": sorted(entraine, key=lambda x: x["libelle"].casefold()),
-            "retour": sorted(retour),  # ids des tags qui entraînent celui-ci (pour dire « ↔ » avant d'enregistrer)
+            "retour": sorted(retour), "entraine_par": entraine_par,
+            "obligatoire_dans": sorted(types[t]["code"] for (t,) in cx.execute(
+                "SELECT type_id FROM tag_modele WHERE terme_id = ? AND regle = 'obligatoire'", (tid,)) if t in types),  # ids des tags qui entraînent celui-ci (pour dire « ↔ » avant d'enregistrer)
             "regles": sorted(regles, key=lambda x: x["libelle"].casefold()),
             "modeles": sorted(modeles_, key=lambda x: x["libelle"].casefold())}
 

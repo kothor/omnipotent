@@ -358,7 +358,7 @@
     {#if lignesTags.length}
       <ul>
         {#each lignesTags as x (x.id)}
-          <li class="tag-modele" class:en-attente={x.enAttente}><span class="nom-tag">{x.libelle}{#if x.propre}<button class="lien retirer-tag" disabled={envoi} title="Retirer ce tag du modèle" onclick={() => reglerTag(x.id, null)}>×</button>{/if}</span>
+          <li class="tag-modele" class:en-attente={x.enAttente} class:herite={!!x.herite_de} class:entraine={!x.herite_de && !!x.entraine_par}><span class="nom-tag">{x.libelle}{#if x.propre}<button class="lien retirer-tag" disabled={envoi} title="Retirer ce tag du modèle" onclick={() => reglerTag(x.id, null)}>×</button>{/if}</span>
             <span class="origine-tag">{origineTag(x)}</span></li>
         {/each}
       </ul>
