@@ -34,6 +34,7 @@ def test_entraine_sens_unique_ou_double(base):
     h = tags.tag_id(cx, "cadre:Histoire")
     t = client.get("/api/tag", params={"id": h}).json()
     assert [(x["libelle"], x["double"]) for x in t["entraine"]] == [("Chronologie", True), ("Datation", False)]
+    assert t["retour"] == [tags.tag_id(cx, "cadre:Chronologie")]  # pour dire « ↔ » avant d'enregistrer
     # ajouter puis retirer depuis la page du tag
     d, r = tags.tag_id(cx, "cadre:Datation"), tags.tag_id(cx, "cadre:Récit")
     t = client.post("/api/tag/enregistrer", params={"id": h}, json={"tags": {d: None, r: "obligatoire"}}).json()
@@ -46,3 +47,10 @@ def test_interface():
     # « + Ajouter » en haut, au-dessus des pastilles ; même présentation que la bande « Tags » d'un modèle
     assert tag.index("+ Ajouter un tag entraîné") < tag.index("{#each entraine as e")
     assert '<section class="tags-modele">' in tag and "↔ dans les deux sens" in tag
+
+
+def test_sens_montre_avant_d_enregistrer():
+    tag = (SRC / "Tag.svelte").read_text(encoding="utf-8")
+    ajout = tag[tag.index("function chercherAjout"):]
+    assert "sensDe(retour.has(x.id))" in ajout and "déjà entraîné" in ajout and "raison:" in ajout
+    assert "double: (t.retour ?? []).includes(cle)" in tag

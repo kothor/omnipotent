@@ -23,12 +23,16 @@
     if (!t?.entraine) return [];
     const res = t.entraine.filter((e) => attente[e.id] !== null).map((e) => ({ ...e }));
     for (const [cle, r] of Object.entries(attente)) {
-      if (r !== null && !t.entraine.some((e) => e.id === cle)) res.push({ id: cle, libelle: noms[cle] ?? cle, enAttente: true });
+      if (r !== null && !t.entraine.some((e) => e.id === cle)) {
+        res.push({ id: cle, libelle: noms[cle] ?? cle, enAttente: true, double: (t.retour ?? []).includes(cle) });
+      }
     }
     return res;
   });
   const nAttente = $derived(Object.keys(attente).length);
-  const sens = (e) => (e.enAttente ? "ajouté, à enregistrer" : e.double ? "↔ dans les deux sens" : "→ sens unique");
+  // le sens se voit dès l'ajout (avant « Enregistrer ») : ↔ si l'autre tag entraîne déjà celui-ci
+  const sensDe = (double) => (double ? "↔ dans les deux sens" : "→ sens unique");
+  const sens = (e) => sensDe(e.double) + (e.enAttente ? " · à enregistrer" : "");
 
   function retirer(cle) {
     const a = { ...attente };
@@ -57,9 +61,13 @@
   // « + Ajouter un tag entraîné » : même champ à suggestions que pour ajouter un lien (Recherche.svelte)
   function chercherAjout(texte) {
     const q = texte.toLocaleLowerCase("fr");
-    const deja = new Set(entraine.map((e) => e.id).concat([id]));
-    return tousTags.filter((x) => !deja.has(x.id) && x.libelle.toLocaleLowerCase("fr").includes(q))
-      .slice(0, 12).map((x) => ({ cle: x.id, nom: x.libelle, quoi: "tag" }));
+    // dans les suggestions : le sens qu'aurait le lien, et un tag déjà entraîné est grisé
+    const deja = new Set(entraine.map((e) => e.id));
+    const retour = new Set(t.retour ?? []);
+    return tousTags.filter((x) => x.id !== id && x.libelle.toLocaleLowerCase("fr").includes(q)).slice(0, 12)
+      .map((x) => deja.has(x.id)
+        ? { cle: x.id, nom: x.libelle, quoi: "tag · déjà entraîné", raison: "Déjà entraîné par ce tag" }
+        : { cle: x.id, nom: x.libelle, quoi: "tag · " + sensDe(retour.has(x.id)) });
   }
 </script>
 
