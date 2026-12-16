@@ -53,5 +53,5 @@ def test_sens_montre_avant_d_enregistrer():
     tag = (SRC / "Tag.svelte").read_text(encoding="utf-8")
     ajout = tag[tag.index("function chercherAjout"):]
     # le sens n'est précisé que s'il y a déjà un lien
-    assert "retour.has(x.id) ? `tag · entraîne déjà" in ajout and "déjà entraîné" in ajout and "raison:" in ajout
+    assert 'retour.has(x.id) ? "↔ dans les deux sens" : ""' in ajout and "déjà entraîné" in ajout and "raison:" in ajout
     assert "double: (t.retour ?? []).includes(cle)" in tag

@@ -66,8 +66,8 @@
     const retour = new Set(t.retour ?? []);
     return tousTags.filter((x) => x.id !== id && x.libelle.toLocaleLowerCase("fr").includes(q)).slice(0, 12)
       .map((x) => deja.has(x.id)
-        ? { cle: x.id, nom: x.libelle, quoi: "tag · déjà entraîné", raison: "Déjà entraîné par ce tag" }
-        : { cle: x.id, nom: x.libelle, quoi: retour.has(x.id) ? `tag · entraîne déjà « ${t.libelle} » (↔ dans les deux sens)` : "tag" });
+        ? { cle: x.id, nom: x.libelle, quoi: "déjà entraîné", raison: "Déjà entraîné par ce tag" }
+        : { cle: x.id, nom: x.libelle, quoi: retour.has(x.id) ? "↔ dans les deux sens" : "" });
   }
 </script>
 
