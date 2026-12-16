@@ -6,8 +6,8 @@
   import Fiche from "./Fiche.svelte";
   import Tableau from "./Tableau.svelte";
   import Nouveau from "./Nouveau.svelte";
-  import Modeles from "./Modeles.svelte";
-  import { enfantsParParent, racines, cheminModele } from "./types.js";
+  import Modele from "./Modele.svelte";
+  import { enfantsParParent, racines, cheminModele, modeDe, adresseModele, codeModele, basculerMode, rangeable } from "./types.js";
   import Essais from "./Essais.svelte";
   import Consigne from "./Consigne.svelte";
   import Copies from "./Copies.svelte";
@@ -128,23 +128,74 @@
     if (etat.travail?.en_cours) suivre();
   }, 15000);
 
+  // Mode de la barre de gauche (Kothor, 15/12) : « Fiches », un modèle ouvre la liste de ses fiches ; « Modèles »,
+  // il ouvre son réglage à droite (plus d'écran « Modèles » à part). Le mode suit l'adresse.
+  const mode = $derived(modeDe(route.page));
+  const modeModeles = $derived(mode === "modeles");
+  // modèle réglé à droite (l'adresse peut donner le nom affiché : « #/modele/Histoire »)
+  const modeleRegle = $derived(route.page === "modele" ? codeModele(types, route.param) : null);
+  function changerMode(vers) {
+    const cible = basculerMode({ page: route.page, param: route.page === "modele" ? modeleRegle : route.param },
+      route.page === "objet" ? ficheOuverte.type : null, vers);
+    if (cible) aller(...cible);
+  }
+
+  // en mode « Modèles », la barre fait aussi ce que faisait l'écran « Modèles » : « + » au survol d'un modèle crée
+  // un sous-modèle, « + Nouveau modèle » un modèle racine, et l'on range un modèle en le glissant sur un autre
+  let creationSous = $state(null);  // parent du modèle en création ("" : racine), null : aucune
+  let nomNouveau = $state("");
+  let glisse = $state(null);        // modèle qu'on fait glisser
+  let survol = $state(null);        // ligne survolée pendant le glisser ("" : « + Nouveau modèle », racine)
+  let avisModeles = $state({ ok: "", erreur: "" });
+  const nomDe = (code) => types.find((t) => t.code === code)?.libelle ?? code;
+  function commencerCreation(parent) {
+    creationSous = parent; nomNouveau = ""; avisModeles = { ok: "", erreur: "" };
+    if (parent) ouverts[parent] = true;
+  }
+  async function creerModele() {
+    const n = nomNouveau.trim().split(/\s+/).join(" ");
+    if (!n) { creationSous = null; return; }
+    try {
+      await api.nouveauModele(n, creationSous || null);
+      creationSous = null;
+      window.dispatchEvent(new Event("omnipotent:change"));
+      aller("modele", n);
+    } catch (e) { avisModeles = { ok: "", erreur: e.message }; }
+  }
+  async function deposerModele(cible) {
+    const code = glisse;
+    glisse = null; survol = null;
+    if (!rangeable(types, code, cible)) return;
+    try {
+      await api.rangerModele(code, cible || null);
+      avisModeles = { erreur: "", ok: cible ? `« ${nomDe(code)} » est maintenant sous « ${nomDe(cible)} ».`
+        : `« ${nomDe(code)} » est maintenant un modèle racine.` };
+      if (cible) ouverts[cible] = true;
+      window.dispatchEvent(new Event("omnipotent:change"));
+    } catch (e) { avisModeles = { ok: "", erreur: e.message }; }
+  }
+  $effect(() => { route.page; route.param; if (!modeModeles) { creationSous = null; avisModeles = { ok: "", erreur: "" }; } });
+
   // arbre des types : racines, puis sous-types ; total = objets du type et de ses sous-types. Les éléments
   // spéciaux (Calendrier, Ligne temporelle, Source) sont à part, sous les univers, même ordre que « Modèles »
   // (à toute profondeur : Faction › Organisation spécifique › Parti)
   let arbre = $derived.by(() => {
     const enfants = enfantsParParent(types);
     const total = (t) => t.objets + (enfants[t.code] ?? []).reduce((s, e) => s + total(e), 0);
-    const avecTotal = (t) => ({ ...t, total: total(t), enfants: (enfants[t.code] ?? []).map(avecTotal).filter((e) => e.total > 0) });
+    // en mode « Fiches », un modèle sans fiche est caché ; en mode « Modèles », tous sont là (pour les régler)
+    const garde = (t) => modeModeles || t.total > 0;
+    const avecTotal = (t) => ({ ...t, total: total(t), enfants: (enfants[t.code] ?? []).map(avecTotal).filter(garde) });
     const { ordinaires, speciaux } = racines(types);
     return {
-      ordinaires: ordinaires.map(avecTotal).filter((t) => t.total > 0),
+      ordinaires: ordinaires.map(avecTotal).filter(garde),
       speciaux: speciaux.map(avecTotal),  // un élément spécial vide reste visible
     };
   });
 
   // fiche ouverte : l'arbre se déplie jusqu'à son modèle (ses ascendants sont ouverts), qui est surligné et
   // amené à la vue. Les plis ouverts ou fermés à la main ne sont pas touchés ensuite.
-  let modeleFiche = $derived(route.page === "objet" ? ficheOuverte.type : null);
+  // en mode « Modèles », c'est le modèle réglé à droite qui est surligné, de la même façon
+  let modeleFiche = $derived(route.page === "objet" ? ficheOuverte.type : modeleRegle);
   let cheminFiche = $derived(modeleFiche ? cheminModele(types, modeleFiche) : []);
   let deplie = "";  // fiche et modèle déjà dépliés : replier à la main tient jusqu'à la fiche suivante
   $effect(() => {
@@ -287,9 +338,15 @@
   <aside>
     <div class="tete-barre" bind:this={teteBarre}>
     <a class="logo" href="#/"><img src="/logo.svg" alt="" />omnipotent</a>
+    <!-- mode de la barre (un seul bouton qui bascule, Kothor 16/12) : « Fiches », clair, par défaut (un clic sur un
+         modèle ouvre ses fiches) ; « Modèles », sombre (un clic ouvre son réglage) -->
+    <button class="mode-barre" class:modeles={modeModeles} aria-pressed={modeModeles}
+            onclick={() => changerMode(modeModeles ? "fiches" : "modeles")}
+            title={modeModeles ? "Mode Modèles : un clic sur un modèle ouvre son réglage ; « + » crée un sous-modèle ; glisser un modèle sur un autre l'y range. Cliquer pour revenir aux fiches."
+              : "Mode Fiches : un clic sur un modèle ouvre la liste de ses fiches. Cliquer pour régler les modèles."}>{modeModeles ? "Modèles" : "Fiches"}</button>
     <div class="au-hasard">
       <button class="tirer" onclick={pageAleatoire}
-              title="Ouvrir une fiche tirée au hasard (hors corbeille, brouillons et éléments spéciaux)">🎲 Page aléatoire</button>
+              title="Ouvrir une fiche tirée au hasard (hors corbeille, brouillons et éléments spéciaux)">Page aléatoire</button>
       <button class="choisir" class:actif={hasardValide.length && hasardValide.length < arbre.ordinaires.length} onclick={() => (choixHasard = !choixHasard)}
               title="Choisir les modèles dont les fiches peuvent sortir">{choixHasard ? "▴" : "▾"}</button>
     </div>
@@ -318,20 +375,55 @@
       {#snippet ligneType(t, profondeur = 0)}
         {@const surligne = modeleFiche === t.code}
         <div class="type" class:sous={profondeur > 0} class:modele-fiche={surligne}
-             class:chemin-fiche={!surligne && cheminFiche.includes(t.code)}
+             class:chemin-fiche={!surligne && cheminFiche.includes(t.code)} class:survol={survol === t.code}
              style={profondeur > 1 ? `padding-left: ${profondeur * 16}px` : undefined}
-             title={surligne ? "Modèle de la fiche ouverte" : undefined}>
+             title={surligne ? (modeModeles ? "Modèle réglé à droite" : "Modèle de la fiche ouverte") : undefined}
+             draggable={modeModeles ? "true" : undefined} role="listitem"
+             ondragstart={(e) => { if (!modeModeles) return; glisse = t.code; e.dataTransfer.effectAllowed = "move"; }}
+             ondragend={() => { glisse = null; survol = null; }}
+             ondragover={(e) => { if (glisse && rangeable(types, glisse, t.code)) { e.preventDefault(); survol = t.code; } }}
+             ondragleave={() => { if (survol === t.code) survol = null; }}
+             ondrop={(e) => { e.preventDefault(); deposerModele(t.code); }}>
           {#if t.enfants.length}
             <button class="pli" onclick={() => (ouverts[t.code] = !ouverts[t.code])}>{ouverts[t.code] ? "▾" : "▸"}</button>
           {:else}<span class="pli"></span>{/if}
-          <a href={"#/type/" + encodeURIComponent(t.code)} class:actif={route.page === "type" && route.param === t.code}>{t.libelle ?? t.code}</a>
-          <span class="discret">{t.total}</span>
+          <a href={adresseModele(t.code, mode)} title={t.libelle ?? t.code}
+             class:actif={modeModeles ? modeleRegle === t.code : route.page === "type" && route.param === t.code}>{t.libelle ?? t.code}</a>
+          {#if modeModeles}<button class="plus" onclick={() => commencerCreation(t.code)}
+                                   title={`Créer un sous-modèle de « ${t.libelle ?? t.code} »`}>+</button>{/if}
+          <span class="discret" title={modeModeles && t.enfants.length ? `${t.objets} directement dans ce modèle, le reste dans ses sous-modèles` : undefined}>{t.total}</span>
         </div>
+        {#if modeModeles && creationSous === t.code}
+          <div class="type sous" style={`padding-left: ${(profondeur + 1) * 16}px`}>
+            <span class="pli"></span>{@render saisieModele("Nom du sous-modèle")}
+          </div>
+        {/if}
         {#if ouverts[t.code]}
           {#each t.enfants as e (e.code)}{@render ligneType(e, profondeur + 1)}{/each}
         {/if}
       {/snippet}
+      {#snippet saisieModele(indication)}
+        <!-- svelte-ignore a11y_autofocus -->
+        <input class="nouveau-modele" placeholder={indication} bind:value={nomNouveau} autofocus
+               onkeydown={(e) => { if (e.key === "Enter") creerModele(); if (e.key === "Escape") creationSous = null; }}
+               onblur={() => { if (!nomNouveau.trim()) creationSous = null; }} />
+      {/snippet}
+      {#if modeModeles && (avisModeles.ok || avisModeles.erreur)}
+        <p class={avisModeles.erreur ? "erreur avis-modeles" : "ok avis-modeles"}>{avisModeles.erreur || avisModeles.ok}</p>
+      {/if}
       {#each arbre.ordinaires as t (t.code)}{@render ligneType(t)}{/each}
+      {#if modeModeles}
+        <!-- nouveau modèle racine ; pendant un glisser : déposer ici en fait un modèle racine -->
+        <div class="type racine-modeles" class:survol={survol === ""} role="listitem"
+             ondragover={(e) => { if (glisse && rangeable(types, glisse, "")) { e.preventDefault(); survol = ""; } }}
+             ondragleave={() => { if (survol === "") survol = null; }}
+             ondrop={(e) => { e.preventDefault(); deposerModele(""); }}>
+          <span class="pli"></span>
+          {#if creationSous === ""}{@render saisieModele("Nom du modèle")}
+          {:else if glisse}<span class="discret">Déposer ici : modèle racine</span>
+          {:else}<button class="lien" onclick={() => commencerCreation("")}>+ Nouveau modèle</button>{/if}
+        </div>
+      {/if}
       <!-- éléments spéciaux : ils décrivent le monde sans en être des fiches ; même ordre que dans « Modèles » -->
       <div class="speciaux" title="Univers, calendriers, lignes temporelles, sources : ils servent à décrire le monde">Éléments spéciaux</div>
       <!-- les univers, comme les types : chacun ouvre la liste de ses fiches (tous types, sous-univers compris) -->
@@ -352,10 +444,6 @@
       {/if}
       {#each arbre.speciaux as t (t.code)}{@render ligneType(t)}{/each}
       <div class="separateur"></div>
-      <div class="type">
-        <span class="pli"></span>
-        <a href="#/modeles" class:actif={route.page === "modeles" || route.page === "modele"}>⚙ Modèles</a>
-      </div>
       <!-- version d'essai : la page des copies montre des copies témoins (les vraies ne sont pas touchées) -->
       {#if etat?.synchro || etat?.essai}
         <div class="type">
@@ -472,7 +560,17 @@
       {:else if route.page === "objet" && route.param}
         {#key `${version}|${calendrier.choix}`}<Fiche id={route.param} />{/key}
       {:else if route.page === "modele" || route.page === "modeles"}
-        <Modeles {types} choisi={route.page === "modele" ? route.param : null} {version} />
+        <!-- mode « Modèles » : le modèle choisi dans la barre de gauche, sur toute la largeur -->
+        <section class="detail-modele">
+          {#if modeleRegle}
+            {#key `${version}|${modeleRegle}`}<Modele type={modeleRegle} />{/key}
+          {:else}
+            <h1>Modèles</h1>
+            <p class="discret">Chaque fiche a un modèle ; un sous-modèle hérite de son parent. Choisir un modèle à
+              gauche pour régler ce qu'il demande à ses fiches. « + » au survol d'un modèle crée un sous-modèle ;
+              glisser un modèle sur un autre l'y range. « Fiches », en haut à gauche, revient aux listes.</p>
+          {/if}
+        </section>
       {:else if route.page === "nouveau"}
         <Nouveau type={route.param} {types} />
       {:else if route.page === "tableau" && route.param}

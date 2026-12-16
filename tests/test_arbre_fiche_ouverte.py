@@ -48,7 +48,7 @@ def test_la_fiche_dit_son_modele_a_la_barre_de_gauche():
 def test_la_barre_deplie_et_surligne_le_modele_de_la_fiche():
     app = (SRC / "App.svelte").read_text(encoding="utf-8")
     assert "cheminModele(types, modeleFiche)" in app
-    assert 'route.page === "objet" ? ficheOuverte.type : null' in app
+    assert 'route.page === "objet" ? ficheOuverte.type : modeleRegle' in app  # mode « Modèles » : le modèle réglé
     assert "ouverts[c] = true" in app  # les ascendants sont dépliés
     assert "class:modele-fiche={surligne}" in app and "scrollIntoView" in app
     # sous-modèles à toute profondeur (avant : deux niveaux seulement, « Parti » introuvable à gauche)

@@ -187,7 +187,7 @@ def test_page_montre_d_abord_les_regles_en_defaut_et_cache_les_liens_inutiles():
 
 def test_page_modele_dans_l_interface():
     app = (SRC / "App.svelte").read_text(encoding="utf-8")
-    assert 'route.page === "modele"' in app and "#/modeles" in app
+    assert 'route.page === "modele" || route.page === "modeles"' in app
     assert "#/modele/" in (SRC / "Liste.svelte").read_text(encoding="utf-8")
     page = (SRC / "Modele.svelte").read_text(encoding="utf-8")
     assert "enregistrerModele" in page and "defautsModele" in page  # les règles attendent « Enregistrer »

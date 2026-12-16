@@ -28,6 +28,6 @@ def test_le_nom_affiche_ouvre_le_modele(tmp_path):
 
 
 def test_l_arbre_compte_les_sous_modeles():
-    page = (SRC / "Modeles.svelte").read_text(encoding="utf-8")
-    assert "totaux[t.code]" in page and "directement dans ce modèle" in page
-    assert "t.libelle === choisi" in page  # adresse avec le nom affiché
+    page = (SRC / "App.svelte").read_text(encoding="utf-8")  # barre de gauche, mode « Modèles »
+    assert "{t.total}" in page and "directement dans ce modèle" in page
+    assert "codeModele(types, route.param)" in page  # adresse avec le nom affiché
