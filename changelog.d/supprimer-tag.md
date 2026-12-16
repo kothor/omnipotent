@@ -1,0 +1,1 @@
+- Retirer un tag qui ne sert plus (demandé par Kothor) : `terme AXE TERME --supprimer` enlève un tag vide (aucune fiche, aucun sous-tag, aucun modèle) ; il refuse et dit pourquoi sinon.
