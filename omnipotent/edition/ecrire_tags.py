@@ -69,8 +69,8 @@ class EcrireTags:
             raise ErreurEdition(f"pas possible, {quoi} rendrait des modèles incohérents ({len(ecarts)}) : {detail}")
 
     def regler_tags_modele(self, type_code: str, regles: dict[str, str | None]) -> str:
-        """Tags d'un modèle : {« axe:terme »: « obligatoire » | « interdit » | « facultatif » | None (reprendre la
-        règle héritée)}. Un sous-modèle peut seulement durcir ce que son parent pose ; deux tags obligatoires qui
+        """Tags d'un modèle : {« axe:terme »: « obligatoire » | None (retirer)}. Un tag sur un modèle est seulement
+        obligatoire (Kothor, 16/12) : ni interdit ni facultatif. Un sous-modèle peut seulement durcir ce que son parent pose ; deux tags obligatoires qui
         ne vont pas ensemble sont refusés (pour le modèle et ses sous-modèles). Une ligne d'historique sur la
         fiche du modèle."""
         def faire() -> str:
@@ -83,6 +83,9 @@ class EcrireTags:
             avant = self._etat(tid)
             for ref, regle in regles.items():
                 terme, regle = self._tag(ref), self._regle_tag(regle)
+                if regle not in (None, "obligatoire"):
+                    raise ErreurEdition(f"un tag sur un modèle est seulement obligatoire (« {regle} » refusé) ; "
+                                        f"« herite » le retire")
                 du_parent, ou = herites.get(terme, ("facultatif", None))
                 if regle is not None and DURETE[du_parent] and regle != du_parent:
                     code = modeles._types(self.cx)[ou]["code"] if ou else "un autre tag"

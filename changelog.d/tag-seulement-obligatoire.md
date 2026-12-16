@@ -1,0 +1,1 @@
+- Un tag sur un modèle est seulement obligatoire (demandé par Kothor) : on ne peut plus le mettre interdit ou facultatif ; le modèle, ses sous-modèles et toutes leurs fiches l'ont.
