@@ -17,15 +17,12 @@ from omnipotent.edition.univers import (
 
 
 def libelles_types(cx: sqlite3.Connection) -> dict[str, str]:
-    """{code du type: nom affiché}. Le nom de la fiche du type s'il a été changé (« Modifier » sur la fiche
-    du type), sinon celui de CONFIG["libelles_types"] (ex. « Événement » s'affiche « Histoire », comme la
-    base Notion), sinon le code."""
-    from omnipotent.notion.importer import CONFIG
-    defaut = CONFIG.get("libelles_types", {})
+    """{code du type: nom affiché} : le nom de la fiche du type (« Modifier » sur la fiche du type le change),
+    sinon le code."""
     res = {}
     for code, nom in cx.execute("SELECT t.code, (SELECT texte FROM nom WHERE objet_id = t.objet_id "
                                 "ORDER BY sorte != 'principal', id LIMIT 1) FROM type t"):
-        res[code] = nom if nom and nom != code else defaut.get(code, code)
+        res[code] = nom or code
     return res
 
 
@@ -55,8 +52,11 @@ def lister_types(cx: sqlite3.Connection, univers: str | None = None) -> list[dic
     caches = set(CONFIG.get("types_caches", []))
     # « special » : rang de l'élément spécial (modèle racine seulement ; ses sous-modèles le suivent), sinon None ;
     # « cache » : modèle qu'aucun écran ne montre
+    from omnipotent.familles import toutes
+    familles = toutes(cx)
     types = [{"code": r[0], "libelle": libelles.get(r[0], r[0]), "parent": r[1], "objets": comptes.get(r[2], 0),
-              "special": speciaux.get(r[0]) if r[1] is None else None, "cache": r[0] in caches}
+              "special": speciaux.get(r[0]) if r[1] is None else None, "cache": r[0] in caches,
+              "famille": familles.get(r[2])}
              for r in cx.execute("SELECT t.code, p.code, t.objet_id FROM type t LEFT JOIN type p "
                                  "ON p.objet_id = t.parent_id")]
     return sorted(types, key=lambda t: t["libelle"].casefold())  # dans l'ordre des noms affichés

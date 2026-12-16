@@ -7,8 +7,8 @@ main ; ici, on le calcule :
 - la fiche est classée dans l'univers parent (« Univers réels ») ;
 - son début (date propre, sinon celle de son événement d'apparition, de naissance…) est au plus tard ce jour-là ;
 - sa fin (date propre, sinon celle de sa disparition, de sa mort…) est au plus tôt ce jour-là. Sans fin, elle
-  existe toujours, sauf un événement ponctuel (CONFIG["types_ponctuels"], moins CONFIG["types_durables"]) : il ne dure que sa
-  date.
+  existe toujours, sauf un événement ponctuel (un modèle de la famille Événement, voir omnipotent/familles.py) : il ne dure
+  que sa date.
 
 Après la divergence, la ligne fille reçoit encore ce qu'aucune petite variation ne peut changer : les fiches de
 la parente classées dans l'axe « Passe la divergence » (AXE_PASSE : « Fait géophysique » — séisme, éruption —,
@@ -22,7 +22,7 @@ fin ne suffit pas à dire non).
 import sqlite3
 
 from omnipotent import edition as ed
-from omnipotent import formes
+from omnipotent import familles, formes
 from omnipotent.organisation import AXE_UNIVERS
 from omnipotent.temps import (
     SECONDES_PAR_GIGA_ANNEE,
@@ -82,16 +82,8 @@ def periode(secondes: int, precision: str | None) -> tuple[int, int]:
 
 
 def _types_ponctuels(cx: sqlite3.Connection) -> set[str]:
-    from omnipotent.notion.importer import CONFIG
-
-    def arbre(codes) -> set[str]:
-        res: set[str] = set()
-        for code in codes:
-            r = cx.execute("SELECT objet_id FROM type WHERE code = ?", (code,)).fetchone()
-            if r:
-                res.update(ed._sous_types(cx, r[0]))
-        return res
-    return arbre(CONFIG.get("types_ponctuels", ())) - arbre(CONFIG.get("types_durables", ()))
+    """Les modèles dont les fiches ne durent que leur date : la famille Événement (voir omnipotent/familles.py)."""
+    return familles.ponctuels(cx)
 
 
 def bornes(cx: sqlite3.Connection) -> dict[str, tuple]:

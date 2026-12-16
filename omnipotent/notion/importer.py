@@ -217,20 +217,16 @@ CONFIG = {
     # suivie d'un symbole (« #9b59b6 ⇄ » pour les icônes Notion « transfers » colorées). Valeur par défaut :
     # celle choisie ensuite (python -m omnipotent pastille …) l'emporte. Un sous-univers sans pastille prend
     # celle de son parent.
+    # nom affiché d'un modèle (« Événement » s'affiche « Histoire », comme la base Notion) : écrit à l'import comme
+    # nom de la fiche du modèle ; l'appli ne lit que ce nom (il se change avec « Modifier » sur la fiche du modèle)
     "libelles_types": {"Événement": "Histoire"},
+    # famille des modèles racines (voir omnipotent/familles.py), posée à l'import ; les autres : Article
+    "familles": {"Événement": "evenement", "Faction": "entite", "Personnage": "entite", "Lieu": "entite",
+                 "Espèce": "entite"},
     # éléments spéciaux : modèles qui ne sont pas des fiches du monde (ils servent à le décrire). La barre de
-    # gauche et l'écran « Modèles » les montrent à part, sous les autres, dans cet ordre (après les univers,
-    # à gauche).
     "types_speciaux": ["Calendrier", "Ligne temporelle", "Source"],
     # modèles cachés partout (barre de gauche et « Modèles ») : « Type » = la fiche de chaque modèle elle-même
     "types_caches": ["Type"],
-    # types dont une fiche sans date de fin ne dure que sa date (voir omnipotent/divergence.py) ; les autres
-    # (périodes, factions, personnages…) existent toujours tant qu'aucune fin n'est connue
-    # (tout l'arbre d'Événement, sauf les modèles de « types_durables » et leurs sous-modèles : une naissance,
-    # une mort… sans date de fin ne dure que sa date ; une période, un événement prolongé durent)
-    "types_ponctuels": ["Événement"],
-    "types_durables": ["Événement prolongé", "Période", "Période nationale", "Période régionale", "Age", "Monde",
-                       "PGI", "PGS"],  # nom affiché (listes, fiches), comme la base Notion
     "pastilles_univers": {
         "Thanarchy": "🟣", "Divergence : Thanarchy": "#9b59b6 ⇄",
         "Eternal Crisis": "🔴", "Divergence : Eternal Crisis": "#dd2e44 ⇄",
@@ -335,8 +331,12 @@ class Importeur:
         if not self.cx.execute("SELECT 1 FROM type WHERE objet_id=?", (t,)).fetchone():
             self.cx.execute("INSERT INTO type (objet_id, code, parent_id) VALUES (?,?,?)",
                             (t, code, tid(parent) if parent else None))
+            famille = None if parent else CONFIG["familles"].get(code)
+            if famille and any(r[1] == "famille" for r in self.cx.execute("PRAGMA table_info(type)")):
+                self.cx.execute("UPDATE type SET famille=? WHERE objet_id=?", (famille, t))  # base pas trop ancienne
             self.cx.execute("INSERT INTO objet (id, type_id) VALUES (?,?)", (t, tid("Type")))
-            self.cx.execute("INSERT INTO nom (objet_id, texte) VALUES (?,?)", (t, code))
+            self.cx.execute("INSERT INTO nom (objet_id, texte) VALUES (?,?)",
+                            (t, CONFIG["libelles_types"].get(code, code)))
         return t
 
     def _amorcer(self) -> None:

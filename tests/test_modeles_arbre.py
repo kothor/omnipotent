@@ -134,7 +134,10 @@ def test_nom_deja_pris_hors_de_l_arbre_refuse(cx):
 
 
 def test_une_naissance_reste_ponctuelle_pour_la_divergence(cx):
-    ed.Edition(cx, "Claude").reprendre_axe("sorte", "Événement", FORMES.split(","), ["Autre"], appliquer=True)
+    e = ed.Edition(cx, "Claude")
+    e.reprendre_axe("sorte", "Événement", FORMES.split(","), ["Autre"], appliquer=True)
+    e.deplacer_modele("Événement prolongé", None, famille="Entité")  # ce qui dure : famille Entité
+    e.deplacer_modele("Période", "Événement prolongé", famille="Entité")
     ponctuels = divergence._types_ponctuels(cx)
     ids = {r[0]: r[1] for r in cx.execute("SELECT code, objet_id FROM type")}
     assert {ids["Naissance"], ids["Événement ponctuel"], ids["Événement imprécis"]} <= ponctuels
@@ -238,7 +241,7 @@ def test_un_sous_modele_ne_peut_que_durcir_une_regle_heritee(cx):
     e.regler_liens("Événement", {"champ:fin": "obligatoire"})  # le parent durcit dans l'autre sens
     assert modeles.regle(cx, "Naissance", "champ:fin") == "obligatoire"
     assert "règle « champ fin » : héritée" in ed.historique(cx, "type:Naissance")[0]["resume"]
-    e.creer_modele("Libre")
+    e.creer_modele("Libre", famille="Événement")  # on n'hérite qu'au sein de sa famille
     e.regler_liens("Libre", {"axe:sorte": "interdit"})
     e.deplacer_modele("Libre", "Naissance")  # sous Naissance, la sorte est obligatoire
     assert modeles.regle(cx, "Libre", "axe:sorte") == "obligatoire"
