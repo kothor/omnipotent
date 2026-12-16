@@ -8,7 +8,7 @@ from omnipotent import familles
 from omnipotent.commandes.communs import JOURNAUX, parseur
 from omnipotent.edition.commun import regroupe
 
-COMMANDES = {'type-lien', 'nouveau-champ', 'terme', 'ligne', 'modele', 'calendrier'}
+COMMANDES = {'type-lien', 'nouveau-champ', 'terme', 'ligne', 'modele', 'calendrier', 'valeur'}
 
 
 def ajouter_commandes(sous) -> None:
@@ -39,6 +39,15 @@ def ajouter_commandes(sous) -> None:
     c.add_argument("code", help="nom du champ, ex. « en cours »")
     c.add_argument("--nature", choices=ed.NATURES_CHAMP, default="texte",
                    help="texte, nombre, date, ou booléen (case à cocher)")
+    c.add_argument("--auteur", default="Claude")
+    c = ajouter("valeur", "valeurs partagées (Date, Fin, Population…) : la liste, une valeur et les modèles qui "
+                "l'ont, en créer une (--creer), changer son nom général (--libelle) (catalogue)")
+    c.add_argument("code", nargs="?", help="code de la valeur, ex. « début » (sans : toutes les valeurs)")
+    c.add_argument("--creer", choices=ed.NATURES_CHAMP, metavar="TYPE",
+                   help="la créer, de ce type : texte, nombre, date ou booléen ; un modèle la reçoit ensuite par sa "
+                        "règle (« modele M --regle champ:CODE=facultatif »)")
+    c.add_argument("--libelle", help="nom général (celui des modèles qui ne lui donnent pas un nom à eux, voir "
+                   "« modele M --renommer-champ »)")
     c.add_argument("--auteur", default="Claude")
     c = ajouter("terme", "créer un terme de classement (--creer), le renommer, le ranger sous un autre, changer sa "
                 "définition (catalogue)")
@@ -156,6 +165,8 @@ def executer(a, cx) -> tuple[object, str]:
                 o = e.role_type_relation(a.code, a.role)
                 morceaux.append(f"Rôle de « {a.code} » : {'aucun' if a.role == 'aucun' else a.role} (catalogue : à envoyer)")
             texte = "\n".join(morceaux)
+    elif a.commande == "valeur":
+        return _valeur(cx, e, a)
     elif a.commande == "nouveau-champ":
         o = e.creer_champ(a.type, a.code, a.nature)
         texte = f"Champ créé : {o} (catalogue : à envoyer)"
@@ -185,6 +196,35 @@ def executer(a, cx) -> tuple[object, str]:
         o = e.regler_ligne(a.univers, a.parente, a.divergence, a.aucune)
         texte = f"Ligne temporelle réglée : {a.univers.strip()} (fiche {o})"
     return {"id": o}, texte
+
+
+def _valeur(cx, e, a) -> tuple[object, str]:
+    from omnipotent.edition import objets
+    if not a.code:
+        if a.creer or a.libelle:
+            raise ed.ErreurEdition("donner le code de la valeur")
+        vals = objets.lister_valeurs(cx)
+        return vals, "\n".join(f"{v['libelle']} ({v['code']}) : {v['type']}, {v['modeles']} modèle(s)" for v in vals)
+    if a.creer:
+        e.creer_valeur(a.code, a.creer, a.libelle)
+        morceau = f"Valeur créée : {a.code.strip()} ({a.creer}) (catalogue : à envoyer)\n"
+    elif a.libelle:
+        e.renommer_valeur(a.code, a.libelle)
+        morceau = f"Nom général de « {a.code.strip()} » : {a.libelle.strip()} (catalogue : à envoyer)\n"
+    else:
+        morceau = ""
+    try:
+        v = objets.valeur(cx, a.code.strip())
+    except ValueError as err:
+        raise ed.ErreurEdition(f"{err} (liste : « valeur »)") from None
+    lignes = [f"{v['libelle']} ({v['code']}) : {v['type']}, {v['fiches']} fiche(s)"]
+    for m in v["modeles"]:
+        nom = f" (nommée « {m['libelle_champ']} »)" if m["libelle_champ"] != v["libelle"] else ""
+        lignes.append(f"  {m['type']}{nom} : {m['regle'] or '?'}"
+                      + (", verrouillée" if m["verrouillee"] else "") + f", {m['fiches_qui_ont']}/{m['fiches']} fiches")
+    if not v["modeles"]:
+        lignes.append("  Déclarée sur aucun modèle.")
+    return v, morceau + "\n".join(lignes)
 
 
 def _modele(cx, a) -> tuple[object, str]:

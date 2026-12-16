@@ -189,6 +189,17 @@ class Socle:
                             f"OR libelle = ? COLLATE NOCASE)", (*chaine, code, code)).fetchone()
         if r:
             return r
+        # une valeur partagée (valeur_def) que le modèle ne déclare pas encore : il la reçoit (sur sa branche),
+        # sauf si son modèle l'interdit (vérifié ensuite, comme pour tout champ)
+        d = self.cx.execute("SELECT code FROM valeur_def WHERE code = ? COLLATE NOCASE OR libelle = ? COLLATE NOCASE "
+                            "ORDER BY code = ? COLLATE NOCASE DESC", (code, code, code)).fetchone()
+        if d:
+            try:
+                modeles.verifier_propriete(self.cx, o, modeles.CHAMP + d[0])
+            except modeles.ErreurModele as e:
+                raise ErreurEdition(str(e)) from None
+            cid = self._declarer_valeur(branche(self.cx, type_id), d[0])
+            return self.cx.execute("SELECT * FROM champ WHERE id=?", (cid,)).fetchone()
         if not creer:
             raise ErreurEdition(f"le type « {type_de(self.cx, o)} » n'a pas de champ « {code} » "
                                 f"(liste : « champs {type_de(self.cx, o)} » ; pour le créer : --creer-champ)")
