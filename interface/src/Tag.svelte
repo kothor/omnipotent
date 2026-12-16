@@ -5,6 +5,7 @@
   // Un axe (Nature, Sorte…) s'affiche comme un tag parent, en lecture (il n'a pas de règles à lui).
   import { api } from "./api.js";
   import BlocsRegles from "./BlocsRegles.svelte";
+  import Recherche from "./Recherche.svelte";
   let { id } = $props();
   let t = $state(null);
   let erreur = $state("");
@@ -12,8 +13,6 @@
   let envoi = $state(false);
   let attente = $state({});    // clé de ligne (id du tag, « modele:Code ») → règle voulue, null : retirée
   let noms = $state({});       // clé → libellé, pour les lignes ajoutées
-  let ajout = $state(null);    // texte cherché (null : fermé)
-  let choisi = $state(0);      // ligne surlignée de la recherche (flèches, Entrée)
   let tousTags = $state([]);
   let tousAxes = $state([]);
   let tousModeles = $state([]);
@@ -27,7 +26,10 @@
     ...t.regles.map((r) => ({ cle: r.id, libelle: r.libelle, href: lien(r.id), regle: r.regle, nature: "tag",
       colonnes: [r.pose_ici ? "posée sur ce tag" : `posée sur « ${r.libelle} » (vaut dans les deux sens)`] })),
     ...t.modeles.map((m) => ({ cle: "modele:" + m.type, libelle: m.libelle, href: lienModele(m.type),
-      regle: m.regle, nature: "modèle", colonnes: ["posée sur le modèle"] })),
+      regle: m.regle, nature: "modèle",
+      // un modèle parent rend déjà ce tag obligatoire ou interdit : un sous-modèle ne peut que durcir, la ligne ne bouge pas
+      verrou: m.impose ? `${m.impose.regle === "obligatoire" ? "Obligatoire" : "Interdit"} par « ${m.impose.par} » (modèle parent) : à changer sur « ${m.impose.par} »` : null,
+      colonnes: [m.impose ? `imposée par « ${m.impose.par} »` : "posée sur le modèle"] })),
   ] : []);
   const lignes = $derived.by(() => {
     const res = [];
@@ -74,28 +76,28 @@
     } catch (e) { erreur = e.message; }
     envoi = false;
   }
-  async function ouvrirAjout() {
-    ajout = "";
-    if (!tousTags.length) { const tout = await api.tags(); tousTags = tout.filter((x) => !x.axe); tousAxes = tout.filter((x) => x.axe); }
-    if (!tousModeles.length) tousModeles = (await api.types()).filter((x) => !x.special && !x.cache);
-  }
-  const candidats = $derived.by(() => {
-    if (ajout === null) return [];
-    const q = ajout.trim().toLocaleLowerCase("fr");
-    const deja = new Set(lignes.map((l) => l.cle).concat([id]));
-    const nomTag = Object.fromEntries(tousTags.map((x) => [x.id, x.libelle]));
-    const axes = Object.fromEntries(tousAxes.map((x) => [x.id, x.libelle]));
-    const tg = tousTags.filter((x) => !deja.has(x.id)).map((x) => ({ cle: x.id, libelle: x.libelle, nature: "tag",
-      detail: `sous ${nomTag[x.parent] ?? axes[x.parent] ?? "—"} · ${n(x.fiches)} fiche${x.fiches > 1 ? "s" : ""}` }));
-    const md = tousModeles.filter((x) => !deja.has("modele:" + x.code))
-      .map((x) => ({ cle: "modele:" + x.code, libelle: x.libelle, nature: "modèle",
-        detail: `${x.parent ? "sous " + x.parent + " · " : ""}${n(x.objets)} fiche${x.objets > 1 ? "s" : ""}` }));
-    return [...md, ...tg].filter((x) => !q || x.libelle.toLocaleLowerCase("fr").includes(q)).slice(0, 12);
+  // les tags et les modèles, chargés une fois ; recherche dans les noms (même champ que pour ajouter un lien)
+  Promise.all([api.tags(), api.types()]).then(([tg, md]) => {
+    tousTags = tg.filter((x) => !x.axe); tousAxes = tg.filter((x) => x.axe);
+    tousModeles = md.filter((x) => !x.special && !x.cache);
   });
+  function chercherAjout(texte) {
+    const q = texte.toLocaleLowerCase("fr");
+    const deja = new Set(lignes.map((l) => l.cle).concat([id]));
+    const nomTag = Object.fromEntries(tousTags.concat(tousAxes).map((x) => [x.id, x.libelle]));
+    const md = tousModeles.filter((x) => !deja.has("modele:" + x.code) && x.libelle.toLocaleLowerCase("fr").includes(q))
+      .map((x) => {
+        const imp = t.imposes?.[x.code];
+        return { cle: "modele:" + x.code, nom: x.libelle, quoi: `modèle${x.parent ? ", sous " + x.parent : ""}`,
+          raison: imp ? `${imp.regle === "obligatoire" ? "Obligatoire" : "Interdit"} par « ${imp.par} » (modèle parent) : à changer sur « ${imp.par} »` : null };
+      });
+    const tg = tousTags.filter((x) => !deja.has(x.id) && x.libelle.toLocaleLowerCase("fr").includes(q))
+      .map((x) => ({ cle: x.id, nom: x.libelle, quoi: `tag, sous ${nomTag[x.parent] ?? "—"}` }));
+    return [...md, ...tg].slice(0, 12);
+  }
   function ajouter(c) {
-    noms = { ...noms, [c.cle]: c.libelle };
+    noms = { ...noms, [c.cle]: c.nom };
     attente = { ...attente, [c.cle]: "facultatif" };
-    ajout = null;
   }
 </script>
 
@@ -116,38 +118,9 @@
     <BlocsRegles titre="Avec ce tag" entetes={["D'où vient la règle"]} {lignes} {deplacer} {retirer}
       aides={{ obligatoire: "Toujours avec ce tag.", facultatif: "Peut aller avec ce tag.",
                interdit: "Jamais avec ce tag." }} />
-    {#if t.ecarts?.length}
-      <!-- rien n'est refusé (Kothor, 16/12) : un modèle dont les tags ne vont pas ensemble est signalé ici -->
-      <div class="ecarts-tag">
-        <strong>À vérifier</strong>
-        {#each t.ecarts as e (e.type)}<p><a href={lienModele(e.type)}>{e.type}</a> : {e.ecarts.join(" ; ")}</p>{/each}
-      </div>
-    {/if}
-    {#if ajout === null}
-      <button class="ajout-objet" onclick={ouvrirAjout}>+ Ajouter un tag ou un modèle</button>
-    {:else}
-      <section class="bloc-regle bloc-ajout">
-        <h3>Ajouter <span class="discret">Un tag ou un modèle ; il arrive dans Facultatives, à glisser ensuite.</span></h3>
-        <div class="recherche-ajout">
-          <!-- svelte-ignore a11y_autofocus -->
-          <input placeholder="Chercher un tag ou un modèle…" bind:value={ajout} autofocus
-                 onkeydown={(e) => { if (e.key === "Escape") ajout = null;
-                   else if (e.key === "ArrowDown") { e.preventDefault(); choisi = Math.min(choisi + 1, candidats.length - 1); }
-                   else if (e.key === "ArrowUp") { e.preventDefault(); choisi = Math.max(choisi - 1, 0); }
-                   else if (e.key === "Enter" && candidats[choisi]) ajouter(candidats[choisi]); }}
-                 oninput={() => (choisi = 0)} />
-          <button onclick={() => (ajout = null)}>Fermer</button>
-        </div>
-        {#each candidats as c, i (c.cle)}
-          <button class="ligne-objet ligne-candidat" class:choisi={i === choisi} onmouseenter={() => (choisi = i)}
-                  onclick={() => ajouter(c)}>
-            <span class="nom">{c.libelle}<span class={"nature-objet " + (c.nature === "tag" ? "tag" : "modèle")}>{c.nature}</span></span>
-            <span class="discret">{c.detail}</span>
-          </button>
-        {/each}
-        {#if !candidats.length}<p class="discret vide">Rien à ajouter.</p>{/if}
-      </section>
-    {/if}
+    <div class="ajout-tag">
+      <Recherche placeholder="Ajouter un tag ou un modèle…" source={chercherAjout} onchoisir={ajouter} />
+    </div>
     <p class="discret">Un modèle placé ici reçoit ce tag (obligatoire : toutes ses fiches l'ont ; interdit : aucune) ;
       un tag placé ici va avec lui dans un modèle (obligatoire : le modèle reçoit aussi l'autre ; interdit : jamais
       ensemble, dans les deux sens).</p>

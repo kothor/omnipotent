@@ -105,9 +105,9 @@ aside .type-valeur-barre { font-size: 0.8em; white-space: nowrap; }
 .detail-objet h1 .type-valeur { font-size: 0.45em; vertical-align: middle; }
 .ligne-objet { display: grid; gap: 0 12px; align-items: center; padding: 4px 6px; border-top: 1px solid var(--bord); }
 .ligne-objet.entete { font-size: 0.8em; border-top: none; padding-bottom: 2px; }
-.ligne-objet .nature-objet, .ajout-propriete .nature-objet { display: inline-block; font-size: 0.75em; font-weight: 600; padding: 0 7px; margin-left: 8px;
+.ligne-objet .nature-objet { display: inline-block; font-size: 0.75em; font-weight: 600; padding: 0 7px; margin-left: 8px;
   border-radius: 9px; background: var(--neutre-fond); color: var(--neutre-texte); vertical-align: 1px; }
-.ligne-objet .nature-objet.tag, .ajout-propriete .nature-objet.tag { background: var(--nature-champ-fond); color: var(--nature-champ-texte); }
+.ligne-objet .nature-objet.tag { background: var(--nature-champ-fond); color: var(--nature-champ-texte); }
 .ligne-objet .cadenas { font-size: 0.75em; margin-right: 6px; opacity: 0.85; }
 .pastille-regle { display: inline-block; font-size: 0.8em; padding: 1px 9px; border-radius: 9px; border: 1px solid var(--bord); }
 .pastille-regle.obligatoire { background: var(--attention-clair); color: var(--attention); }
@@ -564,13 +564,5 @@ ul.recentes .discret { display: block; font-size: .82em; }
 .ligne-objet:hover .poignee { color: var(--discret); }
 .ligne-objet .retirer-regle { color: var(--discret); }
 .ligne-objet .retirer-regle:hover { color: var(--accent); }
-.ajout-objet { margin: 4px 0 16px; }
-.bloc-ajout { border-left-color: var(--accent); }
-.recherche-ajout { display: flex; gap: 8px; margin: 6px 0 10px; }
-.recherche-ajout input { flex: 1; }
-.ligne-candidat { width: 100%; text-align: left; background: none; border: none; border-radius: 0; cursor: pointer;
-  grid-template-columns: minmax(160px, 1fr) minmax(120px, 280px); color: var(--texte); font: inherit; }
-.ligne-candidat.choisi { background: var(--accent-clair); box-shadow: inset 3px 0 0 var(--accent); }
-.ecarts-tag { border: 1px solid var(--attention); border-radius: 8px; padding: 8px 14px; margin: 4px 0 16px; }
-.ecarts-tag p { margin: 4px 0; }
-.ecarts-tag strong { color: var(--attention); }
+.ajout-tag { max-width: 520px; margin: 4px 0 16px; }
+.suggestions button:disabled { color: var(--discret); cursor: not-allowed; background: none; }

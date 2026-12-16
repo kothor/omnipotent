@@ -68,5 +68,24 @@ def test_edition_accepte_l_id_d_un_terme(base):
 def test_page_tag_modifiable_comme_un_modele():
     tag = (SRC / "Tag.svelte").read_text(encoding="utf-8")
     blocs = (SRC / "BlocsRegles.svelte").read_text(encoding="utf-8")
-    assert "api.enregistrerTag" in tag and "{deplacer} {retirer}" in tag and "+ Ajouter un tag ou un modèle" in tag
-    assert "ondrop" in blocs and "draggable={modifiable" in blocs and "Enregistrer" in tag
+    assert "api.enregistrerTag" in tag and "{deplacer} {retirer}" in tag and "Ajouter un tag ou un modèle…" in tag
+    assert "ondrop" in blocs and "draggable={modifiable && !bloquee(l)}" in blocs and "Enregistrer" in tag
+    # la recherche d'ajout est le même champ à suggestions que pour ajouter un lien (Recherche.svelte)
+    assert "<Recherche " in tag and "source={chercherAjout}" in tag
+    assert "source = null" in (SRC / "Recherche.svelte").read_text(encoding="utf-8")
+
+
+def test_ligne_imposee_par_un_modele_parent_verrouillee(base):
+    # Kothor, 16/12 : on garde le blocage (un sous-modèle ne fait que durcir) mais la ligne le montre (🔒 + pourquoi)
+    cx = ouvrir(base)
+    histoire = _id(cx, "cadre:Histoire")
+    e = ed.Edition(cx, "Kothor")
+    e.regler_tags_modele("Événement ponctuel", {"cadre:Histoire": "obligatoire"})  # déjà imposé par Événement
+    cx.commit()
+    t = TestClient(creer_app(base, auteur="Kothor")).get("/api/tag", params={"id": histoire}).json()
+    ponctuel = next(m for m in t["modeles"] if m["type"] == "Événement ponctuel")
+    assert ponctuel["impose"] == {"regle": "obligatoire", "par": "Événement"}
+    assert next(m for m in t["modeles"] if m["type"] == "Événement")["impose"] is None
+    assert t["imposes"]["Événement ponctuel"]["par"] == "Événement" and "Faction" not in t["imposes"]  # grisés dans la recherche
+    with pytest.raises(ed.ErreurEdition, match="seulement durcir"):
+        e.enregistrer_tag(histoire, modeles_={"Événement ponctuel": "interdit"})
