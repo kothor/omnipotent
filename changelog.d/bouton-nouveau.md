@@ -1,0 +1,1 @@
+- Bouton « + Nouveau… » qui suit le mode (demandé par Kothor) : à gauche de la recherche, il crée une fiche, un modèle, un tag ou une valeur selon le mode choisi en haut à gauche ; plus rien ne se crée depuis la barre de gauche (plus de « + » au survol ni de « + Nouveau modèle » en bas).

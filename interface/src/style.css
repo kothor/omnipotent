@@ -113,12 +113,8 @@ aside .type-valeur-barre { font-size: 0.8em; white-space: nowrap; }
 .pastille-regle.obligatoire { background: var(--attention-clair); color: var(--attention); }
 .pastille-regle.facultatif { background: var(--diff-apres-fond); color: var(--diff-apres-texte); }
 .pastille-regle.interdit { background: var(--diff-avant-fond); color: var(--diff-avant-texte); }
-/* mode « Modèles » : « + » au survol (sous-modèle), glisser un modèle sur un autre pour l'y ranger */
-/* « + » posé par-dessus, à gauche du nombre : il ne prend pas de place (sinon les noms longs passent à la ligne) */
+/* mode « Modèles » : glisser un modèle sur un autre pour l'y ranger */
 aside .type { position: relative; }
-aside .type button.plus { position: absolute; right: 34px; border: none; background: var(--panneau); color: var(--accent);
-  padding: 0 4px; visibility: hidden; }
-aside .type:hover button.plus { visibility: visible; }
 aside .type[draggable="true"] { cursor: grab; }
 aside .type.survol { outline: 2px dashed var(--accent); background: var(--accent-clair); border-radius: 4px; }
 aside .racine-modeles button.lien { padding: 0; }
@@ -148,6 +144,7 @@ aside .choix-hasard p { margin: 2px 0; font-size: 0.85em; }
 .principal-zone > * { flex-shrink: 0; }  /* la zone défile : rien ne s'y écrase (frise du bas comprise) */
 .barre { display: flex; gap: 8px; align-items: center; padding: 10px 20px; border-bottom: 1px solid var(--bord); flex-wrap: wrap; position: sticky; top: 0; background: var(--fond); z-index: 5; }
 .barre .recherche { flex: 1; min-width: 260px; }
+.barre .bouton-nouveau { white-space: nowrap; min-width: 10.5em; }
 .barre .calendrier-actif { display: flex; gap: 6px; align-items: center; font-size: 0.9em; color: var(--discret); }
 main { padding: 16px 28px 60px; max-width: 1300px; }
 h1, h2, h3 { font-family: var(--police-titre); font-stretch: var(--titre-largeur); }
@@ -566,10 +563,8 @@ ul.recentes .discret { display: block; font-size: .82em; }
 .ligne-objet .retirer-regle:hover { color: var(--accent); }
 .ajout-tag { max-width: 520px; margin: 4px 0 16px; }
 .suggestions button:disabled { color: var(--discret); cursor: not-allowed; background: none; }
-/* liste de tags : choix, bornes par fiche, création depuis la barre des valeurs */
+/* liste de tags : choix, bornes par fiche */
 .choix-liste { max-width: 760px; }
 .choix-liste .vide { margin: 4px 6px; }
 .bornes-liste { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
 .bornes-liste input { width: 4.5em; margin-left: 4px; }
-aside .nouvelle-valeur { display: flex; gap: 4px; align-items: center; flex: 1; min-width: 0; }
-aside .nouvelle-valeur input { flex: 1; min-width: 0; }

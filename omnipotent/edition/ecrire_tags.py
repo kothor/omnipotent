@@ -1,4 +1,6 @@
-"""Écritures sur les tags : tags d'un modèle (obligatoire, interdit, facultatif) et règles entre tags."""
+"""Écritures sur les tags : en créer un, tags d'un modèle (obligatoire, interdit, facultatif) et règles entre tags."""
+
+import unicodedata
 
 from omnipotent import listes, modeles, tags
 from omnipotent.edition.commun import ErreurEdition
@@ -8,6 +10,35 @@ DURETE = {"facultatif": 0, "obligatoire": 1, "interdit": 1}
 
 class EcrireTags:
     """Partie de ``Edition`` : les tags (voir omnipotent/tags.py)."""
+
+    def creer_tag(self, nom: str, sous: str | None = None, definition: str | None = None) -> str:
+        """Nouveau tag (bouton « + Nouveau tag ») : ``sous`` est l'id d'un tag parent (« terme:… ») ou d'un axe
+        (« axe:… ») ; sans ``sous``, un tag racine (un axe, sous lequel on range ensuite des tags). Renvoie son id."""
+        def faire() -> str:
+            libelle = " ".join((nom or "").split())
+            if not libelle:
+                raise ErreurEdition("le nom du tag est obligatoire")
+            if not sous:
+                if self.cx.execute("SELECT 1 FROM axe WHERE libelle = ? COLLATE NOCASE", (libelle,)).fetchone():
+                    raise ErreurEdition(f"le tag racine « {libelle} » existe déjà")
+                base = unicodedata.normalize("NFKD", libelle.casefold()).encode("ascii", "ignore").decode()
+                code = "-".join("".join(c if c.isalnum() else " " for c in base).split()) or "tag"
+                code_, n = code, 2
+                while self.cx.execute("SELECT 1 FROM axe WHERE code = ? COLLATE NOCASE", (code_,)).fetchone():
+                    code_, n = f"{code}-{n}", n + 1
+                if code_.casefold() == tags.AXE_UNIVERS:
+                    raise ErreurEdition("les univers ne sont pas des tags")
+                self.cx.execute("INSERT INTO axe (id, code, libelle) VALUES (?,?,?)", (f"axe:{code_}", code_, libelle))
+                return f"axe:{code_}"
+            a = self.cx.execute("SELECT code FROM axe WHERE id = ?", (sous,)).fetchone()
+            if a:
+                return self.creer_terme(a[0], libelle, None, definition)
+            t = self.cx.execute("SELECT a.code, t.libelle FROM terme t JOIN axe a ON a.id = t.axe_id WHERE t.id = ?",
+                                (sous,)).fetchone()
+            if not t:
+                raise ErreurEdition(f"tag parent inconnu : « {sous} »")
+            return self.creer_terme(t[0], libelle, t[1], definition)
+        return self._transaction(faire)
 
     def _tag(self, ref: str) -> str:
         """« axe:terme » ou l'id d'un terme (« terme:axe:libellé », celui des pages Tag) → id du terme."""

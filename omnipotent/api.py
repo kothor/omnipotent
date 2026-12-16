@@ -84,12 +84,6 @@ class EnregistrementModele(BaseModel):
     ordre: list[str] | None = None  # ordre des lignes dans les blocs (clés) ; absent : inchangé ; null : celui du parent
 
 
-class NouvelleValeur(BaseModel):
-    """« + Nouvelle valeur » : son nom (sert aussi de code) et son type (texte, nombre, date, booléen, tags)."""
-    libelle: str
-    nature: str = "texte"
-
-
 class ReglageListe(BaseModel):
     """« Enregistrer » d'une liste de tags : tous ses tags (ids, dans l'ordre) et combien une fiche en choisit
     (au_plus None : pas de limite)."""
@@ -108,6 +102,20 @@ class EnregistrementTag(BaseModel):
 class NouveauModele(BaseModel):
     nom: str
     parent: str | None = None
+    famille: str | None = None  # celle d'un modèle racine (Événement, Entité, Article)
+
+
+class NouveauTag(BaseModel):
+    """« + Nouveau tag » : son nom, sous quel tag ou axe (id ; None : tag racine), sa définition."""
+    nom: str
+    sous: str | None = None
+    definition: str | None = None
+
+
+class NouvelleValeur(BaseModel):
+    """« + Nouvelle valeur » : son nom (sert aussi de code) et son type (texte, nombre, date, booléen, tags)."""
+    libelle: str
+    nature: str = "texte"
 
 
 class ParentModele(BaseModel):
@@ -548,6 +556,10 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
         ecrire(lambda e: e.enregistrer_tag(id, d.tags, d.modeles))
         return objets.tag(cx(), id)
 
+    @app.post("/api/tag/creer")
+    def creer_tag(d: NouveauTag):
+        return {"id": ecrire(lambda e: e.creer_tag(d.nom, d.sous or None, d.definition or None))}
+
     @app.get("/api/valeurs")
     def valeurs_():
         from omnipotent.edition import objets
@@ -564,7 +576,7 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
     @app.post("/api/valeur/creer")
     def creer_valeur(d: NouvelleValeur):
         from omnipotent.edition import objets
-        libelle = d.libelle.strip()
+        libelle = " ".join(d.libelle.split())
         ecrire(lambda e: e.creer_valeur(libelle, d.nature, libelle))
         return objets.valeur(cx(), libelle)
 
@@ -662,7 +674,7 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
 
     @app.post("/api/modeles")
     def nouveau_modele(d: NouveauModele):
-        ecrire(lambda e: e.creer_modele(d.nom, d.parent or None))
+        ecrire(lambda e: e.creer_modele(d.nom, d.parent or None, famille=d.famille or None))
         return modele(" ".join(d.nom.split()))
 
     @app.post("/api/modeles/{code}/parent")

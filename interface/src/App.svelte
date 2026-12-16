@@ -6,13 +6,14 @@
   import Fiche from "./Fiche.svelte";
   import Tableau from "./Tableau.svelte";
   import Nouveau from "./Nouveau.svelte";
+  import NouvelObjet from "./NouvelObjet.svelte";
   import Modele from "./Modele.svelte";
   import ChoixObjet from "./ChoixObjet.svelte";
   import BarreTags from "./BarreTags.svelte";
   import BarreValeurs from "./BarreValeurs.svelte";
   import Tag from "./Tag.svelte";
   import Valeur from "./Valeur.svelte";
-  import { enfantsParParent, racines, cheminModele, modeDe, adresseModele, codeModele, basculerMode, rangeable } from "./types.js";
+  import { enfantsParParent, racines, cheminModele, modeDe, adresseModele, codeModele, basculerMode, rangeable, BOUTON_NOUVEAU } from "./types.js";
   import Essais from "./Essais.svelte";
   import Consigne from "./Consigne.svelte";
   import Copies from "./Copies.svelte";
@@ -150,28 +151,12 @@
     if (cible) aller(...cible);
   }
 
-  // en mode « Modèles », la barre fait aussi ce que faisait l'écran « Modèles » : « + » au survol d'un modèle crée
-  // un sous-modèle, « + Nouveau modèle » un modèle racine, et l'on range un modèle en le glissant sur un autre
-  let creationSous = $state(null);  // parent du modèle en création ("" : racine), null : aucune
-  let nomNouveau = $state("");
+  // en mode « Modèles », on range un modèle en le glissant sur un autre (le créer : bouton « + Nouveau modèle » de la
+  // barre du haut ; plus rien ne se crée depuis la barre de gauche, Kothor 16/12)
   let glisse = $state(null);        // modèle qu'on fait glisser
-  let survol = $state(null);        // ligne survolée pendant le glisser ("" : « + Nouveau modèle », racine)
+  let survol = $state(null);        // ligne survolée pendant le glisser ("" : la zone « modèle racine »)
   let avisModeles = $state({ ok: "", erreur: "" });
   const nomDe = (code) => types.find((t) => t.code === code)?.libelle ?? code;
-  function commencerCreation(parent) {
-    creationSous = parent; nomNouveau = ""; avisModeles = { ok: "", erreur: "" };
-    if (parent) ouverts[parent] = true;
-  }
-  async function creerModele() {
-    const n = nomNouveau.trim().split(/\s+/).join(" ");
-    if (!n) { creationSous = null; return; }
-    try {
-      await api.nouveauModele(n, creationSous || null);
-      creationSous = null;
-      window.dispatchEvent(new Event("omnipotent:change"));
-      aller("modele", n);
-    } catch (e) { avisModeles = { ok: "", erreur: e.message }; }
-  }
   async function deposerModele(cible) {
     const code = glisse;
     glisse = null; survol = null;
@@ -184,7 +169,7 @@
       window.dispatchEvent(new Event("omnipotent:change"));
     } catch (e) { avisModeles = { ok: "", erreur: e.message }; }
   }
-  $effect(() => { route.page; route.param; if (!modeModeles) { creationSous = null; avisModeles = { ok: "", erreur: "" }; } });
+  $effect(() => { route.page; route.param; if (!modeModeles) avisModeles = { ok: "", erreur: "" }; });
 
   // arbre des types : racines, puis sous-types ; total = objets du type et de ses sous-types. Les éléments
   // spéciaux (Calendrier, Ligne temporelle, Source) sont à part, sous les univers, même ordre que « Modèles »
@@ -402,39 +387,24 @@
           {:else}<span class="pli"></span>{/if}
           <a href={adresseModele(t.code, mode)} title={t.libelle ?? t.code}
              class:actif={modeModeles ? modeleRegle === t.code : route.page === "type" && route.param === t.code}>{t.libelle ?? t.code}</a>
-          {#if modeModeles}<button class="plus" onclick={() => commencerCreation(t.code)}
-                                   title={`Créer un sous-modèle de « ${t.libelle ?? t.code} »`}>+</button>{/if}
           <span class="discret" title={modeModeles && t.enfants.length ? `${t.objets} directement dans ce modèle, le reste dans ses sous-modèles` : undefined}>{t.total}</span>
         </div>
-        {#if modeModeles && creationSous === t.code}
-          <div class="type sous" style={`padding-left: ${(profondeur + 1) * 16}px`}>
-            <span class="pli"></span>{@render saisieModele("Nom du sous-modèle")}
-          </div>
-        {/if}
         {#if ouverts[t.code]}
           {#each t.enfants as e (e.code)}{@render ligneType(e, profondeur + 1)}{/each}
         {/if}
-      {/snippet}
-      {#snippet saisieModele(indication)}
-        <!-- svelte-ignore a11y_autofocus -->
-        <input class="nouveau-modele" placeholder={indication} bind:value={nomNouveau} autofocus
-               onkeydown={(e) => { if (e.key === "Enter") creerModele(); if (e.key === "Escape") creationSous = null; }}
-               onblur={() => { if (!nomNouveau.trim()) creationSous = null; }} />
       {/snippet}
       {#if modeModeles && (avisModeles.ok || avisModeles.erreur)}
         <p class={avisModeles.erreur ? "erreur avis-modeles" : "ok avis-modeles"}>{avisModeles.erreur || avisModeles.ok}</p>
       {/if}
       {#each arbre.ordinaires as t (t.code)}{@render ligneType(t)}{/each}
-      {#if modeModeles}
-        <!-- nouveau modèle racine ; pendant un glisser : déposer ici en fait un modèle racine -->
+      {#if modeModeles && glisse}
+        <!-- pendant un glisser : déposer ici en fait un modèle racine (créer : le bouton de la barre du haut) -->
         <div class="type racine-modeles" class:survol={survol === ""} role="listitem"
              ondragover={(e) => { if (glisse && rangeable(types, glisse, "")) { e.preventDefault(); survol = ""; } }}
              ondragleave={() => { if (survol === "") survol = null; }}
              ondrop={(e) => { e.preventDefault(); deposerModele(""); }}>
           <span class="pli"></span>
-          {#if creationSous === ""}{@render saisieModele("Nom du modèle")}
-          {:else if glisse}<span class="discret">Déposer ici : modèle racine</span>
-          {:else}<button class="lien" onclick={() => commencerCreation("")}>+ Nouveau modèle</button>{/if}
+          <span class="discret">Déposer ici : modèle racine</span>
         </div>
       {/if}
       <!-- éléments spéciaux : ils décrivent le monde sans en être des fiches ; même ordre que dans « Modèles » -->
@@ -477,9 +447,13 @@
 
   <div class="principal-zone">
     <header class="barre">
+      <!-- « + Nouveau… » suit le mode (fiche, modèle, tag, valeur), à gauche de la recherche (Kothor, 16/12) ; le
+           modèle ou le tag regardé est proposé comme parent -->
+      <button class="bouton-nouveau" onclick={() => aller(BOUTON_NOUVEAU[mode][1],
+        mode === "modeles" ? modeleRegle ?? "" : mode === "tags" && route.page === "tag" ? route.param
+        : mode === "fiches" && route.page === "type" ? route.param : "")}>{BOUTON_NOUVEAU[mode][0]}</button>
       <Recherche placeholder="Chercher une fiche… (Entrée : tous les résultats)" autofocus parUnivers
                  onchoisir={(r) => aller("objet", r.id)} onvalider={(t) => aller("chercher", t)} />
-      <button onclick={() => aller("nouveau")}>+ Nouvelle fiche</button>
       {#if calendrier.liste.length}
         <label class="calendrier-actif" title="Toutes les dates s'affichent dans ce calendrier (les données ne changent pas)">
           Calendrier
@@ -597,6 +571,12 @@
           qui l'utilisent.</p></section>{/if}
       {:else if route.page === "nouveau"}
         <Nouveau type={route.param} {types} />
+      {:else if route.page === "nouveau-modele"}
+        {#key route.param}<NouvelObjet quoi="modele" parent={route.param} {types} />{/key}
+      {:else if route.page === "nouveau-tag"}
+        {#key route.param}<NouvelObjet quoi="tag" parent={route.param} />{/key}
+      {:else if route.page === "nouvelle-valeur"}
+        <NouvelObjet quoi="valeur" />
       {:else if route.page === "tableau" && route.param}
         {#key route.param}<Tableau param={route.param} />{/key}
       {:else if route.page === "copies"}
