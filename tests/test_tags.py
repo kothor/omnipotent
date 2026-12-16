@@ -45,14 +45,14 @@ def test_un_tag_obligatoire_vaut_pour_toutes_les_fiches_du_modele(cx):
     assert "tag « cadre:Histoire » : obligatoire" in resume
 
 
-def test_un_sous_modele_peut_seulement_durcir(cx):
+def test_un_sous_modele_peut_assouplir_sa_regle_l_emporte(cx):
+    # Kothor, 16/12 : rien n'est bloqué ; la règle du sous-modèle l'emporte sur celle de son parent
     e = ed.Edition(cx, "Kothor")
     e.regler_tags_modele("Événement", {"cadre:Histoire": "obligatoire"})
-    with pytest.raises(ed.ErreurEdition, match="seulement durcir"):
-        e.regler_tags_modele("Événement ponctuel", {"cadre:Histoire": "interdit"})
-    e.regler_tags_modele("Événement ponctuel", {"cadre:Récit": "interdit"})  # libre : pas posé plus haut
-    assert tags.du_modele(cx, modeles._type_id(cx, "Événement ponctuel"))[tags.tag_id(cx, "cadre:Histoire")][0] \
-        == "obligatoire"
+    e.regler_tags_modele("Événement ponctuel", {"cadre:Histoire": "interdit"})
+    h = tags.tag_id(cx, "cadre:Histoire")
+    assert tags.du_modele(cx, modeles._type_id(cx, "Événement ponctuel"))[h][0] == "interdit"
+    assert tags.du_modele(cx, modeles._type_id(cx, "Événement"))[h][0] == "obligatoire"
 
 
 def test_un_tag_interdit_par_le_modele(cx):
@@ -75,9 +75,10 @@ def test_regles_entre_tags(cx):
     e.regler_tags_modele("Événement", {"cadre:Histoire": "obligatoire"})
     assert tags.tag_id(cx, "cadre:Datation") in tags.obligatoires(cx, modeles._type_id(cx, "Événement ponctuel"))
     assert _fiches(cx, e, types=["Événement"]) <= _fiches(cx, e, classes=["cadre:Datation"])
-    # deux tags qui ne vont pas ensemble dans un même modèle : refusé
-    with pytest.raises(ed.ErreurEdition, match="incohérents.*ne va pas avec"):
-        e.regler_tags_modele("Événement ponctuel", {"cadre:Récit": "obligatoire"})
+    # deux tags qui ne vont pas ensemble dans un même modèle : accepté, mais signalé
+    e.regler_tags_modele("Événement ponctuel", {"cadre:Récit": "obligatoire"})
+    assert any("ne va pas avec" in x for x in tags.ecarts_modele(cx, modeles._type_id(cx, "Événement ponctuel")))
+    e.regler_tags_modele("Événement ponctuel", {"cadre:Récit": None})
     # un tag ne peut pas exiger et exclure le même
     with pytest.raises(ed.ErreurEdition, match="à la fois exiger et exclure"):
         e.regler_tag("cadre:Récit", {"cadre:Datation": "obligatoire", "cadre:Histoire": "obligatoire"})
@@ -85,11 +86,13 @@ def test_regles_entre_tags(cx):
     assert r not in tags.regles_entre(cx) or h not in tags.regles_entre(cx)[r]
 
 
-def test_une_regle_entre_tags_qui_casserait_un_modele_est_refusee(cx):
+def test_une_regle_entre_tags_qui_rend_un_modele_incoherent_est_signalee(cx):
     e = ed.Edition(cx, "Kothor")
     e.regler_tags_modele("Événement", {"cadre:Histoire": "obligatoire", "cadre:Récit": "obligatoire"})
-    with pytest.raises(ed.ErreurEdition, match="Événement"):
-        e.regler_tag("cadre:Histoire", {"cadre:Récit": "interdit"})
+    e.regler_tag("cadre:Histoire", {"cadre:Récit": "interdit"})  # pas refusé (Kothor, 16/12)
+    from omnipotent.edition import objets
+    page = objets.tag(cx, tags.tag_id(cx, "cadre:Histoire"))
+    assert [x["type"] for x in page["ecarts"]] == ["Événement"]  # le plus haut modèle seulement
 
 
 def test_les_univers_ne_sont_pas_des_tags(cx):

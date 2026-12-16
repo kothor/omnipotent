@@ -29,39 +29,25 @@ class EcrireTags:
             raise ErreurEdition(f"règle inconnue : « {regle} » (obligatoire, facultatif, interdit ; herite : retirer)")
         return regle
 
-    def _verifier_modeles(self, quoi: str) -> None:
-        ecarts = tags.modeles_en_ecart(self.cx)
-        if ecarts:
-            types = modeles._types(self.cx)
-            detail = " ; ".join(f"{types[t]['code']} : {', '.join(e)}" for t, e in sorted(
-                ecarts.items(), key=lambda x: types[x[0]]["code"])[:5])
-            raise ErreurEdition(f"{quoi} rendrait des modèles incohérents ({len(ecarts)}) : {detail}")
-
     def regler_tags_modele(self, type_code: str, regles: dict[str, str | None]) -> str:
         """Tags d'un modèle : {« axe:terme »: « obligatoire » | « interdit » | « facultatif » | None (reprendre la
-        règle héritée)}. Un sous-modèle peut seulement durcir ce que son parent pose ; deux tags obligatoires qui
-        ne vont pas ensemble sont refusés (pour le modèle et ses sous-modèles). Une ligne d'historique sur la
-        fiche du modèle."""
+        règle héritée)}. La règle posée ici l'emporte sur celle d'un parent ; deux tags obligatoires qui ne vont pas
+        ensemble ne sont pas refusés, mais signalés (``tags.ecarts_modele``). Une ligne d'historique sur la fiche
+        du modèle."""
         def faire() -> str:
             try:
                 tid = modeles._type_id(self.cx, type_code)
             except modeles.ErreurModele as e:
                 raise ErreurEdition(str(e)) from None
-            parent = modeles._types(self.cx)[tid]["parent"]
-            herites = tags.du_modele(self.cx, parent) if parent else {}
             avant = self._etat(tid)
             for ref, regle in regles.items():
+                # pas de blocage (Kothor, 16/12) : la règle d'un sous-modèle l'emporte sur celle de son parent, et
+                # des tags qui ne vont pas ensemble sont signalés (page du tag, ``tags.ecarts_modele``), pas refusés
                 terme, regle = self._tag(ref), self._regle_tag(regle)
-                du_parent, ou = herites.get(terme, ("facultatif", None))
-                if regle is not None and DURETE[du_parent] and regle != du_parent:
-                    code = modeles._types(self.cx)[ou]["code"] if ou else "un autre tag"
-                    raise ErreurEdition(f"« {tags.nom(self.cx, terme)} » est {du_parent} dans « {code} » : un "
-                                        f"sous-modèle peut seulement durcir une règle héritée")
                 self.cx.execute("DELETE FROM tag_modele WHERE type_id=? AND terme_id=?", (tid, terme))
                 if regle is not None:
                     self.cx.execute("INSERT INTO tag_modele (type_id, terme_id, regle) VALUES (?,?,?)",
                                     (tid, terme, regle))
-            self._verifier_modeles("ce changement")
             apres = self._etat(tid)
             if apres == avant:
                 raise ErreurEdition("rien à modifier")
@@ -111,7 +97,7 @@ class EcrireTags:
     def regler_tag(self, ref: str, regles: dict[str, str | None]) -> str:
         """Avec quels tags ce tag va dans un modèle : {« axe:terme »: « obligatoire » (le modèle qui a ce tag reçoit
         aussi l'autre) | « interdit » (ils ne vont pas ensemble ; posé dans les deux sens) | « facultatif » | None
-        (plus de règle)}. Refusé si un modèle devenait incohérent. Rangé dans le catalogue (tag_regle)."""
+        (plus de règle)}. Un modèle que cela rend incohérent est signalé, pas refusé. Rangé dans le catalogue (tag_regle)."""
         def faire() -> str:
             terme = self._tag(ref)
             change = False
@@ -145,6 +131,5 @@ class EcrireTags:
                             r == "obligatoire" and d.get(b) == "interdit":
                         raise ErreurEdition(f"« {tags.nom(self.cx, a)} » ne peut pas à la fois exiger et exclure "
                                             f"« {tags.nom(self.cx, b)} »")
-            self._verifier_modeles("cette règle")
             return terme
         return self._transaction(faire)

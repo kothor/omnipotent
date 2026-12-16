@@ -5,7 +5,7 @@ les règle par la CLI (``terme … --avec``, ``modele … --tag``, ``valeur …`
 
 import sqlite3
 
-from omnipotent import modeles
+from omnipotent import modeles, tags
 from omnipotent.tags import AXE_UNIVERS, sql_a_le_tag
 
 TYPES_VALEUR = {"texte": "texte", "nombre": "nombre", "date": "date", "booléen": "oui / non"}
@@ -86,9 +86,26 @@ def tag(cx: sqlite3.Connection, tid: str) -> dict:
                 for t, regle in cx.execute("SELECT type_id, regle FROM tag_modele WHERE terme_id = ?", (tid,))
                 if t in types]
     return {"id": tid, "libelle": r[0], "chemin": chemin, "definition": r[4], "fiches": fiches,
-            "sous_tags": _sous_tags(cx, tid),
+            "sous_tags": _sous_tags(cx, tid), "ecarts": _ecarts(cx, tid, types),
             "regles": sorted(regles, key=lambda x: x["libelle"].casefold()),
             "modeles": sorted(modeles_, key=lambda x: x["libelle"].casefold())}
+
+
+def _ecarts(cx: sqlite3.Connection, tid: str, types: dict) -> list[dict]:
+    """Les modèles qui ont ce tag et des tags qui ne vont pas ensemble (rien n'est refusé à l'enregistrement :
+    on le signale ici) : [{type, ecarts}], seulement le plus haut modèle quand ses sous-modèles disent pareil."""
+    p, regles, arbre = tags.propres(cx), tags.regles_entre(cx), tags._arbre(cx)
+    res, vus = [], {}
+    for t in arbre:
+        if tid not in tags.du_modele(cx, t, p, regles, arbre):
+            continue
+        e = tags.ecarts_modele(cx, t, p, regles, arbre)
+        vus[t] = e
+    for t, e in vus.items():
+        parent = types.get(t, {}).get("parent")
+        if e and t in types and vus.get(parent) != e:
+            res.append({"type": types[t]["code"], "ecarts": e})
+    return sorted(res, key=lambda x: x["type"].casefold())
 
 
 def _sous_tags(cx: sqlite3.Connection, parent: str) -> list[dict]:

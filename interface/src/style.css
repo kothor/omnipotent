@@ -564,3 +564,13 @@ ul.recentes .discret { display: block; font-size: .82em; }
 .ligne-objet:hover .poignee { color: var(--discret); }
 .ligne-objet .retirer-regle { color: var(--discret); }
 .ligne-objet .retirer-regle:hover { color: var(--accent); }
+.ajout-objet { margin: 4px 0 16px; }
+.bloc-ajout { border-left-color: var(--accent); }
+.recherche-ajout { display: flex; gap: 8px; margin: 6px 0 10px; }
+.recherche-ajout input { flex: 1; }
+.ligne-candidat { width: 100%; text-align: left; background: none; border: none; border-radius: 0; cursor: pointer;
+  grid-template-columns: minmax(160px, 1fr) minmax(120px, 280px); color: var(--texte); font: inherit; }
+.ligne-candidat.choisi { background: var(--accent-clair); box-shadow: inset 3px 0 0 var(--accent); }
+.ecarts-tag { border: 1px solid var(--attention); border-radius: 8px; padding: 8px 14px; margin: 4px 0 16px; }
+.ecarts-tag p { margin: 4px 0; }
+.ecarts-tag strong { color: var(--attention); }
