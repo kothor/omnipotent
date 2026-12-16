@@ -1,6 +1,10 @@
 # Journal des changements
 
 ## v0.0.2 (en cours)
+- Couleurs des tags et page Tag en lecture (demandé par Kothor) : sur les pages Modèle et Tag, un tag hérité d'un modèle parent est en orange, un tag entraîné par un autre tag en bleu ; la page d'un tag montre aussi, en simple texte, les tags qui l'entraînent et les modèles qui l'ont obligatoire.
+- Entraînements de tags en chaîne (demandé par Kothor) : un tag et ceux qu'il entraîne de proche en proche se touchent (sans arrondi à la jonction) ; le premier est vert et se retire, les suivants bleus.
+- Tag entraîné aussi posé ici (demandé par Kothor) : un point sur un tag entraîné le pose aussi sur le modèle (ou l'entraîne aussi directement) ; il reste si on retire le tag qui l'entraînait. Un tag ajouté montre, avant d'enregistrer, les tags qu'il entraînera. Les chaînes de tags ont le même dessin sur les pages Modèle et Tag.
+- Chaînes de tags recalculées avant d'enregistrer (demandé par Kothor) : retirer un tag ou en poser un montre aussitôt, en pâle, ce qui sera entraîné, même dans une boucle (A ↔ B).
 - Page d'un tag : les tags qu'il entraîne (demandé par Kothor) : « + Ajouter un tag entraîné… » en haut, une pastille par tag (→ sens unique, ↔ dans les deux sens), × pour retirer, comme la bande « Tags » d'un modèle.
 - Page d'un modèle sans les anciennes lignes par axe (demandé par Kothor) : Champ, Sorte… ne sont plus des lignes de propriétés, leurs termes sont des tags. Univers et un axe rendu obligatoire restent.
 - Ajouter ou retirer un tag sur la page d'un modèle (demandé par Kothor) : « + Ajouter un tag… » en haut de la bande Tags, × sur un tag réglé ici ; enregistré avec le reste par « Enregistrer ».
