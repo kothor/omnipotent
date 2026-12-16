@@ -1,6 +1,6 @@
 <script>
   // Une chaîne de tags (pages Modèle et Tag, même dessin partout : Kothor, 16/12) : le premier tag, puis ceux qu'il
-  // entraîne de proche en proche, collés. Premier : vert et retirable (×) s'il est posé ici, orange s'il est hérité.
+  // entraîne de proche en proche, collés. Un clic sur un nom ouvre le tag dans l'aperçu à droite. Premier : vert et retirable (×) s'il est posé ici, orange s'il est hérité.
   // Suivants : bleus ; leur point vert dit qu'ils sont AUSSI posés ici (ils restent si on retire celui qui les
   // entraîne) ; un clic sur le point le pose ou l'enlève. Les tags qu'un ajout entraînera sont montrés d'avance.
   let { chaine, origine, envoi = false, titreRetirer = "Retirer", titrePoser = "Le poser aussi ici",
@@ -19,7 +19,7 @@
           {:else}<button class="point-tag" class:pose={x.propre} disabled={envoi} title={x.propre ? titreDeposer : titrePoser}
                           aria-label={x.propre ? titreDeposer : titrePoser} onclick={() => onbasculer?.(x)}></button>{/if}
         {/if}
-        {x.libelle}
+        <a class="lien-tag" href={"#/tag/" + encodeURIComponent(x.id)} draggable="false">{x.libelle}</a>
         {#if !attache && x.propre}<button class="lien retirer-tag" disabled={envoi} title={titreRetirer} onclick={() => onretirer?.(x)}>×</button>{/if}
       </span>
       <span class="origine-tag">{origine(x, attache)}</span>

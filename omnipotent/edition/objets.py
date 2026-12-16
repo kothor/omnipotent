@@ -186,3 +186,33 @@ def valeur(cx: sqlite3.Connection, code: str) -> dict:
     nature = lignes[0][3]
     return {"code": code, "libelle": max(set(libelles), key=libelles.count), "nature": nature,
             "type": TYPES_VALEUR.get(nature, nature), "fiches": fiches, "modeles": modeles_}
+
+
+def modeles_lies(cx: sqlite3.Connection) -> dict[str, list[str]]:
+    """Vers quels modèles pointe chaque ligne « lien » d'un modèle, d'après les liens qui existent (aucun réglage ne
+    le dit encore) : {clé de la ligne (« CODE » : sortant, « ~CODE » : entrant) : [codes des modèles]}, au plus
+    large (``commun.branche`` : Faction, pas Parti), les plus fréquents d'abord ; un modèle qui fait moins d'un
+    lien sur dix est laissé de côté. Pour la page Modèle : chaque ligne mène au modèle lié (Kothor, 16/12)."""
+    from omnipotent.edition import commun
+    branches: dict[str, str] = {}
+    codes = dict(cx.execute("SELECT objet_id, code FROM type"))
+
+    def b(t):
+        if t not in branches:
+            branches[t] = codes.get(commun.branche(cx, t), t)
+        return branches[t]
+
+    comptes: dict[str, dict[str, int]] = {}
+    for code, ts, tc, n in cx.execute(
+            "SELECT tr.code, os.type_id, oc.type_id, count(*) FROM relation r "
+            "JOIN type_relation tr ON tr.id = r.type_relation_id "
+            "JOIN objet os ON os.id = r.source_id JOIN objet oc ON oc.id = r.cible_id "
+            "WHERE os.supprime_le IS NULL AND oc.supprime_le IS NULL GROUP BY 1, 2, 3"):
+        for cle, t in ((code, tc), ("~" + code, ts)):
+            c = comptes.setdefault(cle, {})
+            c[b(t)] = c.get(b(t), 0) + n
+    res = {}
+    for cle, c in comptes.items():
+        total = sum(c.values())
+        res[cle] = [m for m, n in sorted(c.items(), key=lambda x: (-x[1], x[0])) if n * 10 >= total]
+    return res

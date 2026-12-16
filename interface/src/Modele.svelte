@@ -265,7 +265,9 @@
 
 {#if erreur}<p class="erreur">{erreur}</p>{/if}
 {#if m}
-  <p class="chemin discret">{#each chemin as c, i}{i ? " › " : ""}{c}{/each}</p>
+  <!-- les modèles parents : un clic ouvre l'aperçu à droite -->
+  {@const codes = [...m.ascendance].reverse()}
+  <p class="chemin discret">{#each chemin as c, i}{i ? " › " : ""}{#if i < chemin.length - 1}<a href={"#/modele/" + encodeURIComponent(codes[i])}>{c}</a>{:else}{c}{/if}{/each}</p>
   <h2 class="titre-modele">{m.libelle ?? m.type}</h2>
   <p class="discret">
     <a href={"#/type/" + encodeURIComponent(m.type)}>{nombre(m.fiches)} fiche{m.fiches > 1 ? "s" : ""}</a>
@@ -409,7 +411,7 @@
              ondrop={(e) => { if (!glisse || glisse.regle !== regle) return;  /* autre bloc : le bloc s'en occupe */
                e.preventDefault(); e.stopPropagation(); const de = rangDe(regle, glisse);
                glisse = null; survol = null; cibleLigne = null; ranger(regle, de, i); }}>
-          <span class="nom">{#if p.verrouillee}<span class="cadenas" title={`Règle fondamentale de la famille ${p.verrouillee}`}>🔒</span>{:else}<span class="poignee">⠿</span>{/if}{p.libelle}{#if p.nature === "champ"}<span class="type-valeur" title="Type de la valeur">{typeValeur(p.valeur)}</span>{:else if p.precision}&nbsp;<span class="discret">({p.precision})</span>{/if}</span>
+          <span class="nom">{#if p.verrouillee}<span class="cadenas" title={`Règle fondamentale de la famille ${p.verrouillee}`}>🔒</span>{:else}<span class="poignee">⠿</span>{/if}{#if p.nature === "champ"}<a href={"#/valeur/" + encodeURIComponent(p.code)} draggable="false">{p.libelle}</a>{:else}{p.libelle}{/if}{#if p.vers?.length}<span class="vers-modele discret">&nbsp;→{#each p.vers as v, j (v)}{j ? "," : ""} <a href={"#/modele/" + encodeURIComponent(v)} draggable="false">{nomType(v)}</a>{/each}</span>{/if}{#if p.nature === "champ"}<span class="type-valeur" title="Type de la valeur">{typeValeur(p.valeur)}</span>{:else if p.precision}&nbsp;<span class="discret">({p.precision})</span>{/if}</span>
           <span class="origine">{origine(p)}
             {#if p.enAttente}
               <button class="lien" disabled={envoi} onclick={() => regler(p, p.propre_enregistree)}

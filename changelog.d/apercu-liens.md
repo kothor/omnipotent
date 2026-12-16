@@ -1,0 +1,1 @@
+- Liens vers l'aperçu sur les pages Modèle et Tag (demandé par Kothor) : tags, modèles parents, modèles qui ont un tag, valeurs et modèle lié de chaque ligne « lien » (« Factions → Faction », d'après les liens existants) s'ouvrent dans l'aperçu à droite.
