@@ -5,7 +5,7 @@ import re
 import sqlite3
 import uuid
 
-from omnipotent import calculs, calendriers, formes, modeles
+from omnipotent import calculs, calendriers, formes, modeles, tags
 from omnipotent.edition.commun import (
     ESPACE,
     INVERSE,
@@ -80,6 +80,10 @@ class Socle:
         famille = self.cx.execute("SELECT famille FROM type WHERE objet_id = ?", (o,)).fetchone()
         if famille and famille[0]:  # fiche d'un modèle racine qui a sa famille (Événement, Entité, Article)
             etat["famille"] = famille[0]
+        tags_ = {tags.nom(self.cx, t): r for t, r in self.cx.execute(
+            "SELECT terme_id, regle FROM tag_modele WHERE type_id = ?", (o,))}
+        if tags_:  # fiche d'un modèle qui pose des tags (obligatoires, interdits, facultatifs)
+            etat["tags"] = dict(sorted(tags_.items()))
         ligne = self.cx.execute("SELECT parente_id, divergence_giga, divergence_reste, divergence_precision "
                                 "FROM ligne_temporelle WHERE objet_id = ?", (o,)).fetchone()
         if ligne and ligne[0]:  # fiche d'une ligne temporelle qui part d'une autre (Thanarchy)
@@ -196,6 +200,9 @@ class Socle:
         modeles.verifier_propriete(self.cx, o, modeles.AXE + axe)
         deja = self.cx.execute("SELECT 1 FROM classement WHERE objet_id=? AND terme_id=?", (o, terme)).fetchone()
         modeles.verifier_nombre(self.cx, o, ("#axe", axe), 0 if deja else 1)
+        ou = tags.interdit_pour(self.cx, o, terme)
+        if ou and not deja:
+            raise ErreurEdition(f"tag « {tags.nom(self.cx, terme)} » interdit par le modèle « {ou} »")
 
     def _poser_valeur(self, o: str, code: str, valeur: str, creer: bool) -> None:
         champ = self._champ(o, code, creer, valeur)

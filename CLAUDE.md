@@ -119,5 +119,5 @@ gardent, `--parent TERME|racine`, `--definition TEXTE`) ; un type de lien, `type
 `ligne UNIVERS --parente LIGNE --divergence DATE` (`--aucune` : plus de parente) ; famille d'un modèle (Événement :
 une date ; Entité : événements de début et de fin ; Article : aucune date ; la seule chose codée en dur d'un modèle,
 voir `omnipotent/familles.py`) : `modele RACINE --famille F`, `modele M --deplacer PARENT --famille F` (on n'hérite
-qu'au sein de sa famille ; champs, règles et encart hérités sont gardés). Un cas que ces commandes ne couvrent pas :
+qu'au sein de sa famille ; champs, règles et encart hérités sont gardés). Tags (un terme de classement, sauf univers) : `modele M --tag AXE:TERME=obligatoire|facultatif|interdit` (répétable ; `herite` retire la règle propre ; un sous-modèle ne peut que durcir ; un tag obligatoire vaut pour toutes les fiches du modèle, filtre `--classe` compris) ; règles entre tags : `terme AXE TERME --avec AXE:TERME=REGLE` (interdit vaut dans les deux sens ; obligatoire = le modèle reçoit aussi l'autre tag). Un cas que ces commandes ne couvrent pas :
 script avec `Edition` (jamais de SQL brut), et penser à proposer une nouvelle commande.

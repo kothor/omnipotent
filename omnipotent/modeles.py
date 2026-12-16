@@ -684,6 +684,8 @@ def defauts_fiche(cx: sqlite3.Connection, objet: str) -> list[dict]:
     from omnipotent import formes
     res = _defauts_regles(cx, objet)
     res += formes.defauts(cx, objet, {d["propriete"] for d in res})  # date ou début, fin ou « en cours »
+    from omnipotent import tags
+    res += tags.defauts(cx, objet)  # tag interdit par le modèle
     return sorted(res, key=lambda d: (d["libelle"].casefold(), d["propriete"]))
 
 
