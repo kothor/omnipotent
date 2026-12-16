@@ -11,7 +11,7 @@
   import { api } from "./api.js";
   import { CHOIX, TYPES_VALEUR, blocs, aAjouter, deposable, dansEncart, basculerEncart, deplacerEncart, attenteVide,
     appliquerAttente, noterRegle, noterEncart, noterLimite, noterMinimum, nombreEnAttente, resumeAttente,
-    corpsEnregistrement, noterOrdre, noterTag, chainesTags, apercuSuite, ancienAxe, reordonner, basculerDetail, detailsOrdonnes, entreeEncart, sortieEncart, lireLimite, lireMinimum, limiteGrise } from "./modeles.js";
+    corpsEnregistrement, noterOrdre, noterTag, chainesTags, ancienAxe, reordonner, basculerDetail, detailsOrdonnes, entreeEncart, sortieEncart, lireLimite, lireMinimum, limiteGrise } from "./modeles.js";
   import Recherche from "./Recherche.svelte";
   import ChaineTags from "./ChaineTags.svelte";
   import { garder } from "./route.svelte.js";
@@ -64,8 +64,10 @@
   let tousTags = $state([]);
   api.tags().then((tg) => (tousTags = tg.filter((x) => !x.axe))).catch(() => {});
   // par chaînes : un tag, puis ceux qu'il entraîne de proche en proche, collés (Kothor, 16/12)
-  let apercusTags = $state({});  // id d'un tag ajouté → ce qu'il entraînera (montré avant d'enregistrer)
-  const chaines = $derived(m ? chainesTags(m.tags, attente, nomsTags, apercusTags) : []);
+  // qui entraîne quoi : les chaînes se recalculent avant d'enregistrer (ce qu'un changement entraînera, en pâle)
+  let graphe = $state(null);
+  api.entrainements().then((g) => (graphe = g)).catch(() => {});
+  const chaines = $derived(m ? chainesTags(m.tags, attente, nomsTags, graphe) : []);
   const lignesTags = $derived(chaines.flat());
   function origineTag(x, attache) {
     if (x.apercu) return `sera entraîné par « ${x.entraine_par} »`;
@@ -82,9 +84,6 @@
     if (nom) nomsTags = { ...nomsTags, [id]: nom };
     attente = noterTag(attente, m.tags, id, regle);
     message = "";
-    if (regle && !m.tags.some((x) => x.id === id) && !(id in apercusTags)) {
-      api.tag(id).then((t) => (apercusTags = { ...apercusTags, [id]: apercuSuite(t, null) })).catch(() => {});
-    }
   }
   // « + Ajouter un tag » : même champ à suggestions que pour ajouter un lien (Recherche.svelte)
   function chercherTag(texte) {

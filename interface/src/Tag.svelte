@@ -6,7 +6,7 @@
   import { api } from "./api.js";
   import Recherche from "./Recherche.svelte";
   import ChaineTags from "./ChaineTags.svelte";
-  import { chainesAvecAttente, apercuSuite } from "./modeles.js";
+  import { chainesDepuis } from "./modeles.js";
   let { id } = $props();
   let t = $state(null);
   let erreur = $state("");
@@ -23,18 +23,33 @@
   // ce que la bande montre (Kothor, 16/12) : chaque tag entraîné ici (vert, retirable), suivi des tags qu'il entraîne
   // à son tour, collés (bleus ; point vert : aussi entraîné directement par ce tag) ; puis les ajouts en attente,
   // avec ce qu'ils entraîneront
-  let apercus = $state({});
+  // qui entraîne quoi (tous les tags) : les chaînes se recalculent avant d'enregistrer
+  let graphe = $state(null);
+  const chargerGraphe = () => api.entrainements().then((g) => (graphe = g)).catch(() => {});
+  chargerGraphe();
   const lignes = $derived((t?.entraine ?? []).flatMap((e) => [
-    { id: e.id, libelle: e.libelle, niveau: 0, propre: true, double: e.double },
-    ...(e.suite ?? []).map((x) => ({ id: x.id, libelle: x.libelle, niveau: x.niveau, propre: x.direct, double: x.double,
-                                     entraine_par: x.par })),
+    { id: e.id, libelle: e.libelle, niveau: 0, propre: true },
+    ...(e.suite ?? []).map((x) => ({ id: x.id, libelle: x.libelle, niveau: x.niveau, propre: x.direct, entraine_par: x.par })),
   ]));
   const directs = $derived(new Set(lignes.filter((x) => x.propre).map((x) => x.id)));
-  const chaines = $derived(t ? chainesAvecAttente(lignes, attente, apercus, noms).map((c) => {
-    // un ajout : on ne précise le sens que s'il y a déjà un lien en retour (↔)
-    if (c[0].enAttente && c[0].double === undefined) c[0] = { ...c[0], double: (t.retour ?? []).includes(c[0].id) };
-    return c;
-  }) : []);
+  const chaines = $derived.by(() => {
+    if (!t) return [];
+    const retour = new Set(t.retour ?? []);
+    let res;
+    if (!graphe) {  // pas encore chargé : les chaînes telles que le serveur les a calculées
+      res = [];
+      for (const x of lignes) if (x.niveau && res.length) res.at(-1).push(x); else res.push([x]);
+    } else {
+      // les tags entraînés directement, après les changements en attente
+      const poses = [...directs].filter((k) => attente[k] !== null).map((k) => ({ id: k, libelle: lignes.find((x) => x.id === k)?.libelle, propre: true }));
+      for (const [k, r] of Object.entries(attente)) if (r === "obligatoire" && !directs.has(k)) poses.push({ id: k, libelle: lignes.find((x) => x.id === k)?.libelle ?? noms[k] ?? k, propre: true });
+      // ce tag-ci entraîne déjà ceux-là : le graphe enregistré, moins ce qu'on retire ici, plus ce qu'on ajoute
+      const g = { noms: graphe.noms, entraine: { ...graphe.entraine, [id]: poses.map((p) => p.id) } };
+      res = chainesDepuis(poses, g, new Set(lignes.map((x) => x.id)), new Set(Object.keys(attente)), id);
+    }
+    // on ne précise le sens que s'il y a déjà un lien en retour (↔)
+    return res.map((c) => c.map((x) => ({ ...x, double: retour.has(x.id) })));
+  });
   const nAttente = $derived(Object.keys(attente).length);
   // à l'ajout, on ne précise le sens que s'il y a déjà un lien (l'autre tag entraîne celui-ci : ↔) (Kothor, 16/12)
   const sensDe = (double) => (double ? "↔ dans les deux sens" : "→ sens unique");
@@ -56,7 +71,6 @@
   function ajouter(c) {
     noms = { ...noms, [c.cle]: c.nom };
     regler(c.cle, "obligatoire");
-    if (!(c.cle in apercus)) api.tag(c.cle).then((x) => (apercus = { ...apercus, [c.cle]: apercuSuite(x, id) })).catch(() => {});
   }
   function resume() {
     return Object.entries(attente).map(([cle, r]) => {
@@ -69,6 +83,7 @@
     try {
       t = await api.enregistrerTag(id, { tags: { ...attente } });
       attente = {}; message = "Enregistré.";
+      chargerGraphe();
     } catch (e) { erreur = e.message; }
     envoi = false;
   }

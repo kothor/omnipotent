@@ -58,6 +58,16 @@ def regles_entre(cx: sqlite3.Connection) -> dict[str, dict[str, str]]:
     return res
 
 
+def entrainements(cx: sqlite3.Connection) -> dict:
+    """Pour l'écran (chaînes de tags recalculées avant d'enregistrer) : {entraine: {tag: [tags qu'il entraîne]},
+    noms: {tag: nom}}."""
+    entraine: dict[str, list[str]] = {}
+    for t, autre in cx.execute("SELECT terme_id, autre_id FROM tag_regle WHERE regle = 'obligatoire'"):
+        entraine.setdefault(t, []).append(autre)
+    ids = set(entraine) | {a for v in entraine.values() for a in v}
+    return {"entraine": entraine, "noms": {k: nom_court(cx, k) for k in ids}}
+
+
 def avec_les_obligatoires(cx: sqlite3.Connection, tags: set[str], regles: dict | None = None) -> set[str]:
     """Les tags, plus ceux qu'ils rendent obligatoires (de proche en proche)."""
     regles = regles_entre(cx) if regles is None else regles

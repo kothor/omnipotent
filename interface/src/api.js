@@ -27,6 +27,7 @@ export const api = {
   champs: (type) => appel("GET", `/api/types/${encodeURIComponent(type)}/champs`),
   axes: () => appel("GET", "/api/axes"),
   tags: () => appel("GET", "/api/tags"),
+  entrainements: () => appel("GET", "/api/tags/entrainements"),
   tag: (id) => appel("GET", `/api/tag?${q({ id })}`),
   enregistrerTag: (id, corps) => appel("POST", `/api/tag/enregistrer?${q({ id })}`, corps),
   valeurs: () => appel("GET", "/api/valeurs"),

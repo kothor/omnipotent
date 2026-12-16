@@ -529,6 +529,11 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
         from omnipotent.edition import objets
         return objets.lister_tags(cx())
 
+    @app.get("/api/tags/entrainements")
+    def tags_entrainements():
+        from omnipotent import tags
+        return tags.entrainements(cx())
+
     @app.get("/api/tag")
     def tag_(id: str):
         from omnipotent.edition import objets

@@ -54,4 +54,4 @@ def test_sens_montre_avant_d_enregistrer():
     ajout = tag[tag.index("function chercherAjout"):]
     # le sens n'est précisé que s'il y a déjà un lien
     assert 'retour.has(x.id) ? "↔ dans les deux sens" : ""' in ajout and "déjà entraîné" in ajout and "raison:" in ajout
-    assert "double: (t.retour ?? []).includes(c[0].id)" in tag
+    assert "double: retour.has(x.id)" in tag

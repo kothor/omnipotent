@@ -1,6 +1,9 @@
 """Entraînements de tags en chaîne (A entraîne B qui entraîne C…) : comptés de proche en proche, et montrés
 collés les uns aux autres sur les pages Modèle et Tag, le premier vert (retirable), les suivants bleus (Kothor, 16/12)."""
 
+import json
+import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -103,7 +106,32 @@ def test_ecran_point_et_apercu():
     tag = (SRC / "Tag.svelte").read_text(encoding="utf-8")
     chaine = (SRC / "ChaineTags.svelte").read_text(encoding="utf-8")
     js = (SRC / "modeles.js").read_text(encoding="utf-8")
-    # le point vert remplace la croix sur un tag entraîné ; un ajout montre d'avance ce qu'il entraînera
+    # le point vert remplace la croix sur un tag entraîné ; les chaînes se recalculent avant d'enregistrer
     assert 'class="point-tag"' in chaine and "onbasculer" in modele and "onbasculer" in tag
-    assert "export function chainesAvecAttente" in js and "export function apercuSuite" in js
-    assert "apercuSuite(" in modele and "apercuSuite(" in tag and "sera entraîné par" in modele
+    assert "export function chainesDepuis" in js and "chainesDepuis(" in tag and "api.entrainements()" in modele
+    assert "sera entraîné par" in modele and "sera entraîné par" in tag
+
+
+def test_api_entrainements(base):
+    cx = ouvrir(base)
+    g = TestClient(creer_app(base, auteur="Kothor")).get("/api/tags/entrainements").json()
+    histoire, datation = tags.tag_id(cx, "cadre:Histoire"), tags.tag_id(cx, "cadre:Datation")
+    assert datation in g["entraine"][histoire] and g["noms"][datation] == "Datation"
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node absent")
+def test_apercu_avant_d_enregistrer_lien_double(tmp_path):
+    # Kothor, 16/12 : A ↔ B, A posé ; point vert sur B puis × sur A : avant d'enregistrer, B ouvre la chaîne et A
+    # y revient en pâle (il sera entraîné par B)
+    script = tmp_path / "essai.mjs"
+    script.write_text(f"""import {{ chainesTags }} from {json.dumps((SRC / "modeles.js").as_uri())};
+const g = {{ entraine: {{ A: ["B"], B: ["A", "C"] }}, noms: {{ A: "A", B: "B", C: "C" }} }};
+const lignes = [{{ id: "A", libelle: "A", propre: true, niveau: 0 }}, {{ id: "B", libelle: "B", niveau: 1 }},
+                {{ id: "C", libelle: "C", niveau: 2 }}];
+const voir = (cs) => cs.map((c) => c.map((x) => x.id + (x.propre ? "*" : "") + (x.apercu ? "~" : "")).join("-")).join(" | ");
+console.log(voir(chainesTags(lignes, {{ tags: {{}} }}, {{}}, g)));
+console.log(voir(chainesTags(lignes, {{ tags: {{ B: "obligatoire", A: null }} }}, {{}}, g)));
+console.log(voir(chainesTags(lignes, {{ tags: {{ A: null }} }}, {{}}, g)));
+""", encoding="utf-8")
+    sortie = subprocess.run(["node", str(script)], capture_output=True, text=True, check=True).stdout.split("\n")
+    assert sortie[:3] == ["A*-B-C", "B*-A~-C", ""]
