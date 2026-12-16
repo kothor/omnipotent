@@ -12,9 +12,16 @@ import "./style.css";
 const cible = document.getElementById("app");
 let attente = null, relais = false;
 const lancer = () => { compterLesAutres(); mount(App, { target: cible }); };
-prendreLaMain(() => {  // l'onglet qui marchait s'est fermé : celui-ci prend le relais
+const repond = () => fetch("/api/etat").then((r) => r.ok, () => false);
+prendreLaMain(async () => {  // l'onglet qui marchait s'est fermé : celui-ci prend le relais…
   relais = true;
   if (attente) unmount(attente);
+  attente = null;
+  if (!(await repond())) {  // … sauf si omnipotent (ou l'essai) est arrêté : on le dit, et on attend qu'il revienne
+    attente = mount(DejaOuvert, { target: cible, props: { arrete: true } });
+    const regarder = setInterval(async () => { if (await repond()) { clearInterval(regarder); location.reload(); } }, 3000);
+    return;
+  }
   document.title = "omnipotent";
   lancer();
 }).then((premier) => {

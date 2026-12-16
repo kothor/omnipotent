@@ -175,7 +175,7 @@ h3.discret { font-size: 14px; margin: 14px 0 4px; }
 .progression progress { width: 100%; height: 14px; }
 .arrete { max-width: 560px; margin: 120px auto; text-align: center; }
 /* onglets d'omnipotent en trop (onglets.svelte.js) : bandeau dans l'onglet qui marche */
-.autres-onglets { margin: 8px 20px; padding: 6px 14px; border-left: 3px solid var(--attention); background: var(--attention-clair); color: var(--attention); border-radius: 4px; }
+.autres-onglets { flex-basis: 100%; margin: 0; padding: 6px 14px; border-left: 3px solid var(--attention); background: var(--attention-clair); color: var(--attention); border-radius: 4px; }
 button.quitter { margin-left: auto; }
 .a-envoyer { color: var(--attention); font-size: 0.9em; }
 .synchro { display: flex; gap: 8px; align-items: center; }

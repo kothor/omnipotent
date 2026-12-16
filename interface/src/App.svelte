@@ -419,16 +419,17 @@
         {/if}
       {/if}
       {#if etat?.quitter && !etat?.essai}<button class="quitter" onclick={() => demanderQuitter()} title="Arrêter omnipotent">Quitter</button>{/if}
+      <!-- dans la barre du haut : reste visible quand la page défile -->
+      {#if onglets.autres}
+        <p class="autres-onglets">⚠ {onglets.autres === 1 ? "1 autre onglet d'omnipotent est ouvert" : `${onglets.autres} autres onglets d'omnipotent sont ouverts`} :
+          {onglets.autres === 1 ? "ferme-le" : "ferme-les"}, il{onglets.autres === 1 ? "" : "s"} ne sert{onglets.autres === 1 ? "" : "ent"} à rien (seul celui-ci marche).</p>
+      {/if}
     </header>
     {#if quitter === "confirmer"}
       <p class="erreur">Pas encore synchronisé{etat?.en_attente ? ` : ${etat.en_attente}` : ""}. C'est enregistré sur ce PC, mais ne sera
         pas visible dans le cloud tant que ce n'est pas synchronisé.
         <button onclick={() => demanderQuitter(true)}>Synchroniser puis quitter</button>
         <button onclick={() => demanderQuitter()}>Quitter quand même</button> <button onclick={() => (quitter = "")}>Annuler</button></p>
-    {/if}
-    {#if onglets.autres}
-      <p class="autres-onglets">⚠ {onglets.autres === 1 ? "1 autre onglet d'omnipotent est ouvert" : `${onglets.autres} autres onglets d'omnipotent sont ouverts`} :
-        {onglets.autres === 1 ? "ferme-le" : "ferme-les"}, il{onglets.autres === 1 ? "" : "s"} ne sert{onglets.autres === 1 ? "" : "ent"} à rien (seul celui-ci marche).</p>
     {/if}
     {#if nouvelle && maj !== "redemarrage"}
       <div class="nouvelle-version">

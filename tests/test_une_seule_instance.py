@@ -116,3 +116,15 @@ def test_un_seul_onglet_qui_marche():
     assert "omnipotent est déjà ouvert dans un autre onglet" in deja and "prend le relais tout seul" in deja
     app = (SRC / "App.svelte").read_text(encoding="utf-8")
     assert "onglets.autres" in app and "autre onglet d'omnipotent est ouvert" in app
+    # le bandeau est dans la barre du haut (fixe), pas dans la page qui défile (Kothor, 16/12)
+    barre = app[app.index('<header class="barre">'):app.index("</header>")]
+    assert 'class="autres-onglets"' in barre
+
+
+def test_relais_quand_omnipotent_est_arrete():
+    """L'onglet qui marchait se ferme, mais omnipotent (ou l'essai) est arrêté : l'onglet en attente le dit au lieu
+    d'afficher « Failed to fetch » partout, et se recharge quand omnipotent répond de nouveau."""
+    main = (SRC / "main.js").read_text(encoding="utf-8")
+    assert 'fetch("/api/etat")' in main and "props: { arrete: true }" in main and "location.reload()" in main
+    deja = (SRC / "DejaOuvert.svelte").read_text(encoding="utf-8")
+    assert "omnipotent ne répond plus" in deja
