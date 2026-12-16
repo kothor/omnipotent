@@ -55,6 +55,13 @@
   $effect(() => { if (nAttente) return signalerEdition(`le modèle « ${m?.libelle ?? type} » a des changements pas enregistrés`); });
   const encart = $derived(vue?.encart?.lignes ?? []);
   const groupes = $derived(vue ? blocs(vue.liens, [...ajoutees, ...encart.map((l) => l.cle)], vue.ordre.cles) : null);
+  // ses tags (seulement obligatoires), en lecture : posés ici, hérités d'un parent ou entraînés par un autre tag
+  const lignesTags = $derived(m?.tags ?? []);
+  function origineTag(x) {
+    if (x.herite_de) return `🔒 hérité de ${nomType(x.herite_de)}`;
+    if (x.entraine_par) return `🔒 entraîné par le tag « ${x.entraine_par} »`;
+    return "réglé ici";
+  }
   // début et fin sont montrés par la ligne calculée « Dates » quand elle est dans l'encart (comme sur la fiche)
   // et un lien calculé (« Lieu de naissance ») par la ligne qui le montre déjà (« Naissance » : date et lieu)
   const couvreur = (p) => (["champ:début", "champ:fin"].includes(p.lien) && dansEncart(encart, "sorte:periode") >= 0
@@ -334,7 +341,7 @@
                else if (deposable(p, regle)) regler(p, regle); }}
              role="list">
       <h3>{TITRES[regle]} <span class="discret">{AIDES[regle]}</span></h3>
-      {#if visibles.length}
+      {#if visibles.length || (regle === "obligatoire" && lignesTags.length)}
         <div class="ligne-propriete entete discret"><span>Propriété</span><span>{m.parent ? "Origine" : ""}</span><span class="nombre">Fiches</span><span class="au-plus" title="Au moins combien de fois chaque fiche doit avoir la propriété">{regle === "obligatoire" ? "Au moins" : ""}</span><span class="au-plus" title="Au plus combien de fois une fiche peut avoir la propriété">{regle === "interdit" ? "" : "Au plus"}</span><span class="case-encart" title="Cocher pour mettre la propriété dans l'encart des fiches">Encart</span><span></span></div>
       {:else if !groupes.caches[regle]}
         <p class="discret vide">Aucune. Glisser une ligne ici.</p>
@@ -416,6 +423,17 @@
           {/if}
         </div>
       {/each}
+      {#if regle === "obligatoire"}
+        {#each lignesTags as x (x.id)}
+          <div class="ligne-propriete ligne-tag" role="listitem" title="Tag obligatoire : toutes les fiches du modèle l'ont d'office">
+            <span class="nom"><span class="poignee cachee">⠿</span>{x.libelle}<span class="nature-objet tag">tag</span>{#if x.chemin}&nbsp;<span class="discret">({x.chemin})</span>{/if}</span>
+            <span class="origine">{origineTag(x)}</span>
+            <span class="nombre">{nombre(m.fiches)}</span>
+            <span class="au-plus discret">—</span><span class="au-plus discret">—</span><span class="case-encart discret">—</span>
+            <span></span>
+          </div>
+        {/each}
+      {/if}
       {#if groupes.caches[regle]}
         <button class="lien replier" onclick={() => (depliees[regle] = !depliees[regle])}>
           {depliees[regle] ? "▾ Cacher" : "▸ Voir"} les {groupes.caches[regle]} autres {AUTRES[regle]} (aucune fiche ne les a)</button>

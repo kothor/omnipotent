@@ -609,6 +609,8 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
         libelles = ed.libelles_types(c)
         m["libelle"] = libelles.get(m["type"], m["type"])  # « Histoire » pour Événement
         m["ascendance_libelles"] = [libelles.get(t, t) for t in m["ascendance"]]
+        from omnipotent import tags as tags_
+        m["tags"] = tags_.lignes_modele(c, modeles._type_id(c, m["type"]))  # ses tags obligatoires (et d'où)
         return m
 
     @app.get("/api/modeles/{code}/defauts")
