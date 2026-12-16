@@ -1,6 +1,7 @@
 # Journal des changements
 
 ## v0.0.2 (en cours)
+- Accueil plus rapide (demandé par Kothor) : « Derniers changements » ne relit plus tout l'historique à chaque affichage (environ 20 fois plus rapide sur la vraie base), et montre les 100 derniers changements au lieu de 30.
 - Un seul omnipotent et un seul onglet (demandé par Kothor) : relancer omnipotent alors qu'il tourne (ou démarre) ne lance plus rien de nouveau ; un onglet ouvert en plus affiche « omnipotent est déjà ouvert dans un autre onglet », et le premier onglet dit combien il y en a à fermer. Si on ferme le premier, l'autre prend le relais.
 - Barre de gauche en deux modes, Fiches et Modèles (demandé par Kothor) : un interrupteur sous « Page aléatoire » ; en mode Fiches, un clic sur un modèle ouvre ses fiches, en mode Modèles il ouvre son réglage sur toute la largeur. Plus de colonne « Modèles » en plus : créer un sous-modèle (+), un nouveau modèle et ranger en glissant se font dans la barre.
 - « Essayer une PR » encore plus rapide et jamais bloqué (demandé par Kothor) : sous Windows, chaque essai perdait environ 7 s à attendre une réponse de son propre PC, et les lectures sur GitHub se faisaient l'une après l'autre. L'essai s'ouvre maintenant en quelques secondes. Si omnipotent redémarre pendant un essai, il le retrouve (bouton « Essai en cours ») au lieu de laisser le panneau attendre sans fin.
