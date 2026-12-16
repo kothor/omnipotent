@@ -194,7 +194,7 @@ export function chainesDepuis(poses, graphe, enregistres = new Set(), changes = 
   const entraine = (k) => [...presents].some((p) => p !== k && ent(p).includes(k));
   const ligne = (k, par, niveau) => {
     const p = parId[k];
-    return { id: k, libelle: nom(k), niveau, entraine_par: par ? nom(par) : null, propre: !!p?.propre,
+    return { id: k, libelle: nom(k), niveau, entraine_par: par ? nom(par) : null, propre: !!p?.propre, modele: !!p?.modele,
              herite_de: p?.herite_de ?? null, enAttente: changes.has(k), apercu: !p && (!enregistres.has(k) || changes.has(k)) };
   };
   const vus = new Set(), chaines = [];
@@ -214,8 +214,8 @@ export function chainesDepuis(poses, graphe, enregistres = new Set(), changes = 
 export function chainesTags(tagsEnregistres, attente, noms = {}, graphe = null) {
   const t = attente.tags ?? {};
   const lignes = tagsEnregistres ?? [];
-  const poses = lignes.filter((x) => (x.propre && t[x.id] !== null) || x.herite_de)
-    .map((x) => ({ id: x.id, libelle: x.libelle, propre: x.propre && t[x.id] !== null, herite_de: x.herite_de }));
+  const poses = lignes.filter((x) => (x.propre && t[x.id] !== null) || x.herite_de || x.modele)
+    .map((x) => ({ id: x.id, libelle: x.libelle, propre: x.propre && t[x.id] !== null, herite_de: x.herite_de, modele: !!x.modele }));
   for (const [id, r] of Object.entries(t)) {
     if (r !== "obligatoire") continue;
     const deja = poses.find((p) => p.id === id);

@@ -853,6 +853,9 @@ def fondre_modeles(e: Edition, anciens: list[str], cible: str, parent: str | Non
             if apres != avant:
                 e._historiser(t, "modification", avant, apres)
             e.supprimer(t)  # la fiche du modèle, à la corbeille (son historique dit ce qu'il était)
+            for (terme,) in cx.execute("SELECT id FROM terme WHERE modele_id=?", (t,)).fetchall():
+                cx.execute("DELETE FROM tag_regle WHERE terme_id=? OR autre_id=?", (terme, terme))
+                cx.execute("DELETE FROM terme WHERE id=?", (terme,))  # son tag de modèle disparaît avec lui
             cx.execute("DELETE FROM type WHERE objet_id=?", (t,))
             b.remarques.append(f"Modèle mis à la corbeille : « {codes[t]} »")
 

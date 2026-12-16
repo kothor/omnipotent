@@ -31,6 +31,8 @@ class EcrireTags:
                 self.cx.execute("INSERT INTO axe (id, code, libelle) VALUES (?,?,?)", (f"axe:{code_}", code_, libelle))
                 return f"axe:{code_}"
             a = self.cx.execute("SELECT code FROM axe WHERE id = ?", (sous,)).fetchone()
+            if sous == f"axe:{tags.AXE_MODELE}" or (not a and tags.modele_du_tag(self.cx, sous)):
+                raise ErreurEdition("l'axe Modèle ne reçoit que les tags des modèles (créés avec eux)")
             if a:
                 return self.creer_terme(a[0], libelle, None, definition)
             t = self.cx.execute("SELECT a.code, t.libelle FROM terme t JOIN axe a ON a.id = t.axe_id WHERE t.id = ?",
@@ -39,6 +41,32 @@ class EcrireTags:
                 raise ErreurEdition(f"tag parent inconnu : « {sous} »")
             return self.creer_terme(t[0], libelle, t[1], definition)
         return self._transaction(faire)
+
+    def creer_tags_de_modeles(self) -> list[str]:
+        """Donne son tag à chaque modèle qui n'en a pas (Kothor, 16/12) : même nom, dans l'axe « Modèle »
+        (tags.AXE_MODELE), donné d'office au modèle et à ses héritiers, réservé à eux. Renvoie les tags créés."""
+        def faire() -> list[str]:
+            return [self._tag_du_modele(t) for (t,) in self.cx.execute(
+                "SELECT objet_id FROM type WHERE objet_id NOT IN (SELECT modele_id FROM terme "
+                "WHERE modele_id IS NOT NULL) ORDER BY code").fetchall()]
+        return self._transaction(faire)
+
+    def _tag_du_modele(self, tid: str) -> str:
+        axe = f"axe:{tags.AXE_MODELE}"
+        if not self.cx.execute("SELECT 1 FROM axe WHERE id = ?", (axe,)).fetchone():
+            self.cx.execute("INSERT INTO axe (id, code, libelle) VALUES (?,?,?)", (axe, tags.AXE_MODELE, "Modèle"))
+        code = self.cx.execute("SELECT code FROM type WHERE objet_id = ?", (tid,)).fetchone()[0]
+        terme = f"terme:{tags.AXE_MODELE}:{code}"
+        if self.cx.execute("SELECT 1 FROM terme WHERE id = ?", (terme,)).fetchone():
+            raise ErreurEdition(f"le tag « {code} » de l'axe Modèle existe déjà")
+        self.cx.execute("INSERT INTO terme (id, axe_id, libelle, modele_id) VALUES (?,?,?,?)", (terme, axe, code, tid))
+        return terme
+
+    def _refuser_tag_de_modele(self, terme: str, quoi: str) -> None:
+        m = tags.modele_du_tag(self.cx, terme)
+        if m:
+            raise ErreurEdition(f"« {tags.nom_court(self.cx, terme)} » est le tag du modèle « {m} » : il est donné "
+                                f"d'office à ce modèle, à ses héritiers et à leurs fiches, et réservé à eux ({quoi})")
 
     def _tag(self, ref: str) -> str:
         """« axe:terme » ou l'id d'un terme (« terme:axe:libellé », celui des pages Tag) → id du terme."""
@@ -83,6 +111,7 @@ class EcrireTags:
             avant = self._etat(tid)
             for ref, regle in regles.items():
                 terme, regle = self._tag(ref), self._regle_tag(regle)
+                self._refuser_tag_de_modele(terme, "on ne le pose ni ne le retire à la main")
                 if regle not in (None, "obligatoire"):
                     raise ErreurEdition(f"un tag sur un modèle est seulement obligatoire (« {regle} » refusé) ; "
                                         f"« herite » le retire")
@@ -153,6 +182,8 @@ class EcrireTags:
                 autre, regle = self._tag(autre_ref), self._regle_tag(regle)
                 if autre == terme:
                     raise ErreurEdition("un tag ne se règle pas par rapport à lui-même")
+                if regle == "obligatoire":
+                    self._refuser_tag_de_modele(autre, "aucun autre tag ne l'entraîne")
                 paires = [(terme, autre), (autre, terme)] if regle == "interdit" else [(terme, autre)]
                 for a, b in paires:
                     avant = self.cx.execute("SELECT regle FROM tag_regle WHERE terme_id=? AND autre_id=?",

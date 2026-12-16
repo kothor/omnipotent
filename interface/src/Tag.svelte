@@ -93,7 +93,7 @@
     // dans les suggestions : le sens qu'aurait le lien, et un tag déjà entraîné est grisé
     const deja = directs;
     const retour = new Set(t.retour ?? []);
-    return tousTags.filter((x) => x.id !== id && x.libelle.toLocaleLowerCase("fr").includes(q)).slice(0, 12)
+    return tousTags.filter((x) => !x.modele && x.id !== id && x.libelle.toLocaleLowerCase("fr").includes(q)).slice(0, 12)
       .map((x) => deja.has(x.id)
         ? { cle: x.id, nom: x.libelle, quoi: "déjà entraîné", raison: "Déjà entraîné par ce tag" }
         : { cle: x.id, nom: x.libelle, quoi: retour.has(x.id) ? "↔ dans les deux sens" : "" });

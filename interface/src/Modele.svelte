@@ -72,6 +72,7 @@
   const lignesTags = $derived(chaines.flat());
   function origineTag(x, attache) {
     if (x.apercu) return `sera entraîné par « ${x.entraine_par} »`;
+    if (x.modele) return "🔒 tag du modèle";
     if (!attache) {
       if (x.enAttente) return x.propre ? "ajouté, à enregistrer" : "retiré, à enregistrer";
       if (x.herite_de) return `🔒 hérité de ${nomType(x.herite_de)}`;
@@ -90,7 +91,7 @@
   function chercherTag(texte) {
     const q = texte.toLocaleLowerCase("fr");
     const deja = new Set(lignesTags.map((x) => x.id));
-    return tousTags.filter((x) => !deja.has(x.id) && x.libelle.toLocaleLowerCase("fr").includes(q))
+    return tousTags.filter((x) => !x.modele && !deja.has(x.id) && x.libelle.toLocaleLowerCase("fr").includes(q))
       .slice(0, 12).map((x) => ({ cle: x.id, nom: x.libelle, quoi: "" }));
   }
   // début et fin sont montrés par la ligne calculée « Dates » quand elle est dans l'encart (comme sur la fiche)

@@ -282,6 +282,7 @@ class EcrireModeles:
                 self.cx.execute("INSERT INTO note (objet_id, markdown) VALUES (?,?)", (o, note))
             self.cx.execute("INSERT INTO type (objet_id, code, parent_id, famille) VALUES (?,?,?,?)",
                             (o, code, parent_id, None if parent_id else voulue))
+            self._tag_du_modele(o)  # son propre tag, donné d'office à lui et à ses héritiers (Kothor, 16/12)
             self._rafraichir_recherche(o)
             self._historiser(o, "création", None, self._etat(o))
             return o
@@ -449,7 +450,8 @@ class EcrireModeles:
         tags_propres = tags.propres(self.cx)
         a_moi_tags = tags_propres.get(tid, {})
         neufs = tags.du_modele(self.cx, tid, tags_propres)
-        for terme in {k for t in perdus for k in tags_propres.get(t, {})} - set(a_moi_tags):
+        des_modeles = set(tags.tags_de_modeles(self.cx).values())  # réservés à leur branche : jamais recopiés
+        for terme in {k for t in perdus for k in tags_propres.get(t, {})} - set(a_moi_tags) - des_modeles:
             vieille = next(tags_propres[t][terme] for t in anciens if terme in tags_propres.get(t, {}))
             if neufs.get(terme, ("facultatif",))[0] != vieille:
                 self.cx.execute("INSERT INTO tag_modele (type_id, terme_id, regle) VALUES (?,?,?)",

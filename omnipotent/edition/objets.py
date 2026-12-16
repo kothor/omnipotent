@@ -16,6 +16,7 @@ def lister_tags(cx: sqlite3.Connection) -> list[dict]:
     {id, libelle, parent (id ou None), profondeur, fiches (fiches classées, corbeille exclue), enfants}."""
     fiches = dict(cx.execute("SELECT c.terme_id, count(DISTINCT c.objet_id) FROM classement c "
                              "JOIN objet o ON o.id = c.objet_id WHERE o.supprime_le IS NULL GROUP BY c.terme_id"))
+    des_modeles = {t for (t,) in cx.execute("SELECT id FROM terme WHERE modele_id IS NOT NULL")}
     termes = cx.execute("SELECT t.id, t.axe_id, t.parent_id, t.libelle FROM terme t JOIN axe a ON a.id = t.axe_id "
                         "WHERE a.code != ? COLLATE NOCASE", (AXE_UNIVERS,)).fetchall()
     sous: dict[str, list] = {}
@@ -28,6 +29,8 @@ def lister_tags(cx: sqlite3.Connection) -> list[dict]:
         for libelle, tid in sorted(sous.get(parent, []), key=lambda x: x[0].casefold()):
             ligne = {"id": tid, "libelle": libelle, "parent": parent, "profondeur": profondeur,
                      "fiches": fiches.get(tid, 0)}
+            if tid in des_modeles:
+                ligne["modele"] = True  # tag d'un modèle : ni posé à la main, ni entraîné par un autre tag
             res.append(ligne)
             ligne["enfants"] = len(sous.get(tid, []))
             total += ligne["fiches"] + descendre(tid, profondeur + 1)
