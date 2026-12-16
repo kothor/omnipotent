@@ -7,7 +7,7 @@
 
   let { auteur = "", synchro = false } = $props();  // auteur : celui de ce PC (ses changements sont soulignés)
 
-  const PAS = 30;
+  const PAS = 100;  // Kothor (16/12) : les 100 derniers
   let limite = $state(PAS);
   let qui = $state("");          // "" : tous les auteurs
   let donnees = $state(null);

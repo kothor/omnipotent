@@ -30,7 +30,7 @@ def historique(cx: sqlite3.Connection, o: str, limite: int = 20) -> list[dict]:
 AUTEURS_MACHINE = ("import",)  # auteurs qui ne sont ni Kothor ni un fil : l'import Notion (des dizaines de milliers)
 
 
-def derniers_changements(cx: sqlite3.Connection, limite: int = 30, auteur: str | None = None) -> dict:
+def derniers_changements(cx: sqlite3.Connection, limite: int = 100, auteur: str | None = None) -> dict:
     """Page d'accueil : les dernières fiches changées, une ligne par fiche (son dernier changement), les plus
     récentes d'abord, avec qui l'a changée (Kothor sur le PC, Claude depuis le cloud…) et ce qui a changé.
 
@@ -39,11 +39,17 @@ def derniers_changements(cx: sqlite3.Connection, limite: int = 30, auteur: str |
     récents (parmi ceux parcourus) ont été regroupés sur sa ligne.
     """
     exclus = ",".join("?" * len(AUTEURS_MACHINE))
-    sql = f"SELECT id, ligne_id FROM historique WHERE table_nom='objet' AND auteur NOT IN ({exclus})"
+    # L'historique est gros (photos avant/après de chaque fiche) : le parcourir du plus récent au plus ancien et
+    # s'arrêter dès qu'on a assez de fiches, sans tout relire ni trier. Un auteur : l'index historique_auteur ;
+    # tous : la table dans l'ordre de ses id (« +table_nom » écarte l'index historique_ligne, qui obligerait à
+    # tout relire puis trier).
+    sql = f"SELECT id, ligne_id FROM historique WHERE auteur NOT IN ({exclus})"
     params: list = list(AUTEURS_MACHINE)
     if auteur:
-        sql += " AND auteur = ?"
+        sql += " AND table_nom='objet' AND auteur = ?"
         params.append(auteur)
+    else:
+        sql += " AND +table_nom='objet'"
     sql += " ORDER BY id DESC"
     retenus: dict[str, list[int]] = {}  # fiche -> ses lignes d'historique (la plus récente d'abord)
     for hid, o in cx.execute(sql, params):
