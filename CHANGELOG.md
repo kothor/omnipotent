@@ -1,6 +1,7 @@
 # Journal des changements
 
 ## v0.0.2 (en cours)
+- Page d'un tag modifiable (demandé par Kothor) : comme sur un modèle, on glisse les tags et les modèles d'un bloc à l'autre (obligatoire, facultatif, interdit), on en retire (×), on en ajoute (« + Ajouter un tag ou un modèle »), puis « Enregistrer » écrit tout d'un coup.
 - Valeurs partagées (demandé par Kothor) : chaque valeur (Date, Fin, En cours, Population…) est définie une seule fois, avec son nom et son type, et tous les modèles peuvent la reprendre, comme un classement. Le nom qu'elle porte dans un modèle peut rester différent (« Date » pour Événement). Nouvelle commande `valeur` pour les lister, en créer et les renommer.
 - « Essayer une PR » ne reste plus bloqué sur « Lancement » (demandé par Kothor) : si la version d'essai répond déjà, elle s'ouvre ; si la préparation s'arrête net, une erreur s'affiche au lieu d'attendre sans fin. Une préparation de plus d'une minute est notée dans omnipotent.log (où elle en est), et le journal de la version d'essai s'écrit au fil de l'eau.
 - Liste déroulante Fiches / Modèles / Tags / Valeurs (demandé par Kothor) : en haut à gauche, on choisit sur quel type d'objet on travaille ; en mode Tags, la barre montre les tags rangés sous leur axe, en mode Valeurs les valeurs avec leur type ; chacun a sa page (en lecture pour l'instant).

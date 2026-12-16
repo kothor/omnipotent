@@ -1,1 +1,0 @@
-- Page d'un tag modifiable (demandé par Kothor) : comme sur un modèle, on glisse les tags et les modèles d'un bloc à l'autre (obligatoire, facultatif, interdit), on en retire (×), on en ajoute (« + Ajouter un tag ou un modèle »), puis « Enregistrer » écrit tout d'un coup.
