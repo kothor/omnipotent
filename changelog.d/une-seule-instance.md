@@ -1,0 +1,1 @@
+- Un seul omnipotent et un seul onglet (demandé par Kothor) : relancer omnipotent alors qu'il tourne (ou démarre) ne lance plus rien de nouveau ; un onglet ouvert en plus affiche « omnipotent est déjà ouvert dans un autre onglet », et le premier onglet dit combien il y en a à fermer. Si on ferme le premier, l'autre prend le relais.
