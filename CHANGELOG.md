@@ -1,6 +1,7 @@
 # Journal des changements
 
 ## v0.0.2 (en cours)
+- Listes de tags (demandé par Kothor) : une nouvelle sorte de valeur, « liste de tags » ; créée avec le bouton « + Nouvelle valeur » (type « liste de tags ») ; on y ajoute des tags un par un (un tag qui ne va pas avec un des choix est grisé, avec la raison), on règle combien une fiche en choisit (au moins / au plus) ; la présence des autres tags est déduite des choix. Sur la page d'un tag, les modèles passent en lecture (ils se règlent sur la page du modèle) et deux tags d'une même liste ne peuvent pas s'exclure.
 - Bouton « + Nouveau… » qui suit le mode (demandé par Kothor) : à gauche de la recherche, il crée une fiche, un modèle, un tag ou une valeur selon le mode choisi en haut à gauche ; plus rien ne se crée depuis la barre de gauche (plus de « + » au survol ni de « + Nouveau modèle » en bas).
 - Page d'un tag modifiable (demandé par Kothor) : comme sur un modèle, on glisse les tags et les modèles d'un bloc à l'autre (obligatoire, facultatif, interdit), on en retire (×), on en ajoute (« + Ajouter un tag ou un modèle »), puis « Enregistrer » écrit tout d'un coup.
 - Valeurs partagées (demandé par Kothor) : chaque valeur (Date, Fin, En cours, Population…) est définie une seule fois, avec son nom et son type, et tous les modèles peuvent la reprendre, comme un classement. Le nom qu'elle porte dans un modèle peut rester différent (« Date » pour Événement). Nouvelle commande `valeur` pour les lister, en créer et les renommer.
