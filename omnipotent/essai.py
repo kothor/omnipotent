@@ -23,6 +23,7 @@ import sys
 import threading
 import time
 import tomllib
+import traceback
 import urllib.error
 import urllib.request
 import zipfile
@@ -423,6 +424,14 @@ def _deplacer(source: Path, cible: Path) -> None:
             time.sleep(0.5)
 
 
+def _noter(texte: str) -> None:
+    """Une ligne dans le journal de la version normale (omnipotent.log) : une écriture qui échoue n'arrête rien."""
+    try:
+        print(texte, flush=True)
+    except Exception:  # noqa: BLE001, S110 — le journal n'est qu'une aide
+        pass
+
+
 def _python_de(venv: Path) -> Path:
     if sys.platform == "win32":
         return venv / "Scripts" / ("pythonw.exe" if (venv / "Scripts" / "pythonw.exe").exists() else "python.exe")
@@ -435,6 +444,10 @@ def _effacer(dossier: Path) -> None:
         if not dossier.exists():
             return
         time.sleep(0.5)
+
+
+# une préparation plus longue que ça : le journal de la version normale note où elle en est (pile du fil)
+ALERTE_PREPARATION = 60.0
 
 
 class Essais:
@@ -459,6 +472,40 @@ class Essais:
         self.gardee = self.dossier / "base-gardee.db"
         self._infos_gardee = self.dossier / "base-gardee.json"
         self._copie_en_avance: threading.Thread | None = None
+        self._fil: threading.Thread | None = None  # fil de la préparation en cours
+
+    def _numero_en_marche(self) -> int | None:
+        """Numéro de la PR de la version d'essai qui répond sur le port de l'essai, ou None."""
+        if not self._repond():
+            return None
+        try:
+            with urllib.request.urlopen(self.url + "api/etat", timeout=5) as r:
+                essai = json.load(r).get("essai") or {}
+            return int(essai["numero"]) if isinstance(essai, dict) and essai.get("numero") else None
+        except (OSError, ValueError, AttributeError, TypeError, KeyError):
+            return None
+
+    def etat_courant(self) -> dict:
+        """État montré dans l'interface. Une préparation qui ne finit pas proprement ne bloque jamais le panneau :
+        si la version d'essai de la PR répond déjà, elle est ouverte ; si la préparation s'est arrêtée net (sans
+        noter ni « lancé » ni « erreur »), c'est une erreur, avec le détail dans omnipotent.log."""
+        etat = dict(self.etat)
+        if etat.get("statut") != "preparation":
+            return etat
+        fil, numero = self._fil, etat.get("numero")
+        nouveau = None
+        if fil is not None and not fil.is_alive():
+            nouveau = {"statut": "erreur", "numero": numero, "titre": etat.get("titre", ""), "erreur": (
+                "La préparation de l'essai s'est arrêtée sans message (le détail est dans omnipotent.log, à côté "
+                "du code). Relance l'essai.")}
+        elif self.processus is not None and numero is not None and self._numero_en_marche() == numero:
+            nouveau = {"statut": "lance", "numero": numero, "titre": etat.get("titre", ""), "url": self.url}
+        if nouveau is None:
+            return etat
+        with self.verrou:
+            if self.etat.get("statut") == "preparation" and self.etat.get("numero") == numero:
+                self.etat = nouveau
+            return dict(self.etat)
 
     def retrouver(self) -> bool:
         """Au démarrage de la version normale : un essai lancé avant (omnipotent a redémarré pendant ou après sa
@@ -581,8 +628,9 @@ class Essais:
             if self.etat["statut"] == "preparation":
                 return False
             self.etat = {"statut": "preparation", "numero": numero, "titre": titre, "etape": "Démarrage"}
-        threading.Thread(target=self._preparer, args=(int(numero), titre, copier or copier_base, attente, rafraichir),
-                         daemon=True).start()
+            self._fil = threading.Thread(target=self._preparer, daemon=True,
+                                         args=(int(numero), titre, copier or copier_base, attente, rafraichir))
+            self._fil.start()
         return True
 
     def _etape(self, texte: str) -> None:
@@ -601,9 +649,34 @@ class Essais:
             self._etape_en_cours = None
         lignes = [f"Essai de la PR #{numero} ({issue}) : préparé en {sum(d for _, d in self.durees):.1f} s"]
         lignes += [f"  {d:6.1f} s  {texte}" for texte, d in self.durees]
-        print("\n".join(lignes), flush=True)
+        _noter("\n".join(lignes))
+
+    def _noter_blocage(self, fil: int, numero: int) -> None:
+        """La préparation dure plus que prévu : où en est-elle ? (pile du fil, dans omnipotent.log)"""
+        if self.etat.get("statut") != "preparation":
+            return
+        pile = sys._current_frames().get(fil)
+        _noter(f"Essai de la PR #{numero} : préparation encore en cours après {ALERTE_PREPARATION:.0f} s, à l'étape "
+               f"« {self.etat.get('etape', '')} ». Où elle en est :\n"
+               + ("".join(traceback.format_stack(pile)) if pile is not None else "(fil introuvable)"))
 
     def _preparer(self, numero: int, titre: str, copier, attente: float, rafraichir: bool = False) -> None:
+        alerte = threading.Timer(ALERTE_PREPARATION, self._noter_blocage, args=(threading.get_ident(), numero))
+        alerte.daemon = True
+        alerte.start()
+        try:
+            self._preparer_etapes(numero, titre, copier, attente, rafraichir)
+        except BaseException:  # noqa: BLE001 — imprévu jusque dans la gestion des erreurs : panneau jamais bloqué
+            _noter(f"Essai de la PR #{numero} : préparation arrêtée net\n{traceback.format_exc()}")
+        finally:
+            alerte.cancel()
+            with self.verrou:
+                if self.etat.get("statut") == "preparation":
+                    self.etat = {"statut": "erreur", "numero": numero, "titre": titre, "erreur": (
+                        "La préparation de l'essai s'est arrêtée sans message (le détail est dans omnipotent.log, "
+                        "à côté du code). Relance l'essai.")}
+
+    def _preparer_etapes(self, numero: int, titre: str, copier, attente: float, rafraichir: bool = False) -> None:
         self.durees, self._etape_en_cours = [], None
         try:
             self._etape("Arrêt d'un essai précédent")
@@ -658,7 +731,10 @@ class Essais:
             info = {"numero": numero, "titre": titre, "retour": self.url_principale, "donnees_le": donnees_le,
                     **lecture_infos.result(), "a_tester": avertissements + lecture_a_tester.result()}
             self._etape("Lancement de la version d'essai")
-            env = {**os.environ, VARIABLE: json.dumps(info, ensure_ascii=False), "PYTHONPATH": str(dossier)}
+            # PYTHONUNBUFFERED : le journal de la version d'essai s'écrit au fil de l'eau (sinon il reste vide
+            # tant qu'elle tourne, et on ne voit pas où elle en est)
+            env = {**os.environ, VARIABLE: json.dumps(info, ensure_ascii=False), "PYTHONPATH": str(dossier),
+                   "PYTHONUNBUFFERED": "1"}
             options = {"creationflags": CREATE_NO_WINDOW} if sys.platform == "win32" else {}
             # messages et erreurs de la version d'essai : dans son omnipotent.log (lu si elle s'arrête)
             journal = open(dossier / "omnipotent.log", "a", encoding="utf-8")  # noqa: SIM115
@@ -742,7 +818,7 @@ class Essais:
         except (ErreurEssai, OSError):
             pass
         if y_avait:
-            print(f"Essai fermé et sa copie effacée en {time.monotonic() - debut:.1f} s", flush=True)
+            _noter(f"Essai fermé et sa copie effacée en {time.monotonic() - debut:.1f} s")
         if not garder_etat:
             self.etat = {"statut": "aucun"}
         return y_avait

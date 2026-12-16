@@ -471,7 +471,7 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
                    "synchro": donnees is not None, "travail": t, "quitter": arreter is not None,
                    "sauvegarde_auto": sauvegarde_auto, "version": version, "arret": app.state.arret, "essai": essai}
         if essais is not None:
-            reponse["essais"] = dict(essais.etat)
+            reponse["essais"] = essais.etat_courant()
         if mise_a_jour is not None:
             reponse["mise_a_jour"] = {**mise_a_jour.etat, "risques": mise_a_jour.risques(essais)}
         if donnees is not None and not t["en_cours"]:
