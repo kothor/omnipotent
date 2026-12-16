@@ -451,11 +451,13 @@
 
   <div class="principal-zone" class:avec-apercu={apercu.pile.length > 0}>
     <header class="barre">
-      <!-- « + Nouveau… » suit le mode (fiche, modèle, tag, valeur), à gauche de la recherche (Kothor, 16/12) ; le
+      <!-- « + Nouveau… » suit le mode (fiche, modèle, tag ; aucun en mode Valeurs), à gauche de la recherche (Kothor, 16/12) ; le
            modèle ou le tag regardé est proposé comme parent -->
-      <button class="bouton-nouveau" onclick={() => aller(BOUTON_NOUVEAU[mode][1],
-        mode === "modeles" ? modeleRegle ?? "" : mode === "tags" && route.page === "tag" ? route.param
-        : mode === "fiches" && route.page === "type" ? route.param : "")}>{BOUTON_NOUVEAU[mode][0]}</button>
+      {#if BOUTON_NOUVEAU[mode]}
+        <button class="bouton-nouveau" onclick={() => aller(BOUTON_NOUVEAU[mode][1],
+          mode === "modeles" ? modeleRegle ?? "" : mode === "tags" && route.page === "tag" ? route.param
+          : mode === "fiches" && route.page === "type" ? route.param : "")}>{BOUTON_NOUVEAU[mode][0]}</button>
+      {/if}
       <Recherche placeholder="Chercher une fiche… (Entrée : tous les résultats)" autofocus parUnivers
                  onchoisir={(r) => aller("objet", r.id)} onvalider={(t) => aller("chercher", t)} />
       {#if calendrier.liste.length}
@@ -581,8 +583,6 @@
         {#key route.param}<NouvelObjet quoi="modele" parent={route.param} {types} />{/key}
       {:else if route.page === "nouveau-tag"}
         {#key route.param}<NouvelObjet quoi="tag" parent={route.param} />{/key}
-      {:else if route.page === "nouvelle-valeur"}
-        <NouvelObjet quoi="valeur" />
       {:else if route.page === "tableau" && route.param}
         {#key route.param}<Tableau param={route.param} />{/key}
       {:else if route.page === "copies"}

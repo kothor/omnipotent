@@ -50,8 +50,7 @@ def test_classement_et_champ_sont_des_proprietes_du_modele(cx):
     assert (sorte["nature"], sorte["regle"], sorte["fiches"]) == ("classement", "facultatif", 10)
     assert (fin["nature"], fin["fiches"], fin["sans"]) == ("champ", 4, 6)
     assert _prop(m, "Histoire:Géographie")["nature"] == "lien"
-    url = _prop(m, "champ:url")  # valeur partagée déclarée ailleurs (Source) : proposée, aucune fiche ne l'a
-    assert (url["nature"], url["fiches"]) == ("champ", 0)
+    assert not any(x["lien"] == "champ:url" for x in m["liens"])  # champ d'un autre modèle (Source)
 
 
 def test_regles_heritees_et_fiches_en_defaut(cx):

@@ -574,12 +574,6 @@ ul.recentes .discret { display: block; font-size: .82em; }
   padding: 0 7px; margin-left: 6px; border-radius: 9px; background: var(--neutre-fond); color: var(--neutre-texte); }
 .lecture-objet .nature-objet.tag, .ligne-propriete .nature-objet.tag, .detail-objet h1 .nature-tag { background: var(--nature-champ-fond); color: var(--nature-champ-texte); }
 .suggestions button:disabled { color: var(--discret); cursor: not-allowed; background: none; }
-/* liste de tags : choix, bornes par fiche */
-.choix-liste { max-width: 760px; }
-.choix-liste .vide { margin: 4px 6px; }
-.bornes-liste { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
-.bornes-liste input { width: 4.5em; margin-left: 4px; }
-
 .ligne-propriete .nature-objet:empty { display: none; }
 /* pourquoi une ligne ne bouge pas : en clair, sous son nom (Kothor, 16/12 : l'infobulle ne suffit pas) */
 .ligne-objet .raison-ligne { grid-column: 1 / -1; font-size: 0.85em; color: var(--discret); padding: 0 0 2px 22px; }

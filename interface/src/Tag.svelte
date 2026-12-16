@@ -15,6 +15,7 @@
   let noms = $state({});       // id → libellé, pour les tags ajoutés
   let tousTags = $state([]);
   let tousAxes = $state([]);
+  let tousModeles = $state([]);
   api.tag(id).then((x) => (t = x)).catch((e) => (erreur = e.message));
   const n = (x) => x.toLocaleString("fr");
   const lien = (tid) => "#/tag/" + encodeURIComponent(tid);
@@ -59,8 +60,17 @@
     const q = texte.toLocaleLowerCase("fr");
     const deja = new Set(entraine.map((e) => e.id).concat([id]));
     const nomTag = Object.fromEntries(tousTags.concat(tousAxes).map((x) => [x.id, x.libelle]));
-    return tousTags.filter((x) => !deja.has(x.id) && x.libelle.toLocaleLowerCase("fr").includes(q))
-      .map((x) => ({ cle: x.id, nom: x.libelle, quoi: `tag, sous ${nomTag[x.parent] ?? "—"}` })).slice(0, 12);
+    const md = tousModeles.filter((x) => !deja.has("modele:" + x.code) && x.libelle.toLocaleLowerCase("fr").includes(q))
+      .map((x) => {
+        const imp = t.imposes?.[x.code];
+        const deja_ = imp ? `déjà ${imp.regle === "obligatoire" ? "obligatoire" : "interdit"}, hérité de ${imp.par}` : "";
+        return { cle: "modele:" + x.code, nom: x.libelle,
+          quoi: `modèle${x.parent ? ", sous " + x.parent : ""}${deja_ ? " · " + deja_ : ""}`,
+          raison: imp ? `Déjà ${imp.regle === "obligatoire" ? "obligatoire" : "interdit"} : hérité de « ${imp.par} » (à changer sur « ${imp.par} »)` : null };
+      });
+    const tg = tousTags.filter((x) => !deja.has(x.id) && x.libelle.toLocaleLowerCase("fr").includes(q))
+      .map((x) => ({ cle: x.id, nom: x.libelle, quoi: `tag, sous ${nomTag[x.parent] ?? "—"}` }));
+    return [...md, ...tg].slice(0, 12);
   }
   function ajouter(c) {
     noms = { ...noms, [c.cle]: c.nom };
@@ -113,12 +123,6 @@
         <p class="note">Ses fiches et ses sous-modèles l'ont d'office. Se règle sur la page de chaque modèle.</p>
       {:else}<p class="discret">Aucun modèle.</p>{/if}
     </div>
-    {#if t.listes.length}
-      <div class="lecture-objet">
-        <h4>Dans les listes de tags</h4>
-        <p>{#each t.listes as li, i (li.code)}{i ? " · " : ""}<a href={"#/valeur/" + encodeURIComponent(li.code)}>{li.libelle}</a>{li.au_plus === 1 ? " (un seul choix : exclut " + li.autres.length + " autre" + (li.autres.length > 1 ? "s tags" : " tag") + " sur une fiche)" : ""}{/each}</p>
-      </div>
-    {/if}
     <div class="barre-edition barre-modele" class:a-enregistrer={nAttente > 0}>
       <span class="discret" class:erreur={!!erreur}>{#if envoi}Enregistrement…{:else if erreur}Pas enregistré : {erreur}{:else if nAttente}À enregistrer : {resume().join(", ")}{:else if message}{message}{:else}Aucun changement pour l'instant{/if}</span>
       <button class="principal" disabled={!nAttente || envoi} onclick={enregistrer}>Enregistrer</button>
