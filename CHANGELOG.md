@@ -1,6 +1,8 @@
 # Journal des changements
 
 ## v0.0.2 (en cours)
+- « Essayer une PR » ne reste plus bloqué sur « Lancement » (demandé par Kothor) : si la version d'essai répond déjà, elle s'ouvre ; si la préparation s'arrête net, une erreur s'affiche au lieu d'attendre sans fin. Une préparation de plus d'une minute est notée dans omnipotent.log (où elle en est), et le journal de la version d'essai s'écrit au fil de l'eau.
+- Liste déroulante Fiches / Modèles / Tags / Valeurs (demandé par Kothor) : en haut à gauche, on choisit sur quel type d'objet on travaille ; en mode Tags, la barre montre les tags rangés sous leur axe, en mode Valeurs les valeurs avec leur type ; chacun a sa page (en lecture pour l'instant).
 - Ordre des lignes d'un modèle (demandé par Kothor) : dans l'écran d'un modèle, on glisse une ligne sur une autre du même bloc pour changer sa place, même une ligne verrouillée 🔒 ; l'ordre est gardé par modèle et repris par ses sous-modèles.
 - Cadenas et type des valeurs dans l'écran du modèle (demandé par Kothor) : une règle imposée par la famille porte un 🔒 et « famille Événement » ; elle ne se glisse plus et ses bornes ne se changent pas. Chaque valeur (champ) montre son type (date, nombre, texte, oui / non). Nouvelle option `modele M --renommer-champ début=Début` pour changer le nom affiché d'un champ.
 - Racine « Entité » qui regroupe (demandé par Kothor) : un modèle racine peut ne faire que regrouper (`modele M --regroupe oui`) ; une faction rangée sous Entité reste affichée « Faction », et la recherche, les liens proposés et les champs créés à la volée suivent Faction, Personnage… et non Entité.
