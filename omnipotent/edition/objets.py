@@ -59,7 +59,7 @@ def tag(cx: sqlite3.Connection, tid: str) -> dict:
                             "JOIN objet o ON o.id = c.objet_id WHERE t.axe_id = ? AND o.supprime_le IS NULL",
                             (tid,)).fetchone()[0]
         return {"id": tid, "libelle": a[0], "chemin": [], "definition": None, "fiches": fiches, "axe": True,
-                "sous_tags": _sous_tags(cx, tid), "regles": [], "modeles": []}
+                "sous_tags": _sous_tags(cx, tid), "regles": [], "modeles": [], "entraine": [], "retour": []}
     r = cx.execute("SELECT t.libelle, t.parent_id, a.libelle, a.code, t.definition, a.id FROM terme t "
                    "JOIN axe a ON a.id = t.axe_id WHERE t.id = ?", (tid,)).fetchone()
     if not r or r[3].casefold() == AXE_UNIVERS:
@@ -81,6 +81,11 @@ def tag(cx: sqlite3.Connection, tid: str) -> dict:
                                    (tid,)):
         if not any(x["id"] == autre for x in regles):
             regles.append({"id": autre, "libelle": _libelle_tag(cx, autre), "regle": regle, "pose_ici": False})
+    # les tags qu'il entraîne (règle « obligatoire » posée sur lui) ; « double » : l'autre l'entraîne aussi
+    retour = {a for (a,) in cx.execute("SELECT terme_id FROM tag_regle WHERE autre_id = ? AND regle = 'obligatoire'",
+                                       (tid,))}
+    entraine = [{"id": x["id"], "libelle": x["libelle"], "double": x["id"] in retour}
+                for x in regles if x["pose_ici"] and x["regle"] == "obligatoire"]
     types = modeles._types(cx)
     imposes = _imposes(cx, tid, types)
     modeles_ = [{"type": types[t]["code"], "libelle": types[t]["code"], "regle": regle,
@@ -89,6 +94,8 @@ def tag(cx: sqlite3.Connection, tid: str) -> dict:
                 if t in types]
     return {"id": tid, "libelle": r[0], "chemin": chemin, "definition": r[4], "fiches": fiches,
             "sous_tags": _sous_tags(cx, tid), "imposes": imposes,
+            "entraine": sorted(entraine, key=lambda x: x["libelle"].casefold()),
+            "retour": sorted(retour),  # ids des tags qui entraînent celui-ci (pour dire « ↔ » avant d'enregistrer)
             "regles": sorted(regles, key=lambda x: x["libelle"].casefold()),
             "modeles": sorted(modeles_, key=lambda x: x["libelle"].casefold())}
 

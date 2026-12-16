@@ -79,7 +79,7 @@
     const q = texte.toLocaleLowerCase("fr");
     const deja = new Set(lignesTags.map((x) => x.id));
     return tousTags.filter((x) => !deja.has(x.id) && x.libelle.toLocaleLowerCase("fr").includes(q))
-      .slice(0, 12).map((x) => ({ cle: x.id, nom: x.libelle, quoi: "tag" }));
+      .slice(0, 12).map((x) => ({ cle: x.id, nom: x.libelle, quoi: "" }));
   }
   // début et fin sont montrés par la ligne calculée « Dates » quand elle est dans l'encart (comme sur la fiche)
   // et un lien calculé (« Lieu de naissance ») par la ligne qui le montre déjà (« Naissance » : date et lieu)
