@@ -379,7 +379,7 @@
              ondrop={(e) => { if (!glisse || glisse.regle !== regle) return;  /* autre bloc : le bloc s'en occupe */
                e.preventDefault(); e.stopPropagation(); const de = rangDe(regle, glisse);
                glisse = null; survol = null; cibleLigne = null; ranger(regle, de, i); }}>
-          <span class="nom">{#if p.verrouillee}<span class="cadenas" title={`Imposé par la famille ${p.verrouillee} : verrouillé`}>🔒</span>{:else}<span class="poignee">⠿</span>{/if}{p.libelle}{#if p.nature === "champ"}<span class="type-valeur" title="Type de la valeur">{typeValeur(p.valeur)}</span>{:else}<span class="nature-objet">{natureLigne(p)}</span>{#if p.precision}&nbsp;<span class="discret">({p.precision})</span>{/if}{/if}</span>
+          <span class="nom">{#if p.verrouillee}<span class="cadenas" title={`Imposé par la famille ${p.verrouillee} : verrouillé`}>🔒</span>{:else}<span class="poignee">⠿</span>{/if}{#if p.nature === "champ"}<a href={"#/valeur/" + encodeURIComponent(p.code)} draggable="false">{p.libelle}</a>{:else}{p.libelle}{/if}{#if p.nature === "champ"}<span class="type-valeur" title="Type de la valeur">{typeValeur(p.valeur)}</span>{:else}<span class="nature-objet">{natureLigne(p)}</span>{#if p.precision}&nbsp;<span class="discret">({p.precision})</span>{/if}{/if}</span>
           <span class="origine">{origine(p)}
             {#if p.enAttente}
               <button class="lien" disabled={envoi} onclick={() => regler(p, p.propre_enregistree)}
@@ -444,7 +444,7 @@
         {#each lignesTags as x (x.id)}
           <div class="ligne-propriete ligne-tag" class:en-attente={x.enAttente} role="listitem"
                title={x.herite_de || x.entraine_par ? "Ne se retire pas ici : " + origineTag(x).replace("🔒 ", "") : "Tag obligatoire : toutes les fiches du modèle l'ont d'office"}>
-            <span class="nom"><span class="poignee"></span>{x.libelle}<span class="nature-objet tag">tag</span>{#if x.chemin}&nbsp;<span class="discret">({x.chemin})</span>{/if}</span>
+            <span class="nom"><span class="poignee"></span><a href={"#/tag/" + encodeURIComponent(x.id)}>{x.libelle}</a><span class="nature-objet tag">tag</span>{#if x.chemin}&nbsp;<span class="discret">({x.chemin})</span>{/if}</span>
             <span class="origine">{origineTag(x)}</span>
             <span class="nombre">{nombre(m.fiches)}</span>
             <span class="au-plus discret">—</span><span class="au-plus discret">—</span><span class="case-encart discret">—</span>

@@ -1,0 +1,1 @@
+- Aperçu latéral (demandé par Kothor) : dans les pages d'un modèle, d'un tag ou d'une valeur, cliquer un lien ouvre la cible à droite, en lecture, et la page se rétrécit au lieu de partir ailleurs ; un lien dans l'aperçu fait naviguer l'aperçu (« ← Retour »), « × » le ferme, et quitter la page le ferme aussi.

@@ -581,3 +581,25 @@ ul.recentes .discret { display: block; font-size: .82em; }
 .bornes-liste input { width: 4.5em; margin-left: 4px; }
 
 .ligne-propriete .nature-objet:empty { display: none; }
+
+/* Aperçu latéral (Kothor, 16/12) : à droite, à côté de la page (qui se rétrécit), jamais par-dessus ; même mise
+   en page que la page, en lecture seule */
+.cadre:has(> .apercu) { grid-template-columns: 250px minmax(0, 1fr) var(--largeur-apercu); }
+:root { --largeur-apercu: 540px; }
+.apercu { min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; border-left: 2px solid var(--bord);
+  background: var(--fond); padding: 0 18px 30px; }
+.apercu-tete { display: flex; gap: 8px; align-items: center; position: sticky; top: 0; z-index: 5; background: var(--fond);
+  padding: 10px 0 8px; border-bottom: 1px solid var(--bord); margin-bottom: 8px; }
+.apercu-tete .espace { flex: 1; }
+.apercu-corps :is(input, select, textarea, button, [draggable="true"]) { pointer-events: none; }
+.apercu-corps :is(.barre-edition, .ajout-propriete, .ajout-tag, .retirer-regle, .poignee, .aide-glisser, .aide-encart,
+  .calculees, .bouton-nouveau, .encart-modele .x, .encart-modele button.lien, .barre-fiche) { display: none !important; }
+.apercu-corps .detail-objet, .apercu-corps .detail-modele { padding: 0; }
+/* page étroite (aperçu ouvert) et aperçu lui-même : l'encart du modèle passe au-dessus des blocs */
+:is(.avec-apercu, .apercu) .modele-et-encart { grid-template-columns: minmax(0, 1fr); }
+:is(.avec-apercu, .apercu) aside.encart-modele { grid-column: 1; grid-row: 1; position: static; max-width: 420px; }
+:is(.avec-apercu, .apercu) .modele-et-encart .blocs-modele { grid-row: 2; }
+/* dans l'aperçu (étroit) : les lignes d'un modèle gardent nom, origine, fiches et défauts (bornes et encart cachés) */
+.apercu .ligne-propriete { grid-template-columns: minmax(110px, 1fr) 150px 50px 96px; }
+.apercu .ligne-propriete :is(.au-plus, .case-encart) { display: none; }
+.apercu .detail-modele .alerte-modele { margin-left: 0; }

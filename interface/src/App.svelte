@@ -1,4 +1,5 @@
 <script>
+  import { untrack } from "svelte";
   import { api } from "./api.js";
   import { route, aller, ficheOuverte } from "./route.svelte.js";
   import Recherche from "./Recherche.svelte";
@@ -13,6 +14,8 @@
   import BarreValeurs from "./BarreValeurs.svelte";
   import Tag from "./Tag.svelte";
   import Valeur from "./Valeur.svelte";
+  import Apercu from "./Apercu.svelte";
+  import { apercu, intercepter, fermerApercu, PAGES_EDITION } from "./apercu.svelte.js";
   import { enfantsParParent, racines, cheminModele, modeDe, adresseModele, codeModele, basculerMode, rangeable, BOUTON_NOUVEAU } from "./types.js";
   import Essais from "./Essais.svelte";
   import Consigne from "./Consigne.svelte";
@@ -169,6 +172,7 @@
       window.dispatchEvent(new Event("omnipotent:change"));
     } catch (e) { avisModeles = { ok: "", erreur: e.message }; }
   }
+  $effect(() => { route.page; route.param; untrack(fermerApercu); });  // quitter la page principale ferme l'aperçu
   $effect(() => { route.page; route.param; if (!modeModeles) avisModeles = { ok: "", erreur: "" }; });
 
   // arbre des types : racines, puis sous-types ; total = objets du type et de ses sous-types. Les éléments
@@ -445,7 +449,7 @@
     </nav>
   </aside>
 
-  <div class="principal-zone">
+  <div class="principal-zone" class:avec-apercu={apercu.pile.length > 0}>
     <header class="barre">
       <!-- « + Nouveau… » suit le mode (fiche, modèle, tag, valeur), à gauche de la recherche (Kothor, 16/12) ; le
            modèle ou le tag regardé est proposé comme parent -->
@@ -531,7 +535,9 @@
     {#if synchro.message}<p class="ok">{synchro.message}</p>{/if}
     {#if synchro.erreur}<p class="erreur">{synchro.erreur}</p>{/if}
 
-    <main>
+    <!-- pages d'édition (modèle, tag, valeur) : un lien ouvre l'aperçu à droite au lieu d'emmener ailleurs -->
+    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+    <main onclick={(e) => { if (PAGES_EDITION.includes(route.page)) intercepter(e); }}>
       {#if attente}
         <div class="progression">
           <h1>{restauration ? "Restauration d'une copie de sauvegarde…" : "Récupération des données…"}</h1>
@@ -601,5 +607,6 @@
     </main>
     {#if etat?.base_presente && !attente}{#key `${version}|${calendrier.choix}`}<Frise id={ficheFrise} />{/key}{/if}
   </div>
+  <Apercu />
 </div>
 {/if}
