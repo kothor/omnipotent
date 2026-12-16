@@ -28,6 +28,7 @@ export const api = {
   axes: () => appel("GET", "/api/axes"),
   tags: () => appel("GET", "/api/tags"),
   tag: (id) => appel("GET", `/api/tag?${q({ id })}`),
+  enregistrerTag: (id, corps) => appel("POST", `/api/tag/enregistrer?${q({ id })}`, corps),
   valeurs: () => appel("GET", "/api/valeurs"),
   valeur: (code) => appel("GET", `/api/valeur?${q({ code })}`),
   calendriers: () => appel("GET", "/api/calendriers"),

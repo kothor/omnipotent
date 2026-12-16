@@ -10,6 +10,11 @@ class EcrireTags:
     """Partie de ``Edition`` : les tags (voir omnipotent/tags.py)."""
 
     def _tag(self, ref: str) -> str:
+        """« axe:terme » ou l'id d'un terme (« terme:axe:libellé », celui des pages Tag) → id du terme."""
+        r = self.cx.execute("SELECT t.id FROM terme t JOIN axe a ON a.id = t.axe_id WHERE t.id = ? AND a.code != ? "
+                            "COLLATE NOCASE", (ref, tags.AXE_UNIVERS)).fetchone()
+        if r:
+            return r[0]
         try:
             return tags.tag_id(self.cx, ref)
         except tags.ErreurTag as e:
@@ -30,7 +35,7 @@ class EcrireTags:
             types = modeles._types(self.cx)
             detail = " ; ".join(f"{types[t]['code']} : {', '.join(e)}" for t, e in sorted(
                 ecarts.items(), key=lambda x: types[x[0]]["code"])[:5])
-            raise ErreurEdition(f"{quoi} rendrait des modèles incohérents ({len(ecarts)}) : {detail}")
+            raise ErreurEdition(f"pas possible, {quoi} rendrait des modèles incohérents ({len(ecarts)}) : {detail}")
 
     def regler_tags_modele(self, type_code: str, regles: dict[str, str | None]) -> str:
         """Tags d'un modèle : {« axe:terme »: « obligatoire » | « interdit » | « facultatif » | None (reprendre la
@@ -78,6 +83,30 @@ class EcrireTags:
                 du_parent = herites.get(terme, ("facultatif", None))[0]
                 if DURETE[du_parent] and regle != du_parent:
                     self.cx.execute("DELETE FROM tag_modele WHERE type_id=? AND terme_id=?", (t, terme))
+
+    def enregistrer_tag(self, ref: str, autres: dict[str, str | None] | None = None,
+                        modeles_: dict[str, str | None] | None = None) -> str:
+        """Tout ce qu'un « Enregistrer » de la page d'un tag envoie, d'un bloc (tout ou rien) : ses règles avec
+        d'autres tags (``regler_tag``) et ce tag dans des modèles ({code du modèle: règle | None},
+        ``regler_tags_modele``)."""
+        def faire() -> str:
+            terme = self._tag(ref)
+            if not autres and not modeles_:
+                raise ErreurEdition("rien à enregistrer")
+            if autres:
+                # une ligne « interdit » (vaut dans les deux sens) glissée dans un autre bloc : l'interdit part des
+                # deux côtés avant de poser la nouvelle règle (sinon il resterait posé sur l'autre tag)
+                for autre_ref, regle in autres.items():
+                    autre = self._tag(autre_ref)
+                    if regle not in (None, "interdit") and self.cx.execute(
+                            "SELECT 1 FROM tag_regle WHERE terme_id=? AND autre_id=? AND regle='interdit'",
+                            (autre, terme)).fetchone():
+                        self.regler_tag(terme, {autre: None})
+                self.regler_tag(terme, autres)
+            for code, regle in (modeles_ or {}).items():
+                self.regler_tags_modele(code, {terme: regle})
+            return terme
+        return self._transaction(faire)
 
     def regler_tag(self, ref: str, regles: dict[str, str | None]) -> str:
         """Avec quels tags ce tag va dans un modèle : {« axe:terme »: « obligatoire » (le modèle qui a ce tag reçoit

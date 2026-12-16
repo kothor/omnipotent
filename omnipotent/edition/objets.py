@@ -5,7 +5,7 @@ les règle par la CLI (``terme … --avec``, ``modele … --tag``, ``valeur …`
 
 import sqlite3
 
-from omnipotent import modeles
+from omnipotent import modeles, tags
 from omnipotent.tags import AXE_UNIVERS, sql_a_le_tag
 
 TYPES_VALEUR = {"texte": "texte", "nombre": "nombre", "date": "date", "booléen": "oui / non"}
@@ -82,13 +82,30 @@ def tag(cx: sqlite3.Connection, tid: str) -> dict:
         if not any(x["id"] == autre for x in regles):
             regles.append({"id": autre, "libelle": _libelle_tag(cx, autre), "regle": regle, "pose_ici": False})
     types = modeles._types(cx)
-    modeles_ = [{"type": types[t]["code"], "libelle": types[t]["code"], "regle": regle}
+    imposes = _imposes(cx, tid, types)
+    modeles_ = [{"type": types[t]["code"], "libelle": types[t]["code"], "regle": regle,
+                 "impose": imposes.get(types[t]["code"])}
                 for t, regle in cx.execute("SELECT type_id, regle FROM tag_modele WHERE terme_id = ?", (tid,))
                 if t in types]
     return {"id": tid, "libelle": r[0], "chemin": chemin, "definition": r[4], "fiches": fiches,
-            "sous_tags": _sous_tags(cx, tid),
+            "sous_tags": _sous_tags(cx, tid), "imposes": imposes,
             "regles": sorted(regles, key=lambda x: x["libelle"].casefold()),
             "modeles": sorted(modeles_, key=lambda x: x["libelle"].casefold())}
+
+
+def _imposes(cx: sqlite3.Connection, tid: str, types: dict) -> dict[str, dict]:
+    """{code du modèle: {regle, par}} : les modèles dont un modèle parent rend ce tag obligatoire ou interdit. Un
+    sous-modèle ne peut que durcir : sur la page du tag, leur ligne ne se déplace pas (🔒, à changer sur « par »)."""
+    p, regles, arbre = tags.propres(cx), tags.regles_entre(cx), tags._arbre(cx)
+    res = {}
+    for d in types.values():
+        parent = d.get("parent")
+        if not parent:
+            continue
+        regle, ou = tags.du_modele(cx, parent, p, regles, arbre).get(tid, ("facultatif", None))
+        if regle in ("obligatoire", "interdit"):
+            res[d["code"]] = {"regle": regle, "par": types[ou]["code"] if ou in types else "un autre tag"}
+    return res
 
 
 def _sous_tags(cx: sqlite3.Connection, parent: str) -> list[dict]:

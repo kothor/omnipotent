@@ -557,3 +557,12 @@ ul.recentes .discret { display: block; font-size: .82em; }
 .frise-ligne-bulle { height: 22px; }
 .frise-bulle { position: absolute; top: 2px; transform: translateX(-50%); background: var(--texte); color: var(--fond); font-size: 11.5px;
   padding: 2px 8px; border-radius: 5px; white-space: nowrap; pointer-events: none; }
+.ligne-objet.en-attente { background: var(--accent-clair); box-shadow: inset 3px 0 0 var(--accent); }
+.ligne-objet.glissee { opacity: 0.4; }
+.ligne-objet[draggable="true"] { cursor: grab; }
+.ligne-objet .poignee { color: var(--bord); margin-right: 6px; }
+.ligne-objet:hover .poignee { color: var(--discret); }
+.ligne-objet .retirer-regle { color: var(--discret); }
+.ligne-objet .retirer-regle:hover { color: var(--accent); }
+.ajout-tag { max-width: 520px; margin: 4px 0 16px; }
+.suggestions button:disabled { color: var(--discret); cursor: not-allowed; background: none; }

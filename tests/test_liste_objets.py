@@ -51,7 +51,7 @@ def test_page_d_un_tag_regles_dans_les_deux_sens_et_modeles(client):
     axe = client.get("/api/tag", params={"id": "axe:cadre"}).json()  # un axe : un tag parent, avec ses tags dessous
     assert axe["axe"] and [x["libelle"] for x in axe["sous_tags"]] == ["Histoire", "Récit"] and axe["fiches"] == 1
     assert histoire["regles"] == [{"id": "terme:cadre:Récit", "libelle": "Récit", "regle": "interdit", "pose_ici": True}]
-    assert histoire["modeles"] == [{"type": "Événement", "libelle": "Événement", "regle": "obligatoire"}]
+    assert histoire["modeles"] == [{"type": "Événement", "libelle": "Événement", "regle": "obligatoire", "impose": None}]
     recit = client.get("/api/tag", params={"id": "terme:cadre:Récit"}).json()  # l'interdit vaut dans l'autre sens
     assert recit["regles"][0]["libelle"] == "Histoire" and recit["regles"][0]["regle"] == "interdit"
     assert recit["fiches"] == 1
