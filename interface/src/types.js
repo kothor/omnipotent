@@ -35,8 +35,13 @@ export function cheminModele(types, code) {
 // Barre de gauche : deux modes (Kothor, 15/12), au lieu d'un écran « Modèles » à part. En mode « Fiches », un
 // clic sur un modèle ouvre la liste de ses fiches (#/type/…) ; en mode « Modèles », il ouvre son réglage
 // (#/modele/…). Le mode suit l'adresse : ouvrir une fiche ou une liste revient en mode « Fiches ».
-export const modeDe = (page) => (page === "modele" || page === "modeles" ? "modeles"
-  : page === "tag" || page === "tags" ? "tags" : page === "valeur" || page === "valeurs" ? "valeurs" : "fiches");
+export const modeDe = (page) => (["modele", "modeles", "nouveau-modele"].includes(page) ? "modeles"
+  : ["tag", "tags", "nouveau-tag"].includes(page) ? "tags"
+  : ["valeur", "valeurs", "nouvelle-valeur"].includes(page) ? "valeurs" : "fiches");
+
+// Le bouton « + Nouveau… » de la barre du haut suit le mode (Kothor, 16/12) : [texte, page du formulaire].
+export const BOUTON_NOUVEAU = { fiches: ["+ Nouvelle fiche", "nouveau"], modeles: ["+ Nouveau modèle", "nouveau-modele"],
+  tags: ["+ Nouveau tag", "nouveau-tag"], valeurs: ["+ Nouvelle valeur", "nouvelle-valeur"] };
 
 export const adresseModele = (code, mode) => (mode === "modeles" ? "#/modele/" : "#/type/") + encodeURIComponent(code);
 
