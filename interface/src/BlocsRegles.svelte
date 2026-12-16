@@ -11,7 +11,7 @@
   const modifiable = $derived(!!deplacer);
   const colonnes = $derived(`minmax(160px, 1fr) repeat(${entetes.length}, minmax(70px, 180px))${modifiable ? " 28px" : ""}`);
   let glisse = $state(null);
-  const raison = (l) => l.verrou ?? (l.verrouillee ? `Imposé par la famille ${l.verrouillee} : verrouillé` : "");
+  const raison = (l) => l.verrou ?? (l.verrouillee ? `Règle fondamentale de la famille ${l.verrouillee}` : "");
   const bloquee = (l) => !!raison(l);
   let survol = $state(null);
 </script>

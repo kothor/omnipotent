@@ -13,3 +13,10 @@ def test_raison_ecrite_sous_la_ligne_et_dans_le_bloc_refuse():
     assert 'class="refus-bloc"' in blocs and "ne peut pas aller ici" in blocs
     css = (SRC / "style.css").read_text(encoding="utf-8")
     assert ".ligne-objet .raison-ligne" in css and ".bloc-regle .refus-bloc" in css
+
+
+def test_regle_de_famille_dite_regle_fondamentale():
+    # Kothor, 16/12 : « règle fondamentale de la famille X » au lieu de « imposé par la famille X : verrouillé »
+    for f in ("BlocsRegles.svelte", "Modele.svelte"):
+        texte = (SRC / f).read_text(encoding="utf-8")
+        assert "Règle fondamentale de la famille" in texte and "Imposé par la famille" not in texte
