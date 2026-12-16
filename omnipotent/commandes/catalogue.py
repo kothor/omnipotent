@@ -77,8 +77,8 @@ def ajouter_commandes(sous) -> None:
                    "chez un parent d'une autre famille, avec --famille ; ce qu'il tenait des anciens parents (champs, "
                    "règles, encart) est gardé")
     c.add_argument("--tag", action="append", default=[], metavar="AXE:TERME=REGLE",
-                   help="tag du modèle : obligatoire (le modèle et toutes ses fiches l'ont), interdit (aucune fiche "
-                        "ne peut l'avoir), facultatif ; « herite » : reprendre celle du parent ; répétable")
+                   help="tag du modèle, seulement obligatoire (le modèle, ses sous-modèles et toutes leurs fiches "
+                        "l'ont) ; « herite » : le retirer ; répétable")
     c.add_argument("--famille", metavar="FAMILLE",
                    help="famille du modèle : Événement (une date), Entité (un début et une fin : événements de début "
                         "et de fin), Article (aucune date) ; seule chose codée en dur d'un modèle ; posée sur un "

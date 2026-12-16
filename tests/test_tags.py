@@ -45,24 +45,12 @@ def test_un_tag_obligatoire_vaut_pour_toutes_les_fiches_du_modele(cx):
     assert "tag « cadre:Histoire » : obligatoire" in resume
 
 
-def test_un_sous_modele_peut_seulement_durcir(cx):
+def test_un_sous_modele_ajoute_des_tags_obligatoires(cx):
     e = ed.Edition(cx, "Kothor")
     e.regler_tags_modele("Événement", {"cadre:Histoire": "obligatoire"})
-    with pytest.raises(ed.ErreurEdition, match="seulement durcir"):
-        e.regler_tags_modele("Événement ponctuel", {"cadre:Histoire": "interdit"})
-    e.regler_tags_modele("Événement ponctuel", {"cadre:Récit": "interdit"})  # libre : pas posé plus haut
+    e.regler_tags_modele("Événement ponctuel", {"cadre:Récit": "obligatoire"})  # un tag de plus : libre
     assert tags.du_modele(cx, modeles._type_id(cx, "Événement ponctuel"))[tags.tag_id(cx, "cadre:Histoire")][0] \
         == "obligatoire"
-
-
-def test_un_tag_interdit_par_le_modele(cx):
-    e = ed.Edition(cx, "Kothor")
-    f = e.creer("Faction", "Faction déjà Récit", classements=["cadre:Récit"])
-    e.regler_tags_modele("Faction", {"cadre:Récit": "interdit"})
-    with pytest.raises(ed.ErreurEdition, match="interdit par le modèle « Faction »"):
-        e.creer("Faction", "Faction refusée", classements=["cadre:Récit"])
-    assert [d["message"] for d in modeles.defauts_fiche(cx, f) if d["propriete"].startswith("tag:")] == [
-        "Tag « cadre:Récit » interdit par le modèle « Faction »"]
 
 
 def test_regles_entre_tags(cx):

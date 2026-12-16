@@ -32,10 +32,10 @@ def test_enregistrer_un_tag_d_un_bloc(base):
     histoire, recit = _id(cx, "cadre:Histoire"), _id(cx, "cadre:Récit")
     client = TestClient(creer_app(base, auteur="Kothor"))
     page = client.post("/api/tag/enregistrer", params={"id": histoire},
-                       json={"tags": {recit: "facultatif"}, "modeles": {"Événement": "facultatif", "Faction": "interdit"}})
+                       json={"tags": {recit: "facultatif"}, "modeles": {"Faction": "obligatoire"}})
     assert page.status_code == 200, page.text
     t = page.json()
-    assert {m["type"]: m["regle"] for m in t["modeles"]} == {"Événement": "facultatif", "Faction": "interdit"}
+    assert {m["type"]: m["regle"] for m in t["modeles"]} == {"Événement": "obligatoire", "Faction": "obligatoire"}
     # l'interdit valait dans les deux sens : rendu facultatif, il disparaît des deux côtés
     assert {r["id"]: r["regle"] for r in t["regles"]} == {recit: "facultatif"}
     assert tags.regles_entre(ouvrir(base)).get(recit, {}).get(histoire) is None
@@ -59,8 +59,8 @@ def test_edition_accepte_l_id_d_un_terme(base):
     cx = ouvrir(base)
     e = ed.Edition(cx, "Kothor")
     histoire = _id(cx, "cadre:Histoire")
-    e.enregistrer_tag(histoire, modeles_={"Faction": "facultatif"})
-    assert tags.du_modele(cx, "type:Faction")[histoire][0] == "facultatif"
+    e.enregistrer_tag(histoire, modeles_={"Faction": "obligatoire"})
+    assert tags.du_modele(cx, "type:Faction")[histoire][0] == "obligatoire"
     with pytest.raises(ed.ErreurEdition, match="rien à enregistrer"):
         e.enregistrer_tag(histoire)
 
@@ -87,5 +87,5 @@ def test_ligne_imposee_par_un_modele_parent_verrouillee(base):
     assert ponctuel["impose"] == {"regle": "obligatoire", "par": "Événement"}
     assert next(m for m in t["modeles"] if m["type"] == "Événement")["impose"] is None
     assert t["imposes"]["Événement ponctuel"]["par"] == "Événement" and "Faction" not in t["imposes"]  # grisés dans la recherche
-    with pytest.raises(ed.ErreurEdition, match="seulement durcir"):
+    with pytest.raises(ed.ErreurEdition, match="seulement obligatoire"):
         e.enregistrer_tag(histoire, modeles_={"Événement ponctuel": "interdit"})
