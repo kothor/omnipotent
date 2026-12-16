@@ -1,4 +1,4 @@
-"""Page Modèle : elle montre ses tags (seulement obligatoires), en lecture, avec leur origine (Kothor, 16/12)."""
+"""Page Modèle : elle montre ses tags (seulement obligatoires), à part, avec leur origine (Kothor, 16/12)."""
 
 from pathlib import Path
 
@@ -36,11 +36,11 @@ def test_api_modele_donne_ses_tags_et_d_ou_ils_viennent(base):
     assert client.get("/api/modeles/Faction").json()["tags"] == []
 
 
-def test_tags_dans_un_bloc_a_part_en_lecture():
+def test_tags_dans_un_bloc_a_part():
     modele = (SRC / "Modele.svelte").read_text(encoding="utf-8")
     bloc = modele[modele.index('<section class="tags-modele">'):]
     bloc = bloc[:bloc.index("</section>")]
     assert "{#each lignesTags as x" in bloc and "origineTag(x)" in bloc and ">Tags <" in bloc
-    # en lecture : ni retrait, ni glisser ; et plus aucune ligne de tag dans les blocs de propriétés
-    assert "onclick" not in bloc and "draggable" not in bloc
+    # on ne les glisse pas ; et plus aucune ligne de tag dans les blocs de propriétés
+    assert "draggable" not in bloc
     assert modele.count("lignesTags as x") == 1 and modele.index('class="tags-modele"') < modele.index("{#each CHOIX")

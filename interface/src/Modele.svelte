@@ -11,7 +11,8 @@
   import { api } from "./api.js";
   import { CHOIX, TYPES_VALEUR, blocs, aAjouter, deposable, dansEncart, basculerEncart, deplacerEncart, attenteVide,
     appliquerAttente, noterRegle, noterEncart, noterLimite, noterMinimum, nombreEnAttente, resumeAttente,
-    corpsEnregistrement, noterOrdre, reordonner, basculerDetail, detailsOrdonnes, entreeEncart, sortieEncart, lireLimite, lireMinimum, limiteGrise } from "./modeles.js";
+    corpsEnregistrement, noterOrdre, noterTag, tagsVisibles, reordonner, basculerDetail, detailsOrdonnes, entreeEncart, sortieEncart, lireLimite, lireMinimum, limiteGrise } from "./modeles.js";
+  import Recherche from "./Recherche.svelte";
   import { garder } from "./route.svelte.js";
   import { signalerEdition } from "./editions.js";
 
@@ -55,12 +56,28 @@
   $effect(() => { if (nAttente) return signalerEdition(`le modèle « ${m?.libelle ?? type} » a des changements pas enregistrés`); });
   const encart = $derived(vue?.encart?.lignes ?? []);
   const groupes = $derived(vue ? blocs(vue.liens, [...ajoutees, ...encart.map((l) => l.cle)], vue.ordre.cles) : null);
-  // ses tags (seulement obligatoires), en lecture : posés ici, hérités d'un parent ou entraînés par un autre tag
-  const lignesTags = $derived(m?.tags ?? []);
+  // ses tags (seulement obligatoires) : posés ici (retirables), hérités d'un parent ou entraînés par un autre tag
+  let nomsTags = $state({});  // id → nom, pour les tags ajoutés pas encore enregistrés
+  let tousTags = $state([]);
+  api.tags().then((tg) => (tousTags = tg.filter((x) => !x.axe))).catch(() => {});
+  const lignesTags = $derived(m ? tagsVisibles(m.tags, attente, nomsTags) : []);
   function origineTag(x) {
+    if (x.enAttente) return "ajouté, à enregistrer";
     if (x.herite_de) return `🔒 hérité de ${nomType(x.herite_de)}`;
     if (x.entraine_par) return `🔒 entraîné par le tag « ${x.entraine_par} »`;
     return "réglé ici";
+  }
+  function reglerTag(id, regle, nom) {
+    if (nom) nomsTags = { ...nomsTags, [id]: nom };
+    attente = noterTag(attente, m.tags, id, regle);
+    message = "";
+  }
+  // « + Ajouter un tag » : même champ à suggestions que pour ajouter un lien (Recherche.svelte)
+  function chercherTag(texte) {
+    const q = texte.toLocaleLowerCase("fr");
+    const deja = new Set(lignesTags.map((x) => x.id));
+    return tousTags.filter((x) => !deja.has(x.id) && x.libelle.toLocaleLowerCase("fr").includes(q))
+      .slice(0, 12).map((x) => ({ cle: x.id, nom: x.libelle, quoi: "tag" }));
   }
   // début et fin sont montrés par la ligne calculée « Dates » quand elle est dans l'encart (comme sur la fiche)
   // et un lien calculé (« Lieu de naissance ») par la ligne qui le montre déjà (« Naissance » : date et lieu)
@@ -119,7 +136,7 @@
 
   function annuler() {
     attente = attenteVide();
-    ajoutees = []; renomme = -1; deplie = null; erreur = ""; message = "";
+    ajoutees = []; renomme = -1; deplie = null; erreur = ""; message = ""; nomsTags = {};
   }
 
   // Colonne « Au plus » : combien de fois une fiche peut avoir la propriété (vide : pas de limite propre).
@@ -333,10 +350,13 @@
   <!-- les tags du modèle : à part des propriétés (Kothor, 16/12 : aucun doute visuel possible) -->
   <section class="tags-modele">
     <h3>Tags <span class="discret">Toutes les fiches du modèle et de ses sous-modèles les ont d'office.</span></h3>
+    <div class="ajout-tag">
+      <Recherche placeholder="+ Ajouter un tag…" source={chercherTag} onchoisir={(c) => reglerTag(c.cle, "obligatoire", c.nom)} />
+    </div>
     {#if lignesTags.length}
       <ul>
         {#each lignesTags as x (x.id)}
-          <li class="tag-modele"><span class="nom-tag">{x.libelle}</span>
+          <li class="tag-modele" class:en-attente={x.enAttente}><span class="nom-tag">{x.libelle}{#if x.propre}<button class="lien retirer-tag" disabled={envoi} title="Retirer ce tag du modèle" onclick={() => reglerTag(x.id, null)}>×</button>{/if}</span>
             <span class="origine-tag">{origineTag(x)}</span></li>
         {/each}
       </ul>

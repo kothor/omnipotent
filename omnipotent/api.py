@@ -82,6 +82,7 @@ class EnregistrementModele(BaseModel):
     limites: dict[str, int | None] = {}   # « au plus N » (None : plus de limite propre)
     minimums: dict[str, int | None] = {}  # « au moins N » (0 facultative, 1 obligatoire…)
     ordre: list[str] | None = None  # ordre des lignes dans les blocs (clés) ; absent : inchangé ; null : celui du parent
+    tags: dict[str, str | None] = {}  # tags du modèle : {id du tag: « obligatoire » | None (retiré)}
 
 
 class EnregistrementTag(BaseModel):
@@ -644,7 +645,7 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
     def enregistrer_modele(code: str, d: EnregistrementModele):
         encart = d.encart if "encart" in d.model_fields_set else ed.INCHANGE
         ordre = d.ordre if "ordre" in d.model_fields_set else ed.INCHANGE
-        ecrire(lambda e: e.enregistrer_modele(code, d.regles, encart, d.limites, d.minimums, ordre))
+        ecrire(lambda e: e.enregistrer_modele(code, d.regles, encart, d.limites, d.minimums, ordre, d.tags))
         return modele(code)
 
     @app.post("/api/modeles")

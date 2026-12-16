@@ -163,7 +163,26 @@ export function detailsOrdonnes(proprietes, choisis) {
 // ``attente`` : { regles: {propriété: règle, ou null pour reprendre celle du parent}, encart: undefined (pas
 // touché) | null (reprendre celui du parent) | [lignes] }. Le modèle reçu du serveur reste tel quel ; l'écran
 // montre ``appliquerAttente(m, attente)`` : chaque glisser ou case cochée est donc immédiat, sans appel.
-export const attenteVide = () => ({ regles: {}, encart: undefined, limites: {}, minimums: {}, ordre: undefined });
+export const attenteVide = () => ({ regles: {}, encart: undefined, limites: {}, minimums: {}, ordre: undefined, tags: {} });
+
+// Tags du modèle (seulement obligatoires) : ajouter un tag (« obligatoire ») ou retirer un tag réglé ici (null).
+// Revenir à l'état enregistré efface l'attente.
+export function noterTag(attente, tagsEnregistres, id, regle) {
+  const tags = { ...(attente.tags ?? {}) };
+  const pose = (tagsEnregistres ?? []).some((t) => t.id === id && t.propre);
+  if ((regle === "obligatoire") === pose) delete tags[id]; else tags[id] = regle;
+  return { ...attente, tags };
+}
+
+// Les tags montrés : les enregistrés (moins les retirés), plus les ajoutés en attente.
+export function tagsVisibles(tagsEnregistres, attente, noms = {}) {
+  const t = attente.tags ?? {};
+  const res = (tagsEnregistres ?? []).filter((x) => t[x.id] !== null).map((x) => ({ ...x }));
+  for (const [id, r] of Object.entries(t)) {
+    if (r === "obligatoire" && !res.some((x) => x.id === id)) res.push({ id, libelle: noms[id] ?? id, propre: true, enAttente: true });
+  }
+  return res;
+}
 
 // Fiches qui seraient en défaut avec cette règle (estimation : sans compter les règles des sous-modèles).
 export function defautsEstimes(p, regle) {
@@ -255,7 +274,7 @@ export function noterEncart(attente, encartEnregistre, lignes) {
 
 const bornesEnAttente = (attente) => new Set([...Object.keys(attente.limites ?? {}), ...Object.keys(attente.minimums ?? {})]).size;
 export const nombreEnAttente = (attente) => Object.keys(attente.regles).length + bornesEnAttente(attente)
-  + (attente.encart !== undefined ? 1 : 0) + (attente.ordre !== undefined ? 1 : 0);
+  + (attente.encart !== undefined ? 1 : 0) + (attente.ordre !== undefined ? 1 : 0) + Object.keys(attente.tags ?? {}).length;
 
 // Ce qui attend « Enregistrer », en clair (barre du bas) : « 2 règles, l'encart ».
 export function resumeAttente(attente) {
@@ -266,6 +285,8 @@ export function resumeAttente(attente) {
   if (b) r.push(`${b} borne${b > 1 ? "s" : ""} (au moins / au plus)`);
   if (attente.encart !== undefined) r.push("l'encart");
   if (attente.ordre !== undefined) r.push("l'ordre des lignes");
+  const t = Object.keys(attente.tags ?? {}).length;
+  if (t) r.push(`${t} tag${t > 1 ? "s" : ""}`);
   return r;
 }
 
@@ -276,5 +297,6 @@ export function corpsEnregistrement(attente) {
   if (Object.keys(attente.minimums ?? {}).length) corps.minimums = attente.minimums;
   if (attente.encart !== undefined) corps.encart = attente.encart === null ? null : lignesAEnvoyer(attente.encart);
   if (attente.ordre !== undefined) corps.ordre = attente.ordre;
+  if (Object.keys(attente.tags ?? {}).length) corps.tags = attente.tags;
   return corps;
 }
