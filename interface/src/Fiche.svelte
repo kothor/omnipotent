@@ -7,6 +7,7 @@
   import Pastille from "./Pastille.svelte";
   import { typesCibles, nouveauLien } from "./liens.js";
   import Fichiers from "./Fichiers.svelte";
+  import ChaineTags from "./ChaineTags.svelte";
   import { dateFr, horodatage, differences, nombreFr } from "./format.js";
   import { calendrier } from "./calendrier.svelte.js";
   import { GREGORIEN, creerCalendrier, convertirSaisie, calendrierActif } from "./calendriers.js";
@@ -29,8 +30,21 @@
   let datesDansEncart = $derived(cache.sorte.has("periode") || evenements.some(([, g]) => cache.lien.has(g.type_relation)));
   let champsPage = $derived(f ? f.champs.filter((c) => !cache.champ.has(c.champ)
     && !(cache.sorte.has("periode") && ["début", "fin"].includes(c.champ))) : []);
+  // les tags (classements posés à la main, sauf univers) sont montrés en chaînes dans « Tags », pas répétés ici
   let classementsPage = $derived(f ? f.classements_detail.filter((c) => !cache.axe.has(c.axe_code)
-    && !(cache.sorte.has("univers") && c.axe_code === "univers")) : []);
+    && !(cache.sorte.has("univers") && c.axe_code === "univers") && (c.calcule || c.axe_code === "univers")) : []);
+  // tags de la fiche, en chaînes comme sur la page d'un modèle (Kothor, 16/12) : posés ici (vert), donnés par le
+  // modèle (orange), entraînés (bleus, collés derrière celui qui les entraîne)
+  let chainesFiche = $derived.by(() => {
+    const res = [];
+    for (const x of f?.tags ?? []) if (x.niveau && res.length) res.at(-1).push(x); else res.push([x]);
+    return res;
+  });
+  function origineTagFiche(x, attache) {
+    if (!attache) return x.propre ? "posé sur la fiche" : x.herite_de ? `🔒 du modèle ${x.herite_de}` : "";
+    const aussi = x.propre ? " · aussi posé sur la fiche" : x.herite_de ? ` · aussi du modèle ${x.herite_de}` : "";
+    return `entraîné par « ${x.entraine_par} »${aussi}`;
+  }
   let sortantesPage = $derived(f ? Object.entries(f.relations).filter(([, g]) => edition || (!g.role && !cache.lien.has(g.type_relation))) : []);
   let entrantesPage = $derived(f ? Object.entries(f.relations_entrantes).filter(([, g]) => !cache.inverse.has(g.type_relation)) : []);
   // propriétés obligatoires du modèle que la fiche n'a pas encore : montrées quand même (« à remplir »),
@@ -492,6 +506,15 @@
         {/each}
       {/each}
     </ul>
+  {/if}
+
+  {#if !edition && chainesFiche.length}
+    <section class="tags-modele tags-fiche">
+      <h2>Tags</h2>
+      <ul>
+        {#each chainesFiche as c (c[0].id)}<ChaineTags chaine={c} origine={origineTagFiche} lecture />{/each}
+      </ul>
+    </section>
   {/if}
 
   <!-- une seule zone pour les classements (termes d'axes : Champ, Univers…) et les liens vers d'autres fiches,

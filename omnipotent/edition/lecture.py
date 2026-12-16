@@ -4,7 +4,7 @@ import json
 import re
 import sqlite3
 
-from omnipotent import calendriers, fichiers, formes, modeles, tableaux
+from omnipotent import calendriers, fichiers, formes, modeles, tableaux, tags
 from omnipotent.edition.catalogue import (
     libelle_famille,
     libelles_types,
@@ -450,6 +450,7 @@ def fiche(cx: sqlite3.Connection, o: str, limite_relations: int | None = 50, ent
     resultat["encart"] = encart(cx, o, resultat) if avec_encart else []
     resultat["defauts"] = modeles.defauts_fiche(cx, o)
     resultat["obligatoires"] = modeles.obligatoires_fiche(cx, o)
+    resultat["tags"] = tags.lignes_fiche(cx, o)
     del resultat["_type_id"]
     return resultat
 
