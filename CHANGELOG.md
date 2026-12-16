@@ -1,6 +1,7 @@
 # Journal des changements
 
 ## v0.0.2 (en cours)
+- Retirer un tag qui ne sert plus (demandé par Kothor) : `terme AXE TERME --supprimer` enlève un tag vide (aucune fiche, aucun sous-tag, aucun modèle) ; il refuse et dit pourquoi sinon.
 - Chaque modèle a son propre tag (demandé par Kothor) : un tag du même nom que le modèle, en rouge sur le modèle, en orange (hérité) sur ses sous-modèles ; toutes leurs fiches l'ont d'office ; il est réservé à eux (ni posé à la main, ni entraîné par un autre tag).
 - Tags posés à la main (demandé par Kothor) : un tag posé directement sur une fiche entraîne aussi ses tags, de proche en proche, comme celui d'un modèle (compte des fiches d'un tag, filtre --classe).
 - Tags sur la fiche (demandé par Kothor) : une fiche montre ses tags en chaînes comme la page d'un modèle (vert : posé sur la fiche, orange : donné par le modèle, bleu collé : entraîné).
