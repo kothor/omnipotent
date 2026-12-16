@@ -5,7 +5,7 @@ import re
 import sqlite3
 import uuid
 
-from omnipotent import calculs, calendriers, formes, modeles, tags
+from omnipotent import calculs, calendriers, formes, modeles, ordre_modele, tags
 from omnipotent.edition.commun import (
     ESPACE,
     INVERSE,
@@ -64,6 +64,9 @@ class Socle:
         encart_ = modeles.encart_propre(self.cx, o)  # fiche d'un type : l'encart de son modèle, s'il en a un
         if encart_ is not None:
             etat["encart"] = [[modeles.cle_entree(e), e.get("libelle", "")] for e in encart_]
+        ordre_ = ordre_modele.propre(self.cx, o)  # fiche d'un type : l'ordre des lignes de ses blocs, s'il en a un
+        if ordre_ is not None:
+            etat["ordre"] = ordre_
         regles = modeles.regles_propres(self.cx, o)  # fiche d'un type : les règles de son modèle
         if regles:
             etat["regles_liens"] = regles

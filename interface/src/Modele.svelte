@@ -11,7 +11,7 @@
   import { api } from "./api.js";
   import { CHOIX, TYPES_VALEUR, blocs, aAjouter, deposable, dansEncart, basculerEncart, deplacerEncart, attenteVide,
     appliquerAttente, noterRegle, noterEncart, noterLimite, noterMinimum, nombreEnAttente, resumeAttente,
-    corpsEnregistrement, basculerDetail, detailsOrdonnes, entreeEncart, sortieEncart, lireLimite, lireMinimum, limiteGrise } from "./modeles.js";
+    corpsEnregistrement, noterOrdre, reordonner, basculerDetail, detailsOrdonnes, entreeEncart, sortieEncart, lireLimite, lireMinimum, limiteGrise } from "./modeles.js";
   import { garder } from "./route.svelte.js";
   import { signalerEdition } from "./editions.js";
 
@@ -26,6 +26,7 @@
   let ouverts = $state({});      // {propriété: {total, fiches} | "chargement"} : fiches en défaut dépliées
   let glisse = $state(null);     // propriété qu'on fait glisser d'un bloc à l'autre
   let survol = $state(null);     // bloc survolé pendant le glisser
+  let cibleLigne = $state(null); // ligne du même bloc sur laquelle on lâcherait la ligne glissée (changer l'ordre)
   let depliees = $state({});     // {règle: true} : propriétés sans fiche montrées
   let glisseEncart = $state(-1); // ligne de l'encart qu'on fait glisser (son rang)
   let cibleEncart = $state(-1);  // rang où elle irait
@@ -53,7 +54,7 @@
   // changements pas enregistrés : notés pour l'avertissement de la mise à jour d'omnipotent
   $effect(() => { if (nAttente) return signalerEdition(`le modèle « ${m?.libelle ?? type} » a des changements pas enregistrés`); });
   const encart = $derived(vue?.encart?.lignes ?? []);
-  const groupes = $derived(vue ? blocs(vue.liens, [...ajoutees, ...encart.map((l) => l.cle)]) : null);
+  const groupes = $derived(vue ? blocs(vue.liens, [...ajoutees, ...encart.map((l) => l.cle)], vue.ordre.cles) : null);
   // début et fin sont montrés par la ligne calculée « Dates » quand elle est dans l'encart (comme sur la fiche)
   // et un lien calculé (« Lieu de naissance ») par la ligne qui le montre déjà (« Naissance » : date et lieu)
   const couvreur = (p) => (["champ:début", "champ:fin"].includes(p.lien) && dansEncart(encart, "sorte:periode") >= 0
@@ -68,6 +69,7 @@
     glisse = null; survol = null; survolEncart = false; cibleEncart = -1;
     if (peutEntrer(p)) reglerEncart(entreeEncart(encart, p, rang));
   }
+  const rangDe = (regle, p) => (p ? (groupes?.[regle] ?? []).findIndex((x) => x.lien === p.lien) : -1);
   const calculees = $derived((vue?.encart?.calculees ?? []).filter((c) => dansEncart(encart, c.cle) < 0));
   const candidates = $derived(vue && ajout !== null ? aAjouter(vue.liens, ajoutees, ajout) : []);
   const nombre = (n) => n.toLocaleString("fr");
@@ -80,6 +82,13 @@
     if (regle === "interdit" && dansEncart(encart, p.lien) >= 0) reglerEncart(encart.filter((l) => l.cle !== p.lien));
     delete ouverts[p.lien];
     message = "";
+  }
+
+  // Lâcher une ligne sur une autre du même bloc : elle prend sa place (en attente, comme le reste). Une ligne
+  // verrouillée par la famille aussi : elle ne change pas de bloc, mais elle change de place.
+  function ranger(regle, de, vers) {
+    const cles = reordonner(groupes, regle, de, vers, vue.ordre.cles);
+    if (cles) { attente = noterOrdre(attente, m.ordre, cles); message = ""; }
   }
 
   function reglerEncart(lignes) {
@@ -314,7 +323,7 @@
   </aside>
 
   <div class="blocs-modele">
-  <p class="discret aide-glisser">Glisser une ligne d'un bloc à l'autre pour changer sa règle. Pour la mettre dans l'encart : la glisser dedans, ou cocher « Encart ».</p>
+  <p class="discret aide-glisser">Glisser une ligne d'un bloc à l'autre pour changer sa règle, ou sur une ligne du même bloc pour changer l'ordre. Pour la mettre dans l'encart : la glisser dedans, ou cocher « Encart ».</p>
   {#each CHOIX as regle (regle)}
     {@const visibles = depliees[regle] ? [...groupes[regle], ...groupes.masquees[regle]] : groupes[regle]}
     <section class={"bloc-regle " + regle} class:survol={survol === regle}
@@ -330,15 +339,22 @@
       {:else if !groupes.caches[regle]}
         <p class="discret vide">Aucune. Glisser une ligne ici.</p>
       {/if}
-      {#each visibles as p (p.lien)}
+      {#each visibles as p, i (p.lien)}
         <div class="ligne-propriete" class:heritee={!!m.parent && !p.propre} class:glissee={glisse?.lien === p.lien}
              class:en-attente={p.enAttente}
              class:verrouillee={!!p.verrouillee}
              draggable={!envoi && saisie !== p.lien && dansChamp !== p.lien} role="listitem"
-             title={p.verrouillee ? `Imposé par la famille ${p.verrouillee} : verrouillé (se glisse dans l'encart, ne change pas de bloc)`
-               : p.imposee ? `Imposé par « ${nomType(p.heritee_de)} » : ne peut aller que vers un bloc plus strict` : "Glisser vers un autre bloc"}
+             title={p.verrouillee ? `Imposé par la famille ${p.verrouillee} : verrouillé (change de place dans son bloc ou va dans l'encart, mais ne change pas de bloc)`
+               : p.imposee ? `Imposé par « ${nomType(p.heritee_de)} » : ne peut aller que vers un bloc plus strict` : "Glisser vers un autre bloc, ou sur une ligne de ce bloc pour changer l'ordre"}
+             class:cible-avant={cibleLigne === p.lien && rangDe(regle, glisse) > i}
+             class:cible-apres={cibleLigne === p.lien && rangDe(regle, glisse) < i && rangDe(regle, glisse) >= 0}
              ondragstart={(e) => { glisse = p; e.dataTransfer.effectAllowed = "move"; }}
-             ondragend={() => { glisse = null; survol = null; }}>
+             ondragend={() => { glisse = null; survol = null; cibleLigne = null; }}
+             ondragover={(e) => { if (glisse && glisse.regle === regle && glisse.lien !== p.lien) { e.preventDefault(); e.stopPropagation(); cibleLigne = p.lien; } }}
+             ondragleave={() => { if (cibleLigne === p.lien) cibleLigne = null; }}
+             ondrop={(e) => { if (!glisse || glisse.regle !== regle) return;  /* autre bloc : le bloc s'en occupe */
+               e.preventDefault(); e.stopPropagation(); const de = rangDe(regle, glisse);
+               glisse = null; survol = null; cibleLigne = null; ranger(regle, de, i); }}>
           <span class="nom">{#if p.verrouillee}<span class="cadenas" title={`Imposé par la famille ${p.verrouillee} : verrouillé`}>🔒</span>{:else}<span class="poignee">⠿</span>{/if}{p.libelle}{#if p.nature === "champ"}<span class="type-valeur" title="Type de la valeur">{typeValeur(p.valeur)}</span>{:else if p.precision}&nbsp;<span class="discret">({p.precision})</span>{/if}</span>
           <span class="origine">{origine(p)}
             {#if p.enAttente}

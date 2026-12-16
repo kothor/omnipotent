@@ -1,0 +1,1 @@
+- Ordre des lignes d'un modèle (demandé par Kothor) : dans l'écran d'un modèle, on glisse une ligne sur une autre du même bloc pour changer sa place, même une ligne verrouillée 🔒 ; l'ordre est gardé par modèle et repris par ses sous-modèles.

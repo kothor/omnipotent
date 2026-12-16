@@ -597,7 +597,7 @@ def modele(cx: sqlite3.Connection, type_code: str) -> dict:
                          lambda t, tr=tr, sens=sens: usages.get((t, tr, sens), 0), totaux, limites, trop((tr, sens)),
                          minimums, peu((tr, sens))),
             })
-    from omnipotent import familles
+    from omnipotent import familles, ordre_modele
     famille_, verrou = verrouillees(cx, tid)
     for x in proprietes:  # règle imposée par la famille : verrouillée (ni ici ni dans un sous-modèle)
         k = ("#axe", x["code"]) if x["nature"] == "classement" else ("#champ", x["code"]) \
@@ -617,6 +617,7 @@ def modele(cx: sqlite3.Connection, type_code: str) -> dict:
         "regles_en_defaut": sum(1 for x in proprietes if x["defauts"]),
         "liens": proprietes,
         "encart": encart_du_modele(cx, types[tid]["code"]),
+        "ordre": ordre_modele.du_modele(cx, tid),
     }
 
 

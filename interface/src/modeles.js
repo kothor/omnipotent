@@ -35,7 +35,8 @@ export function montree(p, ajoutees = []) {
 
 // Les propriétés montrées, rangées par règle (les plus utilisées d'abord), et le nombre de cachées par règle.
 // Deux propriétés de même nom (liens venus de deux bases Notion) reçoivent ``precision`` : le nom de la base.
-export function blocs(liens, ajoutees = []) {
+export function blocs(liens, ajoutees = [], ordre = []) {
+  const rang = new Map(ordre.map((cle, i) => [cle, i]));
   const res = Object.fromEntries(CHOIX.map((c) => [c, []]));
   const caches = Object.fromEntries(CHOIX.map((c) => [c, 0]));
   const masquees = Object.fromEntries(CHOIX.map((c) => [c, []]));
@@ -51,7 +52,9 @@ export function blocs(liens, ajoutees = []) {
     for (const p of res[c]) {
       if (vus[simple(p.libelle)] > 1) p.precision = NATURE[p.nature] ?? (p.base ? `lien ${p.base}` : "lien");
     }
-    res[c].sort((a, b) => b.defauts - a.defauts || b.fiches - a.fiches || a.libelle.localeCompare(b.libelle, "fr"));
+    // l'ordre choisi en glissant d'abord (type.ordre), puis le reste dans l'ordre par défaut
+    res[c].sort((a, b) => (rang.get(a.lien) ?? Infinity) - (rang.get(b.lien) ?? Infinity) || b.defauts - a.defauts
+      || b.fiches - a.fiches || a.libelle.localeCompare(b.libelle, "fr"));
   }
   return { ...res, caches, masquees };
 }
@@ -131,6 +134,15 @@ export function deplacerEncart(lignes, de, vers) {
   return res;
 }
 
+// Glisser la ligne n° de d'un bloc à la place de la ligne n° vers du même bloc : le nouvel ordre des propriétés
+// (toutes les lignes montrées, bloc par bloc, puis les clés déjà rangées qui ne sont pas montrées).
+export function reordonner(groupes, regle, de, vers, ordre = []) {
+  const lignes = groupes[regle] ?? [];
+  if (de === vers || de < 0 || vers < 0 || de >= lignes.length || vers >= lignes.length) return null;
+  const cles = CHOIX.flatMap((c) => (c === regle ? deplacerEncart(lignes, de, vers) : groupes[c] ?? []).map((p) => p.lien));
+  return [...cles, ...ordre.filter((c) => !cles.includes(c))];
+}
+
 // Ce que l'API attend : les clés dans l'ordre, avec le libellé choisi.
 // ``details`` n'est envoyé que s'il change (sinon le serveur garde le réglage de la ligne).
 export const lignesAEnvoyer = (lignes) => lignes.map((l) => (l.details !== undefined
@@ -151,7 +163,7 @@ export function detailsOrdonnes(proprietes, choisis) {
 // ``attente`` : { regles: {propriété: règle, ou null pour reprendre celle du parent}, encart: undefined (pas
 // touché) | null (reprendre celui du parent) | [lignes] }. Le modèle reçu du serveur reste tel quel ; l'écran
 // montre ``appliquerAttente(m, attente)`` : chaque glisser ou case cochée est donc immédiat, sans appel.
-export const attenteVide = () => ({ regles: {}, encart: undefined, limites: {}, minimums: {} });
+export const attenteVide = () => ({ regles: {}, encart: undefined, limites: {}, minimums: {}, ordre: undefined });
 
 // Fiches qui seraient en défaut avec cette règle (estimation : sans compter les règles des sous-modèles).
 export function defautsEstimes(p, regle) {
@@ -193,7 +205,16 @@ export function appliquerAttente(m, attente) {
   } else if (attente.encart) {
     encart = { ...m.encart, lignes: attente.encart, propre: true, herite_de: null, enAttente: true };
   }
-  return { ...m, liens, encart };
+  const ordre = attente.ordre !== undefined ? { cles: attente.ordre, propre: true, herite_de: null, enAttente: true }
+    : m.ordre ?? { cles: [], propre: false, herite_de: null };
+  return { ...m, liens, encart, ordre };
+}
+
+// L'ordre des lignes des blocs changé en glissant : en attente (rien si c'est l'ordre déjà enregistré).
+export function noterOrdre(attente, ordreEnregistre, cles) {
+  const avant = ordreEnregistre?.cles ?? [];
+  const pareil = ordreEnregistre?.propre && cles.length === avant.length && cles.every((c, i) => c === avant[i]);
+  return { ...attente, ordre: pareil ? undefined : cles };
 }
 
 // Noter une règle : revenir à ce qui est enregistré retire le changement (rien à enregistrer).
@@ -234,7 +255,7 @@ export function noterEncart(attente, encartEnregistre, lignes) {
 
 const bornesEnAttente = (attente) => new Set([...Object.keys(attente.limites ?? {}), ...Object.keys(attente.minimums ?? {})]).size;
 export const nombreEnAttente = (attente) => Object.keys(attente.regles).length + bornesEnAttente(attente)
-  + (attente.encart !== undefined ? 1 : 0);
+  + (attente.encart !== undefined ? 1 : 0) + (attente.ordre !== undefined ? 1 : 0);
 
 // Ce qui attend « Enregistrer », en clair (barre du bas) : « 2 règles, l'encart ».
 export function resumeAttente(attente) {
@@ -244,6 +265,7 @@ export function resumeAttente(attente) {
   const b = bornesEnAttente(attente);
   if (b) r.push(`${b} borne${b > 1 ? "s" : ""} (au moins / au plus)`);
   if (attente.encart !== undefined) r.push("l'encart");
+  if (attente.ordre !== undefined) r.push("l'ordre des lignes");
   return r;
 }
 
@@ -253,5 +275,6 @@ export function corpsEnregistrement(attente) {
   if (Object.keys(attente.limites ?? {}).length) corps.limites = attente.limites;
   if (Object.keys(attente.minimums ?? {}).length) corps.minimums = attente.minimums;
   if (attente.encart !== undefined) corps.encart = attente.encart === null ? null : lignesAEnvoyer(attente.encart);
+  if (attente.ordre !== undefined) corps.ordre = attente.ordre;
   return corps;
 }
