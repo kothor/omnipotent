@@ -188,6 +188,7 @@ def appli(depots):
     lanceur = Lanceur()
     m = maj(depots, lanceur)
     essais = SimpleNamespace(etat={"statut": "aucun"}, fermer=lambda: True)
+    essais.etat_courant = lambda: dict(essais.etat)
     client = TestClient(creer_app(t / "pc.db", t / "donnees", mise_a_jour=m, essais=essais))
     return SimpleNamespace(client=client, lanceur=lanceur, essais=essais, maj=m)
 

@@ -7,6 +7,11 @@
   import Tableau from "./Tableau.svelte";
   import Nouveau from "./Nouveau.svelte";
   import Modele from "./Modele.svelte";
+  import ChoixObjet from "./ChoixObjet.svelte";
+  import BarreTags from "./BarreTags.svelte";
+  import BarreValeurs from "./BarreValeurs.svelte";
+  import Tag from "./Tag.svelte";
+  import Valeur from "./Valeur.svelte";
   import { enfantsParParent, racines, cheminModele, modeDe, adresseModele, codeModele, basculerMode, rangeable } from "./types.js";
   import Essais from "./Essais.svelte";
   import Consigne from "./Consigne.svelte";
@@ -22,6 +27,11 @@
 
   let etat = $state(null);
   let types = $state([]);
+  // nombres montrés dans la liste déroulante Fiches / Modèles / Tags / Valeurs
+  let comptes = $state({});
+  $effect(() => { version;
+    api.tags().then((t) => (comptes.tags = t.filter((x) => !x.axe).length)).catch(() => {});
+    api.valeurs().then((v) => (comptes.valeurs = v.length)).catch(() => {}); });
   let ouverts = $state({});
   let synchro = $state({ message: "", erreur: "" });
   let resultats = $state([]);
@@ -338,12 +348,10 @@
   <aside>
     <div class="tete-barre" bind:this={teteBarre}>
     <a class="logo" href="#/"><img src="/logo.svg" alt="" />omnipotent</a>
-    <!-- mode de la barre (un seul bouton qui bascule, Kothor 16/12) : « Fiches », clair, par défaut (un clic sur un
-         modèle ouvre ses fiches) ; « Modèles », sombre (un clic ouvre son réglage) -->
-    <button class="mode-barre" class:modeles={modeModeles} aria-pressed={modeModeles}
-            onclick={() => changerMode(modeModeles ? "fiches" : "modeles")}
-            title={modeModeles ? "Mode Modèles : un clic sur un modèle ouvre son réglage ; « + » crée un sous-modèle ; glisser un modèle sur un autre l'y range. Cliquer pour revenir aux fiches."
-              : "Mode Fiches : un clic sur un modèle ouvre la liste de ses fiches. Cliquer pour régler les modèles."}>{modeModeles ? "Modèles" : "Fiches"}</button>
+    <!-- type d'objet sur lequel on travaille (liste déroulante, Kothor 16/12) : Fiches, clair, par défaut (un clic
+         sur un modèle ouvre ses fiches) ; Modèles (un clic ouvre son réglage), Tags, Valeurs : sombres -->
+    <ChoixObjet {mode} comptes={{ modeles: types.length, tags: comptes.tags, valeurs: comptes.valeurs }}
+                onchoisir={changerMode} />
     <div class="au-hasard">
       <button class="tirer" onclick={pageAleatoire}
               title="Ouvrir une fiche tirée au hasard (hors corbeille, brouillons et éléments spéciaux)">Page aléatoire</button>
@@ -351,10 +359,12 @@
               title="Choisir les modèles dont les fiches peuvent sortir">{choixHasard ? "▴" : "▾"}</button>
     </div>
     <!-- tout déplier / tout replier les modèles de la barre (comme « Tout cocher » / « Tout décocher ») -->
+    {#if mode !== "tags" && mode !== "valeurs"}
     <p class="plis">
       {#if plis.some((c) => !ouverts[c])}<button class="lien" onclick={() => plier(true)}>Tout déplier</button>{/if}
       {#if plis.some((c) => ouverts[c])}<button class="lien" onclick={() => plier(false)}>Tout replier</button>{/if}
     </p>
+    {/if}
     {#if choixHasard}
       <div class="choix-hasard">
         <p class="discret">Fiches tirées parmi :</p>
@@ -370,6 +380,9 @@
     {/if}
     </div>
     <nav>
+      {#if mode === "tags"}<BarreTags actif={route.page === "tag" ? route.param : null} />
+      {:else if mode === "valeurs"}<BarreValeurs actif={route.page === "valeur" ? route.param : null} />
+      {:else}
       <!-- un modèle et, dépliés, ses sous-modèles (à toute profondeur). Fiche ouverte : son modèle est surligné
            (« modele-fiche »), ses ascendants marqués (« chemin-fiche »). -->
       {#snippet ligneType(t, profondeur = 0)}
@@ -457,6 +470,7 @@
           <a href="#/corbeille" class:actif={route.page === "corbeille"}>🗑 Corbeille</a>
           <span class="discret">{corbeille.length}</span>
         </div>
+      {/if}
       {/if}
     </nav>
   </aside>
@@ -571,6 +585,16 @@
               glisser un modèle sur un autre l'y range. « Fiches », en haut à gauche, revient aux listes.</p>
           {/if}
         </section>
+      {:else if route.page === "tag" || route.page === "tags"}
+        {#if route.param}{#key `${version}|${route.param}`}<Tag id={route.param} />{/key}
+        {:else}<section class="detail-objet"><h1>Tags</h1><p class="discret">Les tags sont les termes de classement
+          (sauf les univers), rangés sous leur axe. Choisir un tag à gauche pour voir ses fiches, ses règles avec
+          d'autres tags et les modèles qui le posent.</p></section>{/if}
+      {:else if route.page === "valeur" || route.page === "valeurs"}
+        {#if route.param}{#key `${version}|${route.param}`}<Valeur code={route.param} />{/key}
+        {:else}<section class="detail-objet"><h1>Valeurs</h1><p class="discret">Les valeurs sont les champs des
+          modèles (date, nombre, texte, oui / non). Choisir une valeur à gauche pour voir son type et les modèles
+          qui l'utilisent.</p></section>{/if}
       {:else if route.page === "nouveau"}
         <Nouveau type={route.param} {types} />
       {:else if route.page === "tableau" && route.param}

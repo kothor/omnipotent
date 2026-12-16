@@ -3,7 +3,7 @@
 import json
 import uuid
 
-from omnipotent import familles, modeles
+from omnipotent import familles, modeles, ordre_modele
 from omnipotent.edition.commun import (
     INCHANGE,
     ErreurEdition,
@@ -179,16 +179,33 @@ class EcrireModeles:
             return tid
         return self._transaction(faire)
 
+    def regler_ordre(self, type_code: str, cles: list[str] | None) -> str:
+        """L'ordre des propriétés du modèle dans ses blocs (clés, voir ``ordre_modele``). None : le modèle
+        reprend l'ordre de son parent. Une ligne d'historique sur la fiche du modèle."""
+        def faire() -> str:
+            try:
+                tid = modeles._type_id(self.cx, type_code)
+                valeur = ordre_modele.texte(cles)
+            except (modeles.ErreurModele, ordre_modele.ErreurOrdre) as e:
+                raise ErreurEdition(str(e)) from None
+            avant = self._etat(tid)
+            self.cx.execute("UPDATE type SET ordre=? WHERE objet_id=?", (valeur, tid))
+            apres = self._etat(tid)
+            if apres != avant:
+                self._historiser(tid, "modification", avant, apres)
+            return tid
+        return self._transaction(faire)
+
     def enregistrer_modele(self, type_code: str, regles: dict[str, str | None] | None = None,
                            encart: list | None | object = INCHANGE, limites: dict[str, int | None] | None = None,
-                           minimums: dict[str, int | None] | None = None) -> str:
+                           minimums: dict[str, int | None] | None = None, ordre: list | None | object = INCHANGE) -> str:
         """Tout ce qu'un « Enregistrer » de l'écran des modèles envoie, appliqué d'un bloc : les règles d'abord
         (une propriété qu'on autorise peut alors entrer dans l'encart), puis les bornes « au plus » / « au moins »
         (voir ``limiter``), puis l'encart (None : reprendre celui du
         parent ; ``INCHANGE`` : ne pas y toucher). Si une partie échoue, rien n'est gardé. Une seule ligne
         d'historique sur la fiche du modèle."""
         def faire() -> str:
-            if not regles and not limites and not minimums and encart is INCHANGE:
+            if not regles and not limites and not minimums and encart is INCHANGE and ordre is INCHANGE:
                 raise ErreurEdition("rien à enregistrer")
             self._regroupees = {}
             try:
@@ -199,6 +216,8 @@ class EcrireModeles:
                     tid = self.limiter(type_code, limites or {}, minimums or {})
                 if encart is not INCHANGE:
                     tid = self.regler_encart(type_code, encart)
+                if ordre is not INCHANGE:
+                    tid = self.regler_ordre(type_code, ordre)
             finally:
                 self._regroupees = None
             return tid
@@ -211,6 +230,8 @@ class EcrireModeles:
             if regle is not None:
                 self.cx.execute("INSERT INTO regle_propriete (type_id, nature, code, regle) VALUES (?,?,?,?)",
                                 (tid, tr[1:], sens, regle))
+            if tr == "#champ" and regle in ("obligatoire", "facultatif"):
+                self._declarer_valeur(tid, sens)  # valeur partagée reçue par ce modèle : ses fiches peuvent la saisir
             return
         self.cx.execute("DELETE FROM regle_lien WHERE type_id=? AND type_relation_id=? AND sens=?", (tid, tr, sens))
         if regle is not None:

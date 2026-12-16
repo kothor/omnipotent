@@ -312,6 +312,9 @@ class FauxEssais:
     def lister(self):
         return {"prs": [{"numero": 3, "titre": "x"}], "complet": True, "remarque": ""}
 
+    def etat_courant(self):
+        return dict(self.etat)
+
     def copier_en_avance(self, copier=None):
         pass
 

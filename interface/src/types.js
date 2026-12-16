@@ -35,7 +35,8 @@ export function cheminModele(types, code) {
 // Barre de gauche : deux modes (Kothor, 15/12), au lieu d'un écran « Modèles » à part. En mode « Fiches », un
 // clic sur un modèle ouvre la liste de ses fiches (#/type/…) ; en mode « Modèles », il ouvre son réglage
 // (#/modele/…). Le mode suit l'adresse : ouvrir une fiche ou une liste revient en mode « Fiches ».
-export const modeDe = (page) => (page === "modele" || page === "modeles" ? "modeles" : "fiches");
+export const modeDe = (page) => (page === "modele" || page === "modeles" ? "modeles"
+  : page === "tag" || page === "tags" ? "tags" : page === "valeur" || page === "valeurs" ? "valeurs" : "fiches");
 
 export const adresseModele = (code, mode) => (mode === "modeles" ? "#/modele/" : "#/type/") + encodeURIComponent(code);
 
@@ -50,6 +51,7 @@ export function codeModele(types, nomOuCode) {
 // inversement ; depuis une fiche, son modèle. Renvoie [page, param] pour aller(), ou null (déjà dans ce mode).
 export function basculerMode(route, modeleFiche, vers) {
   if (vers === modeDe(route.page)) return null;
+  if (vers === "tags" || vers === "valeurs") return [vers, ""];  // la barre montre les tags ou les valeurs
   if (vers === "modeles") {
     const code = route.page === "type" && route.param ? route.param : modeleFiche;
     return code ? ["modele", code] : ["modeles", ""];

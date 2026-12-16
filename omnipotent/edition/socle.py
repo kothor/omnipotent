@@ -5,7 +5,7 @@ import re
 import sqlite3
 import uuid
 
-from omnipotent import calculs, calendriers, formes, modeles, tags
+from omnipotent import calculs, calendriers, formes, modeles, ordre_modele, tags
 from omnipotent.edition.commun import (
     ESPACE,
     INVERSE,
@@ -65,6 +65,9 @@ class Socle:
         encart_ = modeles.encart_propre(self.cx, o)  # fiche d'un type : l'encart de son modèle, s'il en a un
         if encart_ is not None:
             etat["encart"] = [[modeles.cle_entree(e), e.get("libelle", "")] for e in encart_]
+        ordre_ = ordre_modele.propre(self.cx, o)  # fiche d'un type : l'ordre des lignes de ses blocs, s'il en a un
+        if ordre_ is not None:
+            etat["ordre"] = ordre_
         regles = modeles.regles_propres(self.cx, o)  # fiche d'un type : les règles de son modèle
         if regles:
             etat["regles_liens"] = regles
@@ -186,6 +189,17 @@ class Socle:
                             f"OR libelle = ? COLLATE NOCASE)", (*chaine, code, code)).fetchone()
         if r:
             return r
+        # une valeur partagée (valeur_def) que le modèle ne déclare pas encore : il la reçoit (sur sa branche),
+        # sauf si son modèle l'interdit (vérifié ensuite, comme pour tout champ)
+        d = self.cx.execute("SELECT code FROM valeur_def WHERE code = ? COLLATE NOCASE OR libelle = ? COLLATE NOCASE "
+                            "ORDER BY code = ? COLLATE NOCASE DESC", (code, code, code)).fetchone()
+        if d:
+            try:
+                modeles.verifier_propriete(self.cx, o, modeles.CHAMP + d[0])
+            except modeles.ErreurModele as e:
+                raise ErreurEdition(str(e)) from None
+            cid = self._declarer_valeur(branche(self.cx, type_id), d[0])
+            return self.cx.execute("SELECT * FROM champ WHERE id=?", (cid,)).fetchone()
         if not creer:
             raise ErreurEdition(f"le type « {type_de(self.cx, o)} » n'a pas de champ « {code} » "
                                 f"(liste : « champs {type_de(self.cx, o)} » ; pour le créer : --creer-champ)")

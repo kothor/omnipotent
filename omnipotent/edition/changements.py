@@ -155,6 +155,9 @@ def resumer_changement(cx: sqlite3.Connection, action: str, avant: str | dict | 
     if a.get("encart") != b.get("encart"):
         res.append("encart : " + (", ".join(lib or cle for cle, lib in b["encart"]) or "vide")
                    if "encart" in b else "encart : celui du modèle parent")
+    if a.get("ordre") != b.get("ordre"):
+        res.append("ordre des propriétés : " + (", ".join(modeles.libelle_lien(cx, c) for c in b["ordre"]) or "par défaut")
+                   if "ordre" in b else "ordre des propriétés : celui du modèle parent")
     if a.get("regroupe") != b.get("regroupe"):
         res.append("ne fait que regrouper ses sous-modèles" if b.get("regroupe") else "ne fait plus que regrouper")
     tags_a, tags_b = a.get("tags", {}), b.get("tags", {})

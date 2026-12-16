@@ -82,6 +82,7 @@ class EnregistrementModele(BaseModel):
     encart: list[str | dict[str, Any]] | None = None
     limites: dict[str, int | None] = {}   # « au plus N » (None : plus de limite propre)
     minimums: dict[str, int | None] = {}  # « au moins N » (0 facultative, 1 obligatoire…)
+    ordre: list[str] | None = None  # ordre des lignes dans les blocs (clés) ; absent : inchangé ; null : celui du parent
 
 
 class Calcul(BaseModel):
@@ -475,7 +476,7 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
                    "synchro": donnees is not None, "travail": t, "quitter": arreter is not None,
                    "sauvegarde_auto": sauvegarde_auto, "version": version, "arret": app.state.arret, "essai": essai}
         if essais is not None:
-            reponse["essais"] = dict(essais.etat)
+            reponse["essais"] = essais.etat_courant()
         if mise_a_jour is not None:
             reponse["mise_a_jour"] = {**mise_a_jour.etat, "risques": mise_a_jour.risques(essais)}
         if donnees is not None and not t["en_cours"]:
@@ -511,6 +512,32 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
     @app.get("/api/termes")
     def chercher_termes(q: str, axe: str | None = None, limite: int = 20):
         return ed.chercher_termes(cx(), q, axe or None, limite)
+
+    @app.get("/api/tags")
+    def tags_():
+        from omnipotent.edition import objets
+        return objets.lister_tags(cx())
+
+    @app.get("/api/tag")
+    def tag_(id: str):
+        from omnipotent.edition import objets
+        try:
+            return objets.tag(cx(), id)
+        except ValueError as e:
+            raise HTTPException(404, str(e)) from None
+
+    @app.get("/api/valeurs")
+    def valeurs_():
+        from omnipotent.edition import objets
+        return objets.lister_valeurs(cx())
+
+    @app.get("/api/valeur")
+    def valeur_(code: str):
+        from omnipotent.edition import objets
+        try:
+            return objets.valeur(cx(), code)
+        except ValueError as e:
+            raise HTTPException(404, str(e)) from None
 
     @app.get("/api/axes/{code}/termes")
     def termes(code: str):
@@ -602,7 +629,8 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
     @app.post("/api/modeles/{code}/enregistrer")
     def enregistrer_modele(code: str, d: EnregistrementModele):
         encart = d.encart if "encart" in d.model_fields_set else ed.INCHANGE
-        ecrire(lambda e: e.enregistrer_modele(code, d.regles, encart, d.limites, d.minimums))
+        ordre = d.ordre if "ordre" in d.model_fields_set else ed.INCHANGE
+        ecrire(lambda e: e.enregistrer_modele(code, d.regles, encart, d.limites, d.minimums, ordre))
         return modele(code)
 
     @app.post("/api/modeles")
