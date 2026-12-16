@@ -113,9 +113,6 @@ def test_preparation_trop_longue_notee_dans_le_journal(depots, tmp_path, monkeyp
         raise es.ErreurEssai("trop lent")
     monkeypatch.setattr(es, "verifier_pr", verifier_lent)
     essais = es.Essais(depots, base, "http://127.0.0.1:8765/", port=port_libre(), api=faux_github)
-    # rien à arrêter ici : sans cela, l'étape « Arrêt d'un essai précédent » dépasse parfois à elle seule les
-    # 0,3 s de l'alerte sous Windows (CI), et l'alerte nomme cette étape au lieu de la vérification bloquée
-    monkeypatch.setattr(essais, "fermer", lambda garder_etat=False: None)
     essais.lancer(7)
     time.sleep(1.0)
     lent.set()

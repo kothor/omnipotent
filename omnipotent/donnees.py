@@ -22,7 +22,7 @@ from pathlib import Path
 
 from omnipotent.base import ouvrir
 
-CATALOGUES = ["type", "valeur_def", "champ", "axe", "terme", "synonyme", "axe_type", "type_relation", "type_relation_admis",
+CATALOGUES = ["type", "champ", "axe", "terme", "synonyme", "axe_type", "type_relation", "type_relation_admis",
               "regle_lien", "regle_propriete", "limite_propriete", "tag_modele", "tag_regle"]
 
 # tables rattachées à un objet : (table, colonne qui désigne l'objet propriétaire)
