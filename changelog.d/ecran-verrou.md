@@ -1,1 +1,0 @@
-- Cadenas et type des valeurs dans l'écran du modèle (demandé par Kothor) : une règle imposée par la famille porte un 🔒 et « famille Événement » ; elle ne se glisse plus et ses bornes ne se changent pas. Chaque valeur (champ) montre son type (date, nombre, texte, oui / non). Nouvelle option `modele M --renommer-champ début=Début` pour changer le nom affiché d'un champ.
