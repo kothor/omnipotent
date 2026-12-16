@@ -5,10 +5,11 @@ les règle par la CLI (``terme … --avec``, ``modele … --tag``, ``valeur …`
 
 import sqlite3
 
-from omnipotent import modeles, tags
+from omnipotent import listes, modeles, tags
 from omnipotent.tags import AXE_UNIVERS, sql_a_le_tag
 
-TYPES_VALEUR = {"texte": "texte", "nombre": "nombre", "date": "date", "booléen": "oui / non"}
+TYPES_VALEUR = {"texte": "texte", "nombre": "nombre", "date": "date", "booléen": "oui / non",
+                listes.NATURE: "liste de tags"}
 
 
 def lister_tags(cx: sqlite3.Connection) -> list[dict]:
@@ -88,7 +89,7 @@ def tag(cx: sqlite3.Connection, tid: str) -> dict:
                 for t, regle in cx.execute("SELECT type_id, regle FROM tag_modele WHERE terme_id = ?", (tid,))
                 if t in types]
     return {"id": tid, "libelle": r[0], "chemin": chemin, "definition": r[4], "fiches": fiches,
-            "sous_tags": _sous_tags(cx, tid), "imposes": imposes,
+            "sous_tags": _sous_tags(cx, tid), "imposes": imposes, "listes": listes.listes_du_tag(cx, tid),
             "regles": sorted(regles, key=lambda x: x["libelle"].casefold()),
             "modeles": sorted(modeles_, key=lambda x: x["libelle"].casefold())}
 
@@ -147,5 +148,32 @@ def valeur(cx: sqlite3.Connection, code: str) -> dict:
         modeles_.append({"type": type_code, "libelle_champ": libelle_champ, "regle": p and p["regle"],
                          "verrouillee": p and p.get("verrouillee"), "maximum": p and p.get("maximum"),
                          "fiches_qui_ont": p["fiches"] if p else 0, "fiches": m["fiches"]})
-    return {"code": code, "libelle": libelle, "nature": nature,
-            "type": TYPES_VALEUR.get(nature, nature), "fiches": fiches, "modeles": modeles_}
+    res = {"code": code, "libelle": libelle, "nature": nature,
+           "type": TYPES_VALEUR.get(nature, nature), "fiches": fiches, "modeles": modeles_}
+    if nature == listes.NATURE:
+        res["liste"] = _liste(cx, code)
+        res["fiches"] = res["liste"]["fiches"]
+    return res
+
+
+def _liste(cx: sqlite3.Connection, code: str) -> dict:
+    """Une liste de tags : ses choix (avec leur chemin), au moins / au plus par fiche, la présence des autres tags
+    déduite des choix, et les exclusions entre tags (pour griser ceux qu'on ne peut pas y ajouter)."""
+    vid, au_moins, au_plus = cx.execute("SELECT id, au_moins, au_plus FROM valeur_def WHERE code = ?",
+                                        (code,)).fetchone()
+    regles = tags.regles_entre(cx)
+    choix = listes.tags_de(cx, vid)
+    lignes = []
+    for t in choix:
+        libelle, sous = cx.execute("SELECT t.libelle, coalesce(p.libelle, a.libelle) FROM terme t JOIN axe a ON "
+                                   "a.id = t.axe_id LEFT JOIN terme p ON p.id = t.parent_id WHERE t.id = ?",
+                                   (t,)).fetchone()
+        lignes.append({"id": t, "libelle": libelle, "sous": sous})
+    fiches = 0
+    if choix:
+        fiches = cx.execute(f"SELECT count(DISTINCT c.objet_id) FROM classement c JOIN objet o ON o.id = c.objet_id "
+                            f"WHERE o.supprime_le IS NULL AND c.terme_id IN ({','.join('?' * len(choix))})",
+                            choix).fetchone()[0]
+    return {"tags": lignes, "au_moins": au_moins or 0, "au_plus": au_plus, "fiches": fiches,
+            "presence": listes.presence_deduite(cx, choix, au_moins, regles),
+            "exclusions": listes.exclusions(cx, regles)}

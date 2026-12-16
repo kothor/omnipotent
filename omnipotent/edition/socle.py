@@ -224,6 +224,8 @@ class Socle:
 
     def _poser_valeur(self, o: str, code: str, valeur: str, creer: bool) -> None:
         champ = self._champ(o, code, creer, valeur)
+        if champ["nature"] == "tags":  # une liste de tags : on y choisit des tags, pas un texte
+            raise ErreurEdition(f"« {champ['libelle']} » est une liste de tags : on y choisit des tags, pas un texte")
         modeles.verifier_propriete(self.cx, o, modeles.CHAMP + champ["code"])
         self.cx.execute("DELETE FROM valeur WHERE objet_id=? AND champ_id=? AND debut_giga IS NULL "
                         "AND fin_giga IS NULL AND selon_id IS NULL", (o, champ["id"]))

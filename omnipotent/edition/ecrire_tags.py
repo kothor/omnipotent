@@ -1,6 +1,6 @@
 """Écritures sur les tags : tags d'un modèle (obligatoire, interdit, facultatif) et règles entre tags."""
 
-from omnipotent import modeles, tags
+from omnipotent import listes, modeles, tags
 from omnipotent.edition.commun import ErreurEdition
 
 DURETE = {"facultatif": 0, "obligatoire": 1, "interdit": 1}
@@ -145,6 +145,9 @@ class EcrireTags:
                             r == "obligatoire" and d.get(b) == "interdit":
                         raise ErreurEdition(f"« {tags.nom(self.cx, a)} » ne peut pas à la fois exiger et exclure "
                                             f"« {tags.nom(self.cx, b)} »")
+            ecarts = listes.ecarts_listes(self.cx, regles_)  # jamais deux tags incompatibles dans une liste
+            if ecarts:
+                raise ErreurEdition(f"pas possible : {ecarts[0]}")
             self._verifier_modeles("cette règle")
             return terme
         return self._transaction(faire)

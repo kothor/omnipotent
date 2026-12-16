@@ -566,3 +566,10 @@ ul.recentes .discret { display: block; font-size: .82em; }
 .ligne-objet .retirer-regle:hover { color: var(--accent); }
 .ajout-tag { max-width: 520px; margin: 4px 0 16px; }
 .suggestions button:disabled { color: var(--discret); cursor: not-allowed; background: none; }
+/* liste de tags : choix, bornes par fiche, création depuis la barre des valeurs */
+.choix-liste { max-width: 760px; }
+.choix-liste .vide { margin: 4px 6px; }
+.bornes-liste { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+.bornes-liste input { width: 4.5em; margin-left: 4px; }
+aside .nouvelle-valeur { display: block; margin: 2px 0 8px 22px; }
+aside input.nouvelle-valeur { width: calc(100% - 30px); }
