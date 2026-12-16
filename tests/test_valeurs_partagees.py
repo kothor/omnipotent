@@ -79,7 +79,7 @@ def test_rangees_dans_les_catalogues_et_relues(cx, tmp_path):
     donnees.ecrire(cx, dossier)
     lignes = [json.loads(x) for x in (dossier / "catalogues" / "valeur_def.jsonl").read_text().splitlines()]
     assert {"code": "Population", "id": "vd:Population", "libelle": "Population", "nature": "nombre",
-            "unite": None} in lignes
+            "unite": None, "au_moins": None, "au_plus": None} in lignes
     relue = donnees.lire(dossier)
     assert relue.execute("SELECT nature FROM valeur_def WHERE code='Population'").fetchone()[0] == "nombre"
     # données d'avant (sans valeur_def.jsonl) : les valeurs sont reprises des champs
