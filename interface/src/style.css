@@ -71,6 +71,18 @@ aside .tete-barre { position: sticky; top: -12px; z-index: 2; margin: -12px -12p
   background: var(--panneau); }
 aside .tete-barre .logo { margin-bottom: 8px; }
 aside .au-hasard { display: flex; gap: 4px; }
+/* mode de la barre (Kothor, 15/12) : « Fiches » (un modèle ouvre ses fiches) ou « Modèles » (son réglage) */
+aside .mode-barre { display: flex; margin: 8px 0 0; border: 1px solid var(--bord); border-radius: 6px; overflow: hidden; }
+aside .mode-barre button { flex: 1; border: none; border-radius: 0; background: var(--fond); color: var(--discret); padding: 4px 0; }
+aside .mode-barre button.actif { background: var(--accent); color: var(--sur-accent); font-weight: 600; }
+/* mode « Modèles » : « + » au survol (sous-modèle), glisser un modèle sur un autre pour l'y ranger */
+aside .type button.plus { border: none; background: none; color: var(--accent); padding: 0 4px; visibility: hidden; }
+aside .type:hover button.plus { visibility: visible; }
+aside .type[draggable="true"] { cursor: grab; }
+aside .type.survol { outline: 2px dashed var(--accent); background: var(--accent-clair); border-radius: 4px; }
+aside .racine-modeles button.lien { padding: 0; }
+aside input.nouveau-modele { flex: 1; min-width: 0; }
+aside .avis-modeles { margin: 0 0 6px; font-size: 0.85em; }
 aside .plis { margin: 4px 0 0; font-size: 0.85em; min-height: 1.4em; }
 aside .au-hasard .tirer { flex: 1; text-align: left; }
 aside .au-hasard .choisir.actif { border-color: var(--accent); color: var(--accent); }
@@ -304,20 +316,6 @@ table.modele .nature { display: inline-block; min-width: 6.5em; font-size: 0.75e
 table.modele .nature.classement { background: var(--nature-classement-fond); color: var(--nature-classement-texte); }
 table.modele .nature.champ { background: var(--nature-champ-fond); color: var(--nature-champ-texte); }
 ul.arbre-modeles { list-style: none; padding: 0; line-height: 1.7; }
-/* écran des modèles : arbre à gauche, modèle choisi à droite */
-.ecran-modeles { display: flex; gap: 24px; align-items: flex-start; }
-.ecran-modeles nav.arbre-modeles { flex: 0 0 300px; position: sticky; top: 0; max-height: calc(100vh - 80px); overflow-y: auto; }
-.ecran-modeles nav.arbre-modeles ul { list-style: none; padding: 0; margin: 8px 0; }
-.ecran-modeles li.noeud { display: flex; align-items: center; gap: 4px; padding: 2px 4px; border-radius: 4px; cursor: grab; }
-.ecran-modeles li.noeud:hover { background: var(--panneau); }
-.ecran-modeles li.noeud.choisi { background: var(--accent-clair); font-weight: 600; }
-.ecran-modeles li.noeud.survol, .ecran-modeles .racine.survol { outline: 2px dashed var(--accent); background: var(--accent-clair); }
-.ecran-modeles .pli { width: 18px; border: none; background: none; padding: 0; cursor: pointer; color: var(--discret); }
-.ecran-modeles button.plus { margin-left: auto; visibility: hidden; border: none; background: none; color: var(--accent); font-size: 1.1em; cursor: pointer; padding: 0 6px; }
-.ecran-modeles li.noeud:hover button.plus { visibility: visible; }
-.ecran-modeles .racine { padding: 6px; border-radius: 4px; color: var(--discret); }
-.ecran-modeles input.nouveau-modele { width: 100%; }
-.ecran-modeles section.detail-modele { flex: 1; min-width: 0; }
 .detail-modele .titre-modele { margin: 0 0 4px; font-size: 1.6em; }
 .detail-modele .chemin { margin: 0; }
 .bloc-regle { margin: 14px 0; padding: 8px 14px 10px; border: 1px solid var(--bord); border-left: 4px solid var(--bord);

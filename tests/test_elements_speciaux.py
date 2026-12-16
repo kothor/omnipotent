@@ -77,10 +77,10 @@ def test_racines_separees_et_dans_le_meme_ordre():
 
 def test_barre_de_gauche_et_modeles_utilisent_le_meme_rangement():
     app = (SRC / "App.svelte").read_text(encoding="utf-8")
-    modeles = (SRC / "Modeles.svelte").read_text(encoding="utf-8")
-    for page in (app, modeles):
-        assert 'from "./types.js"' in page and "racines(types)" in page and "Éléments spéciaux" in page
+    # plus d'écran « Modèles » à part : la barre de gauche, en mode « Modèles », en tient lieu (Kothor, 15/12)
+    assert not (SRC / "Modeles.svelte").exists()
+    assert 'from "./types.js"' in app and "racines(types)" in app and "Éléments spéciaux" in app
     # à gauche : les univers ouvrent les éléments spéciaux, avant Calendrier, Ligne temporelle, Source
     assert app.index("Éléments spéciaux") < app.index('ouverts["*univers"]') < app.index("arbre.speciaux as t")
-    assert "arbre.ordinaires as t" in app and "lignes.speciaux as t" in modeles
+    assert "arbre.ordinaires as t" in app
     assert 'code !== "Type"' not in app  # plus rien de codé en dur : « types_caches »

@@ -31,3 +31,39 @@ export function cheminModele(types, code) {
   for (let t = parCode.get(code); t && !chemin.includes(t.code); t = parCode.get(t.parent)) chemin.unshift(t.code);
   return chemin;
 }
+
+// Barre de gauche : deux modes (Kothor, 15/12), au lieu d'un écran « Modèles » à part. En mode « Fiches », un
+// clic sur un modèle ouvre la liste de ses fiches (#/type/…) ; en mode « Modèles », il ouvre son réglage
+// (#/modele/…). Le mode suit l'adresse : ouvrir une fiche ou une liste revient en mode « Fiches ».
+export const modeDe = (page) => (page === "modele" || page === "modeles" ? "modeles" : "fiches");
+
+export const adresseModele = (code, mode) => (mode === "modeles" ? "#/modele/" : "#/type/") + encodeURIComponent(code);
+
+// Le code d'un modèle donné par l'adresse, qui peut porter le nom affiché (« #/modele/Histoire » : « Événement »).
+export function codeModele(types, nomOuCode) {
+  if (!nomOuCode) return null;
+  if (types.some((t) => t.code === nomOuCode)) return nomOuCode;
+  return types.find((t) => t.libelle === nomOuCode)?.code ?? nomOuCode;
+}
+
+// Passer d'un mode à l'autre en restant sur le même modèle : la liste des Personnages → le modèle Personnage, et
+// inversement ; depuis une fiche, son modèle. Renvoie [page, param] pour aller(), ou null (déjà dans ce mode).
+export function basculerMode(route, modeleFiche, vers) {
+  if (vers === modeDe(route.page)) return null;
+  if (vers === "modeles") {
+    const code = route.page === "type" && route.param ? route.param : modeleFiche;
+    return code ? ["modele", code] : ["modeles", ""];
+  }
+  return route.page === "modele" && route.param ? ["type", route.param] : ["", ""];
+}
+
+// Peut-on ranger le modèle `code` sous `cible` ("" : en faire un modèle racine) ? Pas sous lui-même, ni sous un de
+// ses sous-modèles, ni là où il est déjà.
+export function rangeable(types, code, cible) {
+  if (!code || code === cible) return false;
+  const parCode = new Map(types.map((t) => [t.code, t]));
+  if (!parCode.has(code)) return false;
+  const vu = new Set();
+  for (let c = cible; c && !vu.has(c); c = parCode.get(c)?.parent) { if (c === code) return false; vu.add(c); }
+  return (parCode.get(code).parent ?? "") !== (cible ?? "");
+}
