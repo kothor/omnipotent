@@ -1,6 +1,7 @@
 # Journal des changements
 
 ## v0.0.2 (en cours)
+- Aperçu latéral (demandé par Kothor) : dans les pages d'un modèle, d'un tag ou d'une valeur, un lien ouvre sa cible à droite, en lecture ; la page se rétrécit (rien par-dessus) ; un lien dans l'aperçu y navigue (« ← Retour ») ; × ou quitter la page le ferme.
 - Couleurs des tags et page Tag en lecture (demandé par Kothor) : sur les pages Modèle et Tag, un tag hérité d'un modèle parent est en orange, un tag entraîné par un autre tag en bleu ; la page d'un tag montre aussi, en simple texte, les tags qui l'entraînent et les modèles qui l'ont obligatoire.
 - Entraînements de tags en chaîne (demandé par Kothor) : un tag et ceux qu'il entraîne de proche en proche se touchent (sans arrondi à la jonction) ; le premier est vert et se retire, les suivants bleus.
 - Tag entraîné aussi posé ici (demandé par Kothor) : un point sur un tag entraîné le pose aussi sur le modèle (ou l'entraîne aussi directement) ; il reste si on retire le tag qui l'entraînait. Un tag ajouté montre, avant d'enregistrer, les tags qu'il entraînera. Les chaînes de tags ont le même dessin sur les pages Modèle et Tag.
