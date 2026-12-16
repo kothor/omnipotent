@@ -1,6 +1,7 @@
 # Journal des changements
 
 ## v0.0.2 (en cours)
+- La page d'un modèle montre ses tags (demandé par Kothor) : une bande « Tags » à part, au-dessus des blocs de propriétés, en lecture, avec leur origine (réglé ici, hérité d'un modèle parent, entraîné par un autre tag).
 - Un tag sur un modèle est seulement obligatoire (demandé par Kothor) : on ne peut plus le mettre interdit ou facultatif ; le modèle, ses sous-modèles et toutes leurs fiches l'ont.
 - Retrait des valeurs partagées et des listes de tags (demandé par Kothor) : on revient à des modèles et des tags seuls ; le bouton « + Nouvelle valeur » disparaît. Les champs des modèles et les fiches ne changent pas.
 - Raisons des blocages en clair (demandé par Kothor) : sur les pages d'un tag et d'une valeur, une ligne qui ne peut pas bouger dit pourquoi sous son nom (pas seulement au survol), et pendant un glisser, le bloc qui la refuse l'écrit ; une règle de famille se lit « Règle fondamentale de la famille X ».
