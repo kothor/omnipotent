@@ -234,8 +234,6 @@ class EcrireModeles:
             if regle is not None:
                 self.cx.execute("INSERT INTO regle_propriete (type_id, nature, code, regle) VALUES (?,?,?,?)",
                                 (tid, tr[1:], sens, regle))
-            if tr == "#champ" and regle in ("obligatoire", "facultatif"):
-                self._declarer_valeur(tid, sens)  # valeur partagée reçue par ce modèle : ses fiches peuvent la saisir
             return
         self.cx.execute("DELETE FROM regle_lien WHERE type_id=? AND type_relation_id=? AND sens=?", (tid, tr, sens))
         if regle is not None:

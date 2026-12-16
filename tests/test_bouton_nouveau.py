@@ -41,16 +41,13 @@ def test_creer_un_tag_racine_sous_un_axe_ou_sous_un_tag(base):
         e.creer_tag("X", "terme:rien:Rien")
 
 
-def test_api_creer_modele_tag_valeur(base):
+def test_api_creer_modele_tag(base):
     client = TestClient(creer_app(base, auteur="Kothor"))
     r = client.post("/api/modeles", json={"nom": "Navire", "famille": "Entité"})
     assert r.status_code == 200, r.text
     assert familles.famille(ouvrir(base), "type:Navire") == familles.ENTITE
     r = client.post("/api/tag/creer", json={"nom": "Marine", "sous": None})
     assert r.status_code == 200 and r.json()["id"] == "axe:marine"
-    r = client.post("/api/valeur/creer", json={"libelle": "Tonnage", "nature": "nombre"})
-    assert r.status_code == 200 and r.json()["type"] == "nombre"
-    assert client.post("/api/valeur/creer", json={"libelle": "Tonnage", "nature": "texte"}).status_code == 400
 
 
 def test_bouton_suit_le_mode_et_la_barre_ne_cree_plus():
@@ -59,9 +56,9 @@ def test_bouton_suit_le_mode_et_la_barre_ne_cree_plus():
     barre = app[app.index('<header class="barre">'):]
     # à gauche de la recherche
     assert barre.index('class="bouton-nouveau"') < barre.index("<Recherche ")
-    for texte in ("+ Nouvelle fiche", "+ Nouveau modèle", "+ Nouveau tag", "+ Nouvelle valeur"):
+    for texte in ("+ Nouvelle fiche", "+ Nouveau modèle", "+ Nouveau tag"):
         assert texte in types
     nav = app[app.index("<nav>"):app.index("</nav>")]
     assert "+ Nouveau" not in nav and "+ Nouvelle" not in nav and "commencerCreation" not in app
-    for page in ("nouveau-modele", "nouveau-tag", "nouvelle-valeur"):
+    for page in ("nouveau-modele", "nouveau-tag"):
         assert f'route.page === "{page}"' in app

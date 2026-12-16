@@ -1,15 +1,14 @@
 """Lecture des objets autres que les fiches et les modèles, pour la barre de gauche (liste déroulante Fiches /
 Modèles / Tags / Valeurs) et leurs pages : les TAGS (termes de classement, sauf univers, rangés sous leur axe)
-et les VALEURS (table valeur_def : définies une fois, réutilisées par les modèles). En lecture seulement : on
-les règle par la CLI (``terme … --avec``, ``modele … --tag``, ``valeur …``, ``--renommer-champ``)."""
+et les VALEURS (champs des modèles, une par code). En lecture seulement : on les règle encore par la CLI
+(``terme … --avec``, ``modele … --tag``, ``--renommer-champ``)."""
 
 import sqlite3
 
-from omnipotent import listes, modeles, tags
+from omnipotent import modeles, tags
 from omnipotent.tags import AXE_UNIVERS, sql_a_le_tag
 
-TYPES_VALEUR = {"texte": "texte", "nombre": "nombre", "date": "date", "booléen": "oui / non",
-                listes.NATURE: "liste de tags"}
+TYPES_VALEUR = {"texte": "texte", "nombre": "nombre", "date": "date", "booléen": "oui / non"}
 
 
 def lister_tags(cx: sqlite3.Connection) -> list[dict]:
@@ -100,7 +99,7 @@ def tag(cx: sqlite3.Connection, tid: str) -> dict:
             "entraine": sorted(entraine, key=lambda x: x["libelle"].casefold()),
             "entraine_par": sorted(entraine_par, key=lambda x: x["libelle"].casefold()),
             "obligatoire_dans": sorted(obligatoire_dans, key=lambda x: x["type"].casefold()),
-            "sous_tags": _sous_tags(cx, tid), "imposes": imposes, "listes": listes.listes_du_tag(cx, tid),
+            "sous_tags": _sous_tags(cx, tid), "imposes": imposes,
             "regles": sorted(regles, key=lambda x: x["libelle"].casefold()),
             "modeles": sorted(modeles_, key=lambda x: x["libelle"].casefold())}
 
@@ -142,61 +141,40 @@ def _sous_tags(cx: sqlite3.Connection, parent: str) -> list[dict]:
 
 
 def lister_valeurs(cx: sqlite3.Connection) -> list[dict]:
-    """Les valeurs partagées (table valeur_def), chacune définie une fois et réutilisée par les modèles :
-    {code, libelle (nom général), nature, type, modeles (nombre de modèles qui la déclarent)}."""
-    declarees = dict(cx.execute("SELECT code, count(*) FROM champ GROUP BY code COLLATE NOCASE"))
-    res = [{"code": code, "libelle": libelle, "nature": nature, "type": TYPES_VALEUR.get(nature, nature),
-            "modeles": declarees.get(code, 0)}
-           for code, libelle, nature in cx.execute("SELECT code, libelle, nature FROM valeur_def")]
+    """Les valeurs (champs), une par code, même déclarées sur plusieurs modèles : {code, libelle, nature, type,
+    modeles}. Le libellé : le plus courant (« Début » sur deux modèles, « Date » sur un)."""
+    par_code: dict[str, dict] = {}
+    for code, libelle, nature in cx.execute("SELECT code, libelle, nature FROM champ ORDER BY type_id"):
+        v = par_code.setdefault(code, {"code": code, "libelles": {}, "nature": nature, "modeles": 0})
+        v["libelles"][libelle] = v["libelles"].get(libelle, 0) + 1
+        v["modeles"] += 1
+    res = []
+    for v in par_code.values():
+        libelles = v.pop("libelles")
+        v["libelle"] = max(libelles, key=lambda x: (libelles[x], x))
+        v["type"] = TYPES_VALEUR.get(v["nature"], v["nature"])
+        res.append(v)
     return sorted(res, key=lambda v: v["libelle"].casefold())
 
 
 def valeur(cx: sqlite3.Connection, code: str) -> dict:
-    """La page d'une valeur : son nom général, son type, combien de fiches l'ont, et chaque modèle qui la déclare
-    avec le nom qu'elle y porte, sa règle (obligatoire, facultative, interdite), son « au plus » et ses fiches
-    qui l'ont."""
-    d = cx.execute("SELECT code, libelle, nature FROM valeur_def WHERE code = ?", (code,)).fetchone()
-    if not d:
+    """La page d'une valeur : son nom, son type, combien de fiches l'ont, et chaque modèle qui la déclare avec sa
+    règle (obligatoire, facultative, interdite), son « au plus » et ses fiches qui l'ont."""
+    lignes = cx.execute("SELECT c.id, c.type_id, c.libelle, c.nature, t.code FROM champ c "
+                        "JOIN type t ON t.objet_id = c.type_id WHERE c.code = ? ORDER BY t.code", (code,)).fetchall()
+    if not lignes:
         raise ValueError(f"valeur inconnue : « {code} »")
-    code, libelle, nature = d
-    lignes = cx.execute("SELECT c.libelle, t.code FROM champ c JOIN type t ON t.objet_id = c.type_id "
-                        "WHERE c.code = ? COLLATE NOCASE ORDER BY t.code", (code,)).fetchall()
     fiches = cx.execute("SELECT count(DISTINCT v.objet_id) FROM valeur v JOIN champ c ON c.id = v.champ_id "
-                        "JOIN objet o ON o.id = v.objet_id WHERE c.code = ? COLLATE NOCASE AND o.supprime_le IS NULL",
+                        "JOIN objet o ON o.id = v.objet_id WHERE c.code = ? AND o.supprime_le IS NULL",
                         (code,)).fetchone()[0]
     modeles_ = []
-    for libelle_champ, type_code in lignes:
+    for _cid, _tid, libelle, _nature, type_code in lignes:
         m = modeles.modele(cx, type_code)
         p = next((x for x in m["liens"] if x["lien"] == modeles.CHAMP + code), None)
-        modeles_.append({"type": type_code, "libelle_champ": libelle_champ, "regle": p and p["regle"],
+        modeles_.append({"type": type_code, "libelle_champ": libelle, "regle": p and p["regle"],
                          "verrouillee": p and p.get("verrouillee"), "maximum": p and p.get("maximum"),
                          "fiches_qui_ont": p["fiches"] if p else 0, "fiches": m["fiches"]})
-    res = {"code": code, "libelle": libelle, "nature": nature,
-           "type": TYPES_VALEUR.get(nature, nature), "fiches": fiches, "modeles": modeles_}
-    if nature == listes.NATURE:
-        res["liste"] = _liste(cx, code)
-        res["fiches"] = res["liste"]["fiches"]
-    return res
-
-
-def _liste(cx: sqlite3.Connection, code: str) -> dict:
-    """Une liste de tags : ses choix (avec leur chemin), au moins / au plus par fiche, la présence des autres tags
-    déduite des choix, et les exclusions entre tags (pour griser ceux qu'on ne peut pas y ajouter)."""
-    vid, au_moins, au_plus = cx.execute("SELECT id, au_moins, au_plus FROM valeur_def WHERE code = ?",
-                                        (code,)).fetchone()
-    regles = tags.regles_entre(cx)
-    choix = listes.tags_de(cx, vid)
-    lignes = []
-    for t in choix:
-        libelle, sous = cx.execute("SELECT t.libelle, coalesce(p.libelle, a.libelle) FROM terme t JOIN axe a ON "
-                                   "a.id = t.axe_id LEFT JOIN terme p ON p.id = t.parent_id WHERE t.id = ?",
-                                   (t,)).fetchone()
-        lignes.append({"id": t, "libelle": libelle, "sous": sous})
-    fiches = 0
-    if choix:
-        fiches = cx.execute(f"SELECT count(DISTINCT c.objet_id) FROM classement c JOIN objet o ON o.id = c.objet_id "
-                            f"WHERE o.supprime_le IS NULL AND c.terme_id IN ({','.join('?' * len(choix))})",
-                            choix).fetchone()[0]
-    return {"tags": lignes, "au_moins": au_moins or 0, "au_plus": au_plus, "fiches": fiches,
-            "presence": listes.presence_deduite(cx, choix, au_moins, regles),
-            "exclusions": listes.exclusions(cx, regles)}
+    libelles = [x[2] for x in lignes]
+    nature = lignes[0][3]
+    return {"code": code, "libelle": max(set(libelles), key=libelles.count), "nature": nature,
+            "type": TYPES_VALEUR.get(nature, nature), "fiches": fiches, "modeles": modeles_}
