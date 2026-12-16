@@ -336,7 +336,7 @@
     {#if lignesTags.length}
       <ul>
         {#each lignesTags as x (x.id)}
-          <li class="tag-modele"><span class="nom-tag">{x.libelle}</span>{#if x.chemin}<span class="chemin-tag">{x.chemin}</span>{/if}
+          <li class="tag-modele"><span class="nom-tag">{x.libelle}</span>
             <span class="origine-tag">{origineTag(x)}</span></li>
         {/each}
       </ul>

@@ -393,7 +393,7 @@ ul.arbre-modeles { list-style: none; padding: 0; line-height: 1.7; }
 .tags-modele .tag-modele { display: flex; flex-direction: column; padding: 5px 14px 6px; border-radius: 16px;
   background: var(--nature-champ-fond); color: var(--nature-champ-texte); }
 .tags-modele .nom-tag { font-weight: 600; }
-.tags-modele .chemin-tag, .tags-modele .origine-tag { font-size: 0.8em; opacity: 0.85; }
+.tags-modele .origine-tag { font-size: 0.8em; opacity: 0.85; }
 .tags-modele .vide { margin: 0; }
 .ligne-propriete .nombre { text-align: right; font-variant-numeric: tabular-nums; }
 .ligne-propriete .fiches-defaut { grid-column: 1 / -1; padding: 4px 12px; background: var(--fond); border-radius: 4px; cursor: default; }
