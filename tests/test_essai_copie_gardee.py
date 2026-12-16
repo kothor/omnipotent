@@ -151,6 +151,9 @@ def test_api_liste_des_prs_lance_la_copie_et_relance_avec_rafraichir(tmp_path, m
         def __init__(self):
             self.etat = {"statut": "aucun"}
 
+        def etat_courant(self):
+            return dict(self.etat)
+
         def copier_en_avance(self, copier=None):
             appels.append(("en avance", copier is not None))
 
