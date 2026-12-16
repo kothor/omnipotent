@@ -7,7 +7,7 @@
   import Recherche from "./Recherche.svelte";
   import ChaineTags from "./ChaineTags.svelte";
   import { chainesDepuis } from "./modeles.js";
-  let { id } = $props();
+  let { id, apercu = false } = $props();  // apercu : montré en lecture dans le panneau de droite
   let t = $state(null);
   let erreur = $state("");
   let message = $state("");
@@ -16,7 +16,7 @@
   let noms = $state({});       // id → nom, pour les tags ajoutés
   let tousTags = $state([]);
   api.tag(id).then((x) => (t = x)).catch((e) => (erreur = e.message));
-  api.tags().then((tg) => (tousTags = tg.filter((x) => !x.axe))).catch(() => {});
+  if (!apercu) api.tags().then((tg) => (tousTags = tg.filter((x) => !x.axe))).catch(() => {});  // pour l'ajout seulement
   const n = (x) => x.toLocaleString("fr");
   const lien = (tid) => "#/tag/" + encodeURIComponent(tid);
 

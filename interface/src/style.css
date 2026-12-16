@@ -616,6 +616,8 @@ ul.recentes .discret { display: block; font-size: .82em; }
   padding: 10px 0 8px; border-bottom: 1px solid var(--bord); margin-bottom: 8px; }
 .apercu-tete .espace { flex: 1; }
 .apercu-corps :is(input, select, textarea, button, [draggable="true"]) { pointer-events: none; }
+/* … mais les liens restent cliquables, même dans une ligne qu'on ne peut pas glisser ici */
+.apercu-corps a { pointer-events: auto; }
 .apercu-corps :is(.barre-edition, .ajout-propriete, .ajout-tag, .retirer-regle, .retirer-tag, .poignee, .aide-glisser,
   .aide-encart, .calculees, .bouton-nouveau, .encart-modele .x, .encart-modele button.lien, .barre-fiche) { display: none !important; }
 .apercu-corps .detail-objet, .apercu-corps .detail-modele { padding: 0; }

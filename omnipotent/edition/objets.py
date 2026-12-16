@@ -188,11 +188,28 @@ def valeur(cx: sqlite3.Connection, code: str) -> dict:
             "type": TYPES_VALEUR.get(nature, nature), "fiches": fiches, "modeles": modeles_}
 
 
+_LIES: dict = {}  # cache de modeles_lies : {fichier de la base: (repère des changements, résultat)}
+
+
 def modeles_lies(cx: sqlite3.Connection) -> dict[str, list[str]]:
     """Vers quels modèles pointe chaque ligne « lien » d'un modèle, d'après les liens qui existent (aucun réglage ne
     le dit encore) : {clé de la ligne (« CODE » : sortant, « ~CODE » : entrant) : [codes des modèles]}, au plus
     large (``commun.branche`` : Faction, pas Parti), les plus fréquents d'abord ; un modèle qui fait moins d'un
     lien sur dix est laissé de côté. Pour la page Modèle : chaque ligne mène au modèle lié (Kothor, 16/12)."""
+    # le calcul lit tous les liens (~0,4 s) : gardé tant que rien n'a changé (historique, liens, modèles)
+    fichier = cx.execute("PRAGMA database_list").fetchone()[2]
+    repere = (cx.execute("SELECT max(rowid) FROM historique").fetchone(),
+              cx.execute("SELECT count(*), max(id) FROM relation").fetchone(),
+              cx.execute("SELECT count(*), max(rowid) FROM type").fetchone())
+    if fichier and fichier in _LIES and _LIES[fichier][0] == repere:
+        return _LIES[fichier][1]
+    res = _modeles_lies(cx)
+    if fichier:
+        _LIES[fichier] = (repere, res)
+    return res
+
+
+def _modeles_lies(cx: sqlite3.Connection) -> dict[str, list[str]]:
     from omnipotent.edition import commun
     branches: dict[str, str] = {}
     codes = dict(cx.execute("SELECT objet_id, code FROM type"))

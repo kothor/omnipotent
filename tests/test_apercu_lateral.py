@@ -26,15 +26,16 @@ def test_a_cote_de_la_page_et_ferme_en_quittant():
     # une colonne de plus dans la grille : la page se rétrécit, rien n'est posé par-dessus
     assert ".cadre:has(> .apercu) { grid-template-columns: 250px minmax(0, 1fr) var(--largeur-apercu); }" in css
     assert "position: fixed" not in css.split(".apercu {")[1].split("}")[0]
-    assert "Ouvrir en grand" not in apercu and "← Retour" in apercu and "retourApercu" in apercu
+    assert "Ouvrir en grand" not in apercu and "Retour" not in apercu  # ni l'un ni l'autre (Kothor, 16/12)
+    assert ".apercu-corps a { pointer-events: auto; }" in css  # les liens d'une ligne glissable restent cliquables
     # l'aperçu navigue dans l'aperçu
     assert '<div class="apercu-corps" onclick={intercepter}>' in apercu
 
 
 def test_lecture_seule_et_meme_mise_en_page():
     apercu, css, fiche = lire("Apercu.svelte"), lire("style.css"), lire("Fiche.svelte")
-    for composant in ("<Fiche id={cible.param} apercu={true} />", "<Modele type={cible.param} />",
-                      "<Tag id={cible.param} />", "<Valeur code={cible.param} />"):
+    for composant in ("<Fiche id={cible.param} apercu={true} />", "<Modele type={cible.param} apercu={true} />",
+                      "<Tag id={cible.param} apercu={true} />", "<Valeur code={cible.param} />"):
         assert composant in apercu
     assert ".apercu-corps :is(input, select, textarea, button, [draggable=\"true\"]) { pointer-events: none; }" in css
     assert ".apercu-corps :is(.barre-edition, .ajout-propriete, .ajout-tag, .retirer-regle, .retirer-tag" in css

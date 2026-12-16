@@ -17,7 +17,7 @@
   import { garder } from "./route.svelte.js";
   import { signalerEdition } from "./editions.js";
 
-  let { type } = $props();
+  let { type, apercu = false } = $props();  // apercu : montré en lecture dans le panneau de droite
   let m = $state(null);           // le modèle tel qu'enregistré
   let attente = $state(attenteVide()); // changements pas encore enregistrés
   let message = $state("");
@@ -62,7 +62,8 @@
   // ses tags (seulement obligatoires) : posés ici (retirables), hérités d'un parent ou entraînés par un autre tag
   let nomsTags = $state({});  // id → nom, pour les tags ajoutés pas encore enregistrés
   let tousTags = $state([]);
-  api.tags().then((tg) => (tousTags = tg.filter((x) => !x.axe))).catch(() => {});
+  // la liste des tags ne sert qu'à « + Ajouter un tag » : inutile dans l'aperçu (lecture), qui s'ouvre plus vite
+  if (!apercu) api.tags().then((tg) => (tousTags = tg.filter((x) => !x.axe))).catch(() => {});
   // par chaînes : un tag, puis ceux qu'il entraîne de proche en proche, collés (Kothor, 16/12)
   // qui entraîne quoi : les chaînes se recalculent avant d'enregistrer (ce qu'un changement entraînera, en pâle)
   let graphe = $state(null);
