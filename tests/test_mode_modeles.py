@@ -58,8 +58,10 @@ def test_nom_affiche_dans_l_adresse_et_rangement_permis():
 
 def test_interrupteur_sous_page_aleatoire_et_plus_de_lien_modeles_en_bas():
     tete = APP[APP.index('<div class="tete-barre"'):APP.index("<nav>")]
-    assert tete.index('class="au-hasard"') < tete.index('class="mode-barre"') < tete.index('class="plis"')
-    assert '>Fiches</button>' in tete and '>⚙ Modèles</button>' in tete
+    # un seul bouton qui bascule, au-dessus de « Page aléatoire » (Kothor, 16/12), sans engrenage ni dé
+    assert tete.index('class="mode-barre"') < tete.index('class="au-hasard"') < tete.index('class="plis"')
+    assert tete.count('class="mode-barre"') == 1 and '{modeModeles ? "Modèles" : "Fiches"}</button>' in tete
+    assert "class:modeles={modeModeles}" in tete and "⚙" not in tete and "🎲" not in tete
     assert 'href="#/modeles"' not in APP and not (SRC / "Modeles.svelte").exists()
 
 

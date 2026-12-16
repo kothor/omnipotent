@@ -337,18 +337,17 @@
   <aside>
     <div class="tete-barre" bind:this={teteBarre}>
     <a class="logo" href="#/"><img src="/logo.svg" alt="" />omnipotent</a>
+    <!-- mode de la barre (un seul bouton qui bascule, Kothor 16/12) : « Fiches », clair, par défaut (un clic sur un
+         modèle ouvre ses fiches) ; « Modèles », sombre (un clic ouvre son réglage) -->
+    <button class="mode-barre" class:modeles={modeModeles} aria-pressed={modeModeles}
+            onclick={() => changerMode(modeModeles ? "fiches" : "modeles")}
+            title={modeModeles ? "Mode Modèles : un clic sur un modèle ouvre son réglage ; « + » crée un sous-modèle ; glisser un modèle sur un autre l'y range. Cliquer pour revenir aux fiches."
+              : "Mode Fiches : un clic sur un modèle ouvre la liste de ses fiches. Cliquer pour régler les modèles."}>{modeModeles ? "Modèles" : "Fiches"}</button>
     <div class="au-hasard">
       <button class="tirer" onclick={pageAleatoire}
-              title="Ouvrir une fiche tirée au hasard (hors corbeille, brouillons et éléments spéciaux)">🎲 Page aléatoire</button>
+              title="Ouvrir une fiche tirée au hasard (hors corbeille, brouillons et éléments spéciaux)">Page aléatoire</button>
       <button class="choisir" class:actif={hasardValide.length && hasardValide.length < arbre.ordinaires.length} onclick={() => (choixHasard = !choixHasard)}
               title="Choisir les modèles dont les fiches peuvent sortir">{choixHasard ? "▴" : "▾"}</button>
-    </div>
-    <!-- mode de la barre : un clic sur un modèle ouvre ses fiches, ou son réglage -->
-    <div class="mode-barre" role="group" aria-label="Mode de la barre">
-      <button class:actif={!modeModeles} aria-pressed={!modeModeles} onclick={() => changerMode("fiches")}
-              title="Un clic sur un modèle ouvre la liste de ses fiches">Fiches</button>
-      <button class:actif={modeModeles} aria-pressed={modeModeles} onclick={() => changerMode("modeles")}
-              title="Un clic sur un modèle ouvre son réglage ; « + » crée un sous-modèle ; glisser un modèle sur un autre l'y range">⚙ Modèles</button>
     </div>
     <!-- tout déplier / tout replier les modèles de la barre (comme « Tout cocher » / « Tout décocher ») -->
     <p class="plis">

@@ -18,6 +18,7 @@
   --nature-classement-fond: #dfe5ee; --nature-classement-texte: #24508f;
   --nature-champ-fond: #dde8d6; --nature-champ-texte: #2d6a2d;
   --a-choisir: #b5407a;
+  --mode-modeles-fond: #2b2622; --mode-modeles-texte: #f1ebe0; /* bouton de mode de la barre, mode « Modèles » */
   --frise-1: #d9c3a5; --frise-2: #c9a98a; --frise-interlude: #ead9bd; --frise-duree: #d6d9de;
   --frise-bande-1: rgba(122,92,20,.06); --frise-bande-2: rgba(122,92,20,.13);
   font-family: var(--police-texte); font-size: 15px; color: var(--texte);
@@ -37,6 +38,7 @@
     --nature-classement-fond: #24303f; --nature-classement-texte: #a9c4ee;
     --nature-champ-fond: #243524; --nature-champ-texte: #a8d6a2;
     --a-choisir: #e57fb0;
+    --mode-modeles-fond: #0b0a09; --mode-modeles-texte: #efe8dc;
     --frise-1: #5e4433; --frise-2: #4b3528; --frise-interlude: #6e5a3e; --frise-duree: #343a42;
     --frise-bande-1: rgba(227,194,122,.04); --frise-bande-2: rgba(227,194,122,.10);
   }
@@ -72,9 +74,8 @@ aside .tete-barre { position: sticky; top: -12px; z-index: 2; margin: -12px -12p
 aside .tete-barre .logo { margin-bottom: 8px; }
 aside .au-hasard { display: flex; gap: 4px; }
 /* mode de la barre (Kothor, 15/12) : « Fiches » (un modèle ouvre ses fiches) ou « Modèles » (son réglage) */
-aside .mode-barre { display: flex; margin: 8px 0 0; border: 1px solid var(--bord); border-radius: 6px; overflow: hidden; }
-aside .mode-barre button { flex: 1; border: none; border-radius: 0; background: var(--fond); color: var(--discret); padding: 4px 0; }
-aside .mode-barre button.actif { background: var(--accent); color: var(--sur-accent); font-weight: 600; }
+aside .mode-barre { display: block; width: 100%; text-align: left; margin: 0 0 4px; }
+aside .mode-barre.modeles { background: var(--mode-modeles-fond); color: var(--mode-modeles-texte); border-color: var(--mode-modeles-fond); }
 /* mode « Modèles » : « + » au survol (sous-modèle), glisser un modèle sur un autre pour l'y ranger */
 aside .type button.plus { border: none; background: none; color: var(--accent); padding: 0 4px; visibility: hidden; }
 aside .type:hover button.plus { visibility: visible; }
