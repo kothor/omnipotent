@@ -58,6 +58,16 @@ def regles_entre(cx: sqlite3.Connection) -> dict[str, dict[str, str]]:
     return res
 
 
+def entrainements(cx: sqlite3.Connection) -> dict:
+    """Pour l'écran (chaînes de tags recalculées avant d'enregistrer) : {entraine: {tag: [tags qu'il entraîne]},
+    noms: {tag: nom}}."""
+    entraine: dict[str, list[str]] = {}
+    for t, autre in cx.execute("SELECT terme_id, autre_id FROM tag_regle WHERE regle = 'obligatoire'"):
+        entraine.setdefault(t, []).append(autre)
+    ids = set(entraine) | {a for v in entraine.values() for a in v}
+    return {"entraine": entraine, "noms": {k: nom_court(cx, k) for k in ids}}
+
+
 def avec_les_obligatoires(cx: sqlite3.Connection, tags: set[str], regles: dict | None = None) -> set[str]:
     """Les tags, plus ceux qu'ils rendent obligatoires (de proche en proche)."""
     regles = regles_entre(cx) if regles is None else regles
@@ -116,19 +126,19 @@ def du_modele(cx: sqlite3.Connection, type_id: str, propres_: dict | None = None
 
 def lignes_modele(cx: sqlite3.Connection, type_id: str) -> list[dict]:
     """Les tags obligatoires d'un modèle, pour sa page : {id, libelle, chemin (« Nature › Histoire »), propre (posé
-    sur ce modèle), herite_de (code du modèle parent qui le pose), entraine_par (libellé du tag qui le donne)}."""
+    sur ce modèle), herite_de (code du modèle parent qui le pose), entraine_par (libellé du tag qui le donne),
+    attache (collé au précédent : il est entraîné par un tag de la même chaîne)}. Ordre : chaque tag posé ou hérité,
+    suivi des tags qu'il entraîne de proche en proche (Kothor, 16/12 : la chaîne se touche)."""
     p, regles, arbre = propres(cx), regles_entre(cx), _arbre(cx)
     d = du_modele(cx, type_id, p, regles, arbre)
     codes = dict(cx.execute("SELECT objet_id, code FROM type"))
     obligatoires_ = {k for k, (r, _) in d.items() if r == "obligatoire"}
-    res = []
-    for terme, (regle, ou) in d.items():
-        if regle != "obligatoire":
-            continue
+
+    def ligne(terme, par):
         r = cx.execute("SELECT t.libelle, a.libelle, t.parent_id FROM terme t JOIN axe a ON a.id = t.axe_id "
                        "WHERE t.id = ?", (terme,)).fetchone()
         if not r:
-            continue
+            return None
         chemin, q = [r[0]], r[2]
         while q:
             x = cx.execute("SELECT libelle, parent_id FROM terme WHERE id = ?", (q,)).fetchone()
@@ -137,13 +147,62 @@ def lignes_modele(cx: sqlite3.Connection, type_id: str) -> list[dict]:
             chemin.append(x[0])
             q = x[1]
         chemin.append(r[1])
-        par = None
-        if ou is None:  # rendu obligatoire par un autre tag du modèle
-            par = next((a for a in sorted(obligatoires_) if regles.get(a, {}).get(terme) == "obligatoire"), None)
-        res.append({"id": terme, "libelle": r[0], "chemin": " › ".join(reversed(chemin[1:])),
-                    "propre": ou == type_id, "herite_de": codes.get(ou) if ou and ou != type_id else None,
-                    "entraine_par": nom_court(cx, par) if par else None})
-    return sorted(res, key=lambda x: x["libelle"].casefold())
+        ou = d[terme][1]
+        return {"id": terme, "libelle": r[0], "chemin": " › ".join(reversed(chemin[1:])),
+                "propre": ou == type_id, "herite_de": codes.get(ou) if ou and ou != type_id else None,
+                "entraine_par": nom_court(cx, par) if par else None, "attache": par is not None}
+
+    def entraineurs(k):
+        return [a for a in obligatoires_ if a != k and regles.get(a, {}).get(k) == "obligatoire"]
+
+    # une chaîne part d'un tag posé ici ou hérité qu'aucun autre tag du modèle n'entraîne ; un tag à la fois
+    # entraîné et posé ici (ou hérité) reste dans la chaîne, marqué « propre » (Kothor, 16/12 : pastille verte)
+    def cle(k):
+        return nom_court(cx, k).casefold()
+
+    racines = sorted((k for k in obligatoires_ if d[k][1] is not None and not entraineurs(k)), key=cle)
+    res, vus = [], set()
+
+    def suite(terme, niveau):  # les tags que ``terme`` entraîne, de proche en proche, collés derrière lui
+        for autre in sorted((a for a, r in regles.get(terme, {}).items() if r == "obligatoire"), key=cle):
+            if autre in obligatoires_ and autre not in vus:
+                vus.add(autre)
+                x = ligne(autre, terme)
+                if x:
+                    res.append({**x, "niveau": niveau})
+                    suite(autre, niveau + 1)
+
+    def depart(k):
+        vus.add(k)
+        x = ligne(k, None)
+        if x:
+            res.append({**x, "niveau": 0})
+            suite(k, 1)
+
+    for k in racines:
+        depart(k)
+    # par sûreté (boucle de tags tous posés, ou tag atteint par aucune chaîne) : il démarre sa propre chaîne
+    for k in sorted(obligatoires_, key=lambda k: (d[k][1] is None, cle(k))):
+        if k not in vus:
+            depart(k)
+    return res
+
+
+def chaine(cx: sqlite3.Connection, terme_id: str, regles: dict | None = None, vus: set | None = None,
+           niveau: int = 1) -> list[dict]:
+    """Les tags que ``terme_id`` entraîne de proche en proche (lui exclu), dans l'ordre où ils se suivent :
+    {id, libelle, par (libellé du tag qui l'entraîne), niveau (1 : entraîné par ``terme_id`` lui-même)}."""
+    regles = regles_entre(cx) if regles is None else regles
+    vus = {terme_id} if vus is None else vus
+    res = []
+    for autre in sorted((a for a, r in regles.get(terme_id, {}).items() if r == "obligatoire"),
+                        key=lambda k: nom_court(cx, k).casefold()):
+        if autre not in vus:
+            vus.add(autre)
+            res.append({"id": autre, "libelle": nom_court(cx, autre), "par": nom_court(cx, terme_id),
+                        "niveau": niveau})
+            res.extend(chaine(cx, autre, regles, vus, niveau + 1))
+    return res
 
 
 def nom_court(cx: sqlite3.Connection, terme_id: str) -> str:

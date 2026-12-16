@@ -5,6 +5,8 @@
   // Un axe (Nature, Sorte…) s'affiche comme un tag parent, en lecture (il n'a pas de règles à lui).
   import { api } from "./api.js";
   import Recherche from "./Recherche.svelte";
+  import ChaineTags from "./ChaineTags.svelte";
+  import { chainesDepuis } from "./modeles.js";
   let { id } = $props();
   let t = $state(null);
   let erreur = $state("");
@@ -18,35 +20,61 @@
   const n = (x) => x.toLocaleString("fr");
   const lien = (tid) => "#/tag/" + encodeURIComponent(tid);
 
-  // ce que la bande montre : l'enregistré, moins les retirés, plus les ajoutés (marqués « à enregistrer »)
-  const entraine = $derived.by(() => {
-    if (!t?.entraine) return [];
-    const res = t.entraine.filter((e) => attente[e.id] !== null).map((e) => ({ ...e }));
-    for (const [cle, r] of Object.entries(attente)) {
-      if (r !== null && !t.entraine.some((e) => e.id === cle)) {
-        res.push({ id: cle, libelle: noms[cle] ?? cle, enAttente: true, double: (t.retour ?? []).includes(cle) });
-      }
+  // ce que la bande montre (Kothor, 16/12) : chaque tag entraîné ici (vert, retirable), suivi des tags qu'il entraîne
+  // à son tour, collés (bleus ; point vert : aussi entraîné directement par ce tag) ; puis les ajouts en attente,
+  // avec ce qu'ils entraîneront
+  // qui entraîne quoi (tous les tags) : les chaînes se recalculent avant d'enregistrer
+  let graphe = $state(null);
+  const chargerGraphe = () => api.entrainements().then((g) => (graphe = g)).catch(() => {});
+  chargerGraphe();
+  const lignes = $derived((t?.entraine ?? []).flatMap((e) => [
+    { id: e.id, libelle: e.libelle, niveau: 0, propre: true },
+    ...(e.suite ?? []).map((x) => ({ id: x.id, libelle: x.libelle, niveau: x.niveau, propre: x.direct, entraine_par: x.par })),
+  ]));
+  const directs = $derived(new Set(lignes.filter((x) => x.propre).map((x) => x.id)));
+  const chaines = $derived.by(() => {
+    if (!t) return [];
+    const retour = new Set(t.retour ?? []);
+    let res;
+    if (!graphe) {  // pas encore chargé : les chaînes telles que le serveur les a calculées
+      res = [];
+      for (const x of lignes) if (x.niveau && res.length) res.at(-1).push(x); else res.push([x]);
+    } else {
+      // les tags entraînés directement, après les changements en attente
+      const poses = [...directs].filter((k) => attente[k] !== null).map((k) => ({ id: k, libelle: lignes.find((x) => x.id === k)?.libelle, propre: true }));
+      for (const [k, r] of Object.entries(attente)) if (r === "obligatoire" && !directs.has(k)) poses.push({ id: k, libelle: lignes.find((x) => x.id === k)?.libelle ?? noms[k] ?? k, propre: true });
+      // ce tag-ci entraîne déjà ceux-là : le graphe enregistré, moins ce qu'on retire ici, plus ce qu'on ajoute
+      const g = { noms: graphe.noms, entraine: { ...graphe.entraine, [id]: poses.map((p) => p.id) } };
+      res = chainesDepuis(poses, g, new Set(lignes.map((x) => x.id)), new Set(Object.keys(attente)), id);
     }
-    return res;
+    // on ne précise le sens que s'il y a déjà un lien en retour (↔)
+    return res.map((c) => c.map((x) => ({ ...x, double: retour.has(x.id) })));
   });
   const nAttente = $derived(Object.keys(attente).length);
   // à l'ajout, on ne précise le sens que s'il y a déjà un lien (l'autre tag entraîne celui-ci : ↔) (Kothor, 16/12)
   const sensDe = (double) => (double ? "↔ dans les deux sens" : "→ sens unique");
-  const sens = (e) => (e.enAttente ? (e.double ? "↔ dans les deux sens · à enregistrer" : "ajouté, à enregistrer") : sensDe(e.double));
-
-  function retirer(cle) {
+  function sens(x, attache) {
+    if (x.apercu) return `sera entraîné par « ${x.entraine_par} »`;
+    if (attache) {
+      return `${x.propre ? "" : "🔒 "}entraîné par « ${x.entraine_par} »${x.propre ? " · aussi entraîné ici" : ""}${x.enAttente ? " · à enregistrer" : ""}`;
+    }
+    if (x.enAttente) return x.double ? "↔ dans les deux sens · à enregistrer" : "ajouté, à enregistrer";
+    return sensDe(x.double);
+  }
+  // ajouter / retirer un tag entraîné directement par celui-ci (× sur le premier, point vert sur un suivant)
+  function regler(cle, regle) {
     const a = { ...attente };
-    if (t.entraine.some((e) => e.id === cle)) a[cle] = null; else delete a[cle];
+    if ((regle === "obligatoire") === directs.has(cle)) delete a[cle]; else a[cle] = regle;
     attente = a; message = ""; erreur = "";
   }
+  const retirer = (cle) => regler(cle, null);
   function ajouter(c) {
     noms = { ...noms, [c.cle]: c.nom };
-    attente = { ...attente, [c.cle]: "obligatoire" };
-    message = ""; erreur = "";
+    regler(c.cle, "obligatoire");
   }
   function resume() {
     return Object.entries(attente).map(([cle, r]) => {
-      const nom = t.entraine.find((e) => e.id === cle)?.libelle ?? noms[cle] ?? cle;
+      const nom = lignes.find((e) => e.id === cle)?.libelle ?? noms[cle] ?? cle;
       return r === null ? `${nom} retiré` : `${nom} ajouté`;
     });
   }
@@ -55,6 +83,7 @@
     try {
       t = await api.enregistrerTag(id, { tags: { ...attente } });
       attente = {}; message = "Enregistré.";
+      chargerGraphe();
     } catch (e) { erreur = e.message; }
     envoi = false;
   }
@@ -62,7 +91,7 @@
   function chercherAjout(texte) {
     const q = texte.toLocaleLowerCase("fr");
     // dans les suggestions : le sens qu'aurait le lien, et un tag déjà entraîné est grisé
-    const deja = new Set(entraine.map((e) => e.id));
+    const deja = directs;
     const retour = new Set(t.retour ?? []);
     return tousTags.filter((x) => x.id !== id && x.libelle.toLocaleLowerCase("fr").includes(q)).slice(0, 12)
       .map((x) => deja.has(x.id)
@@ -89,15 +118,26 @@
       <div class="ajout-tag">
         <Recherche placeholder="+ Ajouter un tag entraîné…" source={chercherAjout} onchoisir={ajouter} />
       </div>
-      {#if entraine.length}
+      {#if chaines.length}
         <ul>
-          {#each entraine as e (e.id)}
-            <li class="tag-modele" class:en-attente={e.enAttente}><span class="nom-tag">{e.libelle}<button class="lien retirer-tag" disabled={envoi} title="Ne plus l'entraîner" onclick={() => retirer(e.id)}>×</button></span>
-              <span class="origine-tag">{sens(e)}</span></li>
+          {#each chaines as c (c[0].id)}
+            <ChaineTags chaine={c} origine={sens} {envoi} titreRetirer="Ne plus l'entraîner"
+              titrePoser="L'entraîner aussi directement : il restera si on retire le tag qui l'entraîne"
+              titreDeposer="Ne plus l'entraîner directement (il reste entraîné)"
+              onretirer={(x) => retirer(x.id)} onbasculer={(x) => regler(x.id, x.propre ? null : "obligatoire")} />
           {/each}
         </ul>
       {:else}<p class="discret vide">Aucun tag.</p>{/if}
     </section>
+    <!-- en lecture (Kothor, 16/12) : du simple texte, pour ne pas ressembler au bloc « Entraîne » -->
+    <div class="lecture-tag">
+      <h4>Entraîné par</h4>
+      <p>{#if t.entraine_par.length}{#each t.entraine_par as e, i (e.id)}{i ? ", " : ""}{e.libelle}{e.double ? " ↔" : ""}{/each}{:else}<span class="discret">Aucun tag.</span>{/if}</p>
+    </div>
+    <div class="lecture-tag">
+      <h4>Modèles qui l'ont obligatoire</h4>
+      <p>{#if t.obligatoire_dans.length}{t.obligatoire_dans.join(", ")} <span class="discret">(et leurs sous-modèles ; se règle sur la page du modèle)</span>{:else}<span class="discret">Aucun modèle.</span>{/if}</p>
+    </div>
     <div class="barre-edition barre-modele" class:a-enregistrer={nAttente > 0}>
       <span class="discret" class:erreur={!!erreur}>{#if envoi}Enregistrement…{:else if erreur}Pas enregistré : {erreur}{:else if nAttente}À enregistrer : {resume().join(", ")}{:else if message}{message}{:else}Aucun changement pour l'instant{/if}</span>
       <button class="principal" disabled={!nAttente || envoi} onclick={enregistrer}>Enregistrer</button>

@@ -178,14 +178,56 @@ export function noterTag(attente, tagsEnregistres, id, regle) {
 // règle (Univers, ou un axe rendu obligatoire) ; les autres, facultatives sans règle propre, ne sont plus montrées.
 export const ancienAxe = (p) => p.nature === "classement" && p.code !== "univers" && p.regle === "facultatif" && !p.propre;
 
-// Les tags montrés : les enregistrés (moins les retirés), plus les ajoutés en attente.
-export function tagsVisibles(tagsEnregistres, attente, noms = {}) {
+// Les tags par chaînes (pages Modèle et Tag), recalculées à chaque changement pas encore enregistré (Kothor, 16/12) :
+// chaque tag posé ici (ou hérité) qu'aucun autre n'entraîne ouvre une chaîne, suivi des tags qu'il entraîne de proche
+// en proche, collés. ``poses`` : [{id, libelle, propre, herite_de}] après les changements en attente ; ``graphe`` :
+// api.entrainements() ; ``enregistres`` : les tags montrés tels qu'enregistrés (un autre, qui n'apparaîtra qu'après
+// l'enregistrement, est montré en pâle : « apercu ») ; ``changes`` : ids changés pas encore enregistrés ;
+// ``exclure`` : le tag de la page (page Tag), jamais dans ses propres chaînes.
+export function chainesDepuis(poses, graphe, enregistres = new Set(), changes = new Set(), exclure = null) {
+  const parId = Object.fromEntries((poses ?? []).map((p) => [p.id, p]));
+  const nom = (k) => parId[k]?.libelle ?? graphe?.noms?.[k] ?? k;
+  const tri = (ids) => [...ids].sort((a, b) => nom(a).localeCompare(nom(b), "fr", { sensitivity: "base" }));
+  const ent = (k) => (graphe?.entraine?.[k] ?? []).filter((x) => x !== exclure);
+  const presents = new Set(Object.keys(parId));
+  for (const a = [...presents]; a.length;) for (const c of ent(a.pop())) if (!presents.has(c)) { presents.add(c); a.push(c); }
+  const entraine = (k) => [...presents].some((p) => p !== k && ent(p).includes(k));
+  const ligne = (k, par, niveau) => {
+    const p = parId[k];
+    return { id: k, libelle: nom(k), niveau, entraine_par: par ? nom(par) : null, propre: !!p?.propre,
+             herite_de: p?.herite_de ?? null, enAttente: changes.has(k), apercu: !p && (!enregistres.has(k) || changes.has(k)) };
+  };
+  const vus = new Set(), chaines = [];
+  const suite = (k, niveau, chaine) => {
+    for (const c of tri(ent(k))) {
+      if (!presents.has(c) || vus.has(c)) continue;
+      vus.add(c); chaine.push(ligne(c, k, niveau)); suite(c, niveau + 1, chaine);
+    }
+  };
+  const depart = (k) => { vus.add(k); const c = [ligne(k, null, 0)]; chaines.push(c); suite(k, 1, c); };
+  for (const k of tri(Object.keys(parId))) if (!entraine(k)) depart(k);
+  for (const k of tri(Object.keys(parId))) if (!vus.has(k)) depart(k);  // boucle de tags tous posés ici
+  return chaines;
+}
+
+// Page Modèle : ses tags posés ou hérités, avec les changements en attente (attente.tags : id → "obligatoire" | null)
+export function chainesTags(tagsEnregistres, attente, noms = {}, graphe = null) {
   const t = attente.tags ?? {};
-  const res = (tagsEnregistres ?? []).filter((x) => t[x.id] !== null).map((x) => ({ ...x }));
+  const lignes = tagsEnregistres ?? [];
+  const poses = lignes.filter((x) => (x.propre && t[x.id] !== null) || x.herite_de)
+    .map((x) => ({ id: x.id, libelle: x.libelle, propre: x.propre && t[x.id] !== null, herite_de: x.herite_de }));
   for (const [id, r] of Object.entries(t)) {
-    if (r === "obligatoire" && !res.some((x) => x.id === id)) res.push({ id, libelle: noms[id] ?? id, propre: true, enAttente: true });
+    if (r !== "obligatoire") continue;
+    const deja = poses.find((p) => p.id === id);
+    if (deja) deja.propre = true;
+    else poses.push({ id, libelle: lignes.find((x) => x.id === id)?.libelle ?? noms[id] ?? id, propre: true });
   }
-  return res;
+  if (!graphe) {  // graphe pas encore chargé : les chaînes telles que le serveur les a calculées
+    const res = [];
+    for (const x of lignes) if (x.niveau && res.length) res.at(-1).push(x); else res.push([x]);
+    return res;
+  }
+  return chainesDepuis(poses, graphe, new Set(lignes.map((x) => x.id)), new Set(Object.keys(t)));
 }
 
 // Fiches qui seraient en défaut avec cette règle (estimation : sans compter les règles des sous-modèles).
