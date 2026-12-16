@@ -73,3 +73,26 @@ def test_en_mode_modeles_la_barre_cree_range_et_montre_les_modeles_vides():
     # Univers et éléments spéciaux restent dans la barre, dans les deux modes
     nav = APP[APP.index("<nav>"):APP.index("</nav>")]
     assert 'ouverts["*univers"]' in nav and "arbre.speciaux as t" in nav
+
+
+def test_couleurs_du_bouton_de_mode_celles_de_l_identite():
+    """Kothor, 16/12 : « Fiches » blanc cassé, « Modèles » charbon, dans les deux thèmes."""
+    css = (SRC / "style.css").read_text(encoding="utf-8")
+    racine = css[:css.index("@media (prefers-color-scheme: dark)")]
+    assert "--mode-fiches-fond: #f8f3ea;" in racine and "--mode-modeles-fond: #191817;" in racine
+    sombre = css[css.index("@media (prefers-color-scheme: dark)"):]
+    assert "--mode-fiches-fond" not in sombre[:sombre.index("}\n}")] and "--mode-modeles-fond" not in sombre[:sombre.index("}\n}")]
+    assert "background: var(--mode-fiches-fond)" in css and "background: var(--mode-modeles-fond)" in css
+
+
+def test_un_clic_ne_decale_pas_la_barre():
+    """Kothor, 16/12 : cliquer « Relation entre factions » décalait la barre (le nom passait à la ligne en gras)."""
+    css = (SRC / "style.css").read_text(encoding="utf-8")
+    nom = css[css.index(".type a {"):]
+    nom = nom[:nom.index("}")]
+    assert "white-space: nowrap" in nom and "text-overflow: ellipsis" in nom
+    for regle in (".type a.actif {", ".type.modele-fiche a {", ".type.chemin-fiche > a {"):
+        bloc = css[css.index(regle):]
+        assert "font-weight" not in bloc[:bloc.index("}")]
+    plus = css[css.index("aside .type button.plus {"):]
+    assert "position: absolute" in plus[:plus.index("}")]

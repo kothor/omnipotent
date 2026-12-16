@@ -386,7 +386,7 @@
           {#if t.enfants.length}
             <button class="pli" onclick={() => (ouverts[t.code] = !ouverts[t.code])}>{ouverts[t.code] ? "▾" : "▸"}</button>
           {:else}<span class="pli"></span>{/if}
-          <a href={adresseModele(t.code, mode)}
+          <a href={adresseModele(t.code, mode)} title={t.libelle ?? t.code}
              class:actif={modeModeles ? modeleRegle === t.code : route.page === "type" && route.param === t.code}>{t.libelle ?? t.code}</a>
           {#if modeModeles}<button class="plus" onclick={() => commencerCreation(t.code)}
                                    title={`Créer un sous-modèle de « ${t.libelle ?? t.code} »`}>+</button>{/if}
