@@ -198,14 +198,16 @@ class EcrireModeles:
 
     def enregistrer_modele(self, type_code: str, regles: dict[str, str | None] | None = None,
                            encart: list | None | object = INCHANGE, limites: dict[str, int | None] | None = None,
-                           minimums: dict[str, int | None] | None = None, ordre: list | None | object = INCHANGE) -> str:
+                           minimums: dict[str, int | None] | None = None, ordre: list | None | object = INCHANGE,
+                           tags_: dict[str, str | None] | None = None) -> str:
         """Tout ce qu'un « Enregistrer » de l'écran des modèles envoie, appliqué d'un bloc : les règles d'abord
         (une propriété qu'on autorise peut alors entrer dans l'encart), puis les bornes « au plus » / « au moins »
-        (voir ``limiter``), puis l'encart (None : reprendre celui du
+        (voir ``limiter``), les tags ({id ou « axe:terme »: « obligatoire » | None}, ``regler_tags_modele``),
+        puis l'encart (None : reprendre celui du
         parent ; ``INCHANGE`` : ne pas y toucher). Si une partie échoue, rien n'est gardé. Une seule ligne
         d'historique sur la fiche du modèle."""
         def faire() -> str:
-            if not regles and not limites and not minimums and encart is INCHANGE and ordre is INCHANGE:
+            if not regles and not limites and not minimums and not tags_ and encart is INCHANGE and ordre is INCHANGE:
                 raise ErreurEdition("rien à enregistrer")
             self._regroupees = {}
             try:
@@ -214,6 +216,8 @@ class EcrireModeles:
                     tid = self.regler_liens(type_code, regles)
                 if limites or minimums:
                     tid = self.limiter(type_code, limites or {}, minimums or {})
+                if tags_:
+                    tid = self.regler_tags_modele(type_code, tags_)
                 if encart is not INCHANGE:
                     tid = self.regler_encart(type_code, encart)
                 if ordre is not INCHANGE:

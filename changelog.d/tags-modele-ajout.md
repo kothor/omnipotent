@@ -1,0 +1,1 @@
+- Ajouter ou retirer un tag sur la page d'un modèle (demandé par Kothor) : « + Ajouter un tag… » en haut de la bande Tags, × sur un tag réglé ici ; enregistré avec le reste par « Enregistrer ».
