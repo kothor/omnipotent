@@ -112,16 +112,13 @@ def test_une_fiche_que_la_cible_refuse_est_sautee_et_son_modele_reste(cx):
     assert "Macro-région" not in _types(cx)
 
 
-def test_un_evenement_qui_dure_sans_fin_ne_devient_pas_ponctuel(cx):
-    prolonges = _fiches(cx, "Événement prolongé")
-    sans_fin = prolonges[0]
-    cx.execute("DELETE FROM valeur WHERE objet_id=? AND champ_id IN (SELECT id FROM champ WHERE code='fin')",
-               (sans_fin,))
-    cx.commit()
-    b = masse.fondre_modeles(ed.Edition(cx, "Claude"), ["Événement ponctuel", "Événement prolongé"],
-                             "Événement ponctuel", appliquer=True)
-    assert [x[0] for x in b.refus] == [sans_fin] and "sans date de fin" in b.refus[0][3]
-    assert _fiches(cx, "Événement prolongé") == [sans_fin]
+def test_on_ne_fond_que_des_modeles_d_une_meme_famille(cx):
+    e = ed.Edition(cx, "Claude")
+    e.deplacer_modele("Événement prolongé", None, famille="Entité")  # ce qui dure : famille Entité
+    avant = _fiches(cx, "Événement prolongé")
+    with pytest.raises(ed.ErreurEdition, match="même famille"):
+        masse.fondre_modeles(e, ["Événement ponctuel", "Événement prolongé"], "Événement ponctuel", appliquer=True)
+    assert _fiches(cx, "Événement prolongé") == avant
 
 
 def test_les_sous_modeles_et_champs_passent_a_la_cible(cx):

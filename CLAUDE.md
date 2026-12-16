@@ -100,7 +100,8 @@ sautée et comptée « Sautés »).
 Filtre commun (critères cumulés ; pour les liens, il porte sur la fiche qui porte le lien) : `--type CODE`
 (sous-types compris), `--classe AXE:TERME`, `--sauf-classe AXE:TERME`, `--nom-contient TEXTE` (contenu dans un nom),
 `--ids FICHIER` (un id par ligne ou 1re colonne d'un TSV : **un journal précédent convient**), `--vides` (ni note,
-ni champ, ni lien, ni classement, ni source, ni image). Exemples :
+ni champ, ni lien, ni classement, ni source, ni image), `--forme ponctuel|prolongé` (une date seule ; ou une fin, un
+événement de début ou de fin). Exemples :
 
 ```
 python -m omnipotent modifier --declasser "univers:Thanarchy" --classe "univers:Univers réels"
@@ -115,5 +116,8 @@ de types de lien : `types-relation` ; d'axes et termes : `termes` (les axes), `t
 gardent, `--parent TERME|racine`, `--definition TEXTE`) ; un type de lien, `type-lien CODE` (`--creer LIBELLE
 [--inverse X] [--symetrique] [--sans-reciproque] [--role R]`, `--libelle X --inverse Y` pour le renommer,
 `--supprimer` s'il ne sert à aucun lien) ; ligne temporelle d'un univers :
-`ligne UNIVERS --parente LIGNE --divergence DATE` (`--aucune` : plus de parente). Un cas que ces commandes ne couvrent pas :
+`ligne UNIVERS --parente LIGNE --divergence DATE` (`--aucune` : plus de parente) ; famille d'un modèle (Événement :
+une date ; Entité : événements de début et de fin ; Article : aucune date ; la seule chose codée en dur d'un modèle,
+voir `omnipotent/familles.py`) : `modele RACINE --famille F`, `modele M --deplacer PARENT --famille F` (on n'hérite
+qu'au sein de sa famille ; champs, règles et encart hérités sont gardés). Un cas que ces commandes ne couvrent pas :
 script avec `Edition` (jamais de SQL brut), et penser à proposer une nouvelle commande.

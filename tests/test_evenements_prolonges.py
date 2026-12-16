@@ -134,6 +134,7 @@ def _ecarts(cx, o):
 
 def test_ecarts_de_forme(cx):
     e = ed.Edition(cx, "Kothor")
+    e.deplacer_modele("Événement prolongé", None, famille="Entité")  # un prolongé est une entité
     assert not _ecarts(cx, _guerre(e))                                      # début et fin : rien à redire
     assert "forme:fin" in _ecarts(cx, _guerre(e, "Guerre ouverte", fin=None))  # ni fin, ni « en cours »
     g = _guerre(e, "Guerre continue", fin=None)
@@ -141,10 +142,10 @@ def test_ecarts_de_forme(cx):
     assert not _ecarts(cx, g)
     double = _guerre(e, "Guerre datée deux fois")
     e.modifier(double, champs={"début": "1847"})
-    d = _ecarts(cx, double)["forme:date-et-debut"]
-    assert d["regle"] == "interdit" and "Date et événement de début" in d["message"]
+    d = _ecarts(cx, double)["forme:date"]
+    assert d["regle"] == "interdit" and "n'a pas de date" in d["message"]
     vide = e.creer("Événement prolongé", "Guerre sans rien")
-    assert "Ni date ni événement de début" in _ecarts(cx, vide)["champ:début"]["message"]
+    assert "Pas d'événement de début" in _ecarts(cx, vide)["forme:debut"]["message"]
     assert not _ecarts(cx, e.creer("Événement ponctuel", "Élection", champs={"début": "1981-05-10"}))
     assert not [k for k in _ecarts(cx, e.creer("Faction", "Parti sans date")) if k.startswith(("forme:", "champ:"))]
 

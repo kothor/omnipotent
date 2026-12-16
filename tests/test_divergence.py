@@ -33,6 +33,7 @@ def _preparer(c):
               "divergence_precision) VALUES ('c-Thanarchy', 'c-Univers réels', ?, ?, 'jour')", (giga, reste))
     c.commit()
     e = ed.Edition(c, "Kothor")
+    e.deplacer_modele("Période", None, famille="Entité")  # une période dure : famille Entité (pas Événement)
     reel = ["univers:Univers réels"]
     # une faction apparue en 1990, jamais disparue
     f = e.creer("Faction", "Faction toujours là", classements=reel)

@@ -155,6 +155,10 @@ def resumer_changement(cx: sqlite3.Connection, action: str, avant: str | dict | 
     if a.get("encart") != b.get("encart"):
         res.append("encart : " + (", ".join(lib or cle for cle, lib in b["encart"]) or "vide")
                    if "encart" in b else "encart : celui du modèle parent")
+    if a.get("famille") != b.get("famille"):
+        from omnipotent.familles import LIBELLES
+        res.append("famille : " + (LIBELLES.get(b["famille"], b["famille"]) if b.get("famille")
+                                   else "celle du modèle parent"))
     if a.get("modele_parent") != b.get("modele_parent"):
         res.append(f"sous-modèle de : {b.get('modele_parent') or '(aucun : modèle racine)'}")
     if a.get("provenance") != b.get("provenance") and b.get("provenance"):

@@ -77,6 +77,9 @@ class Socle:
                                  "WHERE t.objet_id = ?", (o,)).fetchone()
         if parent:  # fiche d'un sous-modèle : le modèle dont il hérite
             etat["modele_parent"] = parent[0]
+        famille = self.cx.execute("SELECT famille FROM type WHERE objet_id = ?", (o,)).fetchone()
+        if famille and famille[0]:  # fiche d'un modèle racine qui a sa famille (Événement, Entité, Article)
+            etat["famille"] = famille[0]
         ligne = self.cx.execute("SELECT parente_id, divergence_giga, divergence_reste, divergence_precision "
                                 "FROM ligne_temporelle WHERE objet_id = ?", (o,)).fetchone()
         if ligne and ligne[0]:  # fiche d'une ligne temporelle qui part d'une autre (Thanarchy)

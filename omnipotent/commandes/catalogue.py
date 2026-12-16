@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 
 from omnipotent import edition as ed
+from omnipotent import familles
 from omnipotent.commandes.communs import JOURNAUX, parseur
 
 COMMANDES = {'type-lien', 'nouveau-champ', 'terme', 'ligne', 'modele', 'calendrier'}
@@ -68,7 +69,13 @@ def ajouter_commandes(sous) -> None:
     c.add_argument("--appliquer", action="store_true")
     c.add_argument("--tout", action="store_true", help="montrer aussi les liens jamais utilisés")
     c.add_argument("--nouveau", metavar="NOM", help="créer un modèle (sous TYPE s'il est donné)")
-    c.add_argument("--deplacer", metavar="PARENT", help="ranger le modèle TYPE sous PARENT (« racine » : à la racine)")
+    c.add_argument("--deplacer", metavar="PARENT", help="ranger le modèle TYPE sous PARENT (« racine » : à la racine) ; "
+                   "chez un parent d'une autre famille, avec --famille ; ce qu'il tenait des anciens parents (champs, "
+                   "règles, encart) est gardé")
+    c.add_argument("--famille", metavar="FAMILLE",
+                   help="famille du modèle : Événement (une date), Entité (un début et une fin : événements de début "
+                        "et de fin), Article (aucune date) ; seule chose codée en dur d'un modèle ; posée sur un "
+                        "modèle racine (ou avec --nouveau, --deplacer), héritée par ses sous-modèles")
     c.add_argument("--reprendre-axe", metavar="AXE",
                    help="les termes de l'axe deviennent des sous-modèles de TYPE, et leurs fiches y passent "
                         "(bilan ; --appliquer pour le faire)")
@@ -168,8 +175,9 @@ def _modele(cx, a) -> tuple[object, str]:
         fin = "règles posées." if a.appliquer else "rien n'est posé (relancer avec --appliquer)."
         return sortie, "\n".join(lignes + [f"{len(sortie)} types racines : {fin}"])
     if a.nouveau:
-        o = ed.Edition(cx, a.auteur).creer_modele(a.nouveau, a.type)
-        return {"id": o}, f"Modèle « {a.nouveau} » créé" + (f" sous {a.type}." if a.type else " (racine).")
+        o = ed.Edition(cx, a.auteur).creer_modele(a.nouveau, a.type, famille=a.famille)
+        return {"id": o}, (f"Modèle « {a.nouveau} » créé" + (f" sous {a.type}" if a.type else " (racine)")
+                           + f", famille {familles.LIBELLES[familles.famille(cx, o)]}.")
     if a.reprendre_axe:
         if not a.type:
             raise ed.ErreurEdition("préciser le modèle parent (ex. : modele Événement --reprendre-axe sorte)")
@@ -196,7 +204,9 @@ def _modele(cx, a) -> tuple[object, str]:
         raise ed.ErreurEdition("préciser le type (ou --deduire)")
     if a.deplacer:
         parent = None if a.deplacer.casefold() == "racine" else a.deplacer
-        ed.Edition(cx, a.auteur).deplacer_modele(a.type, parent)
+        ed.Edition(cx, a.auteur).deplacer_modele(a.type, parent, famille=a.famille)
+    elif a.famille:
+        ed.Edition(cx, a.auteur).regler_famille(a.type, a.famille)
     if a.regle:
         regles = {}
         for x in a.regle:
@@ -229,7 +239,8 @@ def _modele(cx, a) -> tuple[object, str]:
         m = modeles.modele(cx, a.type)
     except modeles.ErreurModele as e:
         raise ed.ErreurEdition(str(e)) from None
-    lignes = [f"Modèle de {m['type']}" + (f" (hérite de {m['parent']})" if m["parent"] else "")
+    famille = familles.LIBELLES[familles.famille(cx, modeles._type_id(cx, a.type))]
+    lignes = [f"Modèle de {m['type']}" + (f" (hérite de {m['parent']})" if m["parent"] else "") + f", famille {famille}"
               + f" : {m['fiches']} fiches, {m['regles_en_defaut']} règles non respectées ({m['defauts']} défauts)"]
     for x in m["liens"]:
         if not (a.tout or x["fiches"] or x["propre"] or x["regle"] != "facultatif" or x.get("maximum")):
