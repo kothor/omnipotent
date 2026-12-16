@@ -1,6 +1,8 @@
 # Journal des changements
 
 ## v0.0.2 (en cours)
+- Liens vers l'aperçu sur les pages Modèle et Tag (demandé par Kothor) : tags, modèles parents, modèles qui ont un tag, valeurs et modèle lié de chaque ligne « lien » (le nom de la ligne, en orange, mène au modèle lié, déduit des liens existants) s'ouvrent dans l'aperçu à droite.
+- Aperçu plus simple et plus rapide (demandé par Kothor) : plus de bouton « Retour » ; les liens d'une ligne de modèle sont cliquables dans l'aperçu ; il s'ouvre plus vite (modèles liés gardés en mémoire, liste des tags pas chargée en lecture).
 - Aperçu latéral (demandé par Kothor) : dans les pages d'un modèle, d'un tag ou d'une valeur, un lien ouvre sa cible à droite, en lecture ; la page se rétrécit (rien par-dessus) ; un lien dans l'aperçu y navigue (« ← Retour ») ; × ou quitter la page le ferme.
 - Couleurs des tags et page Tag en lecture (demandé par Kothor) : sur les pages Modèle et Tag, un tag hérité d'un modèle parent est en orange, un tag entraîné par un autre tag en bleu ; la page d'un tag montre aussi, en simple texte, les tags qui l'entraînent et les modèles qui l'ont obligatoire.
 - Entraînements de tags en chaîne (demandé par Kothor) : un tag et ceux qu'il entraîne de proche en proche se touchent (sans arrondi à la jonction) ; le premier est vert et se retire, les suivants bleus.
