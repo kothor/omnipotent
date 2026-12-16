@@ -1,0 +1,1 @@
+- Noms des tags en orange (demandé par Kothor) : dans les pastilles des pages Modèle et Tag, le nom du tag est un lien orange, comme tous les liens.
