@@ -1,0 +1,1 @@
+- Raisons des blocages en clair (demandé par Kothor) : sur les pages d'un tag et d'une valeur, une ligne qui ne peut pas bouger dit pourquoi sous son nom (pas seulement au survol), et pendant un glisser, le bloc qui la refuse l'écrit ; une règle de famille se lit « Règle fondamentale de la famille X ».

@@ -11,7 +11,7 @@
   const modifiable = $derived(!!deplacer);
   const colonnes = $derived(`minmax(160px, 1fr) repeat(${entetes.length}, minmax(70px, 180px))${modifiable ? " 28px" : ""}`);
   let glisse = $state(null);
-  const raison = (l) => l.verrou ?? (l.verrouillee ? `Imposé par la famille ${l.verrouillee} : verrouillé` : "");
+  const raison = (l) => l.verrou ?? (l.verrouillee ? `Règle fondamentale de la famille ${l.verrouillee}` : "");
   const bloquee = (l) => !!raison(l);
   let survol = $state(null);
 </script>
@@ -25,6 +25,10 @@
            ondrop={(e) => { e.preventDefault(); const l = glisse; glisse = null; survol = null;
              if (l && l.regle !== regle && !bloquee(l) && !l.refuse?.[regle]) deplacer(l.cle, regle); }}>
     <h3>{TITRES[regle]} <span class="discret">{aides[regle]}</span></h3>
+    {#if glisse && glisse.regle !== regle && (bloquee(glisse) || glisse.refuse?.[regle])}
+      <!-- pendant un glisser, le bloc où la ligne ne peut pas aller le dit en clair (Kothor, 16/12) -->
+      <p class="refus-bloc">🔒 « {glisse.libelle} » ne peut pas aller ici : {glisse.refuse?.[regle] ?? raison(glisse)}</p>
+    {/if}
     {#if ici.length}
       <div class="ligne-objet entete discret" style:grid-template-columns={colonnes}><span>Nom</span>{#each entetes as e (e)}<span>{e}</span>{/each}{#if modifiable}<span></span>{/if}</div>
       {#each ici as l (l.cle)}
@@ -36,6 +40,9 @@
           <span class="nom">{#if bloquee(l)}<span class="cadenas" title={raison(l)}>🔒</span>{:else if modifiable}<span class="poignee">⠿</span>{/if}<a href={l.href} draggable="false">{l.libelle}</a>{#if l.nature}<span class={"nature-objet " + l.nature}>{l.nature}</span>{/if}</span>
           {#each l.colonnes ?? [] as c, i (i)}<span class="discret">{c}</span>{/each}
           {#if modifiable}{#if bloquee(l)}<span></span>{:else}<button class="lien retirer-regle" title="Retirer cette règle" onclick={() => retirer(l.cle)}>×</button>{/if}{/if}
+          <!-- pourquoi la ligne ne bouge pas (ou pas partout), écrit en clair sous son nom, pas seulement au survol -->
+          {#if raison(l)}<span class="raison-ligne">{raison(l)}</span>
+          {:else if l.refuse}<span class="raison-ligne">🔒 {Object.entries(l.refuse).map(([r, t]) => `Jamais ${TITRES[r].toLowerCase().replace(/s$/, "")} : ${t}`).join(" ; ")}</span>{/if}
         </div>
       {/each}
     {:else}<p class="discret vide">{modifiable ? "Aucune. Glisser une ligne ici." : vide}</p>{/if}

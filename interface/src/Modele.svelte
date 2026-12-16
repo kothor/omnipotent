@@ -368,7 +368,7 @@
              class:en-attente={p.enAttente}
              class:verrouillee={!!p.verrouillee}
              draggable={!envoi && saisie !== p.lien && dansChamp !== p.lien} role="listitem"
-             title={p.verrouillee ? `Imposé par la famille ${p.verrouillee} : verrouillé (change de place dans son bloc ou va dans l'encart, mais ne change pas de bloc)`
+             title={p.verrouillee ? `Règle fondamentale de la famille ${p.verrouillee} (change de place dans son bloc ou va dans l'encart, mais ne change pas de bloc)`
                : p.imposee ? `Imposé par « ${nomType(p.heritee_de)} » : ne peut aller que vers un bloc plus strict` : "Glisser vers un autre bloc, ou sur une ligne de ce bloc pour changer l'ordre"}
              class:cible-avant={cibleLigne === p.lien && rangDe(regle, glisse) > i}
              class:cible-apres={cibleLigne === p.lien && rangDe(regle, glisse) < i && rangDe(regle, glisse) >= 0}
@@ -379,7 +379,7 @@
              ondrop={(e) => { if (!glisse || glisse.regle !== regle) return;  /* autre bloc : le bloc s'en occupe */
                e.preventDefault(); e.stopPropagation(); const de = rangDe(regle, glisse);
                glisse = null; survol = null; cibleLigne = null; ranger(regle, de, i); }}>
-          <span class="nom">{#if p.verrouillee}<span class="cadenas" title={`Imposé par la famille ${p.verrouillee} : verrouillé`}>🔒</span>{:else}<span class="poignee">⠿</span>{/if}{p.libelle}{#if p.nature === "champ"}<span class="type-valeur" title="Type de la valeur">{typeValeur(p.valeur)}</span>{:else}<span class="nature-objet">{natureLigne(p)}</span>{#if p.precision}&nbsp;<span class="discret">({p.precision})</span>{/if}{/if}</span>
+          <span class="nom">{#if p.verrouillee}<span class="cadenas" title={`Règle fondamentale de la famille ${p.verrouillee}`}>🔒</span>{:else}<span class="poignee">⠿</span>{/if}{p.libelle}{#if p.nature === "champ"}<span class="type-valeur" title="Type de la valeur">{typeValeur(p.valeur)}</span>{:else}<span class="nature-objet">{natureLigne(p)}</span>{#if p.precision}&nbsp;<span class="discret">({p.precision})</span>{/if}{/if}</span>
           <span class="origine">{origine(p)}
             {#if p.enAttente}
               <button class="lien" disabled={envoi} onclick={() => regler(p, p.propre_enregistree)}
