@@ -11,7 +11,7 @@
   import { api } from "./api.js";
   import { CHOIX, TYPES_VALEUR, blocs, aAjouter, deposable, dansEncart, basculerEncart, deplacerEncart, attenteVide,
     appliquerAttente, noterRegle, noterEncart, noterLimite, noterMinimum, nombreEnAttente, resumeAttente,
-    corpsEnregistrement, noterOrdre, reordonner, basculerDetail, detailsOrdonnes, entreeEncart, sortieEncart, lireLimite, lireMinimum, limiteGrise } from "./modeles.js";
+    corpsEnregistrement, noterOrdre, noterTag, tagsVisibles, ancienAxe, natureLigne, reordonner, basculerDetail, detailsOrdonnes, entreeEncart, sortieEncart, lireLimite, lireMinimum, limiteGrise } from "./modeles.js";
   import { garder } from "./route.svelte.js";
   import { signalerEdition } from "./editions.js";
 
@@ -54,7 +54,24 @@
   // changements pas enregistrés : notés pour l'avertissement de la mise à jour d'omnipotent
   $effect(() => { if (nAttente) return signalerEdition(`le modèle « ${m?.libelle ?? type} » a des changements pas enregistrés`); });
   const encart = $derived(vue?.encart?.lignes ?? []);
-  const groupes = $derived(vue ? blocs(vue.liens, [...ajoutees, ...encart.map((l) => l.cle)], vue.ordre.cles) : null);
+  // les anciennes lignes « classement » par axe sans règle ne sont plus montrées : ce sont des tags
+  const proprietes = $derived(vue ? vue.liens.filter((p) => !ancienAxe(p)) : []);
+  const groupes = $derived(vue ? blocs(proprietes, [...ajoutees, ...encart.map((l) => l.cle)], vue.ordre.cles) : null);
+  let nomsTags = $state({});     // id → libellé, pour les tags ajoutés
+  let tousTags = $state([]);     // pour « + Ajouter » (chargés une fois)
+  api.tags().then((tg) => (tousTags = tg.filter((x) => !x.axe))).catch(() => {});
+  const lignesTags = $derived(m ? tagsVisibles(m.tags, attente, nomsTags) : []);
+  function origineTag(x) {
+    if (x.enAttente) return "ajouté, à enregistrer";
+    if (x.herite_de) return `🔒 hérité de ${nomType(x.herite_de)}`;
+    if (x.entraine_par) return `🔒 entraîné par le tag « ${x.entraine_par} »`;
+    return "réglé ici · donné d'office aux fiches et aux sous-modèles";
+  }
+  function reglerTag(id, regle, libelle) {
+    if (libelle) nomsTags = { ...nomsTags, [id]: libelle };
+    attente = noterTag(attente, m.tags, id, regle);
+    message = "";
+  }
   // début et fin sont montrés par la ligne calculée « Dates » quand elle est dans l'encart (comme sur la fiche)
   // et un lien calculé (« Lieu de naissance ») par la ligne qui le montre déjà (« Naissance » : date et lieu)
   const couvreur = (p) => (["champ:début", "champ:fin"].includes(p.lien) && dansEncart(encart, "sorte:periode") >= 0
@@ -71,7 +88,14 @@
   }
   const rangDe = (regle, p) => (p ? (groupes?.[regle] ?? []).findIndex((x) => x.lien === p.lien) : -1);
   const calculees = $derived((vue?.encart?.calculees ?? []).filter((c) => dansEncart(encart, c.cle) < 0));
-  const candidates = $derived(vue && ajout !== null ? aAjouter(vue.liens, ajoutees, ajout) : []);
+  const candidates = $derived(vue && ajout !== null ? aAjouter(proprietes, ajoutees, ajout) : []);
+  // « + Ajouter » propose aussi les tags (un tag ajouté est obligatoire : donné d'office aux fiches)
+  const tagsCandidats = $derived.by(() => {
+    if (!m || ajout === null || !ajout.trim()) return [];
+    const q = ajout.trim().toLocaleLowerCase("fr");
+    const deja = new Set(lignesTags.map((x) => x.id));
+    return tousTags.filter((x) => !deja.has(x.id) && x.libelle.toLocaleLowerCase("fr").includes(q)).slice(0, 10);
+  });
   const nombre = (n) => n.toLocaleString("fr");
   const chemin = $derived(m ? [...(m.ascendance_libelles ?? m.ascendance)].reverse() : []);
 
@@ -112,7 +136,7 @@
 
   function annuler() {
     attente = attenteVide();
-    ajoutees = []; renomme = -1; deplie = null; erreur = ""; message = "";
+    ajoutees = []; renomme = -1; deplie = null; erreur = ""; message = ""; nomsTags = {};
   }
 
   // Colonne « Au plus » : combien de fois une fiche peut avoir la propriété (vide : pas de limite propre).
@@ -334,9 +358,9 @@
                else if (deposable(p, regle)) regler(p, regle); }}
              role="list">
       <h3>{TITRES[regle]} <span class="discret">{AIDES[regle]}</span></h3>
-      {#if visibles.length}
+      {#if visibles.length || (regle === "obligatoire" && lignesTags.length)}
         <div class="ligne-propriete entete discret"><span>Propriété</span><span>{m.parent ? "Origine" : ""}</span><span class="nombre">Fiches</span><span class="au-plus" title="Au moins combien de fois chaque fiche doit avoir la propriété">{regle === "obligatoire" ? "Au moins" : ""}</span><span class="au-plus" title="Au plus combien de fois une fiche peut avoir la propriété">{regle === "interdit" ? "" : "Au plus"}</span><span class="case-encart" title="Cocher pour mettre la propriété dans l'encart des fiches">Encart</span><span></span></div>
-      {:else if !groupes.caches[regle]}
+      {:else if !groupes.caches[regle] && !(regle === "obligatoire" && lignesTags.length)}
         <p class="discret vide">Aucune. Glisser une ligne ici.</p>
       {/if}
       {#each visibles as p, i (p.lien)}
@@ -355,7 +379,7 @@
              ondrop={(e) => { if (!glisse || glisse.regle !== regle) return;  /* autre bloc : le bloc s'en occupe */
                e.preventDefault(); e.stopPropagation(); const de = rangDe(regle, glisse);
                glisse = null; survol = null; cibleLigne = null; ranger(regle, de, i); }}>
-          <span class="nom">{#if p.verrouillee}<span class="cadenas" title={`Imposé par la famille ${p.verrouillee} : verrouillé`}>🔒</span>{:else}<span class="poignee">⠿</span>{/if}{p.libelle}{#if p.nature === "champ"}<span class="type-valeur" title="Type de la valeur">{typeValeur(p.valeur)}</span>{:else if p.precision}&nbsp;<span class="discret">({p.precision})</span>{/if}</span>
+          <span class="nom">{#if p.verrouillee}<span class="cadenas" title={`Imposé par la famille ${p.verrouillee} : verrouillé`}>🔒</span>{:else}<span class="poignee">⠿</span>{/if}{p.libelle}{#if p.nature === "champ"}<span class="type-valeur" title="Type de la valeur">{typeValeur(p.valeur)}</span>{:else}<span class="nature-objet">{natureLigne(p)}</span>{#if p.precision}&nbsp;<span class="discret">({p.precision})</span>{/if}{/if}</span>
           <span class="origine">{origine(p)}
             {#if p.enAttente}
               <button class="lien" disabled={envoi} onclick={() => regler(p, p.propre_enregistree)}
@@ -416,6 +440,18 @@
           {/if}
         </div>
       {/each}
+      {#if regle === "obligatoire"}
+        {#each lignesTags as x (x.id)}
+          <div class="ligne-propriete ligne-tag" class:en-attente={x.enAttente} role="listitem"
+               title={x.herite_de || x.entraine_par ? "Ne se retire pas ici : " + origineTag(x).replace("🔒 ", "") : "Tag obligatoire : toutes les fiches du modèle l'ont d'office"}>
+            <span class="nom"><span class="poignee"></span>{x.libelle}<span class="nature-objet tag">tag</span>{#if x.chemin}&nbsp;<span class="discret">({x.chemin})</span>{/if}</span>
+            <span class="origine">{origineTag(x)}</span>
+            <span class="nombre">{nombre(m.fiches)}</span>
+            <span class="au-plus discret">—</span><span class="au-plus discret">—</span><span class="case-encart discret">—</span>
+            <span>{#if x.propre}<button class="lien retirer-regle" disabled={envoi} title="Retirer ce tag du modèle" onclick={() => reglerTag(x.id, null)}>×</button>{/if}</span>
+          </div>
+        {/each}
+      {/if}
       {#if groupes.caches[regle]}
         <button class="lien replier" onclick={() => (depliees[regle] = !depliees[regle])}>
           {depliees[regle] ? "▾ Cacher" : "▸ Voir"} les {groupes.caches[regle]} autres {AUTRES[regle]} (aucune fiche ne les a)</button>
@@ -425,10 +461,10 @@
 
   <div class="ajout-propriete">
     {#if ajout === null}
-      <button onclick={() => (ajout = "")}>+ Ajouter une propriété</button>
+      <button onclick={() => (ajout = "")}>+ Ajouter une propriété ou un tag</button>
     {:else}
       <!-- svelte-ignore a11y_autofocus -->
-      <input placeholder="Chercher un classement, un champ ou un lien…" bind:value={ajout} autofocus
+      <input placeholder="Chercher un champ, un lien ou un tag…" bind:value={ajout} autofocus
              onkeydown={(e) => { if (e.key === "Escape") ajout = null; }} />
       <button class="lien" onclick={() => (ajout = null)}>Fermer</button>
       <ul class="resultats">
@@ -436,7 +472,11 @@
           <li><button class="lien" onclick={() => ajouter(p)}>{p.libelle}</button>
             <span class="discret">{p.nature === "lien" ? p.code : p.nature}{p.regle === "interdit" ? " · interdite pour l'instant" : ""}</span></li>
         {/each}
-        {#if !candidates.length}<li class="discret">Rien à ajouter.</li>{/if}
+        {#each tagsCandidats as x (x.id)}
+          <li><button class="lien" onclick={() => { reglerTag(x.id, "obligatoire", x.libelle); ajout = null; }}>{x.libelle}</button>
+            <span class="discret">tag · sera obligatoire (donné d'office aux fiches)</span></li>
+        {/each}
+        {#if !candidates.length && !tagsCandidats.length}<li class="discret">Rien à ajouter.</li>{/if}
       </ul>
     {/if}
   </div>

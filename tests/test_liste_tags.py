@@ -128,8 +128,8 @@ def test_interface_modeles_en_lecture_et_liste():
     nouvel = (SRC / "NouvelObjet.svelte").read_text(encoding="utf-8")
     modeles_js = (SRC / "modeles.js").read_text(encoding="utf-8")
     assert "reglerListe" in valeur and "Présence" in valeur and "Ajouter un tag à la liste" in valeur
-    assert "Se règle sur la page du modèle" in tag and "Ajouter un tag…" in tag
+    assert "Se règle sur la page de chaque modèle" in tag and "Ajouter un tag entraîné…" in tag
     # le bouton « + Nouvelle valeur » (barre du haut) propose le type « liste de tags »
     assert "TYPES_VALEUR" in nouvel and 'tags: "liste de tags"' in modeles_js
     # un seul jeu de blocs « Présence » : autres tags et modèles mélangés, comme sur la page d'un tag (Kothor, 16/12)
-    assert valeur.count("<BlocsRegles") == 1 and 'titre="Présence"' in valeur and 'titre="Présence"' in tag
+    assert valeur.count("<BlocsRegles") == 1 and 'titre="Présence"' in valeur

@@ -562,9 +562,22 @@ ul.recentes .discret { display: block; font-size: .82em; }
 .ligne-objet .retirer-regle { color: var(--discret); }
 .ligne-objet .retirer-regle:hover { color: var(--accent); }
 .ajout-tag { max-width: 520px; margin: 4px 0 16px; }
+/* page d'un tag : « Entraîne » (modifiable), puis en lecture « Entraîné par » et les modèles, sans cadre de bloc */
+.bloc-entraine .ajout-tag { margin: 2px 0 10px; }
+.ligne-entraine { grid-template-columns: minmax(160px, 1fr) minmax(120px, 220px) 90px 28px; }
+.lecture-objet { margin-top: 20px; }
+.lecture-objet h4 { margin: 0 0 4px; font-size: 0.8em; text-transform: uppercase; letter-spacing: 0.06em;
+  color: var(--discret); font-weight: 600; }
+.lecture-objet p { margin: 0; line-height: 1.8; }
+.lecture-objet .note { font-size: 0.85em; color: var(--discret); line-height: 1.4; }
+.lecture-objet .nature-objet, .ligne-propriete .nature-objet { display: inline-block; font-size: 0.75em; font-weight: 600;
+  padding: 0 7px; margin-left: 6px; border-radius: 9px; background: var(--neutre-fond); color: var(--neutre-texte); }
+.lecture-objet .nature-objet.tag, .ligne-propriete .nature-objet.tag, .detail-objet h1 .nature-tag { background: var(--nature-champ-fond); color: var(--nature-champ-texte); }
 .suggestions button:disabled { color: var(--discret); cursor: not-allowed; background: none; }
 /* liste de tags : choix, bornes par fiche */
 .choix-liste { max-width: 760px; }
 .choix-liste .vide { margin: 4px 6px; }
 .bornes-liste { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
 .bornes-liste input { width: 4.5em; margin-left: 4px; }
+
+.ligne-propriete .nature-objet:empty { display: none; }

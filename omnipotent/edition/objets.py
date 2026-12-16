@@ -88,10 +88,33 @@ def tag(cx: sqlite3.Connection, tid: str) -> dict:
                  "impose": imposes.get(types[t]["code"])}
                 for t, regle in cx.execute("SELECT type_id, regle FROM tag_modele WHERE terme_id = ?", (tid,))
                 if t in types]
+    # « Entraîne » (Kothor, 16/12) : un tag obligatoire pour un autre, à sens unique ; ↔ s'il l'est aussi en retour
+    obl = {(a, b) for a, b in cx.execute("SELECT terme_id, autre_id FROM tag_regle WHERE regle = 'obligatoire'")}
+    entraine = [{"id": b, "libelle": _libelle_tag(cx, b), "double": (b, tid) in obl, "fiches": _fiches_tag(cx, b)}
+                for a, b in obl if a == tid]
+    entraine_par = [{"id": a, "libelle": _libelle_tag(cx, a), "double": (tid, a) in obl} for a, b in obl if b == tid]
+    poses = [t for t, regle in cx.execute("SELECT type_id, regle FROM tag_modele WHERE terme_id = ?", (tid,))
+             if regle == "obligatoire" and t in types]
+    obligatoire_dans = [{"type": types[t]["code"], "fiches": _fiches_modele(cx, types, t)} for t in poses]
     return {"id": tid, "libelle": r[0], "chemin": chemin, "definition": r[4], "fiches": fiches,
+            "entraine": sorted(entraine, key=lambda x: x["libelle"].casefold()),
+            "entraine_par": sorted(entraine_par, key=lambda x: x["libelle"].casefold()),
+            "obligatoire_dans": sorted(obligatoire_dans, key=lambda x: x["type"].casefold()),
             "sous_tags": _sous_tags(cx, tid), "imposes": imposes, "listes": listes.listes_du_tag(cx, tid),
             "regles": sorted(regles, key=lambda x: x["libelle"].casefold()),
             "modeles": sorted(modeles_, key=lambda x: x["libelle"].casefold())}
+
+
+def _fiches_tag(cx: sqlite3.Connection, tid: str) -> int:
+    cond, params = sql_a_le_tag(cx, "o", tid)
+    return cx.execute(f"SELECT count(*) FROM objet o WHERE o.supprime_le IS NULL AND {cond}", params).fetchone()[0]
+
+
+def _fiches_modele(cx: sqlite3.Connection, types: dict, tid: str) -> int:
+    """Fiches du modèle et de ses sous-modèles."""
+    ids = list(modeles._descendance(types, tid))
+    return cx.execute(f"SELECT count(*) FROM objet WHERE supprime_le IS NULL AND type_id IN ({','.join('?' * len(ids))})",
+                      ids).fetchone()[0]
 
 
 def _imposes(cx: sqlite3.Connection, tid: str, types: dict) -> dict[str, dict]:
