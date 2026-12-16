@@ -16,6 +16,7 @@
   import ATester from "./ATester.svelte";
   import Frise from "./Frise.svelte";
   import { editionsEnCours } from "./editions.js";
+  import { onglets } from "./onglets.svelte.js";
   import { univers, choisirUnivers } from "./univers.svelte.js";
   import { calendrier, chargerCalendriers, choisirCalendrier } from "./calendrier.svelte.js";
 
@@ -424,6 +425,10 @@
         pas visible dans le cloud tant que ce n'est pas synchronisé.
         <button onclick={() => demanderQuitter(true)}>Synchroniser puis quitter</button>
         <button onclick={() => demanderQuitter()}>Quitter quand même</button> <button onclick={() => (quitter = "")}>Annuler</button></p>
+    {/if}
+    {#if onglets.autres}
+      <p class="autres-onglets">⚠ {onglets.autres === 1 ? "1 autre onglet d'omnipotent est ouvert" : `${onglets.autres} autres onglets d'omnipotent sont ouverts`} :
+        {onglets.autres === 1 ? "ferme-le" : "ferme-les"}, il{onglets.autres === 1 ? "" : "s"} ne sert{onglets.autres === 1 ? "" : "ent"} à rien (seul celui-ci marche).</p>
     {/if}
     {#if nouvelle && maj !== "redemarrage"}
       <div class="nouvelle-version">

@@ -357,11 +357,11 @@ def _presence(a) -> int:
     return 0
 
 
-def _serveur_lance(url: str) -> dict | None:
+def _serveur_lance(url: str, delai: float = 2) -> dict | None:
     """État du serveur omnipotent déjà lancé sur cette adresse, ou None s'il n'y en a pas."""
     import urllib.request
     try:
-        with urllib.request.urlopen(url + "api/etat", timeout=2) as r:
+        with urllib.request.urlopen(url + "api/etat", timeout=delai) as r:
             return json.load(r) if r.status == 200 else None
     except (OSError, ValueError):
         return None
@@ -397,6 +397,47 @@ def _arreter_ancien(url: str, attente_synchro: float = 600, attente_arret: float
     return _attendre_arret(url, attente_arret)
 
 
+def _reserver_port(port: int):
+    """Prend le port de l'interface tout de suite, avant de rien lancer : un seul omnipotent à la fois.
+
+    Renvoie la prise réservée (donnée ensuite au serveur), ou None si le port est déjà pris (un omnipotent
+    tourne, ou démarre). Comme uvicorn : sous Windows, aucune option (un port pris refuse un second omnipotent, et
+    se reprend juste après un arrêt) ; ailleurs, SO_REUSEADDR (reprendre le port malgré les connexions en TIME_WAIT,
+    jamais deux à l'écoute)."""
+    import socket
+    prise = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    if sys.platform != "win32":
+        prise.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    try:
+        prise.bind(("127.0.0.1", port))
+        prise.listen(128)  # les demandes attendent (au lieu d'être refusées) pendant le démarrage
+    except OSError:
+        prise.close()
+        return None
+    return prise
+
+
+def _attendre_reponse(url: str, attente: float = 180) -> dict | None:
+    """Le port est pris : attend que l'omnipotent qui le tient réponde (il peut démarrer, ou être occupé par une
+    synchronisation). None s'il ne répond pas (le port est peut-être pris par un autre programme)."""
+    import time
+    fin = time.monotonic() + attente
+    while time.monotonic() < fin:
+        if (e := _serveur_lance(url, delai=10)) is not None:
+            return e
+        time.sleep(1)
+    return None
+
+
+def _reserver_port_en_attendant(port: int, attente: float = 30):
+    """Après l'arrêt d'un omnipotent : le port se libère en un instant, parfois un peu plus."""
+    import time
+    fin = time.monotonic() + attente
+    while (prise := _reserver_port(port)) is None and time.monotonic() < fin:
+        time.sleep(0.5)
+    return prise
+
+
 def _interface(a) -> int:
     import threading
     import webbrowser
@@ -404,25 +445,37 @@ def _interface(a) -> int:
     from omnipotent.mise_a_jour import MiseAJour, installer_composants, version_code
 
     url = f"http://127.0.0.1:{a.port}/"
-    lance = _serveur_lance(url)
-    if lance is not None and lance.get("arret"):
-        print("omnipotent est en train de se fermer : on attend la fin…")
-        lance = None if _attendre_arret(url) else _serveur_lance(url)
-    if lance is not None and lance.get("version") != version_code():
-        print("omnipotent a été mis à jour : arrêt de l'ancienne version encore lancée…")
-        if not _arreter_ancien(url):
-            print("L'ancienne version n'a pas pu être arrêtée : cliquer sur « Quitter » puis relancer.")
-            lance = _serveur_lance(url)
-        else:
-            lance = None
-    if a.installer_composants and lance is None:  # mise à jour : l'ancienne version est arrêtée, ses fichiers libres
+    # un seul omnipotent à la fois : le port est pris d'abord ; s'il l'est déjà, rien n'est lancé (ni récupération,
+    # ni marque de présence, ni copie, ni essai) tant qu'on ne sait pas ce qui le tient
+    prise = _reserver_port(a.port)
+    if prise is None:
+        lance = _attendre_reponse(url)
+        if lance is None:
+            print(f"Le port {a.port} est pris, mais omnipotent n'y répond pas : un autre programme l'utilise "
+                  "peut-être. Redémarrer le PC, ou lancer avec --port.")
+            return 1
+        if lance.get("arret"):
+            print("omnipotent est en train de se fermer : on attend la fin…")
+            if not _attendre_arret(url):
+                print("omnipotent ne s'est pas fermé : réessayer dans un instant.")
+                return 1
+        elif lance.get("version") != version_code():
+            print("omnipotent a été mis à jour : arrêt de l'ancienne version encore lancée…")
+            if not _arreter_ancien(url):
+                print("L'ancienne version n'a pas pu être arrêtée : cliquer sur « Quitter » puis relancer.")
+                return 1
+        else:  # déjà lancé, à jour : on ouvre juste un onglet (qui se signale à l'onglet déjà ouvert)
+            if not a.sans_navigateur:
+                webbrowser.open(url)
+            print(f"omnipotent tourne déjà sur {url}")
+            return 0
+        prise = _reserver_port_en_attendant(a.port)
+        if prise is None:
+            print(f"Le port {a.port} ne s'est pas libéré : réessayer dans un instant.")
+            return 1
+    if a.installer_composants:  # mise à jour : l'ancienne version est arrêtée, ses fichiers sont libres
         print("Installation des nouveaux composants…")
         installer_composants(RACINE)
-    if lance is not None:  # déjà lancée, à jour : on ouvre juste un onglet
-        if not a.sans_navigateur:
-            webbrowser.open(url)
-        print(f"omnipotent tourne déjà sur {url}")
-        return 0
     import uvicorn  # après l'installation éventuelle des composants
 
     from omnipotent.api import creer_app
@@ -460,7 +513,7 @@ def _interface(a) -> int:
     print(f"Interface sur {url} (bouton « Quitter » ou Ctrl+C pour arrêter)")
     if not a.sans_navigateur:
         threading.Timer(1.0, webbrowser.open, (url,)).start()
-    serveur.run()
+    serveur.run(sockets=[prise])
     return 0
 
 
