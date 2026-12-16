@@ -41,7 +41,7 @@ def ajouter_commandes(sous) -> None:
                    help="texte, nombre, date, ou booléen (case à cocher)")
     c.add_argument("--auteur", default="Claude")
     c = ajouter("terme", "créer un terme de classement (--creer), le renommer, le ranger sous un autre, changer sa "
-                "définition (catalogue)")
+                "définition, ou le retirer s'il ne sert plus (--supprimer) (catalogue)")
     c.add_argument("axe", help="code de l'axe, ex. « univers »")
     c.add_argument("terme", help="libellé du terme, ex. « Univers réels »")
     c.add_argument("--creer", action="store_true", help="créer le terme (et l'axe avec --nouvel-axe)")
@@ -49,6 +49,8 @@ def ajouter_commandes(sous) -> None:
     c.add_argument("--renommer", metavar="NOUVEAU", help="nouveau libellé (les fiches classées le gardent)")
     c.add_argument("--parent", help="terme du même axe qui le regroupe ; « racine » : à la racine")
     c.add_argument("--definition", help="ce que le terme recouvre (vide : aucune)")
+    c.add_argument("--supprimer", action="store_true",
+                   help="retirer le terme s'il ne sert plus (aucune fiche, aucun sous-terme, aucun modèle)")
     c.add_argument("--avec", action="append", default=[], metavar="AXE:TERME=REGLE",
                    help="un terme est un tag : avec quel autre tag il va dans un modèle (obligatoire : le modèle "
                         "reçoit aussi l'autre ; interdit : jamais ensemble ; facultatif ; aucune : plus de règle)")
@@ -162,6 +164,14 @@ def executer(a, cx) -> tuple[object, str]:
     elif a.commande == "nouveau-champ":
         o = e.creer_champ(a.type, a.code, a.nature)
         texte = f"Champ créé : {o} (catalogue : à envoyer)"
+    elif a.commande == "terme" and a.supprimer:
+        if a.creer or a.avec or a.nouvel_axe or a.renommer is not None or a.parent is not None \
+                or a.definition is not None:
+            raise ed.ErreurEdition("--supprimer s'emploie seul")
+        r = e.supprimer_terme(a.axe, a.terme)
+        o = r["id"]
+        texte = f"Terme retiré : {o}" + (f" ({r['regles']} règle(s) entre tags avec lui)" if r["regles"] else "") \
+            + " (catalogue : à envoyer)"
     elif a.commande == "terme" and a.creer:
         if a.renommer is not None:
             raise ed.ErreurEdition("--creer et --renommer : créer directement le terme sous son nom")

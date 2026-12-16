@@ -212,6 +212,47 @@ class EcrireCatalogue:
             return tid
         return self._transaction(faire)
 
+    def supprimer_terme(self, axe: str, libelle: str) -> dict:
+        """Retire du catalogue un tag (terme) qui ne sert plus : aucune fiche classée avec (même à la corbeille ;
+        les classements « calculés » de l'import Notion comptent aussi), aucun sous-tag, aucun modèle qui le pose,
+        aucun lien ni perception qui le cite ; pas un tag de modèle. Ses règles entre tags
+        et ses synonymes partent avec lui. Renvoie {"id", "regles"} (nombre de règles entre tags retirées)."""
+        def faire() -> dict:
+            tid, _ = self._terme_de_l_axe(axe, libelle)
+            nom = f"{axe.strip()}:{libelle.strip()}"
+            if self.cx.execute("SELECT modele_id FROM terme WHERE id=?", (tid,)).fetchone()[0]:
+                raise ErreurEdition(f"« {nom} » est le tag d'un modèle : il part avec son modèle")
+            n = self.cx.execute("SELECT count(*) FROM classement WHERE terme_id=?", (tid,)).fetchone()[0]
+            if n:
+                raise ErreurEdition(f"« {nom} » classe encore {n} fiche(s) : les déclasser d'abord "
+                                    f"(« modifier --declasser \"{nom}\" »)")
+            enfants = [r[0] for r in self.cx.execute("SELECT libelle FROM terme WHERE parent_id=? ORDER BY libelle",
+                                                     (tid,))]
+            if enfants:
+                raise ErreurEdition(f"« {nom} » regroupe encore : {', '.join(enfants)} (les ranger ailleurs d'abord, "
+                                    "« terme AXE TERME --parent racine »)")
+            modeles_ = [r[0] for r in self.cx.execute(
+                "SELECT t.code FROM tag_modele m JOIN type t ON t.objet_id = m.type_id WHERE m.terme_id=? "
+                "ORDER BY t.code", (tid,))]
+            if modeles_:
+                raise ErreurEdition(f"« {nom} » est posé sur les modèles : {', '.join(modeles_)} (l'en retirer "
+                                    "d'abord, « modele M --tag AXE:TERME=herite »)")
+            autres = sum(self.cx.execute(q, (tid,)).fetchone()[0] for q in (
+                "SELECT count(*) FROM relation_qualificatif WHERE terme_id=?",
+                "SELECT count(*) FROM perception WHERE nature_id=?",
+                "SELECT count(*) FROM perception_qualificatif WHERE terme_id=?",
+                "SELECT count(*) FROM citation WHERE certitude_id=?"))
+            if autres:
+                raise ErreurEdition(f"« {nom} » sert encore {autres} fois (lien, perception ou "
+                                    "citation)")
+            regles = len({a if b == tid else b for b, a in self.cx.execute(  # une règle par autre tag (sens confondus)
+                "SELECT terme_id, autre_id FROM tag_regle WHERE terme_id=? OR autre_id=?", (tid, tid))})
+            self.cx.execute("DELETE FROM tag_regle WHERE terme_id=? OR autre_id=?", (tid, tid))
+            self.cx.execute("DELETE FROM synonyme WHERE terme_id=?", (tid,))
+            self.cx.execute("DELETE FROM terme WHERE id=?", (tid,))
+            return {"id": tid, "regles": regles}
+        return self._transaction(faire)
+
     def regler_ligne(self, univers: str, parente: str | None = None, divergence: str | None = None,
                      aucune: bool = False) -> str:
         """Fait d'un univers (terme de l'axe « univers » qui a sa fiche) une ligne temporelle : ``parente``, la

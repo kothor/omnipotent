@@ -113,7 +113,7 @@ python -m omnipotent supprimer --vides --appliquer
 Façon de faire : lancer l'aperçu, lire le résumé (ouvrir le journal seulement en cas de doute), relancer avec
 `--appliquer`, puis `presence` et `envoyer "…" --auteur Claude` (`--massif` au-delà de 500 fiches). Les noms
 de types de lien : `types-relation` ; d'axes et termes : `termes` (les axes), `termes AXE` ; catalogue : un terme, `terme AXE TERME` (`--creer [--nouvel-axe LIBELLÉ]`, `--renommer X` : les fiches le
-gardent, `--parent TERME|racine`, `--definition TEXTE`) ; un type de lien, `type-lien CODE` (`--creer LIBELLE
+gardent, `--parent TERME|racine`, `--definition TEXTE`, `--supprimer` s'il ne sert plus) ; un type de lien, `type-lien CODE` (`--creer LIBELLE
 [--inverse X] [--symetrique] [--sans-reciproque] [--role R]`, `--libelle X --inverse Y` pour le renommer,
 `--supprimer` s'il ne sert à aucun lien) ; ligne temporelle d'un univers :
 `ligne UNIVERS --parente LIGNE --divergence DATE` (`--aucune` : plus de parente) ; famille d'un modèle (Événement :
