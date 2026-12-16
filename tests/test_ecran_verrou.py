@@ -55,7 +55,8 @@ def test_commande_renommer_champ(tmp_path):
 def test_ligne_verrouillee_et_type_de_valeur_dans_l_ecran():
     page = (SRC / "Modele.svelte").read_text(encoding="utf-8")
     assert 'class="cadenas"' in page and "class:verrouillee" in page
-    assert "draggable={!envoi && !p.verrouillee" in page  # une règle de famille ne se glisse pas
+    # une règle de famille se glisse (vers l'encart) mais ne change pas de bloc (deposable, plus bas)
+    assert "draggable={!envoi && saisie !== p.lien" in page and "!p.verrouillee && saisie" not in page
     assert "disabled={envoi || !!p.verrouillee}" in page  # ni ses bornes
     assert 'class="type-valeur"' in page and "typeValeur(p.valeur)" in page
     assert "famille ${p.verrouillee}" in page
@@ -65,7 +66,8 @@ def test_ligne_verrouillee_et_type_de_valeur_dans_l_ecran():
 def test_types_de_valeur_et_ligne_verrouillee_immobile():
     script = (f"const m = await import({json.dumps((SRC / 'modeles.js').as_uri())});"
               "const V = { regle: 'obligatoire', imposee: 'obligatoire', verrouillee: 'Événement' };"
+              "const W = { regle: 'facultatif', imposee: 'interdit', verrouillee: 'Entité' };"
               "console.log(JSON.stringify([m.TYPES_VALEUR['booléen'], m.TYPES_VALEUR.date,"
-              " ['facultatif', 'interdit'].map((r) => m.deposable(V, r))]));")
+              " ['facultatif', 'interdit'].map((r) => m.deposable(V, r)), m.deposable(W, 'interdit')]));")
     sortie = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True, check=True)
-    assert json.loads(sortie.stdout) == ["oui / non", "date", [False, False]]
+    assert json.loads(sortie.stdout) == ["oui / non", "date", [False, False], False]

@@ -334,8 +334,8 @@
         <div class="ligne-propriete" class:heritee={!!m.parent && !p.propre} class:glissee={glisse?.lien === p.lien}
              class:en-attente={p.enAttente}
              class:verrouillee={!!p.verrouillee}
-             draggable={!envoi && !p.verrouillee && saisie !== p.lien && dansChamp !== p.lien} role="listitem"
-             title={p.verrouillee ? `Imposé par la famille ${p.verrouillee} : verrouillé`
+             draggable={!envoi && saisie !== p.lien && dansChamp !== p.lien} role="listitem"
+             title={p.verrouillee ? `Imposé par la famille ${p.verrouillee} : verrouillé (se glisse dans l'encart, ne change pas de bloc)`
                : p.imposee ? `Imposé par « ${nomType(p.heritee_de)} » : ne peut aller que vers un bloc plus strict` : "Glisser vers un autre bloc"}
              ondragstart={(e) => { glisse = p; e.dataTransfer.effectAllowed = "move"; }}
              ondragend={() => { glisse = null; survol = null; }}>

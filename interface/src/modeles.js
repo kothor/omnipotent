@@ -68,7 +68,8 @@ export function aAjouter(liens, ajoutees = [], texte = "") {
 export const TYPES_VALEUR = { texte: "texte", nombre: "nombre", date: "date", "booléen": "oui / non" };
 
 export function deposable(p, regle) {
-  return !!p && p.regle !== regle && (!p.imposee || p.imposee === regle);
+  // Une règle verrouillée par la famille reste dans son bloc (elle peut seulement aller dans l'encart).
+  return !!p && !p.verrouillee && p.regle !== regle && (!p.imposee || p.imposee === regle);
 }
 
 // Colonne « Au plus » : ce qui est tapé → limite à envoyer (null : pas de limite propre, donc infinie ou celle
