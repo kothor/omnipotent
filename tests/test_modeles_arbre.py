@@ -203,7 +203,7 @@ def test_ecran_des_modeles():
     assert "Obligatoires" in page and "Facultatives" in page and "Interdites" in page
     assert "+ Ajouter une propriété" in page
     app = (SRC / "App.svelte").read_text(encoding="utf-8")
-    assert '{modeModeles ? "Modèles" : "Fiches"}</button>' in app and "<Modele type={modeleRegle} />" in app
+    assert '["modeles", "Modèles"]' in (SRC / "ChoixObjet.svelte").read_text(encoding="utf-8") and "<Modele type={modeleRegle} />" in app
 
 
 @pytest.mark.skipif(not shutil.which("node"), reason="node absent")
