@@ -1,6 +1,7 @@
 # Journal des changements
 
 ## v0.0.2 (en cours)
+- Retrait des valeurs partagées et des listes de tags (demandé par Kothor) : on revient à des modèles et des tags seuls ; le bouton « + Nouvelle valeur » disparaît. Les champs des modèles et les fiches ne changent pas.
 - Raisons des blocages en clair (demandé par Kothor) : sur les pages d'un tag et d'une valeur, une ligne qui ne peut pas bouger dit pourquoi sous son nom (pas seulement au survol), et pendant un glisser, le bloc qui la refuse l'écrit ; une règle de famille se lit « Règle fondamentale de la famille X ».
 - Listes de tags (demandé par Kothor) : une nouvelle sorte de valeur, « liste de tags » ; créée avec le bouton « + Nouvelle valeur » (type « liste de tags ») ; on y ajoute des tags un par un (un tag qui ne va pas avec un des choix est grisé, avec la raison), on règle combien une fiche en choisit (au moins / au plus) ; la présence des autres tags est déduite des choix. Sur la page d'un tag, les modèles passent en lecture (ils se règlent sur la page du modèle) et deux tags d'une même liste ne peuvent pas s'exclure.
 - Bouton « + Nouveau… » qui suit le mode (demandé par Kothor) : à gauche de la recherche, il crée une fiche, un modèle, un tag ou une valeur selon le mode choisi en haut à gauche ; plus rien ne se crée depuis la barre de gauche (plus de « + » au survol ni de « + Nouveau modèle » en bas).
