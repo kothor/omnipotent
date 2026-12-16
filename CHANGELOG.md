@@ -1,6 +1,7 @@
 # Journal des changements
 
 ## v0.0.2 (en cours)
+- Ajouter ou retirer un tag sur la page d'un modèle (demandé par Kothor) : « + Ajouter un tag… » en haut de la bande Tags, × sur un tag réglé ici ; enregistré avec le reste par « Enregistrer ».
 - La page d'un modèle montre ses tags (demandé par Kothor) : une bande « Tags » à part, au-dessus des blocs de propriétés, en lecture, avec leur origine (réglé ici, hérité d'un modèle parent, entraîné par un autre tag).
 - Un tag sur un modèle est seulement obligatoire (demandé par Kothor) : on ne peut plus le mettre interdit ou facultatif ; le modèle, ses sous-modèles et toutes leurs fiches l'ont.
 - Retrait des valeurs partagées et des listes de tags (demandé par Kothor) : on revient à des modèles et des tags seuls ; le bouton « + Nouvelle valeur » disparaît. Les champs des modèles et les fiches ne changent pas.
