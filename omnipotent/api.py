@@ -84,6 +84,13 @@ class EnregistrementModele(BaseModel):
     ordre: list[str] | None = None  # ordre des lignes dans les blocs (clés) ; absent : inchangé ; null : celui du parent
 
 
+class EnregistrementTag(BaseModel):
+    """« Enregistrer » de la page d'un tag : ses règles avec d'autres tags (id du terme → règle, None : plus de
+    règle) et ce tag dans des modèles (code du modèle → règle, None : reprendre celle du parent)."""
+    tags: dict[str, str | None] = {}
+    modeles: dict[str, str | None] = {}
+
+
 class NouveauModele(BaseModel):
     nom: str
     parent: str | None = None
@@ -520,6 +527,12 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
             return objets.tag(cx(), id)
         except ValueError as e:
             raise HTTPException(404, str(e)) from None
+
+    @app.post("/api/tag/enregistrer")
+    def enregistrer_tag(id: str, d: EnregistrementTag):
+        from omnipotent.edition import objets
+        ecrire(lambda e: e.enregistrer_tag(id, d.tags, d.modeles))
+        return objets.tag(cx(), id)
 
     @app.get("/api/valeurs")
     def valeurs_():
