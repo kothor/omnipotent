@@ -11,7 +11,7 @@
   import { api } from "./api.js";
   import { CHOIX, TYPES_VALEUR, blocs, aAjouter, deposable, dansEncart, basculerEncart, deplacerEncart, attenteVide,
     appliquerAttente, noterRegle, noterEncart, noterLimite, noterMinimum, nombreEnAttente, resumeAttente,
-    corpsEnregistrement, noterOrdre, noterTag, tagsVisibles, reordonner, basculerDetail, detailsOrdonnes, entreeEncart, sortieEncart, lireLimite, lireMinimum, limiteGrise } from "./modeles.js";
+    corpsEnregistrement, noterOrdre, noterTag, tagsVisibles, ancienAxe, reordonner, basculerDetail, detailsOrdonnes, entreeEncart, sortieEncart, lireLimite, lireMinimum, limiteGrise } from "./modeles.js";
   import Recherche from "./Recherche.svelte";
   import { garder } from "./route.svelte.js";
   import { signalerEdition } from "./editions.js";
@@ -55,7 +55,9 @@
   // changements pas enregistrés : notés pour l'avertissement de la mise à jour d'omnipotent
   $effect(() => { if (nAttente) return signalerEdition(`le modèle « ${m?.libelle ?? type} » a des changements pas enregistrés`); });
   const encart = $derived(vue?.encart?.lignes ?? []);
-  const groupes = $derived(vue ? blocs(vue.liens, [...ajoutees, ...encart.map((l) => l.cle)], vue.ordre.cles) : null);
+  // les anciennes lignes « classement » par axe sans règle ne sont plus montrées : ce sont des tags (bande « Tags »)
+  const proprietes = $derived(vue ? vue.liens.filter((p) => !ancienAxe(p)) : []);
+  const groupes = $derived(vue ? blocs(proprietes, [...ajoutees, ...encart.map((l) => l.cle)], vue.ordre.cles) : null);
   // ses tags (seulement obligatoires) : posés ici (retirables), hérités d'un parent ou entraînés par un autre tag
   let nomsTags = $state({});  // id → nom, pour les tags ajoutés pas encore enregistrés
   let tousTags = $state([]);
@@ -95,7 +97,7 @@
   }
   const rangDe = (regle, p) => (p ? (groupes?.[regle] ?? []).findIndex((x) => x.lien === p.lien) : -1);
   const calculees = $derived((vue?.encart?.calculees ?? []).filter((c) => dansEncart(encart, c.cle) < 0));
-  const candidates = $derived(vue && ajout !== null ? aAjouter(vue.liens, ajoutees, ajout) : []);
+  const candidates = $derived(vue && ajout !== null ? aAjouter(proprietes, ajoutees, ajout) : []);
   const nombre = (n) => n.toLocaleString("fr");
   const chemin = $derived(m ? [...(m.ascendance_libelles ?? m.ascendance)].reverse() : []);
 
@@ -467,7 +469,7 @@
       <button onclick={() => (ajout = "")}>+ Ajouter une propriété</button>
     {:else}
       <!-- svelte-ignore a11y_autofocus -->
-      <input placeholder="Chercher un classement, un champ ou un lien…" bind:value={ajout} autofocus
+      <input placeholder="Chercher un champ ou un lien…" bind:value={ajout} autofocus
              onkeydown={(e) => { if (e.key === "Escape") ajout = null; }} />
       <button class="lien" onclick={() => (ajout = null)}>Fermer</button>
       <ul class="resultats">
