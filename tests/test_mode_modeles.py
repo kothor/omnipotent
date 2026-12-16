@@ -76,13 +76,17 @@ def test_en_mode_modeles_la_barre_cree_range_et_montre_les_modeles_vides():
 
 
 def test_couleurs_du_bouton_de_mode_celles_de_l_identite():
-    """Kothor, 16/12 : thème beige, « Fiches » beige et « Modèles » charbon ; thème sombre, l'inverse."""
+    """Kothor, 16/12 : « Fiches » a exactement la couleur de « Page aléatoire » (un bouton ordinaire) ; « Modèles »
+    les couleurs de bouton de l'autre thème (beige : charbon ; sombre : beige)."""
     css = (SRC / "style.css").read_text(encoding="utf-8")
     debut = css.index("@media (prefers-color-scheme: dark)")
     racine, sombre = css[:debut], css[debut:]
-    assert "--mode-fiches-fond: #f1ebe0;" in racine and "--mode-modeles-fond: #191817;" in racine
-    assert "--mode-fiches-fond: #191817;" in sombre and "--mode-modeles-fond: #f1ebe0;" in sombre
-    assert "background: var(--mode-fiches-fond)" in css and "background: var(--mode-modeles-fond)" in css
+    assert "--mode-fiches" not in css
+    regle = css[css.index("aside .mode-barre {"):]
+    assert "background" not in regle[:regle.index("}")]
+    assert "--mode-modeles-fond: #24221f;" in racine and "--panneau: #24221f;" in sombre
+    assert "--mode-modeles-fond: #e5dccb;" in sombre and "--panneau: #e5dccb;" in racine
+    assert "background: var(--mode-modeles-fond)" in css
 
 
 def test_un_clic_ne_decale_pas_la_barre():
