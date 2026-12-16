@@ -113,8 +113,9 @@ def forme(cx: sqlite3.Connection, o: str) -> str | None:
 
 
 def defauts(cx: sqlite3.Connection, o: str, deja: set[str] = frozenset()) -> list[dict]:
-    """Écarts de forme de la fiche, au format de ``modeles.defauts_fiche`` : date et événement de début à la
-    fois ; ni l'un ni l'autre ; événement de début sans événement de fin ni « en cours ». ``deja`` : propriétés
+    """Écarts de forme d'une entité (famille Entité), au format de ``modeles.defauts_fiche`` : aucun événement
+    de début ; un début sans événement de fin ni « en cours ». Le reste (date obligatoire d'un événement, date
+    interdite d'une entité…) est dans les règles verrouillées par la famille (``modeles.regles_de_famille``). ``deja`` : propriétés
     déjà signalées par les règles du modèle (« champ:début » obligatoire…), pour ne pas les répéter."""
     r = cx.execute("SELECT o.type_id, t.code FROM objet o JOIN type t ON t.objet_id = o.type_id WHERE o.id=?",
                    (o,)).fetchone()
@@ -122,8 +123,7 @@ def defauts(cx: sqlite3.Connection, o: str, deja: set[str] = frozenset()) -> lis
         return []
     from omnipotent.edition import libelles_types
     modele, libelle_modele = r[1], libelles_types(cx).get(r[1], r[1])
-    date, debut = _valeurs(cx, o, DEBUT), _liens(cx, o, ROLES[DEBUT])
-    fin = _valeurs(cx, o, FIN) + _liens(cx, o, ROLES[FIN])
+    debut, fin = _liens(cx, o, ROLES[DEBUT]), _liens(cx, o, ROLES[FIN])
     res = []
 
     def ecart(propriete: str, libelle: str, regle: str, message: str) -> None:
@@ -132,38 +132,15 @@ def defauts(cx: sqlite3.Connection, o: str, deja: set[str] = frozenset()) -> lis
                         "modele": modele, "modele_libelle": libelle_modele, "message": message})
 
     from omnipotent import familles
-    famille = familles.famille(cx, r[0])
-    if famille == familles.EVENEMENT:
-        if debut or fin:
-            ecart("forme:debut-ou-fin", "Début ou fin", "interdit",
-                  "Un événement (famille Événement) n'a qu'une date : avec un début et une fin, la fiche va dans un "
-                  "modèle de la famille Entité")
-        elif not date:
-            ecart("champ:" + DEBUT, DEBUT, "obligatoire", "Pas de date : un événement (famille Événement) a une date")
-        return res
-    if famille == familles.ENTITE:
-        if date:
-            ecart("forme:date", "Date", "interdit",
-                  "Une entité (famille Entité) n'a pas de date : elle est datée par ses événements de début et de "
-                  "fin")
-        elif not debut:
-            ecart("forme:debut", "Début", "obligatoire",
-                  "Pas d'événement de début : une entité (famille Entité) est datée par ses événements de début et "
-                  "de fin")
-        elif not fin and not en_cours(cx, o) and a_le_champ(cx, r[0], EN_COURS):
-            ecart("forme:fin", "Fin", "obligatoire",
-                  "Fin manquante : relier l'événement de fin, ou cocher « en cours » s'il n'est pas fini")
-        return res
-    # famille pas encore réglée (Article) : une date ou un événement de début, pas les deux
-    if date and debut:
-        ecart("forme:date-et-debut", "Date", "interdit",
-              "Date et événement de début à la fois : un événement ponctuel a une date, un événement prolongé "
-              "a un événement de début et un de fin (pas de date)")
-    elif not date and not debut:
-        ecart("champ:" + DEBUT, DEBUT, "obligatoire",
-              "Ni date ni événement de début : une date (événement ponctuel), ou un événement de début et un de "
-              "fin (événement prolongé)")
-    elif debut and not fin and not en_cours(cx, o) and a_le_champ(cx, r[0], EN_COURS):
+    if familles.famille(cx, r[0]) != familles.ENTITE:
+        return res  # Événement : les règles verrouillées par la famille disent tout (modeles.py) ; Article : rien
+    # Entité : pas de date (règle de famille) ; un événement de début (Début, Apparition…, l'un ou l'autre),
+    # puis une fin ou « en cours »
+    if not debut:
+        ecart("forme:debut", "Début", "obligatoire",
+              "Pas d'événement de début : une entité (famille Entité) est datée par ses événements de début et "
+              "de fin")
+    elif not fin and not en_cours(cx, o) and a_le_champ(cx, r[0], EN_COURS):
         ecart("forme:fin", "Fin", "obligatoire",
               "Fin manquante : relier l'événement de fin, ou cocher « en cours » s'il n'est pas fini")
     return res

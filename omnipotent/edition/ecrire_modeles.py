@@ -35,6 +35,7 @@ class EcrireModeles:
                 raise ErreurEdition(str(e)) from None
             types, propres = modeles._types(self.cx), modeles._regles_propres(self.cx)
             for lien, regle in regles.items():
+                self._verifier_verrou(tid, lien, regle)
                 imp = modeles.imposee(types, propres, tid, modeles.lire_cle(self.cx, lien))
                 if regle is not None and imp and regle != imp[0]:
                     raise ErreurEdition(
@@ -49,6 +50,17 @@ class EcrireModeles:
             self._retirer_conflits(tid)
             return tid
         return self._transaction(faire)
+
+    def _verifier_verrou(self, tid: str, cle: str, regle: str | None) -> None:
+        """Refuse de changer une règle imposée par la famille du modèle (``modeles.regles_de_famille``) :
+        retirer une règle écrite (``None``) ou redonner la même reste permis."""
+        famille, verrou = modeles.verrouillees(self.cx, tid)
+        k = modeles.lire_cle(self.cx, cle)
+        if regle is not None and k in verrou and verrou[k] != regle:
+            raise ErreurEdition(
+                f"« {modeles.libelle_lien(self.cx, cle)} » est {verrou[k]} pour tout modèle de la famille "
+                f"{familles.LIBELLES[famille]} : règle verrouillée (pour la changer, ranger le modèle dans une "
+                "autre famille)")
 
     def limiter(self, type_code: str, limites: dict[str, int | None] | None = None,
                 minimums: dict[str, int | None] | None = None) -> str:
@@ -79,6 +91,8 @@ class EcrireModeles:
                     entier(cle, n, 0)
                     voulue = "obligatoire" if n >= 1 else "facultatif"
                     actuelle = modeles._effective(types, propres, tid, k)[0]
+                    if not (n == 0 and actuelle == "interdit"):
+                        self._verifier_verrou(tid, cle, voulue)
                     imp = modeles.imposee(types, propres, tid, k)
                     if n == 0 and actuelle == "interdit":
                         voulue = "interdit"  # au moins 0 : rien ne change pour une propriété interdite
@@ -370,8 +384,9 @@ class EcrireModeles:
         a_moi = propres.get(tid, {})
         anciennes = {k for t in perdus for k in propres.get(t, {})}
         avant_types = {**types, tid: {**types[tid], "parent": anciens[0] if anciens else None}}
+        temps = set(modeles.regles_de_famille(self.cx, familles.EVENEMENT))  # la famille les donne déjà
         for k in anciennes:
-            if k in a_moi:
+            if k in a_moi or k in temps:
                 continue
             ancienne_regle, _ = modeles._effective(avant_types, propres, tid, k)
             if modeles._effective(types, propres, tid, k)[0] != ancienne_regle:

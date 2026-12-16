@@ -23,8 +23,8 @@ def test_le_nom_affiche_ouvre_le_modele(tmp_path):
     client = TestClient(creer_app(base, auteur="Kothor"))
     m = client.get("/api/modeles/Histoire").json()
     assert m["type"] == "Événement" and m["libelle"] == "Histoire"
-    r = client.post("/api/modeles/Histoire/regles", json={"regles": {"champ:fin": "obligatoire"}})
-    assert r.status_code == 200 and modeles.regle(cx, "Événement prolongé", "champ:fin") == "obligatoire"
+    r = client.post("/api/modeles/Histoire/regles", json={"regles": {"Histoire:Personnages": "obligatoire"}})
+    assert r.status_code == 200 and modeles.regle(cx, "Événement prolongé", "Histoire:Personnages") == "obligatoire"
 
 
 def test_l_arbre_compte_les_sous_modeles():

@@ -25,6 +25,14 @@ def _regime(e, nom, debut, fin=None):
     return f
 
 
+def _duree(e, modele, nom, debut, fin):
+    """Une entité (guerre, période…) datée par ses événements de début et de fin."""
+    x = e.creer(modele, nom, classements=REEL)
+    e.lier(x, "Histoire:Début", e.creer("Événement", f"Début de {nom}", champs={"début": debut}))
+    e.lier(x, "Histoire:Fin", e.creer("Événement", f"Fin de {nom}", champs={"début": fin}))
+    return x
+
+
 def _pays(cx):
     """Trois régimes qui se suivent, un interlude, une branche (scission) ; une guerre et une bataille (non liées)."""
     e = ed.Edition(cx, "Claude")
@@ -40,7 +48,7 @@ def _pays(cx):
     e.lier(empire, "Lignée:Hérite de", republique)
     e.lier(republique, "Lignée:Interlude", terreur)
     e.lier(commune, "Lignée:Scission de", republique)
-    guerre = e.creer("Événement", "Guerre d'essai", champs={"début": "1800", "fin": "1815"}, classements=REEL)
+    guerre = _duree(e, "Période", "Guerre d'essai", "1800", "1815")
     bataille = e.creer("Événement", "Bataille d'essai", champs={"début": "1805-12-02"}, classements=REEL)
     return {"royaume": royaume, "republique": republique, "empire": empire, "terreur": terreur, "commune": commune,
             "guerre": guerre, "bataille": bataille}
@@ -147,8 +155,7 @@ def test_periodes_en_bandes_de_fond_par_un_role_de_lien(cx):
     e = ed.Edition(cx, "Claude")
     e.creer_type_relation("Essai:Période de", "Période de (essai)", "Périodes (essai)", role="periode")
     e.creer_type_relation("Essai:Concerne", "Concerne (essai)", "Concernée par (essai)")
-    periode = e.creer("Événement", "Période d'essai (1815–1848)", champs={"début": "1815", "fin": "1848"},
-                      classements=REEL)
+    periode = _duree(e, "Période", "Période d'essai (1815–1848)", "1815", "1848")
     e.lier(periode, "Essai:Période de", p["royaume"])  # liée à un AUTRE régime de la lignée
     e.lier(p["guerre"], "Essai:Concerne", p["empire"])
     f = ed.frise(cx, p["republique"])
@@ -166,11 +173,11 @@ def test_lignes_par_modele_et_etendue_pour_dezoomer(cx):
     suivant = _regime(e, "Suivant d'essai", "1789", "1850")
     e.lier(suivant, "Lignée:Hérite de", ancien)
     # deux durées qui se chevauchent, de deux modèles différents : chacune sur la 1re ligne de son modèle
-    for modele, nom in (("Événement prolongé", "Crise d'essai"), ("Événement ponctuel", "Guerre longue d'essai")):
-        x = e.creer(modele, nom, champs={"début": "1800", "fin": "1810"}, classements=REEL)
-        e.lier(x, "Essai:Concerne", suivant)
+    e.deplacer_modele("Événement prolongé", None, famille="Entité")  # une durée est une entité
+    for modele, nom in (("Événement prolongé", "Crise d'essai"), ("Période", "Guerre longue d'essai")):
+        e.lier(_duree(e, modele, nom, "1800", "1810"), "Essai:Concerne", suivant)
     f = ed.frise(cx, suivant)
-    assert {(d["type"], d["voie"]) for d in f["durees"]} == {("Événement prolongé", 0), ("Événement ponctuel", 0)}
+    assert {(d["type"], d["voie"]) for d in f["durees"]} == {("Événement prolongé", 0), ("Période", 0)}
     # la vue de départ coupe le très long premier régime ; « etendue » va jusqu'au bout (pour dézoomer)
     assert f["etendue"]["de"] < 481 and f["axe"]["de"] > 1700
 
