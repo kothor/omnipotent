@@ -80,6 +80,19 @@ def avec_les_obligatoires(cx: sqlite3.Connection, tags: set[str], regles: dict |
     return res
 
 
+def qui_entrainent(cx: sqlite3.Connection, terme_id: str, regles: dict | None = None) -> set[str]:
+    """Le tag, plus ceux qui l'entraînent de proche en proche (A entraîne B qui entraîne ``terme_id``)."""
+    regles = regles_entre(cx) if regles is None else regles
+    res, a_voir = {terme_id}, [terme_id]
+    while a_voir:
+        k = a_voir.pop()
+        for a, autres in regles.items():
+            if autres.get(k) == "obligatoire" and a not in res:
+                res.add(a)
+                a_voir.append(a)
+    return res
+
+
 def incompatibles(cx: sqlite3.Connection, tags: set[str], regles: dict | None = None) -> list[tuple[str, str]]:
     """Paires (a, b) de ces tags qui ne vont pas ensemble (a interdit b)."""
     regles = regles_entre(cx) if regles is None else regles
@@ -223,12 +236,15 @@ def modeles_avec(cx: sqlite3.Connection, terme_id: str) -> list[str]:
 
 
 def sql_a_le_tag(cx: sqlite3.Connection, alias: str, terme_id: str) -> tuple[str, list]:
-    """Condition SQL « la fiche ``alias`` a ce tag » : classée ainsi, ou son modèle l'a obligatoire."""
+    """Condition SQL « la fiche ``alias`` a ce tag » : classée ainsi ou avec un tag qui l'entraîne (de proche en
+    proche : un tag posé à la main sur la fiche entraîne aussi les siens, Kothor 16/12), ou son modèle l'a
+    obligatoire."""
     modeles_ = modeles_avec(cx, terme_id)
-    sql = f"{alias}.id IN (SELECT objet_id FROM classement WHERE terme_id = ?)"
+    termes = sorted(qui_entrainent(cx, terme_id))
+    sql = f"{alias}.id IN (SELECT objet_id FROM classement WHERE terme_id IN ({','.join('?' * len(termes))}))"
     if modeles_:
         sql = f"({sql} OR {alias}.type_id IN ({','.join('?' * len(modeles_))}))"
-    return sql, [terme_id, *modeles_]
+    return sql, [*termes, *modeles_]
 
 
 def ecarts_modele(cx: sqlite3.Connection, type_id: str, propres_: dict | None = None, regles: dict | None = None,

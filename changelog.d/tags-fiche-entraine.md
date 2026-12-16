@@ -1,0 +1,1 @@
+- Tags posés à la main (demandé par Kothor) : un tag posé directement sur une fiche entraîne aussi ses tags, de proche en proche, comme celui d'un modèle (compte des fiches d'un tag, filtre --classe).
