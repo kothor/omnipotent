@@ -1,0 +1,1 @@
+- Chaque modèle a son propre tag (demandé par Kothor) : un tag du même nom que le modèle, en rouge sur le modèle, en orange (hérité) sur ses sous-modèles ; toutes leurs fiches l'ont d'office ; il est réservé à eux (ni posé à la main, ni entraîné par un autre tag).

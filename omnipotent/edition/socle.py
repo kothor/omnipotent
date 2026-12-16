@@ -207,6 +207,10 @@ class Socle:
         modeles.verifier_propriete(self.cx, o, modeles.AXE + axe)
         deja = self.cx.execute("SELECT 1 FROM classement WHERE objet_id=? AND terme_id=?", (o, terme)).fetchone()
         modeles.verifier_nombre(self.cx, o, ("#axe", axe), 0 if deja else 1)
+        m = tags.modele_du_tag(self.cx, terme)
+        if m and not deja:
+            raise ErreurEdition(f"« {m} » est un tag de modèle : les fiches du modèle « {m} » et de ses héritiers "
+                                f"l'ont d'office, on ne le pose pas à la main")
         ou = tags.interdit_pour(self.cx, o, terme)
         if ou and not deja:
             raise ErreurEdition(f"tag « {tags.nom(self.cx, terme)} » interdit par le modèle « {ou} »")

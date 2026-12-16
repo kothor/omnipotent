@@ -90,6 +90,9 @@ def ajouter_commandes(sous) -> None:
                    help="oui : le modèle racine ne fait que regrouper (Entité au-dessus de Faction, Personnage…) ; "
                         "aucune fiche à lui, et ce qu'est une fiche (nom affiché, recherche, liens proposés) suit sa "
                         "branche")
+    c.add_argument("--tags-de-modele", action="store_true",
+                   help="donner son tag (même nom, axe Modèle) à chaque modèle qui n'en a pas : il vaut pour le modèle, "
+                        "ses héritiers et leurs fiches, et leur est réservé (un nouveau modèle reçoit le sien)")
     c.add_argument("--reprendre-axe", metavar="AXE",
                    help="les termes de l'axe deviennent des sous-modèles de TYPE, et leurs fiches y passent "
                         "(bilan ; --appliquer pour le faire)")
@@ -196,6 +199,10 @@ def _modele(cx, a) -> tuple[object, str]:
                   f"{sum(r == 'interdit' for r in regles.values())} interdits" for t, regles in sortie.items()]
         fin = "règles posées." if a.appliquer else "rien n'est posé (relancer avec --appliquer)."
         return sortie, "\n".join(lignes + [f"{len(sortie)} types racines : {fin}"])
+    if a.tags_de_modele:
+        crees = ed.Edition(cx, a.auteur).creer_tags_de_modeles()
+        return {"crees": crees}, (f"{len(crees)} tags de modèle créés (axe Modèle)." if crees
+                                  else "Chaque modèle a déjà son tag.")
     if a.nouveau:
         o = ed.Edition(cx, a.auteur).creer_modele(a.nouveau, a.type, famille=a.famille)
         if a.regroupe:

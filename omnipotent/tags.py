@@ -17,6 +17,8 @@ import sqlite3
 
 from omnipotent.organisation import AXE_UNIVERS
 
+AXE_MODELE = "modele"  # l'axe des tags de modèle (un par modèle, réservé à lui et à ses héritiers)
+
 REGLES = ("obligatoire", "facultatif", "interdit")
 
 
@@ -113,11 +115,27 @@ def _ascendance(arbre: dict, tid: str) -> list[str]:
 
 
 def propres(cx: sqlite3.Connection) -> dict[str, dict[str, str]]:
-    """{modèle: {tag: règle}} : posés sur chaque modèle, sans héritage."""
+    """{modèle: {tag: règle}} : posés sur chaque modèle, sans héritage, plus le tag du modèle lui-même (obligatoire,
+    jamais stocké dans tag_modele)."""
     res: dict[str, dict[str, str]] = {}
     for t, terme, regle in cx.execute("SELECT type_id, terme_id, regle FROM tag_modele"):
         res.setdefault(t, {})[terme] = regle
+    for t, terme in tags_de_modeles(cx).items():
+        res.setdefault(t, {})[terme] = "obligatoire"
     return res
+
+
+def tags_de_modeles(cx: sqlite3.Connection) -> dict[str, str]:
+    """{modèle: son tag} (Kothor, 16/12 : chaque modèle a son propre tag, du même nom, donné d'office à lui et à
+    ses héritiers, réservé à eux)."""
+    return dict(cx.execute("SELECT modele_id, id FROM terme WHERE modele_id IS NOT NULL"))
+
+
+def modele_du_tag(cx: sqlite3.Connection, terme_id: str) -> str | None:
+    """Le code du modèle dont c'est le tag, ou None pour un tag ordinaire."""
+    r = cx.execute("SELECT t.code FROM terme x JOIN type t ON t.objet_id = x.modele_id WHERE x.id = ?",
+                   (terme_id,)).fetchone()
+    return r[0] if r else None
 
 
 def du_modele(cx: sqlite3.Connection, type_id: str, propres_: dict | None = None,
@@ -147,7 +165,13 @@ def lignes_modele(cx: sqlite3.Connection, type_id: str) -> list[dict]:
     codes = dict(cx.execute("SELECT objet_id, code FROM type"))
     origines = {k: (ou == type_id, codes.get(ou) if ou != type_id else None)
                 for k, (r, ou) in d.items() if r == "obligatoire" and ou is not None}
-    return _lignes(cx, origines, regles)
+    res = _lignes(cx, origines, regles)
+    sien = tags_de_modeles(cx).get(type_id)
+    for x in res:  # son propre tag (rouge) : ni posé ici à la main, ni retirable
+        x["modele"] = x["id"] == sien
+        if x["modele"]:
+            x["propre"] = False
+    return res
 
 
 def lignes_fiche(cx: sqlite3.Connection, objet: str) -> list[dict]:
