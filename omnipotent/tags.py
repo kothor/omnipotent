@@ -114,6 +114,43 @@ def du_modele(cx: sqlite3.Connection, type_id: str, propres_: dict | None = None
     return res
 
 
+def lignes_modele(cx: sqlite3.Connection, type_id: str) -> list[dict]:
+    """Les tags obligatoires d'un modèle, pour sa page : {id, libelle, chemin (« Nature › Histoire »), propre (posé
+    sur ce modèle), herite_de (code du modèle parent qui le pose), entraine_par (libellé du tag qui le donne)}."""
+    p, regles, arbre = propres(cx), regles_entre(cx), _arbre(cx)
+    d = du_modele(cx, type_id, p, regles, arbre)
+    codes = dict(cx.execute("SELECT objet_id, code FROM type"))
+    obligatoires_ = {k for k, (r, _) in d.items() if r == "obligatoire"}
+    res = []
+    for terme, (regle, ou) in d.items():
+        if regle != "obligatoire":
+            continue
+        r = cx.execute("SELECT t.libelle, a.libelle, t.parent_id FROM terme t JOIN axe a ON a.id = t.axe_id "
+                       "WHERE t.id = ?", (terme,)).fetchone()
+        if not r:
+            continue
+        chemin, q = [r[0]], r[2]
+        while q:
+            x = cx.execute("SELECT libelle, parent_id FROM terme WHERE id = ?", (q,)).fetchone()
+            if not x:
+                break
+            chemin.append(x[0])
+            q = x[1]
+        chemin.append(r[1])
+        par = None
+        if ou is None:  # rendu obligatoire par un autre tag du modèle
+            par = next((a for a in sorted(obligatoires_) if regles.get(a, {}).get(terme) == "obligatoire"), None)
+        res.append({"id": terme, "libelle": r[0], "chemin": " › ".join(reversed(chemin[1:])),
+                    "propre": ou == type_id, "herite_de": codes.get(ou) if ou and ou != type_id else None,
+                    "entraine_par": nom_court(cx, par) if par else None})
+    return sorted(res, key=lambda x: x["libelle"].casefold())
+
+
+def nom_court(cx: sqlite3.Connection, terme_id: str) -> str:
+    r = cx.execute("SELECT libelle FROM terme WHERE id = ?", (terme_id,)).fetchone()
+    return r[0] if r else terme_id
+
+
 def obligatoires(cx: sqlite3.Connection, type_id: str) -> set[str]:
     return {k for k, (r, _) in du_modele(cx, type_id).items() if r == "obligatoire"}
 

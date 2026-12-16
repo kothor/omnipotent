@@ -385,6 +385,16 @@ ul.arbre-modeles { list-style: none; padding: 0; line-height: 1.7; }
 .ligne-propriete .origine { color: var(--discret); font-size: 0.85em; min-width: 0; overflow-wrap: anywhere; }
 .blocs-modele { min-width: 0; }
 .bloc-regle { min-width: 0; overflow-x: auto; }
+/* tags du modèle : une bande de pastilles, à part des blocs de propriétés (Kothor, 16/12) */
+.tags-modele { margin: 4px 0 18px; }
+.tags-modele h3 { margin: 0 0 8px; font-size: 1.05em; }
+.tags-modele h3 .discret { font-weight: normal; font-size: 0.85em; margin-left: 6px; }
+.tags-modele ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.tags-modele .tag-modele { display: flex; flex-direction: column; padding: 5px 14px 6px; border-radius: 16px;
+  background: var(--nature-champ-fond); color: var(--nature-champ-texte); }
+.tags-modele .nom-tag { font-weight: 600; }
+.tags-modele .origine-tag { font-size: 0.8em; opacity: 0.85; }
+.tags-modele .vide { margin: 0; }
 .ligne-propriete .nombre { text-align: right; font-variant-numeric: tabular-nums; }
 .ligne-propriete .fiches-defaut { grid-column: 1 / -1; padding: 4px 12px; background: var(--fond); border-radius: 4px; cursor: default; }
 .bloc-regle .vide { margin: 0; }

@@ -1,0 +1,1 @@
+- La page d'un modèle montre ses tags (demandé par Kothor) : une bande « Tags » à part, au-dessus des blocs de propriétés, en lecture, avec leur origine (réglé ici, hérité d'un modèle parent, entraîné par un autre tag).

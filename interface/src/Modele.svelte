@@ -55,6 +55,13 @@
   $effect(() => { if (nAttente) return signalerEdition(`le modèle « ${m?.libelle ?? type} » a des changements pas enregistrés`); });
   const encart = $derived(vue?.encart?.lignes ?? []);
   const groupes = $derived(vue ? blocs(vue.liens, [...ajoutees, ...encart.map((l) => l.cle)], vue.ordre.cles) : null);
+  // ses tags (seulement obligatoires), en lecture : posés ici, hérités d'un parent ou entraînés par un autre tag
+  const lignesTags = $derived(m?.tags ?? []);
+  function origineTag(x) {
+    if (x.herite_de) return `🔒 hérité de ${nomType(x.herite_de)}`;
+    if (x.entraine_par) return `🔒 entraîné par le tag « ${x.entraine_par} »`;
+    return "réglé ici";
+  }
   // début et fin sont montrés par la ligne calculée « Dates » quand elle est dans l'encart (comme sur la fiche)
   // et un lien calculé (« Lieu de naissance ») par la ligne qui le montre déjà (« Naissance » : date et lieu)
   const couvreur = (p) => (["champ:début", "champ:fin"].includes(p.lien) && dansEncart(encart, "sorte:periode") >= 0
@@ -323,6 +330,18 @@
   </aside>
 
   <div class="blocs-modele">
+  <!-- les tags du modèle : à part des propriétés (Kothor, 16/12 : aucun doute visuel possible) -->
+  <section class="tags-modele">
+    <h3>Tags <span class="discret">Toutes les fiches du modèle et de ses sous-modèles les ont d'office.</span></h3>
+    {#if lignesTags.length}
+      <ul>
+        {#each lignesTags as x (x.id)}
+          <li class="tag-modele"><span class="nom-tag">{x.libelle}</span>
+            <span class="origine-tag">{origineTag(x)}</span></li>
+        {/each}
+      </ul>
+    {:else}<p class="discret vide">Aucun tag.</p>{/if}
+  </section>
   <p class="discret aide-glisser">Glisser une ligne d'un bloc à l'autre pour changer sa règle, ou sur une ligne du même bloc pour changer l'ordre. Pour la mettre dans l'encart : la glisser dedans, ou cocher « Encart ».</p>
   {#each CHOIX as regle (regle)}
     {@const visibles = depliees[regle] ? [...groupes[regle], ...groupes.masquees[regle]] : groupes[regle]}
