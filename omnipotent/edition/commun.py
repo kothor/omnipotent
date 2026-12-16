@@ -98,11 +98,28 @@ NATURE_BOOLEEN = "booléen"  # case à cocher : valeur « oui », ou pas de vale
 ROLES_TEMPS = ("debut", "fin", "lieu", "lieu-debut", "lieu-fin", "precedent", "interlude", "periode")
 
 
+def regroupe(cx: sqlite3.Connection, type_id: str) -> bool:
+    """Un modèle qui ne fait que regrouper (« Entité », au-dessus de Faction, Personnage, Lieu…), réglé ainsi
+    (``modele M --regroupe oui``, colonne ``type.regroupe``) : ce n'est pas lui qui dit ce qu'est une fiche, mais
+    sa branche."""
+    r = cx.execute("SELECT regroupe FROM type WHERE objet_id = ?", (type_id,)).fetchone()
+    return bool(r and r[0])
+
+
+def branche(cx: sqlite3.Connection, type_id: str) -> str:
+    """Ce qu'est une fiche de ce type, au plus large : le modèle racine (Événement pour une Naissance), ou, sous
+    une racine qui ne fait que regrouper (Entité), le modèle juste en dessous (Faction pour un Parti)."""
+    chaine = ascendance(cx, type_id)
+    if len(chaine) >= 2 and regroupe(cx, chaine[-1]):
+        return chaine[-2]
+    return chaine[-1] if chaine else type_id
+
+
 def _code_racine(cx: sqlite3.Connection, code: str) -> str:
     r = cx.execute("SELECT objet_id FROM type WHERE code=?", (code,)).fetchone()
     if not r:
         return code
-    return cx.execute("SELECT code FROM type WHERE objet_id=?", (ascendance(cx, r[0])[-1],)).fetchone()[0]
+    return cx.execute("SELECT code FROM type WHERE objet_id=?", (branche(cx, r[0]),)).fetchone()[0]
 
 
 def _sans_accents(texte: str) -> str:
