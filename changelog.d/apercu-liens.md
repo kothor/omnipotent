@@ -1,0 +1,2 @@
+- Liens vers l'aperçu sur les pages Modèle et Tag (demandé par Kothor) : tags, modèles parents, modèles qui ont un tag, valeurs et modèle lié de chaque ligne « lien » (le nom de la ligne, en orange, mène au modèle lié, déduit des liens existants) s'ouvrent dans l'aperçu à droite.
+- Aperçu plus simple et plus rapide (demandé par Kothor) : plus de bouton « Retour » ; les liens d'une ligne de modèle sont cliquables dans l'aperçu ; il s'ouvre plus vite (modèles liés gardés en mémoire, liste des tags pas chargée en lecture).

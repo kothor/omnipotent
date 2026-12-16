@@ -412,6 +412,8 @@ ul.arbre-modeles { list-style: none; padding: 0; line-height: 1.7; }
   box-shadow: inset 1px 0 0 color-mix(in srgb, currentColor 30%, transparent); }
 .tags-modele .chaine > .tag-modele:not(:last-child) { border-top-right-radius: 0; border-bottom-right-radius: 0; }
 .tags-modele .tag-modele.apercu { opacity: 0.7; }
+.tags-modele .lien-tag { color: inherit; text-decoration: none; }
+.tags-modele .lien-tag:hover { text-decoration: underline; }
 /* point sur un tag entraîné : plein vert = aussi posé ici (il reste si on retire celui qui l'entraîne) */
 .tags-modele .point-tag { display: inline-block; width: 11px; height: 11px; padding: 0; margin: 0 7px 0 0;
   border-radius: 50%; border: 2px solid var(--tag-propre-texte); background: none; vertical-align: -1px; cursor: pointer; }
@@ -614,6 +616,8 @@ ul.recentes .discret { display: block; font-size: .82em; }
   padding: 10px 0 8px; border-bottom: 1px solid var(--bord); margin-bottom: 8px; }
 .apercu-tete .espace { flex: 1; }
 .apercu-corps :is(input, select, textarea, button, [draggable="true"]) { pointer-events: none; }
+/* … mais les liens restent cliquables, même dans une ligne qu'on ne peut pas glisser ici */
+.apercu-corps a { pointer-events: auto; }
 .apercu-corps :is(.barre-edition, .ajout-propriete, .ajout-tag, .retirer-regle, .retirer-tag, .poignee, .aide-glisser,
   .aide-encart, .calculees, .bouton-nouveau, .encart-modele .x, .encart-modele button.lien, .barre-fiche) { display: none !important; }
 .apercu-corps .detail-objet, .apercu-corps .detail-modele { padding: 0; }

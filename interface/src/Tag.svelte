@@ -7,7 +7,7 @@
   import Recherche from "./Recherche.svelte";
   import ChaineTags from "./ChaineTags.svelte";
   import { chainesDepuis } from "./modeles.js";
-  let { id } = $props();
+  let { id, apercu = false } = $props();  // apercu : montré en lecture dans le panneau de droite
   let t = $state(null);
   let erreur = $state("");
   let message = $state("");
@@ -16,7 +16,7 @@
   let noms = $state({});       // id → nom, pour les tags ajoutés
   let tousTags = $state([]);
   api.tag(id).then((x) => (t = x)).catch((e) => (erreur = e.message));
-  api.tags().then((tg) => (tousTags = tg.filter((x) => !x.axe))).catch(() => {});
+  if (!apercu) api.tags().then((tg) => (tousTags = tg.filter((x) => !x.axe))).catch(() => {});  // pour l'ajout seulement
   const n = (x) => x.toLocaleString("fr");
   const lien = (tid) => "#/tag/" + encodeURIComponent(tid);
 
@@ -132,11 +132,11 @@
     <!-- en lecture (Kothor, 16/12) : du simple texte, pour ne pas ressembler au bloc « Entraîne » -->
     <div class="lecture-tag">
       <h4>Entraîné par</h4>
-      <p>{#if t.entraine_par.length}{#each t.entraine_par as e, i (e.id)}{i ? ", " : ""}{e.libelle}{e.double ? " ↔" : ""}{/each}{:else}<span class="discret">Aucun tag.</span>{/if}</p>
+      <p>{#if t.entraine_par.length}{#each t.entraine_par as e, i (e.id)}{i ? ", " : ""}<a href={lien(e.id)}>{e.libelle}</a>{e.double ? " ↔" : ""}{/each}{:else}<span class="discret">Aucun tag.</span>{/if}</p>
     </div>
     <div class="lecture-tag">
       <h4>Modèles qui l'ont obligatoire</h4>
-      <p>{#if t.obligatoire_dans.length}{t.obligatoire_dans.join(", ")} <span class="discret">(et leurs sous-modèles ; se règle sur la page du modèle)</span>{:else}<span class="discret">Aucun modèle.</span>{/if}</p>
+      <p>{#if t.obligatoire_dans.length}{#each t.obligatoire_dans as code, i (code)}{i ? ", " : ""}<a href={"#/modele/" + encodeURIComponent(code)}>{code}</a>{/each} <span class="discret">(et leurs sous-modèles ; se règle sur la page du modèle)</span>{:else}<span class="discret">Aucun modèle.</span>{/if}</p>
     </div>
     <div class="barre-edition barre-modele" class:a-enregistrer={nAttente > 0}>
       <span class="discret" class:erreur={!!erreur}>{#if envoi}Enregistrement…{:else if erreur}Pas enregistré : {erreur}{:else if nAttente}À enregistrer : {resume().join(", ")}{:else if message}{message}{:else}Aucun changement pour l'instant{/if}</span>

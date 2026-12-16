@@ -1,6 +1,6 @@
 // Aperçu latéral (Kothor, 16/12) : dans les pages d'édition (modèle, tag, valeur), un clic sur un lien n'emmène
 // nulle part : il ouvre la cible à droite, en lecture, et la page principale se rétrécit. Un clic dans l'aperçu
-// fait naviguer l'aperçu (« ← Retour » revient en arrière) ; quitter la page principale le ferme.
+// fait naviguer l'aperçu (pas de « Retour » : Kothor, 16/12) ; quitter la page principale le ferme.
 export const PAGES_APERCU = ["objet", "modele", "tag", "valeur", "type"];  // ce qu'un aperçu sait montrer
 export const PAGES_EDITION = ["modele", "tag", "valeur"];  // pages où les liens ouvrent l'aperçu
 
@@ -17,9 +17,8 @@ export function lireLien(href) {
 export function ouvrirApercu(cible) {
   const haut = apercu.pile.at(-1);
   if (haut && haut.page === cible.page && haut.param === cible.param) return;
-  apercu.pile = [...apercu.pile, cible];
+  apercu.pile = [cible];
 }
-export const retourApercu = () => { apercu.pile = apercu.pile.slice(0, -1); };
 export const fermerApercu = () => { if (apercu.pile.length) apercu.pile = []; };
 
 // À poser sur un conteneur (clic) : un lien interne vers une page que l'aperçu sait montrer l'y ouvre.

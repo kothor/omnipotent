@@ -617,6 +617,11 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
         m["ascendance_libelles"] = [libelles.get(t, t) for t in m["ascendance"]]
         from omnipotent import tags as tags_
         m["tags"] = tags_.lignes_modele(c, modeles._type_id(c, m["type"]))  # ses tags obligatoires (et d'où)
+        from omnipotent.edition import objets
+        lies = objets.modeles_lies(c)  # vers quel modèle mène chaque ligne « lien » (lien vers l'aperçu)
+        for p in m["liens"]:
+            if p.get("nature") == "lien":
+                p["vers"] = lies.get(p["lien"], [])
         return m
 
     @app.get("/api/modeles/{code}/defauts")

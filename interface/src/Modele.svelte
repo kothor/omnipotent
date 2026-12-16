@@ -17,7 +17,7 @@
   import { garder } from "./route.svelte.js";
   import { signalerEdition } from "./editions.js";
 
-  let { type } = $props();
+  let { type, apercu = false } = $props();  // apercu : montré en lecture dans le panneau de droite
   let m = $state(null);           // le modèle tel qu'enregistré
   let attente = $state(attenteVide()); // changements pas encore enregistrés
   let message = $state("");
@@ -62,7 +62,8 @@
   // ses tags (seulement obligatoires) : posés ici (retirables), hérités d'un parent ou entraînés par un autre tag
   let nomsTags = $state({});  // id → nom, pour les tags ajoutés pas encore enregistrés
   let tousTags = $state([]);
-  api.tags().then((tg) => (tousTags = tg.filter((x) => !x.axe))).catch(() => {});
+  // la liste des tags ne sert qu'à « + Ajouter un tag » : inutile dans l'aperçu (lecture), qui s'ouvre plus vite
+  if (!apercu) api.tags().then((tg) => (tousTags = tg.filter((x) => !x.axe))).catch(() => {});
   // par chaînes : un tag, puis ceux qu'il entraîne de proche en proche, collés (Kothor, 16/12)
   // qui entraîne quoi : les chaînes se recalculent avant d'enregistrer (ce qu'un changement entraînera, en pâle)
   let graphe = $state(null);
@@ -265,7 +266,9 @@
 
 {#if erreur}<p class="erreur">{erreur}</p>{/if}
 {#if m}
-  <p class="chemin discret">{#each chemin as c, i}{i ? " › " : ""}{c}{/each}</p>
+  <!-- les modèles parents : un clic ouvre l'aperçu à droite -->
+  {@const codes = [...m.ascendance].reverse()}
+  <p class="chemin discret">{#each chemin as c, i}{i ? " › " : ""}{#if i < chemin.length - 1}<a href={"#/modele/" + encodeURIComponent(codes[i])}>{c}</a>{:else}{c}{/if}{/each}</p>
   <h2 class="titre-modele">{m.libelle ?? m.type}</h2>
   <p class="discret">
     <a href={"#/type/" + encodeURIComponent(m.type)}>{nombre(m.fiches)} fiche{m.fiches > 1 ? "s" : ""}</a>
@@ -409,7 +412,7 @@
              ondrop={(e) => { if (!glisse || glisse.regle !== regle) return;  /* autre bloc : le bloc s'en occupe */
                e.preventDefault(); e.stopPropagation(); const de = rangDe(regle, glisse);
                glisse = null; survol = null; cibleLigne = null; ranger(regle, de, i); }}>
-          <span class="nom">{#if p.verrouillee}<span class="cadenas" title={`Règle fondamentale de la famille ${p.verrouillee}`}>🔒</span>{:else}<span class="poignee">⠿</span>{/if}{p.libelle}{#if p.nature === "champ"}<span class="type-valeur" title="Type de la valeur">{typeValeur(p.valeur)}</span>{:else if p.precision}&nbsp;<span class="discret">({p.precision})</span>{/if}</span>
+          <span class="nom">{#if p.verrouillee}<span class="cadenas" title={`Règle fondamentale de la famille ${p.verrouillee}`}>🔒</span>{:else}<span class="poignee">⠿</span>{/if}{#if p.nature === "champ"}<a href={"#/valeur/" + encodeURIComponent(p.code)} draggable="false">{p.libelle}</a>{:else if p.vers?.length}<a href={"#/modele/" + encodeURIComponent(p.vers[0])} draggable="false" title={"Mène à : " + p.vers.map(nomType).join(", ")}>{p.libelle}</a>{:else}{p.libelle}{/if}{#if p.nature === "champ"}<span class="type-valeur" title="Type de la valeur">{typeValeur(p.valeur)}</span>{:else if p.precision}&nbsp;<span class="discret">({p.precision})</span>{/if}</span>
           <span class="origine">{origine(p)}
             {#if p.enAttente}
               <button class="lien" disabled={envoi} onclick={() => regler(p, p.propre_enregistree)}
