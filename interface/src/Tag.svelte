@@ -53,6 +53,8 @@
   const nAttente = $derived(Object.keys(attente).length);
 
   function deplacer(cle, regle) {
+    // deux tags d'une même liste ne s'excluent jamais : refusé ici aussi (pas seulement pendant le glisser)
+    if (regle === "interdit" && refus(cle)) { erreur = refus(cle).interdit; message = ""; return; }
     const avant = base.find((l) => l.cle === cle);
     const a = { ...attente };
     if (avant && avant.regle === regle) delete a[cle]; else a[cle] = regle;

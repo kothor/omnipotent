@@ -23,7 +23,7 @@
            ondragover={(e) => { if (glisse && glisse.regle !== regle && !bloquee(glisse) && !glisse.refuse?.[regle]) { e.preventDefault(); survol = regle; } }}
            ondragleave={() => { if (survol === regle) survol = null; }}
            ondrop={(e) => { e.preventDefault(); const l = glisse; glisse = null; survol = null;
-             if (l && l.regle !== regle) deplacer(l.cle, regle); }}>
+             if (l && l.regle !== regle && !bloquee(l) && !l.refuse?.[regle]) deplacer(l.cle, regle); }}>
     <h3>{TITRES[regle]} <span class="discret">{aides[regle]}</span></h3>
     {#if ici.length}
       <div class="ligne-objet entete discret" style:grid-template-columns={colonnes}><span>Nom</span>{#each entetes as e (e)}<span>{e}</span>{/each}{#if modifiable}<span></span>{/if}</div>
