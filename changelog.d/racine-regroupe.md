@@ -1,0 +1,1 @@
+- Racine « Entité » qui regroupe (demandé par Kothor) : un modèle racine peut ne faire que regrouper (`modele M --regroupe oui`) ; une faction rangée sous Entité reste affichée « Faction », et la recherche, les liens proposés et les champs créés à la volée suivent Faction, Personnage… et non Entité.

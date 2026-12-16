@@ -7,6 +7,7 @@ from omnipotent.edition.commun import (
     INVERSE,
     _sous_types,
     ascendance,
+    branche,
     nom_principal,
     resoudre,
     resoudre_type,
@@ -30,7 +31,9 @@ def libelle_famille(cx: sqlite3.Connection, type_id: str) -> str:
     """Nom affiché du type d'une fiche, avec sa famille : « Histoire · ponctuel » pour un Événement ponctuel,
     « Histoire » pour un Événement, « Personnage » pour un Personnage."""
     libelles = libelles_types(cx)
-    codes = [r[0] for t in ascendance(cx, type_id) for r in cx.execute("SELECT code FROM type WHERE objet_id=?", (t,))]
+    chaine = ascendance(cx, type_id)
+    chaine = chaine[:chaine.index(branche(cx, type_id)) + 1] if chaine else chaine  # sans la racine qui regroupe
+    codes = [r[0] for t in chaine for r in cx.execute("SELECT code FROM type WHERE objet_id=?", (t,))]
     if not codes:
         return ""
     racine, code = libelles.get(codes[-1], codes[-1]), codes[0]
@@ -84,7 +87,7 @@ def lister_types_relation(cx: sqlite3.Connection, pour: str | None = None, entra
     """
     if pour:  # compter d'abord les liens des objets de ce type (index), puis nommer les types de relation
         type_id = cx.execute("SELECT type_id FROM objet WHERE id=?", (resoudre(cx, pour),)).fetchone()[0]
-        types = _sous_types(cx, ascendance(cx, type_id)[-1])  # toute la famille du type (racine comprise)
+        types = _sous_types(cx, branche(cx, type_id))  # toute la branche du type (Faction et ses sous-modèles)
         sql = ("SELECT t.code, t.libelle, t.libelle_inverse, t.symetrique, u.n, t.calcul FROM "
                "(SELECT r.type_relation_id, count(*) AS n FROM objet s JOIN relation r ON r.source_id = s.id "
                f" WHERE s.type_id IN ({','.join('?' * len(types))}) GROUP BY r.type_relation_id) u "
@@ -170,7 +173,7 @@ def _cibles_par_type_relation(cx: sqlite3.Connection, types_ici: list[str],
     comptes: dict[str, dict[str, int]] = {}
     for code, type_id, n in lignes:
         if type_id not in racines:
-            racine = ascendance(cx, type_id)[-1]
+            racine = branche(cx, type_id)
             racines[type_id] = cx.execute("SELECT code FROM type WHERE objet_id=?", (racine,)).fetchone()[0]
         par_type = comptes.setdefault(code, {})
         par_type[racines[type_id]] = par_type.get(racines[type_id], 0) + n

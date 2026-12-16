@@ -6,6 +6,7 @@ from pathlib import Path
 from omnipotent import edition as ed
 from omnipotent import familles
 from omnipotent.commandes.communs import JOURNAUX, parseur
+from omnipotent.edition.commun import regroupe
 
 COMMANDES = {'type-lien', 'nouveau-champ', 'terme', 'ligne', 'modele', 'calendrier'}
 
@@ -82,6 +83,10 @@ def ajouter_commandes(sous) -> None:
                    help="famille du modèle : Événement (une date), Entité (un début et une fin : événements de début "
                         "et de fin), Article (aucune date) ; seule chose codée en dur d'un modèle ; posée sur un "
                         "modèle racine (ou avec --nouveau, --deplacer), héritée par ses sous-modèles")
+    c.add_argument("--regroupe", choices=["oui", "non"],
+                   help="oui : le modèle racine ne fait que regrouper (Entité au-dessus de Faction, Personnage…) ; "
+                        "aucune fiche à lui, et ce qu'est une fiche (nom affiché, recherche, liens proposés) suit sa "
+                        "branche")
     c.add_argument("--reprendre-axe", metavar="AXE",
                    help="les termes de l'axe deviennent des sous-modèles de TYPE, et leurs fiches y passent "
                         "(bilan ; --appliquer pour le faire)")
@@ -190,6 +195,8 @@ def _modele(cx, a) -> tuple[object, str]:
         return sortie, "\n".join(lignes + [f"{len(sortie)} types racines : {fin}"])
     if a.nouveau:
         o = ed.Edition(cx, a.auteur).creer_modele(a.nouveau, a.type, famille=a.famille)
+        if a.regroupe:
+            ed.Edition(cx, a.auteur).regler_regroupe(a.nouveau, a.regroupe == "oui")
         return {"id": o}, (f"Modèle « {a.nouveau} » créé" + (f" sous {a.type}" if a.type else " (racine)")
                            + f", famille {familles.LIBELLES[familles.famille(cx, o)]}.")
     if a.reprendre_axe:
@@ -221,6 +228,8 @@ def _modele(cx, a) -> tuple[object, str]:
         ed.Edition(cx, a.auteur).deplacer_modele(a.type, parent, famille=a.famille)
     elif a.famille:
         ed.Edition(cx, a.auteur).regler_famille(a.type, a.famille)
+    if a.regroupe:
+        ed.Edition(cx, a.auteur).regler_regroupe(a.type, a.regroupe == "oui")
     if a.tag:
         ed.Edition(cx, a.auteur).regler_tags_modele(a.type, _paires(a.tag, "--tag"))
     if a.regle:
@@ -257,6 +266,7 @@ def _modele(cx, a) -> tuple[object, str]:
         raise ed.ErreurEdition(str(e)) from None
     famille = familles.LIBELLES[familles.famille(cx, modeles._type_id(cx, a.type))]
     lignes = [f"Modèle de {m['type']}" + (f" (hérite de {m['parent']})" if m["parent"] else "") + f", famille {famille}"
+              + (", ne fait que regrouper" if regroupe(cx, modeles._type_id(cx, a.type)) else "")
               + f" : {m['fiches']} fiches, {m['regles_en_defaut']} règles non respectées ({m['defauts']} défauts)"]
     for x in m["liens"]:
         if not (a.tout or x["fiches"] or x["propre"] or x["regle"] != "facultatif" or x.get("maximum")):

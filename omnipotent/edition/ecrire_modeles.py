@@ -302,6 +302,29 @@ class EcrireModeles:
             return tid
         return self._transaction(faire)
 
+    def regler_regroupe(self, code: str, oui: bool) -> str:
+        """Un modèle racine qui ne fait que regrouper (Entité au-dessus de Faction, Personnage…) : le nom affiché,
+        la recherche, les liens proposés et les champs créés à la volée suivent alors sa branche. Refusé pour un
+        sous-modèle, ou pour un modèle qui a des fiches à lui."""
+        def faire() -> str:
+            tid = modeles._type_id(self.cx, code)
+            if oui:
+                if modeles._types(self.cx)[tid]["parent"]:
+                    raise ErreurEdition(f"« {code} » est un sous-modèle : seul un modèle racine regroupe")
+                n = self.cx.execute("SELECT count(*) FROM objet WHERE type_id = ? AND supprime_le IS NULL",
+                                    (tid,)).fetchone()[0]
+                if n:
+                    raise ErreurEdition(f"« {code} » a {n} fiche{'s' if n > 1 else ''} à lui : un modèle qui regroupe "
+                                        "n'en a pas (les ranger d'abord dans un sous-modèle)")
+            avant = self._etat(tid)
+            self.cx.execute("UPDATE type SET regroupe=? WHERE objet_id=?", (1 if oui else None, tid))
+            apres = self._etat(tid)
+            if apres == avant:
+                raise ErreurEdition("rien à modifier")
+            self._historiser(tid, "modification", avant, apres)
+            return tid
+        return self._transaction(faire)
+
     def deplacer_modele(self, code: str, parent: str | None, famille: str | None = None) -> str:
         """Range un modèle sous un autre (``parent``), ou à la racine (None). Refuse de le ranger sous lui-même
         ou sous un de ses sous-modèles.
