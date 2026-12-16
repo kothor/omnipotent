@@ -84,14 +84,6 @@ class EnregistrementModele(BaseModel):
     ordre: list[str] | None = None  # ordre des lignes dans les blocs (clés) ; absent : inchangé ; null : celui du parent
 
 
-class ReglageListe(BaseModel):
-    """« Enregistrer » d'une liste de tags : tous ses tags (ids, dans l'ordre) et combien une fiche en choisit
-    (au_plus None : pas de limite)."""
-    tags: list[str]
-    au_moins: int = 0
-    au_plus: int | None = None
-
-
 class EnregistrementTag(BaseModel):
     """« Enregistrer » de la page d'un tag : ses règles avec d'autres tags (id du terme → règle, None : plus de
     règle) et ce tag dans des modèles (code du modèle → règle, None : reprendre celle du parent)."""
@@ -113,7 +105,7 @@ class NouveauTag(BaseModel):
 
 
 class NouvelleValeur(BaseModel):
-    """« + Nouvelle valeur » : son nom (sert aussi de code) et son type (texte, nombre, date, booléen, tags)."""
+    """« + Nouvelle valeur » : son nom (sert aussi de code) et son type."""
     libelle: str
     nature: str = "texte"
 
@@ -579,12 +571,6 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
         libelle = " ".join(d.libelle.split())
         ecrire(lambda e: e.creer_valeur(libelle, d.nature, libelle))
         return objets.valeur(cx(), libelle)
-
-    @app.post("/api/valeur/liste")
-    def regler_liste(code: str, d: ReglageListe):
-        from omnipotent.edition import objets
-        ecrire(lambda e: e.regler_liste(code, d.tags, au_moins=d.au_moins, au_plus=d.au_plus))
-        return objets.valeur(cx(), code)
 
     @app.get("/api/axes/{code}/termes")
     def termes(code: str):

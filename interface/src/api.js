@@ -31,7 +31,6 @@ export const api = {
   enregistrerTag: (id, corps) => appel("POST", `/api/tag/enregistrer?${q({ id })}`, corps),
   valeurs: () => appel("GET", "/api/valeurs"),
   valeur: (code) => appel("GET", `/api/valeur?${q({ code })}`),
-  reglerListe: (code, corps) => appel("POST", `/api/valeur/liste?${q({ code })}`, corps),
   calendriers: () => appel("GET", "/api/calendriers"),
   termes: (axe) => appel("GET", `/api/axes/${encodeURIComponent(axe)}/termes`),
   chercherTermes: (texte, axe) => appel("GET", `/api/termes?${q({ q: texte, axe })}`),
