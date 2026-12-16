@@ -25,7 +25,7 @@
 
   // tag → liste qu'il partage avec ce tag : ces deux-là ne peuvent pas s'exclure
   const memeListe = $derived(Object.fromEntries((t?.listes ?? []).flatMap((li) => li.autres.map((a) => [a, li.libelle]))));
-  const refus = (cle) => memeListe[cle] ? { interdit: `pas interdit : les deux sont dans la liste « ${memeListe[cle]} »` } : null;
+  const refus = (cle) => memeListe[cle] ? { interdit: `les deux sont dans la liste de tags « ${memeListe[cle]} »` } : null;
   const base = $derived(t ? [
     ...t.regles.map((r) => ({ cle: r.id, libelle: r.libelle, href: lien(r.id), regle: r.regle, nature: "tag",
       refuse: refus(r.id),
