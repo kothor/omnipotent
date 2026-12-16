@@ -5,6 +5,8 @@
   // Un axe (Nature, Sorte…) s'affiche comme un tag parent, en lecture (il n'a pas de règles à lui).
   import { api } from "./api.js";
   import Recherche from "./Recherche.svelte";
+  import ChaineTags from "./ChaineTags.svelte";
+  import { chainesAvecAttente, apercuSuite } from "./modeles.js";
   let { id } = $props();
   let t = $state(null);
   let erreur = $state("");
@@ -18,35 +20,47 @@
   const n = (x) => x.toLocaleString("fr");
   const lien = (tid) => "#/tag/" + encodeURIComponent(tid);
 
-  // ce que la bande montre : l'enregistré, moins les retirés, plus les ajoutés (marqués « à enregistrer »)
-  const entraine = $derived.by(() => {
-    if (!t?.entraine) return [];
-    const res = t.entraine.filter((e) => attente[e.id] !== null).map((e) => ({ ...e }));
-    for (const [cle, r] of Object.entries(attente)) {
-      if (r !== null && !t.entraine.some((e) => e.id === cle)) {
-        res.push({ id: cle, libelle: noms[cle] ?? cle, enAttente: true, double: (t.retour ?? []).includes(cle) });
-      }
-    }
-    return res;
-  });
+  // ce que la bande montre (Kothor, 16/12) : chaque tag entraîné ici (vert, retirable), suivi des tags qu'il entraîne
+  // à son tour, collés (bleus ; point vert : aussi entraîné directement par ce tag) ; puis les ajouts en attente,
+  // avec ce qu'ils entraîneront
+  let apercus = $state({});
+  const lignes = $derived((t?.entraine ?? []).flatMap((e) => [
+    { id: e.id, libelle: e.libelle, niveau: 0, propre: true, double: e.double },
+    ...(e.suite ?? []).map((x) => ({ id: x.id, libelle: x.libelle, niveau: x.niveau, propre: x.direct, double: x.double,
+                                     entraine_par: x.par })),
+  ]));
+  const directs = $derived(new Set(lignes.filter((x) => x.propre).map((x) => x.id)));
+  const chaines = $derived(t ? chainesAvecAttente(lignes, attente, apercus, noms).map((c) => {
+    // un ajout : on ne précise le sens que s'il y a déjà un lien en retour (↔)
+    if (c[0].enAttente && c[0].double === undefined) c[0] = { ...c[0], double: (t.retour ?? []).includes(c[0].id) };
+    return c;
+  }) : []);
   const nAttente = $derived(Object.keys(attente).length);
   // à l'ajout, on ne précise le sens que s'il y a déjà un lien (l'autre tag entraîne celui-ci : ↔) (Kothor, 16/12)
   const sensDe = (double) => (double ? "↔ dans les deux sens" : "→ sens unique");
-  const sens = (e) => (e.enAttente ? (e.double ? "↔ dans les deux sens · à enregistrer" : "ajouté, à enregistrer") : sensDe(e.double));
-
-  function retirer(cle) {
+  function sens(x, attache) {
+    if (x.apercu) return `sera entraîné par « ${x.entraine_par} »`;
+    if (attache) {
+      return `${x.propre ? "" : "🔒 "}entraîné par « ${x.entraine_par} »${x.propre ? " · aussi entraîné ici" : ""}${x.enAttente ? " · à enregistrer" : ""}`;
+    }
+    if (x.enAttente) return x.double ? "↔ dans les deux sens · à enregistrer" : "ajouté, à enregistrer";
+    return sensDe(x.double);
+  }
+  // ajouter / retirer un tag entraîné directement par celui-ci (× sur le premier, point vert sur un suivant)
+  function regler(cle, regle) {
     const a = { ...attente };
-    if (t.entraine.some((e) => e.id === cle)) a[cle] = null; else delete a[cle];
+    if ((regle === "obligatoire") === directs.has(cle)) delete a[cle]; else a[cle] = regle;
     attente = a; message = ""; erreur = "";
   }
+  const retirer = (cle) => regler(cle, null);
   function ajouter(c) {
     noms = { ...noms, [c.cle]: c.nom };
-    attente = { ...attente, [c.cle]: "obligatoire" };
-    message = ""; erreur = "";
+    regler(c.cle, "obligatoire");
+    if (!(c.cle in apercus)) api.tag(c.cle).then((x) => (apercus = { ...apercus, [c.cle]: apercuSuite(x, id) })).catch(() => {});
   }
   function resume() {
     return Object.entries(attente).map(([cle, r]) => {
-      const nom = t.entraine.find((e) => e.id === cle)?.libelle ?? noms[cle] ?? cle;
+      const nom = lignes.find((e) => e.id === cle)?.libelle ?? noms[cle] ?? cle;
       return r === null ? `${nom} retiré` : `${nom} ajouté`;
     });
   }
@@ -62,7 +76,7 @@
   function chercherAjout(texte) {
     const q = texte.toLocaleLowerCase("fr");
     // dans les suggestions : le sens qu'aurait le lien, et un tag déjà entraîné est grisé
-    const deja = new Set(entraine.map((e) => e.id));
+    const deja = directs;
     const retour = new Set(t.retour ?? []);
     return tousTags.filter((x) => x.id !== id && x.libelle.toLocaleLowerCase("fr").includes(q)).slice(0, 12)
       .map((x) => deja.has(x.id)
@@ -89,18 +103,13 @@
       <div class="ajout-tag">
         <Recherche placeholder="+ Ajouter un tag entraîné…" source={chercherAjout} onchoisir={ajouter} />
       </div>
-      {#if entraine.length}
+      {#if chaines.length}
         <ul>
-          {#each entraine as e (e.id)}
-            <!-- le tag entraîné ici (vert, retirable), puis ceux qu'il entraîne à son tour, collés (bleus) -->
-            <li class="chaine">
-              <div class="tag-modele propre" class:en-attente={e.enAttente}><span class="nom-tag">{e.libelle}<button class="lien retirer-tag" disabled={envoi} title="Ne plus l'entraîner" onclick={() => retirer(e.id)}>×</button></span>
-                <span class="origine-tag">{sens(e)}</span></div>
-              {#each e.suite ?? [] as s (s.id)}
-                <div class="tag-modele entraine"><span class="nom-tag">{s.libelle}</span>
-                  <span class="origine-tag">🔒 entraîné par « {s.par} »</span></div>
-              {/each}
-            </li>
+          {#each chaines as c (c[0].id)}
+            <ChaineTags chaine={c} origine={sens} {envoi} titreRetirer="Ne plus l'entraîner"
+              titrePoser="L'entraîner aussi directement : il restera si on retire le tag qui l'entraîne"
+              titreDeposer="Ne plus l'entraîner directement (il reste entraîné)"
+              onretirer={(x) => retirer(x.id)} onbasculer={(x) => regler(x.id, x.propre ? null : "obligatoire")} />
           {/each}
         </ul>
       {:else}<p class="discret vide">Aucun tag.</p>{/if}

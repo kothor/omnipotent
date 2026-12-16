@@ -1,0 +1,28 @@
+<script>
+  // Une chaîne de tags (pages Modèle et Tag, même dessin partout : Kothor, 16/12) : le premier tag, puis ceux qu'il
+  // entraîne de proche en proche, collés. Premier : vert et retirable (×) s'il est posé ici, orange s'il est hérité.
+  // Suivants : bleus ; leur point vert dit qu'ils sont AUSSI posés ici (ils restent si on retire celui qui les
+  // entraîne) ; un clic sur le point le pose ou l'enlève. Les tags qu'un ajout entraînera sont montrés d'avance.
+  let { chaine, origine, envoi = false, titreRetirer = "Retirer", titrePoser = "Le poser aussi ici",
+        titreDeposer = "Ne plus le poser ici", onretirer, onbasculer } = $props();
+</script>
+
+<li class="chaine">
+  {#each chaine as x, i (x.id + ":" + i)}
+    {@const attache = i > 0}
+    <div class="tag-modele" class:en-attente={x.enAttente} class:apercu={x.apercu}
+         class:propre={!attache && x.propre} class:herite={!attache && !x.propre && !!x.herite_de}
+         class:entraine={attache || (!x.propre && !x.herite_de)}>
+      <span class="nom-tag">
+        {#if attache && !x.apercu}
+          {#if x.herite_de && !x.propre}<span class="point-tag herite" title="Aussi hérité de {x.herite_de}"></span>
+          {:else}<button class="point-tag" class:pose={x.propre} disabled={envoi} title={x.propre ? titreDeposer : titrePoser}
+                          aria-label={x.propre ? titreDeposer : titrePoser} onclick={() => onbasculer?.(x)}></button>{/if}
+        {/if}
+        {x.libelle}
+        {#if !attache && x.propre}<button class="lien retirer-tag" disabled={envoi} title={titreRetirer} onclick={() => onretirer?.(x)}>×</button>{/if}
+      </span>
+      <span class="origine-tag">{origine(x, attache)}</span>
+    </div>
+  {/each}
+</li>

@@ -45,7 +45,7 @@ def test_interface():
     tag = (SRC / "Tag.svelte").read_text(encoding="utf-8")
     assert "Entraîne" in tag and "BlocsRegles" not in tag
     # « + Ajouter » en haut, au-dessus des pastilles ; même présentation que la bande « Tags » d'un modèle
-    assert tag.index("+ Ajouter un tag entraîné") < tag.index("{#each entraine as e")
+    assert tag.index("+ Ajouter un tag entraîné") < tag.index("{#each chaines as c")
     assert '<section class="tags-modele">' in tag and "↔ dans les deux sens" in tag
 
 
@@ -54,4 +54,4 @@ def test_sens_montre_avant_d_enregistrer():
     ajout = tag[tag.index("function chercherAjout"):]
     # le sens n'est précisé que s'il y a déjà un lien
     assert 'retour.has(x.id) ? "↔ dans les deux sens" : ""' in ajout and "déjà entraîné" in ajout and "raison:" in ajout
-    assert "double: (t.retour ?? []).includes(cle)" in tag
+    assert "double: (t.retour ?? []).includes(c[0].id)" in tag

@@ -178,25 +178,61 @@ export function noterTag(attente, tagsEnregistres, id, regle) {
 // règle (Univers, ou un axe rendu obligatoire) ; les autres, facultatives sans règle propre, ne sont plus montrées.
 export const ancienAxe = (p) => p.nature === "classement" && p.code !== "univers" && p.regle === "facultatif" && !p.propre;
 
-// Les tags montrés : les enregistrés (moins les retirés), plus les ajoutés en attente.
-// Les tags du modèle par chaînes : chacun posé ou hérité, suivi des tags qu'il entraîne de proche en proche
-// (« attache » : collé au précédent ; Kothor, 16/12). Une chaîne dont le premier tag est retiré disparaît ;
-// un tag ajouté, pas encore enregistré, fait une chaîne à lui seul.
-export function chainesTags(tagsEnregistres, attente, noms = {}) {
-  const t = attente.tags ?? {};
+// Les tags par chaînes (pages Modèle et Tag) : un tag posé (ou hérité), suivi des tags qu'il entraîne de proche en
+// proche, collés (Kothor, 16/12). ``lignes`` : à plat, dans l'ordre, chacune {id, libelle, niveau (0 : début de
+// chaîne), propre (posé ici : retirable), herite_de, entraine_par}. ``attente`` : {id: "obligatoire" | null}.
+// Un tag entraîné peut AUSSI être posé ici (pastille verte sur le bleu) : si on retire le tag qui l'entraînait, il
+// reste et ouvre sa propre chaîne. Un tag ajouté, pas encore enregistré, montre déjà ce qu'il entraînera
+// (``apercus`` : id → sa suite, comme ``apercuSuite``).
+export function chainesAvecAttente(lignes, attente, apercus = {}, noms = {}) {
+  const tete = (x) => ({ ...x, niveau: 0, entraine_par: null });
   const chaines = [];
-  for (const x of tagsEnregistres ?? []) {
-    if (x.attache && chaines.length) chaines.at(-1).push({ ...x }); else chaines.push([{ ...x }]);
+  let saute = false, courante = null, base = 0;
+  for (const l of lignes ?? []) {
+    const x = { ...l };
+    if (attente[x.id] === null && x.propre) { x.propre = false; x.retire = true; x.enAttente = true; }
+    if (attente[x.id] === "obligatoire" && !x.propre) { x.propre = true; x.enAttente = true; }
+    if (!x.niveau) {
+      saute = !!x.retire && !x.herite_de;  // le tag qui ouvrait la chaîne est retiré
+      if (!saute) chaines.push([x]);
+      courante = null;
+      continue;
+    }
+    if (!saute) { chaines.at(-1).push(x); continue; }
+    if (courante && x.niveau > base) { courante.push(x); continue; }
+    // la chaîne a perdu son début : un tag aussi posé ici reste et ouvre la sienne ; les autres disparaissent
+    if (x.propre) { courante = [tete(x)]; chaines.push(courante); base = x.niveau; } else courante = null;
   }
-  const res = chaines.filter((c) => t[c[0].id] !== null);
-  for (const [id, r] of Object.entries(t)) {
-    if (r === "obligatoire" && !res.some((c) => c.some((x) => x.id === id))) res.push([{ id, libelle: noms[id] ?? id, propre: true, enAttente: true }]);
+  const montres = new Set(chaines.flat().map((x) => x.id));
+  for (const [id, r] of Object.entries(attente)) {
+    if (r !== "obligatoire" || montres.has(id)) continue;
+    const suite = (apercus[id] ?? []).map((s) => ({ ...s, entraine_par: s.par, apercu: true }));
+    chaines.push([{ id, libelle: noms[id] ?? id, niveau: 0, propre: true, enAttente: true }, ...suite]);
   }
-  return res;
+  return chaines;
 }
 
-export function tagsVisibles(tagsEnregistres, attente, noms = {}) {
-  return chainesTags(tagsEnregistres, attente, noms).flat();
+// Ce qu'un tag entraîne, à plat et dans l'ordre (niveau 1 : entraîné par lui), d'après sa page (api.tag) ;
+// ``exclure`` : un id à laisser de côté avec tout ce qui ne vient que par lui (le tag de la page, en cas de boucle).
+export function apercuSuite(t, exclure = null) {
+  const res = [];
+  for (const e of t?.entraine ?? []) {
+    res.push({ id: e.id, libelle: e.libelle, par: t.libelle, niveau: 1 });
+    for (const s of e.suite ?? []) res.push({ ...s, niveau: s.niveau + 1 });
+  }
+  const garde = [];
+  let coupe = null;
+  for (const x of res) {
+    if (coupe !== null && x.niveau > coupe) continue;
+    coupe = null;
+    if (x.id === exclure) { coupe = x.niveau; continue; }
+    garde.push(x);
+  }
+  return garde;
+}
+
+export function chainesTags(tagsEnregistres, attente, noms = {}, apercus = {}) {
+  return chainesAvecAttente(tagsEnregistres, attente.tags ?? {}, apercus, noms);
 }
 
 // Fiches qui seraient en défaut avec cette règle (estimation : sans compter les règles des sous-modèles).

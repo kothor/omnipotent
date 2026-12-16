@@ -40,7 +40,7 @@ def test_tags_dans_un_bloc_a_part():
     modele = (SRC / "Modele.svelte").read_text(encoding="utf-8")
     bloc = modele[modele.index('<section class="tags-modele">'):]
     bloc = bloc[:bloc.index("</section>")]
-    assert "{#each chaines as c" in bloc and "origineTag(x)" in bloc and ">Tags <" in bloc
+    assert "{#each chaines as c" in bloc and "origine={origineTag}" in bloc and ">Tags <" in bloc
     # on ne les glisse pas ; et plus aucune ligne de tag dans les blocs de propriétés
     assert "draggable" not in bloc
     assert modele.count("chaines as c") == 1 and modele.index('class="tags-modele"') < modele.index("{#each CHOIX")

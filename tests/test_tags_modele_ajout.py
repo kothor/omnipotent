@@ -48,5 +48,6 @@ def test_interface():
     bande = bande[:bande.index("</section>")]
     # ajout en haut de la bande (même champ que pour ajouter un lien), × seulement sur un tag réglé ici
     assert bande.index("<Recherche ") < bande.index("{#each chaines")
-    assert "{#if x.propre}" in bande and "reglerTag(x.id, null)" in bande
+    chaine = (SRC / "ChaineTags.svelte").read_text(encoding="utf-8")
+    assert "x.propre}<button class=\"lien retirer-tag\"" in chaine and "reglerTag(x.id, null)" in bande
     assert "corps.tags = attente.tags" in js and "export function noterTag" in js

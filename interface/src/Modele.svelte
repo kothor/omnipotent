@@ -11,8 +11,9 @@
   import { api } from "./api.js";
   import { CHOIX, TYPES_VALEUR, blocs, aAjouter, deposable, dansEncart, basculerEncart, deplacerEncart, attenteVide,
     appliquerAttente, noterRegle, noterEncart, noterLimite, noterMinimum, nombreEnAttente, resumeAttente,
-    corpsEnregistrement, noterOrdre, noterTag, chainesTags, ancienAxe, reordonner, basculerDetail, detailsOrdonnes, entreeEncart, sortieEncart, lireLimite, lireMinimum, limiteGrise } from "./modeles.js";
+    corpsEnregistrement, noterOrdre, noterTag, chainesTags, apercuSuite, ancienAxe, reordonner, basculerDetail, detailsOrdonnes, entreeEncart, sortieEncart, lireLimite, lireMinimum, limiteGrise } from "./modeles.js";
   import Recherche from "./Recherche.svelte";
+  import ChaineTags from "./ChaineTags.svelte";
   import { garder } from "./route.svelte.js";
   import { signalerEdition } from "./editions.js";
 
@@ -63,18 +64,27 @@
   let tousTags = $state([]);
   api.tags().then((tg) => (tousTags = tg.filter((x) => !x.axe))).catch(() => {});
   // par chaînes : un tag, puis ceux qu'il entraîne de proche en proche, collés (Kothor, 16/12)
-  const chaines = $derived(m ? chainesTags(m.tags, attente, nomsTags) : []);
+  let apercusTags = $state({});  // id d'un tag ajouté → ce qu'il entraînera (montré avant d'enregistrer)
+  const chaines = $derived(m ? chainesTags(m.tags, attente, nomsTags, apercusTags) : []);
   const lignesTags = $derived(chaines.flat());
-  function origineTag(x) {
-    if (x.enAttente) return "ajouté, à enregistrer";
-    if (x.herite_de) return `🔒 hérité de ${nomType(x.herite_de)}`;
-    if (x.entraine_par) return `🔒 entraîné par « ${x.entraine_par} »`;
-    return "réglé ici";
+  function origineTag(x, attache) {
+    if (x.apercu) return `sera entraîné par « ${x.entraine_par} »`;
+    if (!attache) {
+      if (x.enAttente) return x.propre ? "ajouté, à enregistrer" : "retiré, à enregistrer";
+      if (x.herite_de) return `🔒 hérité de ${nomType(x.herite_de)}`;
+      if (x.entraine_par) return `🔒 entraîné par « ${x.entraine_par} »`;
+      return "réglé ici";
+    }
+    const aussi = x.propre ? " · aussi réglé ici" : x.herite_de ? ` · aussi hérité de ${nomType(x.herite_de)}` : "";
+    return `${x.propre ? "" : "🔒 "}entraîné par « ${x.entraine_par} »${aussi}${x.enAttente ? " · à enregistrer" : ""}`;
   }
   function reglerTag(id, regle, nom) {
     if (nom) nomsTags = { ...nomsTags, [id]: nom };
     attente = noterTag(attente, m.tags, id, regle);
     message = "";
+    if (regle && !m.tags.some((x) => x.id === id) && !(id in apercusTags)) {
+      api.tag(id).then((t) => (apercusTags = { ...apercusTags, [id]: apercuSuite(t, null) })).catch(() => {});
+    }
   }
   // « + Ajouter un tag » : même champ à suggestions que pour ajouter un lien (Recherche.svelte)
   function chercherTag(texte) {
@@ -360,12 +370,10 @@
     {#if chaines.length}
       <ul>
         {#each chaines as c (c[0].id)}
-          <li class="chaine">
-            {#each c as x (x.id)}
-              <div class="tag-modele" class:en-attente={x.enAttente} class:propre={x.propre} class:herite={!!x.herite_de} class:entraine={!x.propre && !x.herite_de && !!x.entraine_par}><span class="nom-tag">{x.libelle}{#if x.propre}<button class="lien retirer-tag" disabled={envoi} title="Retirer ce tag du modèle" onclick={() => reglerTag(x.id, null)}>×</button>{/if}</span>
-                <span class="origine-tag">{origineTag(x)}</span></div>
-            {/each}
-          </li>
+          <ChaineTags chaine={c} origine={origineTag} {envoi} titreRetirer="Retirer ce tag du modèle"
+            titrePoser="Le poser aussi sur ce modèle : il restera si on retire le tag qui l'entraîne"
+            titreDeposer="Ne plus le poser sur ce modèle (il reste entraîné)"
+            onretirer={(x) => reglerTag(x.id, null)} onbasculer={(x) => reglerTag(x.id, x.propre ? null : "obligatoire")} />
         {/each}
       </ul>
     {:else}<p class="discret vide">Aucun tag.</p>{/if}

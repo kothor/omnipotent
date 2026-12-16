@@ -43,8 +43,9 @@ def test_couleurs_et_lecture():
     modele = (SRC / "Modele.svelte").read_text(encoding="utf-8")
     tag = (SRC / "Tag.svelte").read_text(encoding="utf-8")
     css = (SRC / "style.css").read_text(encoding="utf-8")
-    assert "class:herite={!!x.herite_de}" in modele and "class:entraine=" in modele
-    assert '<div class="tag-modele propre"' in tag and '<div class="tag-modele entraine">' in tag
+    assert "<ChaineTags" in modele
+    chaine = (SRC / "ChaineTags.svelte").read_text(encoding="utf-8")
+    assert "<ChaineTags" in tag and "class:propre=" in chaine and "class:entraine=" in chaine
     assert "--tag-herite-fond" in css and "--tag-entraine-fond" in css
     lecture = tag[tag.index('<div class="lecture-tag">'):]
     assert "Entraîné par" in lecture and "Modèles qui l'ont obligatoire" in lecture

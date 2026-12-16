@@ -63,8 +63,47 @@ def test_fiche_du_modele_a_toute_la_chaine(base):
 def test_ecran_pastilles_collees():
     modele = (SRC / "Modele.svelte").read_text(encoding="utf-8")
     tag = (SRC / "Tag.svelte").read_text(encoding="utf-8")
+    chaine = (SRC / "ChaineTags.svelte").read_text(encoding="utf-8")
     css = (SRC / "style.css").read_text(encoding="utf-8")
-    assert '<li class="chaine">' in modele and '<li class="chaine">' in tag
-    assert "{#each e.suite" in tag and "class:propre={x.propre}" in modele
+    # un seul dessin de chaîne pour les deux pages (même taille partout)
+    assert "<ChaineTags" in modele and "<ChaineTags" in tag and '<li class="chaine">' in chaine
     assert ".tags-modele .chaine { display: flex; }" in css and "--tag-propre-fond" in css
     assert "border-top-left-radius: 0" in css and "border-top-right-radius: 0" in css
+
+
+def test_tag_entraine_aussi_pose_reste_dans_la_chaine(base):
+    cx = ouvrir(base)
+    ed.Edition(cx, "Kothor").regler_tags_modele("Événement", {"cadre:Chronologie": "obligatoire"})
+    cx.commit()
+    client = TestClient(creer_app(base, auteur="Kothor"))
+    lignes = client.get("/api/modeles/Événement").json()["tags"]
+    assert [(x["libelle"], x["niveau"], x["propre"]) for x in lignes] == [
+        ("Histoire", 0, True), ("Annexe", 1, False), ("Datation", 1, False), ("Chronologie", 2, True),
+        ("Calendrier civil", 3, False)]
+
+
+def test_page_tag_entraine_aussi_directement(base):
+    cx = ouvrir(base)
+    ed.Edition(cx, "Kothor").regler_tag("cadre:Datation", {"cadre:Annexe": "obligatoire"})
+    cx.commit()
+    client = TestClient(creer_app(base, auteur="Kothor"))
+    t = client.get("/api/tag", params={"id": tags.tag_id(cx, "cadre:Histoire")}).json()
+    assert [e["libelle"] for e in t["entraine"]] == ["Datation"]  # Annexe : dans la chaîne de Datation
+    assert [(s["libelle"], s["direct"], s["niveau"]) for s in t["entraine"][0]["suite"]] == [
+        ("Annexe", True, 1), ("Chronologie", False, 1), ("Calendrier civil", False, 2)]
+    # boucle Datation → Chronologie → Calendrier civil → Datation, toutes entraînées ici : une seule chaîne
+    ed.Edition(cx, "Kothor").regler_tag("cadre:Histoire", {"cadre:Chronologie": "obligatoire"})
+    cx.commit()
+    t = client.get("/api/tag", params={"id": tags.tag_id(cx, "cadre:Histoire")}).json()
+    assert [e["libelle"] for e in t["entraine"]] == ["Chronologie"]
+
+
+def test_ecran_point_et_apercu():
+    modele = (SRC / "Modele.svelte").read_text(encoding="utf-8")
+    tag = (SRC / "Tag.svelte").read_text(encoding="utf-8")
+    chaine = (SRC / "ChaineTags.svelte").read_text(encoding="utf-8")
+    js = (SRC / "modeles.js").read_text(encoding="utf-8")
+    # le point vert remplace la croix sur un tag entraîné ; un ajout montre d'avance ce qu'il entraînera
+    assert 'class="point-tag"' in chaine and "onbasculer" in modele and "onbasculer" in tag
+    assert "export function chainesAvecAttente" in js and "export function apercuSuite" in js
+    assert "apercuSuite(" in modele and "apercuSuite(" in tag and "sera entraîné par" in modele
