@@ -49,4 +49,6 @@ def test_lignes_lien_menent_au_modele_lie(tmp_path):
     assert lignes["Histoire:Factions (événements)"]["vers"] == ["Faction"]
     assert "vers" not in next(p for p in m["liens"] if p["nature"] != "lien")
     modele = lire("Modele.svelte")
-    assert '{#each p.vers as v, j (v)}' in modele and '<a href={"#/modele/" + encodeURIComponent(v)}' in modele
+    # le nom de la ligne est lui-même le lien (orange), vers le modèle lié
+    assert '{:else if p.vers?.length}<a href={"#/modele/" + encodeURIComponent(p.vers[0])}' in modele
+    assert "→" not in modele[modele.index("{:else if p.vers?.length}"):][:300]
