@@ -322,6 +322,13 @@ class EcrireModeles:
             for sous in modeles._descendance(types, tid)[1:]:  # la famille se pose sur la racine seulement
                 self.cx.execute("UPDATE type SET famille=NULL WHERE objet_id=?", (sous,))
             self._garder_en_deplacant(tid, ancienne[1:])
+            from omnipotent import tags
+            self._retirer_tags_en_conflit(tid)  # rangé sous un modèle plus strict : il en prend les tags imposés
+            for t in modeles._descendance(modeles._types(self.cx), tid):
+                ecarts = tags.ecarts_modele(self.cx, t)
+                if ecarts:
+                    raise ErreurEdition(f"rangé là, « {modeles._types(self.cx)[t]['code']} » aurait des tags "
+                                        f"incohérents : {', '.join(ecarts)}")
             apres = self._etat(tid)
             if apres == avant:
                 raise ErreurEdition("rien à modifier")
@@ -376,6 +383,16 @@ class EcrireModeles:
                 neuve = next((limites[t][k] for t in nouvelle[1:] if k in limites.get(t, {})), None)
                 if neuve != vieille:
                     self._ecrire_limite(tid, k, borne, vieille)
+        # tags : ceux que les anciens parents posaient
+        from omnipotent import tags
+        tags_propres = tags.propres(self.cx)
+        a_moi_tags = tags_propres.get(tid, {})
+        neufs = tags.du_modele(self.cx, tid, tags_propres)
+        for terme in {k for t in perdus for k in tags_propres.get(t, {})} - set(a_moi_tags):
+            vieille = next(tags_propres[t][terme] for t in anciens if terme in tags_propres.get(t, {}))
+            if neufs.get(terme, ("facultatif",))[0] != vieille:
+                self.cx.execute("INSERT INTO tag_modele (type_id, terme_id, regle) VALUES (?,?,?)",
+                                (tid, terme, vieille))
         # encart : celui d'un ancien parent, si le modèle n'a pas le sien
         if modeles.encart_propre(self.cx, tid) is None:
             vieux = next((t for t in anciens if modeles.encart_propre(self.cx, t) is not None), None)

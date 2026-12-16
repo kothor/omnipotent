@@ -142,12 +142,16 @@ class Filtre:
             ids = sorted({t for code in self.types for t in _sous_types(cx, resoudre_type(cx, code))})
             sql.append(f"{alias}.type_id IN ({','.join('?' * len(ids))})")
             p += ids
-        for ref in self.classes:
-            sql.append(f"{alias}.id IN (SELECT objet_id FROM classement WHERE terme_id = ?)")
-            p.append(e._terme(ref))
+        for ref in self.classes:  # classée ainsi, ou son modèle a ce tag obligatoire
+            from omnipotent import tags
+            condition, params = tags.sql_a_le_tag(cx, alias, e._terme(ref))
+            sql.append(condition)
+            p += params
         for ref in self.sauf_classes:
-            sql.append(f"{alias}.id NOT IN (SELECT objet_id FROM classement WHERE terme_id = ?)")
-            p.append(e._terme(ref))
+            from omnipotent import tags
+            condition, params = tags.sql_a_le_tag(cx, alias, e._terme(ref))
+            sql.append(f"NOT {condition}")
+            p += params
         if self.nom:
             sql.append(f"{alias}.id IN (SELECT objet_id FROM nom WHERE instr(lower(texte), lower(?)) > 0)")
             p.append(self.nom)
