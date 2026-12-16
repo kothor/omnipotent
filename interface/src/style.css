@@ -571,5 +571,5 @@ ul.recentes .discret { display: block; font-size: .82em; }
 .choix-liste .vide { margin: 4px 6px; }
 .bornes-liste { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
 .bornes-liste input { width: 4.5em; margin-left: 4px; }
-aside .nouvelle-valeur { display: block; margin: 2px 0 8px 22px; }
-aside input.nouvelle-valeur { width: calc(100% - 30px); }
+aside .nouvelle-valeur { display: flex; gap: 4px; align-items: center; flex: 1; min-width: 0; }
+aside .nouvelle-valeur input { flex: 1; min-width: 0; }

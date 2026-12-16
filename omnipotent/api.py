@@ -85,9 +85,9 @@ class EnregistrementModele(BaseModel):
 
 
 class NouvelleValeur(BaseModel):
-    """« + Nouvelle liste de tags » : son nom (sert aussi de code) et son type."""
+    """« + Nouvelle valeur » : son nom (sert aussi de code) et son type (texte, nombre, date, booléen, tags)."""
     libelle: str
-    nature: str = "tags"
+    nature: str = "texte"
 
 
 class ReglageListe(BaseModel):
