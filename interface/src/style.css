@@ -105,6 +105,9 @@ aside .type-valeur-barre { font-size: 0.8em; white-space: nowrap; }
 .detail-objet h1 .type-valeur { font-size: 0.45em; vertical-align: middle; }
 .ligne-objet { display: grid; gap: 0 12px; align-items: center; padding: 4px 6px; border-top: 1px solid var(--bord); }
 .ligne-objet.entete { font-size: 0.8em; border-top: none; padding-bottom: 2px; }
+.ligne-objet .nature-objet { display: inline-block; font-size: 0.75em; font-weight: 600; padding: 0 7px; margin-left: 8px;
+  border-radius: 9px; background: var(--neutre-fond); color: var(--neutre-texte); vertical-align: 1px; }
+.ligne-objet .nature-objet.tag { background: var(--nature-champ-fond); color: var(--nature-champ-texte); }
 .ligne-objet .cadenas { font-size: 0.75em; margin-right: 6px; opacity: 0.85; }
 .pastille-regle { display: inline-block; font-size: 0.8em; padding: 1px 9px; border-radius: 9px; border: 1px solid var(--bord); }
 .pastille-regle.obligatoire { background: var(--attention-clair); color: var(--attention); }
