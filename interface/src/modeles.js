@@ -174,6 +174,10 @@ export function noterTag(attente, tagsEnregistres, id, regle) {
   return { ...attente, tags };
 }
 
+// Ligne « classement » d'un ancien axe : ses termes sont maintenant des tags. Seules restent celles qui ont une
+// règle (Univers, ou un axe rendu obligatoire) ; les autres, facultatives sans règle propre, ne sont plus montrées.
+export const ancienAxe = (p) => p.nature === "classement" && p.code !== "univers" && p.regle === "facultatif" && !p.propre;
+
 // Les tags montrés : les enregistrés (moins les retirés), plus les ajoutés en attente.
 export function tagsVisibles(tagsEnregistres, attente, noms = {}) {
   const t = attente.tags ?? {};
