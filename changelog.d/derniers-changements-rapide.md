@@ -1,1 +1,0 @@
-- Accueil plus rapide (demandé par Kothor) : « Derniers changements » ne relit plus tout l'historique à chaque affichage (environ 20 fois plus rapide sur la vraie base), et montre les 100 derniers changements au lieu de 30.
