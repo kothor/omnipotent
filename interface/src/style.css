@@ -18,9 +18,9 @@
   --nature-classement-fond: #dfe5ee; --nature-classement-texte: #24508f;
   --nature-champ-fond: #dde8d6; --nature-champ-texte: #2d6a2d;
   --a-choisir: #b5407a;
-  /* bouton de mode de la barre, aux couleurs de l'identité dans les deux thèmes (Kothor, 16/12) :
-     « Fiches » blanc cassé, « Modèles » charbon */
-  --mode-fiches-fond: #f8f3ea; --mode-fiches-texte: #201c18; --mode-modeles-fond: #191817; --mode-modeles-texte: #f1ebe0;
+  /* bouton de mode de la barre (Kothor, 16/12) : « Fiches » prend le fond du thème, « Modèles » celui de l'autre
+     thème (beige : Fiches beige, Modèles charbon ; sombre : l'inverse) */
+  --mode-fiches-fond: #f1ebe0; --mode-fiches-texte: #201c18; --mode-modeles-fond: #191817; --mode-modeles-texte: #efe8dc;
   --frise-1: #d9c3a5; --frise-2: #c9a98a; --frise-interlude: #ead9bd; --frise-duree: #d6d9de;
   --frise-bande-1: rgba(122,92,20,.06); --frise-bande-2: rgba(122,92,20,.13);
   font-family: var(--police-texte); font-size: 15px; color: var(--texte);
@@ -40,6 +40,7 @@
     --nature-classement-fond: #24303f; --nature-classement-texte: #a9c4ee;
     --nature-champ-fond: #243524; --nature-champ-texte: #a8d6a2;
     --a-choisir: #e57fb0;
+    --mode-fiches-fond: #191817; --mode-fiches-texte: #efe8dc; --mode-modeles-fond: #f1ebe0; --mode-modeles-texte: #201c18;
     --frise-1: #5e4433; --frise-2: #4b3528; --frise-interlude: #6e5a3e; --frise-duree: #343a42;
     --frise-bande-1: rgba(227,194,122,.04); --frise-bande-2: rgba(227,194,122,.10);
   }

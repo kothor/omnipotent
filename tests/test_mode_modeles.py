@@ -76,12 +76,12 @@ def test_en_mode_modeles_la_barre_cree_range_et_montre_les_modeles_vides():
 
 
 def test_couleurs_du_bouton_de_mode_celles_de_l_identite():
-    """Kothor, 16/12 : « Fiches » blanc cassé, « Modèles » charbon, dans les deux thèmes."""
+    """Kothor, 16/12 : thème beige, « Fiches » beige et « Modèles » charbon ; thème sombre, l'inverse."""
     css = (SRC / "style.css").read_text(encoding="utf-8")
-    racine = css[:css.index("@media (prefers-color-scheme: dark)")]
-    assert "--mode-fiches-fond: #f8f3ea;" in racine and "--mode-modeles-fond: #191817;" in racine
-    sombre = css[css.index("@media (prefers-color-scheme: dark)"):]
-    assert "--mode-fiches-fond" not in sombre[:sombre.index("}\n}")] and "--mode-modeles-fond" not in sombre[:sombre.index("}\n}")]
+    debut = css.index("@media (prefers-color-scheme: dark)")
+    racine, sombre = css[:debut], css[debut:]
+    assert "--mode-fiches-fond: #f1ebe0;" in racine and "--mode-modeles-fond: #191817;" in racine
+    assert "--mode-fiches-fond: #191817;" in sombre and "--mode-modeles-fond: #f1ebe0;" in sombre
     assert "background: var(--mode-fiches-fond)" in css and "background: var(--mode-modeles-fond)" in css
 
 
