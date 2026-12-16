@@ -86,7 +86,8 @@ class EnregistrementModele(BaseModel):
 
 
 class Calcul(BaseModel):
-    calcul: dict[str, Any]  # réglage d'une ligne calculée de l'encart (voir omnipotent/formules.py)
+    calcul: dict[str, Any]  # réglage d'une valeur calculée (voir omnipotent/formules.py)
+    libelle: str | None = None  # nom général (création, ou pour le changer)
 
 
 class NouveauModele(BaseModel):
@@ -616,6 +617,22 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
     @app.post("/api/modeles/{code}/calcul/apercu")
     def apercu_calcul(code: str, d: Calcul):
         return formules.apercu(cx(), code, d.calcul)
+
+    @app.post("/api/valeurs")
+    def creer_valeur_calculee(d: Calcul):
+        """Nouvelle valeur calculée (code tiré du nom) ; renvoie sa page."""
+        from omnipotent.edition import objets
+        from omnipotent.edition.ecrire_valeurs import code_libre
+        libelle = (d.libelle or "").strip() or "Valeur calculée"
+        code = code_libre(cx(), libelle)
+        ecrire(lambda e: e.creer_valeur(code, "calcul", libelle, d.calcul))
+        return objets.valeur(cx(), code)
+
+    @app.post("/api/valeurs/{code}/calcul")
+    def regler_valeur_calculee(code: str, d: Calcul):
+        from omnipotent.edition import objets
+        ecrire(lambda e: e.regler_calcul(code, d.calcul, d.libelle))
+        return objets.valeur(cx(), code)
 
     @app.get("/api/formules/aide")
     def aide_formules():

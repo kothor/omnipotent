@@ -3,12 +3,23 @@ Modèles / Tags / Valeurs) et leurs pages : les TAGS (termes de classement, sauf
 et les VALEURS (table valeur_def : définies une fois, réutilisées par les modèles). En lecture seulement : on
 les règle par la CLI (``terme … --avec``, ``modele … --tag``, ``valeur …``, ``--renommer-champ``)."""
 
+import json
 import sqlite3
 
 from omnipotent import modeles
 from omnipotent.tags import AXE_UNIVERS, sql_a_le_tag
 
-TYPES_VALEUR = {"texte": "texte", "nombre": "nombre", "date": "date", "booléen": "oui / non"}
+TYPES_VALEUR = {"texte": "texte", "nombre": "nombre", "date": "date", "booléen": "oui / non", "calcul": "calcul"}
+
+
+def encarts_avec(cx: sqlite3.Connection) -> dict[str, list[str]]:
+    """{code de valeur calculée: modèles dont l'encart (propre) la montre}."""
+    res = {}
+    for type_code, texte in cx.execute("SELECT code, encart FROM type WHERE encart IS NOT NULL ORDER BY code"):
+        for e in json.loads(texte):
+            if "valeur" in e:
+                res.setdefault(e["valeur"].casefold(), []).append(type_code)
+    return res
 
 
 def lister_tags(cx: sqlite3.Connection) -> list[dict]:
@@ -104,8 +115,9 @@ def lister_valeurs(cx: sqlite3.Connection) -> list[dict]:
     """Les valeurs partagées (table valeur_def), chacune définie une fois et réutilisée par les modèles :
     {code, libelle (nom général), nature, type, modeles (nombre de modèles qui la déclarent)}."""
     declarees = dict(cx.execute("SELECT code, count(*) FROM champ GROUP BY code COLLATE NOCASE"))
+    encarts = encarts_avec(cx)
     res = [{"code": code, "libelle": libelle, "nature": nature, "type": TYPES_VALEUR.get(nature, nature),
-            "modeles": declarees.get(code, 0)}
+            "modeles": len(encarts.get(code.casefold(), [])) if nature == "calcul" else declarees.get(code, 0)}
            for code, libelle, nature in cx.execute("SELECT code, libelle, nature FROM valeur_def")]
     return sorted(res, key=lambda v: v["libelle"].casefold())
 
@@ -130,5 +142,14 @@ def valeur(cx: sqlite3.Connection, code: str) -> dict:
         modeles_.append({"type": type_code, "libelle_champ": libelle_champ, "regle": p and p["regle"],
                          "verrouillee": p and p.get("verrouillee"), "maximum": p and p.get("maximum"),
                          "fiches_qui_ont": p["fiches"] if p else 0, "fiches": m["fiches"]})
-    return {"code": code, "libelle": libelle, "nature": nature,
-            "type": TYPES_VALEUR.get(nature, nature), "fiches": fiches, "modeles": modeles_}
+    res = {"code": code, "libelle": libelle, "nature": nature,
+           "type": TYPES_VALEUR.get(nature, nature), "fiches": fiches, "modeles": modeles_}
+    if nature == "calcul":  # calculée : son réglage, les modèles qui la montrent, les valeurs qui la lisent
+        from omnipotent import formules
+        res["calcul"] = formules.definition(cx, code)[1]
+        res["encarts"] = encarts_avec(cx).get(code.casefold(), [])
+        res["lue_par"] = [{"code": c, "libelle": lib} for c, lib, t in cx.execute(
+            "SELECT code, libelle, calcul FROM valeur_def WHERE nature = 'calcul' ORDER BY libelle")
+            if any(x["cle"].casefold() == (formules.VALEUR + code).casefold()
+                   for x in json.loads(t or "{}").get("entrees", []))]
+    return res

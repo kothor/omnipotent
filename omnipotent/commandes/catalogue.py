@@ -43,9 +43,20 @@ def ajouter_commandes(sous) -> None:
     c = ajouter("valeur", "valeurs partagées (Date, Fin, Population…) : la liste, une valeur et les modèles qui "
                 "l'ont, en créer une (--creer), changer son nom général (--libelle) (catalogue)")
     c.add_argument("code", nargs="?", help="code de la valeur, ex. « début » (sans : toutes les valeurs)")
-    c.add_argument("--creer", choices=ed.NATURES_CHAMP, metavar="TYPE",
+    c.add_argument("--creer", choices=(*ed.NATURES_CHAMP, "calcul"), metavar="TYPE",
                    help="la créer, de ce type : texte, nombre, date ou booléen ; un modèle la reçoit ensuite par sa "
-                        "règle (« modele M --regle champ:CODE=facultatif »)")
+                        "règle (« modele M --regle champ:CODE=facultatif »). « calcul » : calculée (--entree, "
+                        "--formule ou --code-calcul) ; elle se montre dans l'encart (clé « valeur:CODE »)")
+    c.add_argument("--entree", action="append", default=[], metavar="NOM=CLE[=SI_ABSENTE]",
+                   help="valeur calculée : une entrée, ex. « Naissance=Personnages:Naissance » ; SI_ABSENTE : "
+                        "cacher (défaut), remplir, ou texte:… (répétable, dans l'ordre)")
+    c.add_argument("--formule", help="valeur calculée : sa formule (voir omnipotent/formules.py)")
+    c.add_argument("--code-calcul", metavar="NOM", help="valeur calculée : un calcul écrit dans le programme (âge)")
+    c.add_argument("--forme", choices=("auto", "compte"), help="valeur calculée : ce qu'elle montre")
+    c.add_argument("--depuis-encarts", action="store_true",
+                   help="changer chaque ligne des encarts qui n'est pas une valeur en valeur calculée au même "
+                        "affichage (aperçu ; --appliquer pour écrire)")
+    c.add_argument("--appliquer", action="store_true", help="avec --depuis-encarts : écrire")
     c.add_argument("--libelle", help="nom général (celui des modèles qui ne lui donnent pas un nom à eux, voir "
                    "« modele M --renommer-champ »)")
     c.add_argument("--auteur", default="Claude")
@@ -200,14 +211,47 @@ def executer(a, cx) -> tuple[object, str]:
 
 def _valeur(cx, e, a) -> tuple[object, str]:
     from omnipotent.edition import objets
+    if a.depuis_encarts:
+        plan = e.encarts_en_valeurs(a.appliquer)
+        nouvelles = sorted({p["valeur"] for p in plan if p["nouvelle"]})
+        retirees = [f"{p['modele']} : {p['ligne']} ({p['retiree']})" for p in plan if p.get("retiree")]
+        plan = [p for p in plan if not p.get("retiree")]
+        texte = (f"{len(plan)} lignes d'encart dans {len({p['modele'] for p in plan})} modèles → "
+                 f"{len({p['valeur'] for p in plan})} valeurs calculées ({len(nouvelles)} nouvelles : "
+                 f"{', '.join(nouvelles[:12])}{'…' if len(nouvelles) > 12 else ''}). "
+                 + ("Écrit (catalogue et modèles : à envoyer)." if a.appliquer else "Rien n'est écrit (--appliquer).")
+                 + "".join(f"\nLigne retirée (elle ne montrait rien) : {x}" for x in retirees))
+        return plan, texte
+    calcul = None
+    if a.entree or a.formule or a.code_calcul or a.forme:
+        entrees = []
+        for x in a.entree:
+            nom, _, reste = x.partition("=")
+            cle, _, absente = reste.partition("=")
+            entrees.append({"nom": nom.strip(), "cle": cle.strip(), "absente": absente.strip() or "cacher"})
+        avant = {}
+        if a.code and not a.creer:  # changer une valeur : ce qui n'est pas donné reste comme avant
+            from omnipotent import formules
+            try:
+                avant = formules.definition(cx, a.code.strip())[1]
+            except formules.ErreurFormule as err:
+                raise ed.ErreurEdition(str(err)) from None
+        calcul = {"entrees": entrees or avant.get("entrees", []), "forme": a.forme or avant.get("forme", "auto")}
+        if a.code_calcul or (not a.formule and avant.get("code")):
+            calcul["code"] = a.code_calcul or avant["code"]
+        else:
+            calcul["formule"] = a.formule or avant.get("formule", "")
     if not a.code:
         if a.creer or a.libelle:
             raise ed.ErreurEdition("donner le code de la valeur")
         vals = objets.lister_valeurs(cx)
         return vals, "\n".join(f"{v['libelle']} ({v['code']}) : {v['type']}, {v['modeles']} modèle(s)" for v in vals)
     if a.creer:
-        e.creer_valeur(a.code, a.creer, a.libelle)
+        e.creer_valeur(a.code, a.creer, a.libelle, calcul)
         morceau = f"Valeur créée : {a.code.strip()} ({a.creer}) (catalogue : à envoyer)\n"
+    elif calcul is not None:
+        e.regler_calcul(a.code, calcul, a.libelle)
+        morceau = f"Calcul de « {a.code.strip()} » changé (catalogue : à envoyer)\n"
     elif a.libelle:
         e.renommer_valeur(a.code, a.libelle)
         morceau = f"Nom général de « {a.code.strip()} » : {a.libelle.strip()} (catalogue : à envoyer)\n"
@@ -217,12 +261,18 @@ def _valeur(cx, e, a) -> tuple[object, str]:
         v = objets.valeur(cx, a.code.strip())
     except ValueError as err:
         raise ed.ErreurEdition(f"{err} (liste : « valeur »)") from None
-    lignes = [f"{v['libelle']} ({v['code']}) : {v['type']}, {v['fiches']} fiche(s)"]
+    lignes = [f"{v['libelle']} ({v['code']}) : {v['type']}" + ("" if v.get("calcul") else f", {v['fiches']} fiche(s)")]
+    if v.get("calcul"):
+        c = v["calcul"]
+        lignes += [f"  entrée {x['nom']} = {x['cle']} (si absente : {x['absente']})" for x in c["entrees"]]
+        lignes.append(f"  {'code : ' + c['code'] if c.get('code') else 'formule : ' + c.get('formule', '')}"
+                      + (f", forme {c['forme']}" if c.get("forme") != "auto" else ""))
+        lignes.append(f"  dans l'encart de : {', '.join(v['encarts']) or 'aucun modèle'}")
     for m in v["modeles"]:
         nom = f" (nommée « {m['libelle_champ']} »)" if m["libelle_champ"] != v["libelle"] else ""
         lignes.append(f"  {m['type']}{nom} : {m['regle'] or '?'}"
                       + (", verrouillée" if m["verrouillee"] else "") + f", {m['fiches_qui_ont']}/{m['fiches']} fiches")
-    if not v["modeles"]:
+    if not v["modeles"] and not v.get("calcul"):
         lignes.append("  Déclarée sur aucun modèle.")
     return v, morceau + "\n".join(lignes)
 

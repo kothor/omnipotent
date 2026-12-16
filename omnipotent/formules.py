@@ -1,10 +1,11 @@
-"""Valeurs calculées de l'encart : une petite langue de formules, sûre (elle ne fait que LIRE la fiche).
+"""Valeurs calculées : une petite langue de formules, sûre (elle ne fait que LIRE la fiche).
 
-Une ligne calculée de l'encart (entrée ``{"calcul": {...}, "libelle": ...}`` dans ``type.encart``) dit :
+Une valeur partagée (table ``valeur_def``) de nature « calcul » range son réglage en JSON (colonne ``calcul``) ;
+l'encart d'un modèle la montre par une entrée ``{"valeur": code}`` (clé « valeur:<code> »). Le réglage dit :
 
 - ``entrees`` : ce que la formule lit, [{"nom": "Naissance", "cle": "Personnages:Naissance", "absente": …}] ;
-  ``cle`` est une clé de propriété du modèle (lien « code », « ~code » pour un lien qui arrive, « axe:code »,
-  « champ:code ») ; ``absente`` dit quoi faire si la fiche ne l'a pas : « cacher » (la ligne disparaît),
+  ``cle`` est une clé de propriété (lien « code », « ~code » pour un lien qui arrive, « axe:code »,
+  « champ:code » une valeur saisie, « valeur:code » une autre valeur calculée) ; ``absente`` dit quoi faire si la fiche ne l'a pas : « cacher » (la ligne disparaît),
   « remplir » (« à remplir ») ou « texte:… » (ce texte). Une entrée obligatoire dans le modèle montre toujours
   « à remplir ».
 - ``formule`` (mode Formule) ou ``code`` (mode Code : un calcul écrit dans le programme, voir
@@ -56,6 +57,7 @@ FICHE = "fiche"  # la fiche elle-même, toujours lisible
 ABSENTES = ("cacher", "remplir")  # ou « texte:… »
 A_REMPLIR = "à remplir"
 FORMES = ("auto", "compte")
+VALEUR = "valeur:"  # clé d'une valeur calculée (table valeur_def, nature « calcul »)
 
 
 # -- lecture de la formule -----------------------------------------------------------------------------------
@@ -196,8 +198,9 @@ class Ligne:
 
 
 class _Calcul:
-    def __init__(self, cx: sqlite3.Connection, o: str, f: dict, valeurs_entrees: dict[str, list[Ligne]]):
-        self.cx, self.o, self.f, self.entrees = cx, o, f, valeurs_entrees
+    def __init__(self, cx: sqlite3.Connection, o: str, f: dict | None, valeurs_entrees: dict[str, list[Ligne]],
+                 pile: frozenset = frozenset()):
+        self.cx, self.o, self.f, self.entrees, self.pile = cx, o, f, valeurs_entrees, pile
 
     def valeur(self, n: Noeud) -> list[Ligne]:
         if n.sorte == "texte":
@@ -224,7 +227,7 @@ class _Calcul:
     def propriete(self, x: str, p: str) -> list[dict]:
         from omnipotent.edition import lecture as lec
         from omnipotent.edition.commun import nom_principal
-        cx, ici = self.cx, x == self.o
+        cx, ici = self.cx, x == self.o and self.f is not None  # sans fiche construite : lue comme une fiche liée
         if p == "nom":
             return [{"texte": nom_principal(cx, x), "id": x}]
         if p in ("date", "début", "fin"):
@@ -232,7 +235,7 @@ class _Calcul:
             d = (self.f["periode"].get("debut" if code == "début" else "fin") if ici
                  else lec._date_effective(cx, x, code))
             if ici and code == "fin" and self.f["periode"].get("en_cours"):
-                return [{"texte": d}] if d else []
+                return [{"texte": d, "date": False}] if d else []  # « en cours » n'est pas une date
             # la date d'une fiche liée mène à elle (« Naissance » : la date ouvre l'événement)
             return [{"texte": d, "date": True, **({} if ici else {"id": x})}] if d else []
         if p == "dates":
@@ -247,7 +250,7 @@ class _Calcul:
             if ici:
                 return [{"texte": u, "pastille": self.f.get("pastilles", {}).get(u)} for u in self.f["univers"]]
             return []
-        return [m for ligne in lignes_propriete(cx, x, p) for m in ligne.morceaux]
+        return [m for ligne in lignes_propriete(cx, x, p, self.pile) for m in ligne.morceaux]
 
     # fonctions
     def f_duree(self, a, b):
@@ -343,12 +346,18 @@ def _cote(valeurs: list[list[Ligne]]) -> list[Ligne]:
     return res
 
 
-def lignes_propriete(cx: sqlite3.Connection, o: str, cle: str) -> list[Ligne]:
+def lignes_propriete(cx: sqlite3.Connection, o: str, cle: str, pile: frozenset = frozenset()) -> list[Ligne]:
     """Les lignes d'une propriété de la fiche ``o`` (clé « code », « ~code », « axe:… », « champ:… », ou le nom
     d'un champ, d'un axe, ou le libellé d'un lien)."""
     from omnipotent.edition import lecture as lec
     from omnipotent.edition.commun import nom_principal
     k = _cle(cx, cle, o)
+    if k[0] == "#valeur":  # une autre valeur calculée, lue sur la fiche ``o``
+        if k[1] in pile:
+            raise ErreurFormule(f"la valeur « {k[1]} » se lit elle-même (boucle)")
+        r = calculer(cx, o, None, definition(cx, k[1])[1], pile=pile | {k[1]})
+        # chaque ligne mène à la fiche de son premier morceau (Naissance : l'événement), pour lire .date, .lieu…
+        return [Ligne(m, m[0].get("id") if m else None) for m in r or []]
     if k[0] == "#champ":
         return [Ligne([{"texte": lec._valeur_affichee(v), "date": v["date_giga"] is not None}]) for v in cx.execute(
             "SELECT v.* FROM valeur v JOIN champ c ON c.id = v.champ_id WHERE v.objet_id = ? AND c.code = ? "
@@ -359,14 +368,15 @@ def lignes_propriete(cx: sqlite3.Connection, o: str, cle: str) -> list[Ligne]:
             "WHERE c.objet_id = ? AND a.code = ? ORDER BY t.libelle", (o, k[1]))]
     ici, autre = ("source_id", "cible_id") if k[1] == "sortant" else ("cible_id", "source_id")
     symetrique = cx.execute("SELECT symetrique FROM type_relation WHERE id=?", (k[0],)).fetchone()[0]
-    sql = (f"SELECT r.{autre} FROM relation r JOIN objet y ON y.id = r.{autre} WHERE r.{ici} = ? "
+    sql = (f"SELECT r.{autre}, r.ordre, r.id FROM relation r JOIN objet y ON y.id = r.{autre} WHERE r.{ici} = ? "
            "AND r.type_relation_id = ? AND y.supprime_le IS NULL")
     params = [o, k[0]]
     if symetrique:  # un lien symétrique vaut dans les deux sens
-        sql += (f" UNION ALL SELECT r.{ici} FROM relation r JOIN objet y ON y.id = r.{ici} WHERE r.{autre} = ? "
-                "AND r.type_relation_id = ? AND y.supprime_le IS NULL")
+        sql += (f" UNION ALL SELECT r.{ici}, r.ordre, r.id FROM relation r JOIN objet y ON y.id = r.{ici} "
+                f"WHERE r.{autre} = ? AND r.type_relation_id = ? AND y.supprime_le IS NULL")
         params += [o, k[0]]
-    ids = list(dict.fromkeys(r[0] for r in cx.execute(sql, params)))
+    rangees = sorted(cx.execute(sql, params), key=lambda r: (r[1] is not None, r[1] or 0, r[2]))
+    ids = list(dict.fromkeys(r[0] for r in rangees))  # dans l'ordre de l'encart d'avant (ordre, puis id)
     return [Ligne([{"texte": nom_principal(cx, x), "id": x}], x) for x in ids]
 
 
@@ -375,6 +385,12 @@ def _cle(cx: sqlite3.Connection, cle: str, o: str | None = None) -> tuple[str, s
     ``o`` utilise, sinon le premier."""
     from omnipotent import modeles
     try:
+        if cle.startswith(VALEUR):
+            r = cx.execute("SELECT code FROM valeur_def WHERE code = ? COLLATE NOCASE AND nature = 'calcul'",
+                           (cle[len(VALEUR):].strip(),)).fetchone()
+            if not r:
+                raise ErreurFormule(f"valeur calculée inconnue : « {cle[len(VALEUR):]} »")
+            return "#valeur", r[0]
         return modeles.lire_cle(cx, cle)
     except modeles.ErreurModele:
         pass
@@ -457,13 +473,13 @@ def verifier(cx: sqlite3.Connection, calcul: dict) -> dict:
     return res
 
 
-def calculer(cx: sqlite3.Connection, o: str, f: dict, calcul: dict,
-             obligatoires: set[str] = frozenset()) -> list[list[dict]] | None:
+def calculer(cx: sqlite3.Connection, o: str, f: dict | None, calcul: dict,
+             obligatoires: set[str] = frozenset(), pile: frozenset = frozenset()) -> list[list[dict]] | None:
     """Les lignes de la valeur calculée pour la fiche ``o`` (dict de ``edition.fiche`` déjà construit), ou None :
     ligne à cacher. ``obligatoires`` : clés des entrées obligatoires dans le modèle (« à remplir » si absentes)."""
     valeurs, manque = {}, None
     for e in calcul.get("entrees", []):
-        v = lignes_propriete(cx, o, e["cle"])
+        v = lignes_propriete(cx, o, e["cle"], pile)
         valeurs[e["nom"]] = v
         if not v and manque is None:
             manque = "remplir" if e["cle"] in obligatoires else e.get("absente", "cacher")
@@ -473,7 +489,7 @@ def calculer(cx: sqlite3.Connection, o: str, f: dict, calcul: dict,
         return [[{"texte": A_REMPLIR, "a_remplir": True}]]
     if manque and manque.startswith("texte:"):
         return [[{"texte": manque[len("texte:"):]}]]
-    c = _Calcul(cx, o, f, valeurs)
+    c = _Calcul(cx, o, f, valeurs, pile)
     if calcul.get("code"):
         lignes = CALCULS_CODE[calcul["code"]][1](cx, o, f, *valeurs.values())
     else:
@@ -567,7 +583,7 @@ def apercu(cx: sqlite3.Connection, type_code: str, calcul: dict, n: int = 3) -> 
     ids = [r[0] for r in cx.execute(
         f"SELECT o.id FROM objet o WHERE o.type_id IN ({','.join('?' * len(famille))}) AND o.supprime_le IS NULL "
         "ORDER BY (SELECT count(*) FROM relation r WHERE r.source_id = o.id) DESC, o.id LIMIT 60", famille)]
-    obligatoires = {x["cle"] for x in calcul["entrees"] if modeles.regle_entree(cx, tid, x["cle"]) == "obligatoire"}
+    obligatoires = modeles.obligatoires_parmi(cx, tid, [x["cle"] for x in calcul["entrees"]])
     avec, sans = [], []
     for vus, o in enumerate(ids):
         f = fiche(cx, o)
@@ -596,4 +612,16 @@ def cache_fiche(calcul: dict) -> dict:
         return {"sorte": "periode"}
     if "univers" in props:
         return {"sorte": "univers"}
+    if {"début", "fin"} <= props and "durée(" in (calcul.get("formule") or ""):
+        return {"sorte": "duree"}
     return {}
+
+
+def definition(cx: sqlite3.Connection, code: str) -> tuple[str, dict]:
+    """(nom général, réglage) de la valeur calculée ``code``."""
+    import json
+    r = cx.execute("SELECT libelle, calcul FROM valeur_def WHERE code = ? COLLATE NOCASE AND nature = 'calcul'",
+                   (code,)).fetchone()
+    if not r:
+        raise ErreurFormule(f"valeur calculée inconnue : « {code} »")
+    return r[0], json.loads(r[1] or '{"entrees": [], "formule": "\\"\\""}')
