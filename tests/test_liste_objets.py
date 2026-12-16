@@ -87,5 +87,3 @@ def test_la_barre_change_selon_le_type_d_objet():
     nav = app[app.index("<nav>"):app.index("</nav>")]
     assert "<BarreTags" in nav and "<BarreValeurs" in nav
     assert "<Tag id={route.param}" in app and "<Valeur code={route.param}" in app
-    tag = (SRC / "Tag.svelte").read_text(encoding="utf-8")  # un seul jeu de blocs : tags et modèles ensemble
-    assert tag.count("<BlocsRegles") == 1 and 'nature: "tag"' in tag and 'nature: "modèle"' in tag

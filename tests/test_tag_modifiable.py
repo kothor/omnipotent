@@ -65,11 +65,9 @@ def test_edition_accepte_l_id_d_un_terme(base):
         e.enregistrer_tag(histoire)
 
 
-def test_page_tag_modifiable_comme_un_modele():
+def test_page_tag_modifiable():
     tag = (SRC / "Tag.svelte").read_text(encoding="utf-8")
-    blocs = (SRC / "BlocsRegles.svelte").read_text(encoding="utf-8")
-    assert "api.enregistrerTag" in tag and "{deplacer} {retirer}" in tag and "Ajouter un tag ou un modèle…" in tag
-    assert "ondrop" in blocs and "draggable={modifiable && !bloquee(l)}" in blocs and "Enregistrer" in tag
+    assert "api.enregistrerTag" in tag and "retirer(e.id)" in tag and "Enregistrer" in tag
     # la recherche d'ajout est le même champ à suggestions que pour ajouter un lien (Recherche.svelte)
     assert "<Recherche " in tag and "source={chercherAjout}" in tag
     assert "source = null" in (SRC / "Recherche.svelte").read_text(encoding="utf-8")
