@@ -47,19 +47,20 @@ def test_lire_une_famille():
 def test_on_n_herite_qu_au_sein_de_sa_famille(cx):
     e = ed.Edition(cx, "Kothor")
     with pytest.raises(ed.ErreurEdition, match="on n'hérite qu'au sein de sa famille.*--famille Entité"):
-        e.deplacer_modele("Événement prolongé", "Faction")
+        e.deplacer_modele("Événement ponctuel", "Faction")
     with pytest.raises(ed.ErreurEdition, match="on n'hérite qu'au sein de sa famille"):
         e.creer_modele("Bataille longue", "Événement", famille="Entité")
     with pytest.raises(ed.ErreurEdition, match="le ranger ailleurs"):
         e.regler_famille("Événement ponctuel", "Entité")  # un sous-modèle a la famille de son parent
     # demandé explicitement : la famille change, et celle des sous-modèles avec
-    e.creer_modele("Grève générale", "Événement prolongé")
-    e.deplacer_modele("Événement prolongé", None, famille="Entité")
+    e.creer_modele("Mouvement", "Événement")
+    e.creer_modele("Grève générale", "Mouvement")
+    e.deplacer_modele("Mouvement", None, famille="Entité")
     assert familles.famille(cx, _tid(cx, "Grève générale")) == familles.ENTITE
     assert _tid(cx, "Grève générale") not in divergence._types_ponctuels(cx)
     assert _tid(cx, "Événement ponctuel") in divergence._types_ponctuels(cx)
     # créé sous un parent, un modèle prend sa famille
-    e.creer_modele("Bataille longue", "Événement prolongé")
+    e.creer_modele("Bataille longue", "Mouvement")
     assert familles.famille(cx, _tid(cx, "Bataille longue")) == familles.ENTITE
 
 
@@ -79,24 +80,29 @@ def test_deplacer_garde_champs_regles_et_encart(cx):
     e = ed.Edition(cx, "Kothor")
     e.regler_lien("Événement", "Histoire:Géographie", "obligatoire")
     e.regler_encart("Événement", ["axe:univers"])
-    g = _guerre(e, "Guerre continue", fin=None)
+    e.creer_modele("Mouvement", "Événement")
+    g = e.creer("Mouvement", "Grève continue", champs={"début": "1995-11-24"})
     e.modifier(g, champs={"en cours": "oui"})
     assert formes.en_cours(cx, g)
-    e.deplacer_modele("Événement prolongé", None, famille="Entité")
-    prolonge = _tid(cx, "Événement prolongé")
+    e.deplacer_modele("Mouvement", None, famille="Entité")
+    prolonge = _tid(cx, "Mouvement")
     # le champ « en cours » est recopié sur le modèle, et la valeur de la fiche suit
     assert formes.a_le_champ(cx, prolonge, "en cours")
     assert formes.en_cours(cx, g)
     assert cx.execute("SELECT c.type_id FROM valeur v JOIN champ c ON c.id = v.champ_id WHERE v.objet_id = ? "
                       "AND c.code = 'en cours'", (g,)).fetchone()[0] == prolonge
     # la règle et l'encart qu'il tenait d'Événement restent
-    assert modeles.regle(cx, "Événement prolongé", "Histoire:Géographie") == "obligatoire"
-    assert [x["cle"] for x in modeles.encart_du_modele(cx, "Événement prolongé")["lignes"]] == ["axe:univers"]
+    assert modeles.regle(cx, "Mouvement", "Histoire:Géographie") == "obligatoire"
+    assert [x["cle"] for x in modeles.encart_du_modele(cx, "Mouvement")["lignes"]] == ["axe:univers"]
+    # les règles de la famille ne sont pas recopiées : celles de la nouvelle famille valent (plus de date)
+    assert modeles.regle(cx, "Mouvement", "champ:début") == "interdit"
+    assert not modeles.regles_propres(cx, prolonge).get("champ:début")
+    assert "champ:début" in {d["propriete"] for d in modeles.defauts_fiche(cx, g)}
     # rangé sous un parent qui a déjà le champ : la valeur passe au champ du parent
     e.creer_modele("Guerre", "Événement")
     guerre = e.creer("Guerre", "Guerre du Pacifique test")
     e.modifier(guerre, champs={"en cours": "oui"})
-    e.deplacer_modele("Guerre", "Événement prolongé", famille="Entité")
+    e.deplacer_modele("Guerre", "Mouvement", famille="Entité")
     assert cx.execute("SELECT c.type_id FROM valeur v JOIN champ c ON c.id = v.champ_id WHERE v.objet_id = ? "
                       "AND c.code = 'en cours'", (guerre,)).fetchone()[0] == prolonge
     assert "en cours" not in {c["code"] for c in ed.lister_champs(cx, "Guerre")
@@ -109,18 +115,20 @@ def test_forme_selon_la_famille(cx):
     # un événement de la famille Événement n'a qu'une date
     ev = e.creer("Événement ponctuel", "Siège bref", champs={"début": "1848-03-15"})
     assert not ecarts(ev)
-    e.lier(ev, "Histoire:Fin", e.creer("Événement ponctuel", "Fin du siège", champs={"début": "1848-03-20"}))
-    assert "famille Entité" in ecarts(ev)["forme:debut-ou-fin"]["message"]
+    with pytest.raises(ed.ErreurEdition, match="interdit"):  # pas d'événement de fin : règle de la famille
+        e.lier(ev, "Histoire:Fin", e.creer("Événement ponctuel", "Fin du siège", champs={"début": "1848-03-20"}))
     # une entité est datée par ses événements, pas par une date
-    e.deplacer_modele("Événement prolongé", None, famille="Entité")
     assert not ecarts(_guerre(e))
-    datee = e.creer("Événement prolongé", "Crise datée", champs={"début": "1929"})
-    assert "pas de date" in ecarts(datee)["forme:date"]["message"]
+    with pytest.raises(modeles.ErreurModele, match="interdit"):
+        e.creer("Événement prolongé", "Crise datée", champs={"début": "1929"})
+    assert "Pas d'événement de début" in ecarts(e.creer("Événement prolongé", "Crise sans date"))["forme:debut"][
+        "message"]
 
 
 def test_filtre_forme_pour_couper_un_modele_mixte(cx):
     e = ed.Edition(cx, "Kothor")
-    e.creer_modele("Opération", "Événement")
+    e.creer_modele("Opération", famille="Article")  # une ancienne fiche mêlée : ni Événement, ni Entité
+    e.creer_champ("Opération", "début", "date")
     breve = e.creer("Opération", "Bataille d'un jour", champs={"début": "1815-06-18"})
     longue = e.creer("Opération", "Bataille de quatre jours")
     e.lier(longue, "Histoire:Début", e.creer("Événement ponctuel", "Début de bataille", champs={"début": "1813-10-16"}))
@@ -155,6 +163,10 @@ def test_ligne_de_commande(tmp_path):
     assert r.returncode != 0 and "--famille Entité" in r.stderr + r.stdout
     r = lancer("modele", "Événement prolongé", "--deplacer", "racine", "--famille", "Entité")
     assert r.returncode == 0 and "famille Entité" in r.stdout
+    r = lancer("modele", "Événement", "--regle", "champ:début=facultatif")
+    assert r.returncode != 0 and "verrouillée" in r.stderr + r.stdout
+    r = lancer("modele", "Événement")
+    assert "imposée par la famille Événement" in r.stdout
     r = lancer("modele", "Concept", "--famille", "Événement")
     assert r.returncode == 0 and "famille Événement" in r.stdout
     r = lancer("modele", "--nouveau", "Récit court", "--famille", "Article")

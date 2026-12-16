@@ -34,6 +34,8 @@ def _preparer(c):
     c.commit()
     e = ed.Edition(c, "Kothor")
     e.deplacer_modele("Période", None, famille="Entité")  # une période dure : famille Entité (pas Événement)
+    e.creer_type_relation("Histoire:Début", "Début", "Début de", role="debut")  # une entité est datée par eux
+    e.creer_type_relation("Histoire:Fin", "Fin", "Fin de", role="fin")
     reel = ["univers:Univers réels"]
     # une faction apparue en 1990, jamais disparue
     f = e.creer("Faction", "Faction toujours là", classements=reel)
@@ -44,7 +46,8 @@ def _preparer(c):
     e.lier(g, "Factions:Disparition", e.creer("Événement", "Disparition test 2", champs={"début": "2015"}))
     e.creer("Faction", "Faction sans date", classements=reel)
     e.creer("Événement ponctuel", "Élection de 1981", champs={"début": "1981-05-10"}, classements=reel)
-    e.creer("Période", "Période ouverte (1980–)", champs={"début": "1980"}, classements=reel)
+    p = e.creer("Période", "Période ouverte (1980–)", classements=reel)  # une entité : datée par son début
+    e.lier(p, "Histoire:Début", e.creer("Événement", "Début de la période ouverte", champs={"début": "1980"}))
     e.creer("Événement ponctuel", "Naissance tardive", champs={"début": "2016"}, classements=reel)
     e.creer("Faction", "Faction hors univers réels")  # pas classée dans l'univers parent
     # Talike Panipo (échantillon) : né en 1888, mort en 1934

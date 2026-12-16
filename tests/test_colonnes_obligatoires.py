@@ -52,14 +52,15 @@ def test_une_colonne_par_propriete_obligatoire(cx):
 
 
 def test_regle_heritee_et_champ(cx):
-    # une règle posée sur Événement (affiché « Histoire ») vaut pour la liste de ses sous-modèles
-    ed.Edition(cx, "Kothor").regler_liens("Événement", {"champ:fin": "obligatoire", "Histoire:Personnages": "obligatoire"})
+    # une règle posée sur Événement (affiché « Histoire ») vaut pour la liste de ses sous-modèles ; la date
+    # (champ « début ») est obligatoire par la famille Événement
+    ed.Edition(cx, "Kothor").regler_liens("Événement", {"Histoire:Personnages": "obligatoire"})
     colonnes = vues.colonnes_par_defaut(cx, "Événement")
-    assert colonnes.count({"sorte": "champ", "code": "fin"}) == 1  # déjà là (date) : pas en double
+    assert colonnes.count({"sorte": "champ", "code": "début"}) == 1  # déjà là (date) : pas en double
     sous = next(r[0] for r in cx.execute("SELECT code FROM type WHERE code LIKE 'Événement %'"))
     assert {"sorte": "lien", "code": "Histoire:Personnages", "sens": "sortant"} in vues.colonnes_par_defaut(cx, sous)
     assert [c.get("obligatoire") for c in vues.tableau(cx, sous)["colonnes"] if c["sorte"] == "champ"
-            and c["code"] == "fin"] == [True]
+            and c["code"] == "début"] == [True]
 
 
 def test_vue_enregistree_marquee_mais_pas_modifiee(cx):

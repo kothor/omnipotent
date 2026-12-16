@@ -133,7 +133,10 @@ def test_regles_de_depart_deduites_des_fiches(cx):
     assert cx.execute("SELECT count(*) FROM regle_lien").fetchone()[0] == 0  # rien d'écrit
     ed.Edition(cx, "Claude").deduire_regles(appliquer=True)
     assert modeles.regle(cx, "Région", "Personnages:Espèce") == "interdit"
-    assert all(m["defauts"] == 0 for m in (modeles.modele(cx, t) for t in ("Faction", "Lieu", "Événement")))
+    assert all(m["defauts"] == 0 for m in (modeles.modele(cx, t) for t in ("Faction", "Lieu")))
+    # Événement : seuls restent les écarts aux règles de sa famille (4 événements ont une date de fin)
+    assert [(x["lien"], x["defauts"]) for x in modeles.modele(cx, "Événement")["liens"] if x["defauts"]] == [
+        ("champ:fin", 4)]
     assert "Faction" not in modeles.deduire(cx)  # un type déjà réglé n'est pas touché
 
 

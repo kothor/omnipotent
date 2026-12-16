@@ -261,7 +261,8 @@ def _modele(cx, a) -> tuple[object, str]:
     for x in m["liens"]:
         if not (a.tout or x["fiches"] or x["propre"] or x["regle"] != "facultatif" or x.get("maximum")):
             continue
-        origine = "posée ici" if x["propre"] else f"héritée de {x['herite_de']}" if x["herite_de"] else "par défaut"
+        origine = f"imposée par la famille {x['verrouillee']}, verrouillée" if x.get("verrouillee") else \
+            "posée ici" if x["propre"] else f"héritée de {x['herite_de']}" if x["herite_de"] else "par défaut"
         lignes.append(f"{x['lien']} « {x['libelle']} » : {x['regle']} ({origine})"
                       + (f", au moins {x['minimum']}" if x.get("minimum", 0) > 1 else "")
                       + (f", au plus {x['maximum']}" if x.get("maximum") else "") + f" — {x['fiches']} fiches"

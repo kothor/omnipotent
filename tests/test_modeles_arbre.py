@@ -54,15 +54,18 @@ def test_classement_et_champ_sont_des_proprietes_du_modele(cx):
 
 
 def test_regles_heritees_et_fiches_en_defaut(cx):
-    ed.Edition(cx, "Kothor").regler_liens("Événement", {"champ:fin": "obligatoire", "axe:sorte": "interdit"})
+    ed.Edition(cx, "Kothor").regler_liens("Événement", {"Histoire:Personnages": "obligatoire", "axe:sorte": "interdit"})
     m = modeles.modele(cx, "Événement prolongé")
-    fin = _prop(m, "champ:fin")
-    assert (fin["regle"], fin["herite_de"], fin["propre"]) == ("obligatoire", "Événement", None)
+    pers = _prop(m, "Histoire:Personnages")
+    assert (pers["regle"], pers["herite_de"], pers["propre"]) == ("obligatoire", "Événement", None)
     tout = modeles.modele(cx, "Événement")
-    assert _prop(tout, "champ:fin")["defauts"] == 6 and _prop(tout, "axe:sorte")["defauts"] == 10
-    assert modeles.fiches_en_defaut(cx, "Événement", "champ:fin")["total"] == 6
+    assert _prop(tout, "Histoire:Personnages")["defauts"] == 8 and _prop(tout, "axe:sorte")["defauts"] == 10
+    assert modeles.fiches_en_defaut(cx, "Événement", "Histoire:Personnages")["total"] == 8
     assert modeles.fiches_lien(cx, "Événement", "axe:sorte", avec=True)["total"] == 10
-    assert modeles.fiches_lien(cx, "Événement", "champ:fin", avec=False)["total"] == 6
+    assert modeles.fiches_lien(cx, "Événement", "Histoire:Personnages", avec=False)["total"] == 8
+    # la famille Événement interdit une date de fin : les 4 fiches qui en ont une sont en défaut
+    fin = _prop(tout, "champ:fin")
+    assert (fin["regle"], fin["verrouillee"], fin["propre"], fin["defauts"]) == ("interdit", "Événement", None, 4)
 
 
 def test_classement_ou_champ_interdit_refuse(cx):
@@ -153,8 +156,10 @@ def test_api_creer_ranger_et_regles(tmp_path):
     r = client.post("/api/modeles/Naissance/parent", json={"parent": None})
     assert r.status_code == 200 and r.json()["parent"] is None
     assert client.post("/api/modeles/Événement/parent", json={"parent": "Événement ponctuel"}).status_code == 400
-    r = client.post("/api/modeles/Événement/regles", json={"regles": {"champ:fin": "obligatoire"}})
-    assert _prop(r.json(), "champ:fin")["defauts"] == 6
+    r = client.post("/api/modeles/Événement/regles", json={"regles": {"Histoire:Personnages": "obligatoire"}})
+    assert _prop(r.json(), "Histoire:Personnages")["defauts"] == 8
+    r = client.post("/api/modeles/Événement/regles", json={"regles": {"champ:fin": "facultatif"}})
+    assert r.status_code == 400 and "verrouillée" in r.json()["detail"]  # imposée par la famille
 
 
 def test_ligne_de_commande(tmp_path):
@@ -231,16 +236,16 @@ def test_un_sous_modele_ne_peut_que_durcir_une_regle_heritee(cx):
     sous-modèle ; un modèle rangé sous un parent plus strict en prend les règles."""
     e = ed.Edition(cx, "Kothor")
     e.creer_modele("Naissance", "Événement")
-    e.regler_liens("Naissance", {"champ:fin": "interdit", "axe:sorte": "obligatoire"})  # durcir : oui
-    e.regler_liens("Événement", {"champ:début": "obligatoire"})
+    e.regler_liens("Naissance", {"Histoire:Personnages": "interdit", "axe:sorte": "obligatoire"})  # durcir : oui
+    e.regler_liens("Événement", {"Histoire:Géographie": "obligatoire"})
     with pytest.raises(ed.ErreurEdition, match="ne peut pas l'assouplir"):
-        e.regler_liens("Naissance", {"champ:début": "facultatif"})
-    debut = _prop(modeles.modele(cx, "Naissance"), "champ:début")
-    assert (debut["regle"], debut["imposee"]) == ("obligatoire", "obligatoire")
-    assert _prop(modeles.modele(cx, "Naissance"), "champ:fin")["imposee"] is None
-    e.regler_liens("Événement", {"champ:fin": "obligatoire"})  # le parent durcit dans l'autre sens
-    assert modeles.regle(cx, "Naissance", "champ:fin") == "obligatoire"
-    assert "règle « champ fin » : héritée" in ed.historique(cx, "type:Naissance")[0]["resume"]
+        e.regler_liens("Naissance", {"Histoire:Géographie": "facultatif"})
+    geo = _prop(modeles.modele(cx, "Naissance"), "Histoire:Géographie")
+    assert (geo["regle"], geo["imposee"]) == ("obligatoire", "obligatoire")
+    assert _prop(modeles.modele(cx, "Naissance"), "Histoire:Personnages")["imposee"] is None
+    e.regler_liens("Événement", {"Histoire:Personnages": "obligatoire"})  # le parent durcit dans l'autre sens
+    assert modeles.regle(cx, "Naissance", "Histoire:Personnages") == "obligatoire"
+    assert "règle « Personnages » : héritée" in ed.historique(cx, "type:Naissance")[0]["resume"]
     e.creer_modele("Libre", famille="Événement")  # on n'hérite qu'au sein de sa famille
     e.regler_liens("Libre", {"axe:sorte": "interdit"})
     e.deplacer_modele("Libre", "Naissance")  # sous Naissance, la sorte est obligatoire
