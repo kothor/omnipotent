@@ -1,2 +1,0 @@
-- Tags posés à la main (demandé par Kothor) : un tag posé directement sur une fiche entraîne aussi ses tags, de proche en proche, comme celui d'un modèle (compte des fiches d'un tag, filtre --classe).
-- Tags sur la fiche (demandé par Kothor) : une fiche montre ses tags en chaînes comme la page d'un modèle (vert : posé sur la fiche, orange : donné par le modèle, bleu collé : entraîné).

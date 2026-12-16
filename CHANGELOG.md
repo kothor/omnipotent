@@ -1,6 +1,8 @@
 # Journal des changements
 
 ## v0.0.2 (en cours)
+- Tags posés à la main (demandé par Kothor) : un tag posé directement sur une fiche entraîne aussi ses tags, de proche en proche, comme celui d'un modèle (compte des fiches d'un tag, filtre --classe).
+- Tags sur la fiche (demandé par Kothor) : une fiche montre ses tags en chaînes comme la page d'un modèle (vert : posé sur la fiche, orange : donné par le modèle, bleu collé : entraîné).
 - Noms des tags en orange (demandé par Kothor) : dans les pastilles des pages Modèle et Tag, le nom du tag est un lien orange, comme tous les liens.
 - Liens vers l'aperçu sur les pages Modèle et Tag (demandé par Kothor) : tags, modèles parents, modèles qui ont un tag, valeurs et modèle lié de chaque ligne « lien » (le nom de la ligne, en orange, mène au modèle lié, déduit des liens existants) s'ouvrent dans l'aperçu à droite.
 - Aperçu plus simple et plus rapide (demandé par Kothor) : plus de bouton « Retour » ; les liens d'une ligne de modèle sont cliquables dans l'aperçu ; il s'ouvre plus vite (modèles liés gardés en mémoire, liste des tags pas chargée en lecture).
