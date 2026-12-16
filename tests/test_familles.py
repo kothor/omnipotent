@@ -166,7 +166,7 @@ def test_ligne_de_commande(tmp_path):
     r = lancer("modele", "Événement", "--regle", "champ:début=facultatif")
     assert r.returncode != 0 and "verrouillée" in r.stderr + r.stdout
     r = lancer("modele", "Événement")
-    assert "imposée par la famille Événement" in r.stdout
+    assert "règle fondamentale de la famille Événement" in r.stdout
     r = lancer("modele", "Concept", "--famille", "Événement")
     assert r.returncode == 0 and "famille Événement" in r.stdout
     r = lancer("modele", "--nouveau", "Récit court", "--famille", "Article")
