@@ -1,1 +1,0 @@
-- Liste déroulante Fiches / Modèles / Tags / Valeurs (demandé par Kothor) : en haut à gauche, on choisit sur quel type d'objet on travaille ; en mode Tags, la barre montre les tags rangés sous leur axe, en mode Valeurs les valeurs avec leur type ; chacun a sa page (en lecture pour l'instant).

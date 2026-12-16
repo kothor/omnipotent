@@ -1,1 +1,0 @@
-- « Essayer une PR » ne reste plus bloqué sur « Lancement » (demandé par Kothor) : si la version d'essai répond déjà, elle s'ouvre ; si la préparation s'arrête net, une erreur s'affiche au lieu d'attendre sans fin. Une préparation de plus d'une minute est notée dans omnipotent.log (où elle en est), et le journal de la version d'essai s'écrit au fil de l'eau.
