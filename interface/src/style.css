@@ -19,6 +19,7 @@
   --nature-champ-fond: #dde8d6; --nature-champ-texte: #2d6a2d;
   /* tags : hérités d'un modèle parent en orange, entraînés par un autre tag en bleu (Kothor, 16/12) */
   --tag-herite-fond: #f1dcc2; --tag-herite-texte: #8a4a12; --tag-entraine-fond: #dbe4f2; --tag-entraine-texte: #24508f;
+  --tag-propre-fond: #d6e8d2; --tag-propre-texte: #2f6b34;
   --a-choisir: #b5407a;
   /* bouton de mode de la barre (Kothor, 16/12) : « Fiches » est un bouton comme « Page aléatoire » ; « Modèles » prend
      les couleurs de bouton de l'autre thème (beige : charbon ; sombre : beige) */
@@ -42,6 +43,7 @@
     --nature-classement-fond: #24303f; --nature-classement-texte: #a9c4ee;
     --nature-champ-fond: #243524; --nature-champ-texte: #a8d6a2;
     --tag-herite-fond: #3e2a17; --tag-herite-texte: #f0b27a; --tag-entraine-fond: #1f2c40; --tag-entraine-texte: #9cc0f0;
+    --tag-propre-fond: #1f3524; --tag-propre-texte: #9fd6a5;
     --a-choisir: #e57fb0;
     --mode-modeles-fond: #e5dccb; --mode-modeles-texte: #201c18;
     --frise-1: #5e4433; --frise-2: #4b3528; --frise-interlude: #6e5a3e; --frise-duree: #343a42;
@@ -403,6 +405,12 @@ ul.arbre-modeles { list-style: none; padding: 0; line-height: 1.7; }
 .tags-modele .retirer-tag:hover { opacity: 1; color: var(--accent); }
 .tags-modele .tag-modele.herite { background: var(--tag-herite-fond); color: var(--tag-herite-texte); }
 .tags-modele .tag-modele.entraine { background: var(--tag-entraine-fond); color: var(--tag-entraine-texte); }
+.tags-modele .tag-modele.propre { background: var(--tag-propre-fond); color: var(--tag-propre-texte); }
+/* une chaîne d'entraînements : les pastilles se touchent, sans arrondi là où elles se touchent (Kothor, 16/12) */
+.tags-modele .chaine { display: flex; }
+.tags-modele .chaine > .tag-modele + .tag-modele { border-top-left-radius: 0; border-bottom-left-radius: 0;
+  box-shadow: inset 1px 0 0 color-mix(in srgb, currentColor 30%, transparent); }
+.tags-modele .chaine > .tag-modele:not(:last-child) { border-top-right-radius: 0; border-bottom-right-radius: 0; }
 /* page d'un tag : ce qui se lit sans se régler, en simple texte (pas des pastilles : ne ressemble pas à « Entraîne ») */
 .lecture-tag { margin: 18px 0 0; }
 .lecture-tag h4 { margin: 0 0 4px; font-size: 0.85em; color: var(--discret); font-weight: 600; }

@@ -11,7 +11,7 @@
   import { api } from "./api.js";
   import { CHOIX, TYPES_VALEUR, blocs, aAjouter, deposable, dansEncart, basculerEncart, deplacerEncart, attenteVide,
     appliquerAttente, noterRegle, noterEncart, noterLimite, noterMinimum, nombreEnAttente, resumeAttente,
-    corpsEnregistrement, noterOrdre, noterTag, tagsVisibles, ancienAxe, reordonner, basculerDetail, detailsOrdonnes, entreeEncart, sortieEncart, lireLimite, lireMinimum, limiteGrise } from "./modeles.js";
+    corpsEnregistrement, noterOrdre, noterTag, chainesTags, ancienAxe, reordonner, basculerDetail, detailsOrdonnes, entreeEncart, sortieEncart, lireLimite, lireMinimum, limiteGrise } from "./modeles.js";
   import Recherche from "./Recherche.svelte";
   import { garder } from "./route.svelte.js";
   import { signalerEdition } from "./editions.js";
@@ -62,11 +62,13 @@
   let nomsTags = $state({});  // id → nom, pour les tags ajoutés pas encore enregistrés
   let tousTags = $state([]);
   api.tags().then((tg) => (tousTags = tg.filter((x) => !x.axe))).catch(() => {});
-  const lignesTags = $derived(m ? tagsVisibles(m.tags, attente, nomsTags) : []);
+  // par chaînes : un tag, puis ceux qu'il entraîne de proche en proche, collés (Kothor, 16/12)
+  const chaines = $derived(m ? chainesTags(m.tags, attente, nomsTags) : []);
+  const lignesTags = $derived(chaines.flat());
   function origineTag(x) {
     if (x.enAttente) return "ajouté, à enregistrer";
     if (x.herite_de) return `🔒 hérité de ${nomType(x.herite_de)}`;
-    if (x.entraine_par) return `🔒 entraîné par le tag « ${x.entraine_par} »`;
+    if (x.entraine_par) return `🔒 entraîné par « ${x.entraine_par} »`;
     return "réglé ici";
   }
   function reglerTag(id, regle, nom) {
@@ -355,11 +357,15 @@
     <div class="ajout-tag">
       <Recherche placeholder="+ Ajouter un tag…" source={chercherTag} onchoisir={(c) => reglerTag(c.cle, "obligatoire", c.nom)} />
     </div>
-    {#if lignesTags.length}
+    {#if chaines.length}
       <ul>
-        {#each lignesTags as x (x.id)}
-          <li class="tag-modele" class:en-attente={x.enAttente} class:herite={!!x.herite_de} class:entraine={!x.herite_de && !!x.entraine_par}><span class="nom-tag">{x.libelle}{#if x.propre}<button class="lien retirer-tag" disabled={envoi} title="Retirer ce tag du modèle" onclick={() => reglerTag(x.id, null)}>×</button>{/if}</span>
-            <span class="origine-tag">{origineTag(x)}</span></li>
+        {#each chaines as c (c[0].id)}
+          <li class="chaine">
+            {#each c as x (x.id)}
+              <div class="tag-modele" class:en-attente={x.enAttente} class:propre={x.propre} class:herite={!!x.herite_de} class:entraine={!x.propre && !x.herite_de && !!x.entraine_par}><span class="nom-tag">{x.libelle}{#if x.propre}<button class="lien retirer-tag" disabled={envoi} title="Retirer ce tag du modèle" onclick={() => reglerTag(x.id, null)}>×</button>{/if}</span>
+                <span class="origine-tag">{origineTag(x)}</span></div>
+            {/each}
+          </li>
         {/each}
       </ul>
     {:else}<p class="discret vide">Aucun tag.</p>{/if}

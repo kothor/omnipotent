@@ -47,6 +47,6 @@ def test_interface():
     bande = modele[modele.index('<section class="tags-modele">'):]
     bande = bande[:bande.index("</section>")]
     # ajout en haut de la bande (même champ que pour ajouter un lien), × seulement sur un tag réglé ici
-    assert bande.index("<Recherche ") < bande.index("{#each lignesTags")
+    assert bande.index("<Recherche ") < bande.index("{#each chaines")
     assert "{#if x.propre}" in bande and "reglerTag(x.id, null)" in bande
     assert "corps.tags = attente.tags" in js and "export function noterTag" in js

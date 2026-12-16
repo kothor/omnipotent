@@ -84,7 +84,9 @@ def tag(cx: sqlite3.Connection, tid: str) -> dict:
     # les tags qu'il entraîne (règle « obligatoire » posée sur lui) ; « double » : l'autre l'entraîne aussi
     retour = {a for (a,) in cx.execute("SELECT terme_id FROM tag_regle WHERE autre_id = ? AND regle = 'obligatoire'",
                                        (tid,))}
-    entraine = [{"id": x["id"], "libelle": x["libelle"], "double": x["id"] in retour}
+    # chacun suivi des tags qu'il entraîne à son tour (« suite », de proche en proche)
+    entraine = [{"id": x["id"], "libelle": x["libelle"], "double": x["id"] in retour,
+                 "suite": tags.chaine(cx, x["id"], vus={tid, x["id"]})}
                 for x in regles if x["pose_ici"] and x["regle"] == "obligatoire"]
     # en lecture : les tags qui l'entraînent (« double » : il les entraîne aussi) et les modèles qui l'ont obligatoire
     vers = {x["id"] for x in entraine}

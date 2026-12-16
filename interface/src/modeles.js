@@ -179,13 +179,24 @@ export function noterTag(attente, tagsEnregistres, id, regle) {
 export const ancienAxe = (p) => p.nature === "classement" && p.code !== "univers" && p.regle === "facultatif" && !p.propre;
 
 // Les tags montrés : les enregistrés (moins les retirés), plus les ajoutés en attente.
-export function tagsVisibles(tagsEnregistres, attente, noms = {}) {
+// Les tags du modèle par chaînes : chacun posé ou hérité, suivi des tags qu'il entraîne de proche en proche
+// (« attache » : collé au précédent ; Kothor, 16/12). Une chaîne dont le premier tag est retiré disparaît ;
+// un tag ajouté, pas encore enregistré, fait une chaîne à lui seul.
+export function chainesTags(tagsEnregistres, attente, noms = {}) {
   const t = attente.tags ?? {};
-  const res = (tagsEnregistres ?? []).filter((x) => t[x.id] !== null).map((x) => ({ ...x }));
+  const chaines = [];
+  for (const x of tagsEnregistres ?? []) {
+    if (x.attache && chaines.length) chaines.at(-1).push({ ...x }); else chaines.push([{ ...x }]);
+  }
+  const res = chaines.filter((c) => t[c[0].id] !== null);
   for (const [id, r] of Object.entries(t)) {
-    if (r === "obligatoire" && !res.some((x) => x.id === id)) res.push({ id, libelle: noms[id] ?? id, propre: true, enAttente: true });
+    if (r === "obligatoire" && !res.some((c) => c.some((x) => x.id === id))) res.push([{ id, libelle: noms[id] ?? id, propre: true, enAttente: true }]);
   }
   return res;
+}
+
+export function tagsVisibles(tagsEnregistres, attente, noms = {}) {
+  return chainesTags(tagsEnregistres, attente, noms).flat();
 }
 
 // Fiches qui seraient en défaut avec cette règle (estimation : sans compter les règles des sous-modèles).

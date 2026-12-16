@@ -92,8 +92,15 @@
       {#if entraine.length}
         <ul>
           {#each entraine as e (e.id)}
-            <li class="tag-modele entraine" class:en-attente={e.enAttente}><span class="nom-tag">{e.libelle}<button class="lien retirer-tag" disabled={envoi} title="Ne plus l'entraîner" onclick={() => retirer(e.id)}>×</button></span>
-              <span class="origine-tag">{sens(e)}</span></li>
+            <!-- le tag entraîné ici (vert, retirable), puis ceux qu'il entraîne à son tour, collés (bleus) -->
+            <li class="chaine">
+              <div class="tag-modele propre" class:en-attente={e.enAttente}><span class="nom-tag">{e.libelle}<button class="lien retirer-tag" disabled={envoi} title="Ne plus l'entraîner" onclick={() => retirer(e.id)}>×</button></span>
+                <span class="origine-tag">{sens(e)}</span></div>
+              {#each e.suite ?? [] as s (s.id)}
+                <div class="tag-modele entraine"><span class="nom-tag">{s.libelle}</span>
+                  <span class="origine-tag">🔒 entraîné par « {s.par} »</span></div>
+              {/each}
+            </li>
           {/each}
         </ul>
       {:else}<p class="discret vide">Aucun tag.</p>{/if}
