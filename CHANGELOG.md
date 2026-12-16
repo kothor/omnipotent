@@ -1,6 +1,7 @@
 # Journal des changements
 
 ## v0.0.2 (en cours)
+- Noms des tags en orange (demandé par Kothor) : dans les pastilles des pages Modèle et Tag, le nom du tag est un lien orange, comme tous les liens.
 - Liens vers l'aperçu sur les pages Modèle et Tag (demandé par Kothor) : tags, modèles parents, modèles qui ont un tag, valeurs et modèle lié de chaque ligne « lien » (le nom de la ligne, en orange, mène au modèle lié, déduit des liens existants) s'ouvrent dans l'aperçu à droite.
 - Aperçu plus simple et plus rapide (demandé par Kothor) : plus de bouton « Retour » ; les liens d'une ligne de modèle sont cliquables dans l'aperçu ; il s'ouvre plus vite (modèles liés gardés en mémoire, liste des tags pas chargée en lecture).
 - Aperçu latéral (demandé par Kothor) : dans les pages d'un modèle, d'un tag ou d'une valeur, un lien ouvre sa cible à droite, en lecture ; la page se rétrécit (rien par-dessus) ; un lien dans l'aperçu y navigue (« ← Retour ») ; × ou quitter la page le ferme.
