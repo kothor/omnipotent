@@ -68,7 +68,7 @@ export function aAjouter(liens, ajoutees = [], texte = "") {
 
 // Glisser une propriété dans un bloc : permis si la règle change et que le parent ne l'impose pas autrement.
 // Le type d'une valeur (champ) tel qu'on l'affiche à côté de son nom dans le modèle.
-export const TYPES_VALEUR = { texte: "texte", nombre: "nombre", date: "date", "booléen": "oui / non", tags: "liste de tags" };
+export const TYPES_VALEUR = { texte: "texte", nombre: "nombre", date: "date", "booléen": "oui / non" };
 
 export function deposable(p, regle) {
   // Une règle verrouillée par la famille reste dans son bloc (elle peut seulement aller dans l'encart).

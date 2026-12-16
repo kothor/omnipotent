@@ -1,0 +1,1 @@
+- Retrait des valeurs partagées et des listes de tags (demandé par Kothor) : on revient à des modèles et des tags seuls ; le bouton « + Nouvelle valeur » disparaît. Les champs des modèles et les fiches ne changent pas.

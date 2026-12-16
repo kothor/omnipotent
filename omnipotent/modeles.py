@@ -95,12 +95,12 @@ def lire_lien(cx: sqlite3.Connection, lien: str) -> tuple[str, str]:
 def lire_cle(cx: sqlite3.Connection, cle: str) -> tuple[str, str]:
     """Clé interne d'une propriété : (id du type de relation, sens) pour un lien, (« #axe », code) pour un
     classement, (« #champ », code) pour un champ."""
-    for prefixe, nature, table in ((AXE, "#axe", "axe"), (CHAMP, "#champ", "valeur_def")):
+    for prefixe, nature, table in ((AXE, "#axe", "axe"), (CHAMP, "#champ", "champ")):
         if cle.startswith(prefixe):
             code = cle[len(prefixe):].strip()
             r = cx.execute(f"SELECT code FROM {table} WHERE code = ? COLLATE NOCASE", (code,)).fetchone()
             if not r:
-                raise ErreurModele(f"{'axe' if table == 'axe' else 'valeur'} inconnu{'' if table == 'axe' else 'e'} : « {code} »")
+                raise ErreurModele(f"{'axe' if table == 'axe' else 'champ'} inconnu : « {code} »")
             return nature, r[0]
     return lire_lien(cx, cle)
 
@@ -577,14 +577,10 @@ def modele(cx: sqlite3.Connection, type_code: str) -> dict:
                            "libelle": libelle, "base": "", "calcule": False, "symetrique": False,
                            **_juger(types, propres, tid, famille, k, lambda t, k=k: autres.get((t, k), 0), totaux,
                                   limites, trop(k), minimums, peu(k))})
-    # toutes les valeurs partagées (valeur_def), comme tous les axes : une valeur que le modèle ne déclare pas
-    # encore se règle aussi (la poser obligatoire ou facultative la déclare). Nom : celui du modèle le plus proche
-    # qui la déclare (« Date » pour Événement), sinon le nom général de la valeur.
-    noms: dict[str, str] = {}
-    for t in reversed(_ascendance(types, tid)):
-        noms.update({c.casefold(): lib for c, lib in cx.execute("SELECT code, libelle FROM champ WHERE type_id=?", (t,))})
-    for code, general, nature in cx.execute("SELECT code, libelle, nature FROM valeur_def ORDER BY code"):
-        libelle = noms.get(code.casefold(), general)
+    place = ",".join("?" * len(_ascendance(types, tid)))
+    for code, libelle, nature in cx.execute(
+            f"SELECT code, min(libelle), min(nature) FROM champ WHERE type_id IN ({place}) GROUP BY code "
+            "ORDER BY code", _ascendance(types, tid)):
         k = ("#champ", code)
         proprietes.append({"lien": CHAMP + code, "nature": "champ", "code": code, "sens": None,
                            "libelle": libelle, "valeur": nature, "base": "", "calcule": False, "symetrique": False,
@@ -921,7 +917,7 @@ def libelle_propriete(cx: sqlite3.Connection, cle: str) -> str:
         r = cx.execute("SELECT libelle FROM axe WHERE code=?", (cle[len(AXE):],)).fetchone()
         return r[0] if r else cle[len(AXE):].capitalize()
     if cle.startswith(CHAMP):
-        r = cx.execute("SELECT libelle FROM valeur_def WHERE code=?", (cle[len(CHAMP):],)).fetchone()
+        r = cx.execute("SELECT min(libelle) FROM champ WHERE code=?", (cle[len(CHAMP):],)).fetchone()
         return r[0] if r and r[0] else cle[len(CHAMP):]
     return libelle_lien(cx, cle)
 
