@@ -48,3 +48,22 @@ def test_filtre_classe_en_masse(base):
     cond, params = tags.sql_a_le_tag(cx, "o", tags.tag_id(cx, "cadre:Chronologie"))
     ids = {i for (i,) in cx.execute(f"SELECT o.id FROM objet o WHERE {cond}", params)}
     assert ed.resoudre(cx, "Parti des essais") in ids
+
+
+def test_tags_de_la_fiche_en_chaine(base):
+    """La fiche montre ses tags comme la page d'un modèle (Kothor, 16/12) : Récit posé ici, puis Datation et
+    Chronologie entraînés, collés derrière lui ; ils ne sont plus répétés dans « Liens et classements »."""
+    cx = ouvrir(base)
+    client = TestClient(creer_app(base, auteur="Kothor"))
+    f = client.get(f"/api/objets/{ed.resoudre(cx, 'Parti des essais')}").json()
+    recit = next(i for i, x in enumerate(f["tags"]) if x["libelle"] == "Récit")
+    suite = f["tags"][recit:recit + 3]
+    assert [(x["libelle"], x["niveau"], x["propre"]) for x in suite] == [
+        ("Récit", 0, True), ("Datation", 1, False), ("Chronologie", 2, False)]
+    assert suite[1]["entraine_par"] == "Récit"
+
+
+def test_page_fiche_montre_les_chaines():
+    from pathlib import Path
+    src = (Path(__file__).parent.parent / "interface/src/Fiche.svelte").read_text(encoding="utf-8")
+    assert "<ChaineTags" in src and "lecture" in src

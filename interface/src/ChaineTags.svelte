@@ -3,7 +3,8 @@
   // entraîne de proche en proche, collés. Un clic sur un nom ouvre le tag dans l'aperçu à droite. Premier : vert et retirable (×) s'il est posé ici, orange s'il est hérité.
   // Suivants : bleus ; leur point vert dit qu'ils sont AUSSI posés ici (ils restent si on retire celui qui les
   // entraîne) ; un clic sur le point le pose ou l'enlève. Les tags qu'un ajout entraînera sont montrés d'avance.
-  let { chaine, origine, envoi = false, titreRetirer = "Retirer", titrePoser = "Le poser aussi ici",
+  // lecture (page d'une fiche) : même dessin, sans bouton (le point vert dit seulement « posé ici aussi »)
+  let { chaine, origine, envoi = false, lecture = false, titreRetirer = "Retirer", titrePoser = "Le poser aussi ici",
         titreDeposer = "Ne plus le poser ici", onretirer, onbasculer } = $props();
 </script>
 
@@ -16,11 +17,12 @@
       <span class="nom-tag">
         {#if attache && !x.apercu}
           {#if x.herite_de && !x.propre}<span class="point-tag herite" title="Aussi hérité de {x.herite_de}"></span>
+          {:else if lecture}{#if x.propre}<span class="point-tag pose" title="Aussi posé ici"></span>{/if}
           {:else}<button class="point-tag" class:pose={x.propre} disabled={envoi} title={x.propre ? titreDeposer : titrePoser}
                           aria-label={x.propre ? titreDeposer : titrePoser} onclick={() => onbasculer?.(x)}></button>{/if}
         {/if}
         <a class="lien-tag" href={"#/tag/" + encodeURIComponent(x.id)} draggable="false">{x.libelle}</a>
-        {#if !attache && x.propre}<button class="lien retirer-tag" disabled={envoi} title={titreRetirer} onclick={() => onretirer?.(x)}>×</button>{/if}
+        {#if !attache && x.propre && !lecture}<button class="lien retirer-tag" disabled={envoi} title={titreRetirer} onclick={() => onretirer?.(x)}>×</button>{/if}
       </span>
       <span class="origine-tag">{origine(x, attache)}</span>
     </div>

@@ -142,10 +142,37 @@ def lignes_modele(cx: sqlite3.Connection, type_id: str) -> list[dict]:
     sur ce modèle), herite_de (code du modèle parent qui le pose), entraine_par (libellé du tag qui le donne),
     attache (collé au précédent : il est entraîné par un tag de la même chaîne)}. Ordre : chaque tag posé ou hérité,
     suivi des tags qu'il entraîne de proche en proche (Kothor, 16/12 : la chaîne se touche)."""
-    p, regles, arbre = propres(cx), regles_entre(cx), _arbre(cx)
-    d = du_modele(cx, type_id, p, regles, arbre)
+    regles = regles_entre(cx)
+    d = du_modele(cx, type_id, propres(cx), regles)
     codes = dict(cx.execute("SELECT objet_id, code FROM type"))
-    obligatoires_ = {k for k, (r, _) in d.items() if r == "obligatoire"}
+    origines = {k: (ou == type_id, codes.get(ou) if ou != type_id else None)
+                for k, (r, ou) in d.items() if r == "obligatoire" and ou is not None}
+    return _lignes(cx, origines, regles)
+
+
+def lignes_fiche(cx: sqlite3.Connection, objet: str) -> list[dict]:
+    """Les tags d'une fiche, en chaînes comme sur la page d'un modèle (Kothor, 16/12) : propre = posé à la main sur
+    la fiche (classement non calculé), herite_de = code du modèle (le sien ou un parent) qui le rend obligatoire,
+    puis les tags qu'ils entraînent."""
+    regles = regles_entre(cx)
+    tid = cx.execute("SELECT type_id FROM objet WHERE id = ?", (objet,)).fetchone()
+    codes = dict(cx.execute("SELECT objet_id, code FROM type"))
+    origines: dict[str, tuple[bool, str | None]] = {}
+    if tid and tid[0]:
+        for k, (r, ou) in du_modele(cx, tid[0], None, regles).items():
+            if r == "obligatoire" and ou is not None:
+                origines[k] = (False, codes.get(ou))
+    for (k,) in cx.execute("SELECT c.terme_id FROM classement c JOIN terme t ON t.id = c.terme_id "
+                           "JOIN axe a ON a.id = t.axe_id WHERE c.objet_id = ? AND a.code != 'univers' "
+                           "AND c.provenance IS NOT 'calculé'", (objet,)):
+        origines[k] = (True, origines.get(k, (False, None))[1])
+    return _lignes(cx, origines, regles)
+
+
+def _lignes(cx: sqlite3.Connection, origines: dict[str, tuple[bool, str | None]], regles: dict) -> list[dict]:
+    """Chaînes de tags : ``origines`` = {tag posé : (propre, herite_de)} ; chaque chaîne part d'un tag posé
+    qu'aucun autre tag présent n'entraîne, suivi de ceux qu'il entraîne de proche en proche."""
+    obligatoires_ = avec_les_obligatoires(cx, set(origines), regles)
 
     def ligne(terme, par):
         r = cx.execute("SELECT t.libelle, a.libelle, t.parent_id FROM terme t JOIN axe a ON a.id = t.axe_id "
@@ -160,20 +187,20 @@ def lignes_modele(cx: sqlite3.Connection, type_id: str) -> list[dict]:
             chemin.append(x[0])
             q = x[1]
         chemin.append(r[1])
-        ou = d[terme][1]
+        propre, herite = origines.get(terme, (False, None))
         return {"id": terme, "libelle": r[0], "chemin": " › ".join(reversed(chemin[1:])),
-                "propre": ou == type_id, "herite_de": codes.get(ou) if ou and ou != type_id else None,
+                "propre": propre, "herite_de": herite,
                 "entraine_par": nom_court(cx, par) if par else None, "attache": par is not None}
 
     def entraineurs(k):
         return [a for a in obligatoires_ if a != k and regles.get(a, {}).get(k) == "obligatoire"]
 
-    # une chaîne part d'un tag posé ici ou hérité qu'aucun autre tag du modèle n'entraîne ; un tag à la fois
+    # une chaîne part d'un tag posé ici ou hérité qu'aucun autre tag présent n'entraîne ; un tag à la fois
     # entraîné et posé ici (ou hérité) reste dans la chaîne, marqué « propre » (Kothor, 16/12 : pastille verte)
     def cle(k):
         return nom_court(cx, k).casefold()
 
-    racines = sorted((k for k in obligatoires_ if d[k][1] is not None and not entraineurs(k)), key=cle)
+    racines = sorted((k for k in origines if not entraineurs(k)), key=cle)
     res, vus = [], set()
 
     def suite(terme, niveau):  # les tags que ``terme`` entraîne, de proche en proche, collés derrière lui
@@ -195,7 +222,7 @@ def lignes_modele(cx: sqlite3.Connection, type_id: str) -> list[dict]:
     for k in racines:
         depart(k)
     # par sûreté (boucle de tags tous posés, ou tag atteint par aucune chaîne) : il démarre sa propre chaîne
-    for k in sorted(obligatoires_, key=lambda k: (d[k][1] is None, cle(k))):
+    for k in sorted(obligatoires_, key=lambda k: (k not in origines, cle(k))):
         if k not in vus:
             depart(k)
     return res
