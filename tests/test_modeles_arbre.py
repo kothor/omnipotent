@@ -187,15 +187,15 @@ def test_page_filtre_les_proprietes_par_nature():
 
 
 def test_ecran_des_modeles():
-    """Un seul écran : l'arbre (créer avec « + », ranger en glissant) et, à droite, le modèle choisi en trois
-    blocs (obligatoires, facultatives, interdites)."""
-    arbre = (SRC / "Modeles.svelte").read_text(encoding="utf-8")
+    """L'arbre est la barre de gauche en mode « Modèles » (créer avec « + », ranger en glissant) et, à droite, le
+    modèle choisi en trois blocs (obligatoires, facultatives, interdites)."""
+    arbre = (SRC / "App.svelte").read_text(encoding="utf-8")
     assert "nouveauModele" in arbre and "rangerModele" in arbre and "ondrop" in arbre and "<Modele " in arbre
     page = (SRC / "Modele.svelte").read_text(encoding="utf-8")
     assert "Obligatoires" in page and "Facultatives" in page and "Interdites" in page
     assert "+ Ajouter une propriété" in page
     app = (SRC / "App.svelte").read_text(encoding="utf-8")
-    assert "⚙ Modèles</a>" in app and 'route.page === "modele" || route.page === "modeles"' in app
+    assert '{modeModeles ? "Modèles" : "Fiches"}</button>' in app and "<Modele type={modeleRegle} />" in app
 
 
 @pytest.mark.skipif(not shutil.which("node"), reason="node absent")

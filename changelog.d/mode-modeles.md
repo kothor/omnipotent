@@ -1,0 +1,1 @@
+- Barre de gauche en deux modes, Fiches et Modèles (demandé par Kothor) : un interrupteur sous « Page aléatoire » ; en mode Fiches, un clic sur un modèle ouvre ses fiches, en mode Modèles il ouvre son réglage sur toute la largeur. Plus de colonne « Modèles » en plus : créer un sous-modèle (+), un nouveau modèle et ranger en glissant se font dans la barre.
