@@ -82,6 +82,9 @@ def ajouter_commandes(sous) -> None:
                    help="famille du modèle : Événement (une date), Entité (un début et une fin : événements de début "
                         "et de fin), Article (aucune date) ; seule chose codée en dur d'un modèle ; posée sur un "
                         "modèle racine (ou avec --nouveau, --deplacer), héritée par ses sous-modèles")
+    c.add_argument("--renommer-champ", action="append", default=[], metavar="CODE=NOM",
+                   help="changer le nom affiché d'un champ du modèle (« début=Début ») ; le code et les valeurs ne "
+                        "changent pas ; répétable")
     c.add_argument("--reprendre-axe", metavar="AXE",
                    help="les termes de l'axe deviennent des sous-modèles de TYPE, et leurs fiches y passent "
                         "(bilan ; --appliquer pour le faire)")
@@ -223,6 +226,11 @@ def _modele(cx, a) -> tuple[object, str]:
         ed.Edition(cx, a.auteur).regler_famille(a.type, a.famille)
     if a.tag:
         ed.Edition(cx, a.auteur).regler_tags_modele(a.type, _paires(a.tag, "--tag"))
+    for x in a.renommer_champ:
+        code, egal, nom = x.partition("=")
+        if not egal:
+            raise ed.ErreurEdition(f"--renommer-champ attend CODE=NOM, reçu « {x} »")
+        ed.Edition(cx, a.auteur).renommer_champ(a.type, code.strip(), nom)
     if a.regle:
         regles = {}
         for x in a.regle:

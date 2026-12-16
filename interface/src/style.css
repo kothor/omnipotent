@@ -345,6 +345,10 @@ ul.arbre-modeles { list-style: none; padding: 0; line-height: 1.7; }
 .ligne-propriete.heritee .nom { color: var(--discret); }
 .ligne-propriete .poignee { color: var(--bord); margin-right: 6px; }
 .ligne-propriete:hover .poignee { color: var(--discret); }
+.ligne-propriete .cadenas { font-size: 0.75em; margin-right: 6px; opacity: 0.85; }
+.ligne-propriete.verrouillee { cursor: default; }
+.ligne-propriete .type-valeur { display: inline-block; font-size: 0.75em; font-weight: 600; padding: 0 7px; margin-left: 8px;
+  border-radius: 9px; background: var(--nature-champ-fond); color: var(--nature-champ-texte); vertical-align: 1px; }
 .ligne-propriete .origine { color: var(--discret); font-size: 0.85em; min-width: 0; overflow-wrap: anywhere; }
 .blocs-modele { min-width: 0; }
 .bloc-regle { min-width: 0; overflow-x: auto; }

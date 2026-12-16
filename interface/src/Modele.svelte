@@ -9,7 +9,7 @@
   // les lignes) ; ce qui n'y est pas va dans le corps de la page. Un sous-modèle prend l'encart de son parent
   // tant qu'on ne change pas le sien.
   import { api } from "./api.js";
-  import { CHOIX, blocs, aAjouter, deposable, dansEncart, basculerEncart, deplacerEncart, attenteVide,
+  import { CHOIX, TYPES_VALEUR, blocs, aAjouter, deposable, dansEncart, basculerEncart, deplacerEncart, attenteVide,
     appliquerAttente, noterRegle, noterEncart, noterLimite, noterMinimum, nombreEnAttente, resumeAttente,
     corpsEnregistrement, basculerDetail, detailsOrdonnes, entreeEncart, sortieEncart, lireLimite, lireMinimum, limiteGrise } from "./modeles.js";
   import { garder } from "./route.svelte.js";
@@ -197,12 +197,14 @@
   // Sur un modèle racine, rien n'est hérité : pas d'origine à montrer. Sur un sous-modèle : réglé ici, ou
   // hérité du parent (en gris), ou imposé par lui (🔒).
   function origine(p) {
+    if (p.verrouillee) return `famille ${p.verrouillee}`;
     if (p.enAttente) return p.propre === null ? `reprendra la règle de ${nomType(m.parent)}` : "changé, à enregistrer";
     if (!m.parent) return "";
     if (p.propre) return `réglé ici (le parent dit : ${p.heritee})`;
     if (p.imposee) return `🔒 imposé par ${nomType(p.heritee_de)}`;
     return `hérité de ${nomType(p.herite_de ?? m.parent)}`;
   }
+  const typeValeur = (nature) => TYPES_VALEUR[nature] ?? nature ?? "";
   const nomType = (code) => {
     const i = m.ascendance.indexOf(code);
     return i >= 0 && m.ascendance_libelles ? m.ascendance_libelles[i] : code;
@@ -331,12 +333,13 @@
       {#each visibles as p (p.lien)}
         <div class="ligne-propriete" class:heritee={!!m.parent && !p.propre} class:glissee={glisse?.lien === p.lien}
              class:en-attente={p.enAttente}
-             draggable={!envoi && saisie !== p.lien && dansChamp !== p.lien} role="listitem"
+             class:verrouillee={!!p.verrouillee}
+             draggable={!envoi && !p.verrouillee && saisie !== p.lien && dansChamp !== p.lien} role="listitem"
              title={p.verrouillee ? `Imposé par la famille ${p.verrouillee} : verrouillé`
                : p.imposee ? `Imposé par « ${nomType(p.heritee_de)} » : ne peut aller que vers un bloc plus strict` : "Glisser vers un autre bloc"}
              ondragstart={(e) => { glisse = p; e.dataTransfer.effectAllowed = "move"; }}
              ondragend={() => { glisse = null; survol = null; }}>
-          <span class="nom"><span class="poignee">⠿</span>{p.libelle}{#if p.precision}&nbsp;<span class="discret">({p.precision})</span>{/if}</span>
+          <span class="nom">{#if p.verrouillee}<span class="cadenas" title={`Imposé par la famille ${p.verrouillee} : verrouillé`}>🔒</span>{:else}<span class="poignee">⠿</span>{/if}{p.libelle}{#if p.nature === "champ"}<span class="type-valeur" title="Type de la valeur">{typeValeur(p.valeur)}</span>{:else if p.precision}&nbsp;<span class="discret">({p.precision})</span>{/if}</span>
           <span class="origine">{origine(p)}
             {#if p.enAttente}
               <button class="lien" disabled={envoi} onclick={() => regler(p, p.propre_enregistree)}
@@ -351,7 +354,7 @@
             {#if regle === "obligatoire"}
               <input type="text" inputmode="numeric" autocomplete="off"
                      class:propre={!!p.minimum_propre || (p.minimum > 0 && !!p.propre)} value={p.minimum ?? 0}
-                     disabled={envoi} title={titreMinimum(p)} aria-label={`Au moins, pour ${p.libelle}`}
+                     disabled={envoi || !!p.verrouillee} title={titreMinimum(p)} aria-label={`Au moins, pour ${p.libelle}`}
                      onfocus={(e) => { saisie = p.lien; e.currentTarget.select(); }} onblur={() => (saisie = null)}
                      onkeydown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") { e.currentTarget.value = p.minimum ?? 0; e.currentTarget.blur(); } }}
                      onchange={(e) => minimiser(p, e.currentTarget)} />{#if p.minimum_impose > 1}<span class="verrou" title={titreMinimum(p)}>🔒</span>{/if}
@@ -361,7 +364,7 @@
             {#if regle !== "interdit"}
               <input type="text" inputmode="numeric" autocomplete="off"
                      class:propre={!!p.maximum_propre} value={p.maximum_propre ?? ""} placeholder={limiteGrise(p)}
-                     disabled={envoi} title={titreLimite(p)} aria-label={`Au plus, pour ${p.libelle}`}
+                     disabled={envoi || !!p.verrouillee} title={titreLimite(p)} aria-label={`Au plus, pour ${p.libelle}`}
                      onfocus={(e) => { saisie = p.lien; e.currentTarget.select(); }} onblur={() => (saisie = null)}
                      onkeydown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") { e.currentTarget.value = p.maximum_propre ?? ""; e.currentTarget.blur(); } }}
                      onchange={(e) => limiter(p, e.currentTarget)} />{#if p.maximum_impose}<span class="verrou" title={titreLimite(p)}>🔒</span>{/if}
