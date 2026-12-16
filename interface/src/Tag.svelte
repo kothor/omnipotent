@@ -28,8 +28,8 @@
     ...t.modeles.map((m) => ({ cle: "modele:" + m.type, libelle: m.libelle, href: lienModele(m.type),
       regle: m.regle, nature: "modèle",
       // un modèle parent rend déjà ce tag obligatoire ou interdit : un sous-modèle ne peut que durcir, la ligne ne bouge pas
-      verrou: m.impose ? `${m.impose.regle === "obligatoire" ? "Obligatoire" : "Interdit"} par « ${m.impose.par} » (modèle parent) : à changer sur « ${m.impose.par} »` : null,
-      colonnes: [m.impose ? `imposée par « ${m.impose.par} »` : "posée sur le modèle"] })),
+      verrou: m.impose ? `Déjà ${m.impose.regle === "obligatoire" ? "obligatoire" : "interdit"} : hérité de « ${m.impose.par} » (à changer sur « ${m.impose.par} »)` : null,
+      colonnes: [m.impose ? `hérité de « ${m.impose.par} »` : "posée sur le modèle"] })),
   ] : []);
   const lignes = $derived.by(() => {
     const res = [];
@@ -88,8 +88,10 @@
     const md = tousModeles.filter((x) => !deja.has("modele:" + x.code) && x.libelle.toLocaleLowerCase("fr").includes(q))
       .map((x) => {
         const imp = t.imposes?.[x.code];
-        return { cle: "modele:" + x.code, nom: x.libelle, quoi: `modèle${x.parent ? ", sous " + x.parent : ""}`,
-          raison: imp ? `${imp.regle === "obligatoire" ? "Obligatoire" : "Interdit"} par « ${imp.par} » (modèle parent) : à changer sur « ${imp.par} »` : null };
+        const deja_ = imp ? `déjà ${imp.regle === "obligatoire" ? "obligatoire" : "interdit"}, hérité de ${imp.par}` : "";
+        return { cle: "modele:" + x.code, nom: x.libelle,
+          quoi: `modèle${x.parent ? ", sous " + x.parent : ""}${deja_ ? " · " + deja_ : ""}`,
+          raison: imp ? `Déjà ${imp.regle === "obligatoire" ? "obligatoire" : "interdit"} : hérité de « ${imp.par} » (à changer sur « ${imp.par} »)` : null };
       });
     const tg = tousTags.filter((x) => !deja.has(x.id) && x.libelle.toLocaleLowerCase("fr").includes(q))
       .map((x) => ({ cle: x.id, nom: x.libelle, quoi: `tag, sous ${nomTag[x.parent] ?? "—"}` }));
