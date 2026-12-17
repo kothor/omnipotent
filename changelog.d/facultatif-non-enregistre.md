@@ -1,1 +1,0 @@
-- Facultatives non enregistrées (demandé par Kothor) : une règle « facultatif » n'apprend rien ; la poser sur un modèle retire simplement sa règle, et fondre des modèles ne la recopie plus.

@@ -1,6 +1,7 @@
 # Journal des changements
 
 ## v0.0.2 (en cours)
+- Facultatives non enregistrées (demandé par Kothor) : une règle « facultatif » n'apprend rien ; la poser sur un modèle retire simplement sa règle, et fondre des modèles ne la recopie plus.
 - Aperçu latéral depuis les fiches, et modifiable (demandé par Kothor) : sur la page d'une fiche, un clic sur une autre fiche, un tag ou un modèle l'ouvre à droite, comme sur les pages Modèle et Tag ; dans l'aperçu, on peut tout modifier comme sur la page (retirer un tag, Modifier, Enregistrer…). Un modèle changé mais pas enregistré demande avant de fermer l'aperçu.
 - Facultatives sans héritage (demandé par Kothor) : sur la page d'un modèle, une propriété facultative sans « au plus » n'affiche plus « hérité de… » et sa pastille est neutre : elle ne dit rien, donc rien à hériter ; avec un « au plus », la ligne dit d'où vient cette limite.
 - Page d'un modèle plus claire (demandé par Kothor) : plus de cadenas entre « Au plus » et « Encart » ; le nom de chaque propriété est en pastille aux couleurs des tags (héritée orange, réglée ici verte, modèle racine rouge) ; « + Ajouter une propriété » est sous le titre de chaque bloc et la met dans ce bloc ; la barre « Enregistrer » ne passe plus devant la frise.
