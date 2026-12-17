@@ -106,6 +106,11 @@ class EcrireCatalogue:
             code_ = code.strip()
             if not code_:
                 raise ErreurEdition("le code du champ est obligatoire")
+            from omnipotent import familles, modeles
+            f, verrou = modeles.verrouillees(self.cx, tid)
+            if verrou.get(("#champ", code_.casefold())) == "interdit" or verrou.get(("#champ", code_)) == "interdit":
+                raise ErreurEdition(f"« {code_} » : la famille {familles.LIBELLES[f]} n'a pas cette date (choisir un "
+                                    "autre nom)")
             famille = set(ascendance(self.cx, tid)) | set(_sous_types(self.cx, tid))
             if self.cx.execute(f"SELECT 1 FROM champ WHERE code = ? COLLATE NOCASE AND objet_id IS NULL AND type_id IN "
                                f"({','.join('?' * len(famille))})", (code_, *famille)).fetchone():

@@ -43,6 +43,10 @@ def test_une_fiche_declare_et_remplit_sa_propriete(cx):
     assert not any(x["lien"] == "champ:Effectifs" for x in modeles.modele(cx, "Faction")["liens"])
     assert all(c["code"] != "Effectifs" for c in ed.lister_champs(cx, "Faction"))
     assert all(v["code"] != "Effectifs" for v in lister_valeurs(cx))
+    # ni règle ni défaut pour le modèle : les autres factions n'ont pas à la remplir
+    assert "champ:Effectifs" not in modeles.regles_propres(cx, "type:Faction")
+    assert all("Effectifs" not in d["propriete"] for d in modeles.defauts_fiche(cx, _autre_faction(cx)))
+    assert all("Effectifs" not in d["propriete"] for d in modeles.defauts_fiche(cx, TUTA))
     with pytest.raises(ed.ErreurEdition, match="pas de champ"):  # une autre fiche ne l'a pas
         e.modifier(_autre_faction(cx), champs={"Effectifs": "3"})
     assert cx.execute("SELECT 1 FROM historique WHERE ligne_id = ? AND apres LIKE '%Effectifs%'", (TUTA,)).fetchone()
