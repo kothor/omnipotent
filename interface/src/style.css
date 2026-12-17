@@ -351,7 +351,8 @@ aside.encart .defile-compte { display: block; font-size: 12px; }
 .a-ajouter-liste { margin: 4px 0; font-size: 13px; }
 .puce .type-a-choisir { font-size: 12px; padding: 0 2px; margin: 0; }
 .puce .type-a-choisir.a-choisir { outline: 1px solid var(--a-choisir); }
-.barre-edition { position: sticky; bottom: 0; z-index: 5; display: flex; gap: 8px; align-items: center; justify-content: flex-end;
+.barre-edition { position: sticky; bottom: var(--frise-hauteur, 0px); z-index: 5;  /* juste au-dessus de la frise */
+  display: flex; gap: 8px; align-items: center; justify-content: flex-end;
   flex-wrap: wrap; padding: 8px 12px; margin-top: 12px; background: var(--fond); border-top: 1px solid var(--bord); }
 .barre-edition .discret { margin-right: auto; }
 /* modèles des types */
@@ -381,7 +382,12 @@ ul.arbre-modeles { list-style: none; padding: 0; line-height: 1.7; }
 .ligne-propriete.entete { cursor: default; font-size: 0.8em; border-top: none; padding-bottom: 2px; }
 .ligne-propriete.entete:hover { background: none; }
 .ligne-propriete.glissee { opacity: 0.4; }
-.ligne-propriete.heritee .nom { color: var(--discret); }
+/* nom en pastille, couleurs des tags (Kothor, 17/12) : héritée du parent orange, réglée ici vert, modèle racine rouge */
+.ligne-propriete .nom-propriete { display: inline-block; padding: 1px 10px; border-radius: 12px; }
+.ligne-propriete .nom-propriete a { color: inherit; }
+.ligne-propriete.heritee .nom-propriete { background: var(--tag-herite-fond); color: var(--tag-herite-texte); }
+.ligne-propriete.propre .nom-propriete { background: var(--tag-propre-fond); color: var(--tag-propre-texte); }
+.ligne-propriete.racine .nom-propriete { background: var(--tag-modele-fond); color: var(--tag-modele-texte); }
 .ligne-propriete .poignee { color: var(--bord); margin-right: 6px; }
 .ligne-propriete:hover .poignee { color: var(--discret); }
 .ligne-propriete.cible-avant { box-shadow: inset 0 2px 0 var(--accent); }
@@ -433,6 +439,7 @@ ul.arbre-modeles { list-style: none; padding: 0; line-height: 1.7; }
 .bloc-regle button.replier { margin-top: 6px; font-size: 0.85em; }
 .detail-modele .aide-glisser { margin: 4px 0 0; font-size: 0.85em; }
 .ajout-propriete { margin: 12px 0 30px; }
+.ajout-propriete.dans-bloc { margin: 4px 0 8px; }
 .ajout-propriete input { min-width: 320px; }
 /* écran des modèles : l'encart des fiches à droite des trois blocs (au-dessus sur un écran étroit) */
 .modele-et-encart { display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 0 20px; align-items: start; }
@@ -463,7 +470,6 @@ aside.encart-modele .vide { margin: 4px 0; }
 .ligne-propriete .au-plus input::placeholder { color: var(--discret); opacity: 0.8; }
 .ligne-propriete:hover .au-plus input, .ligne-propriete .au-plus input:focus { border-color: var(--bord); background: var(--fond); }
 .ligne-propriete .au-plus input.propre { border-color: var(--bord); font-weight: 600; }
-.ligne-propriete .au-plus .verrou { font-size: 0.7em; opacity: 0.7; }
 .ligne-propriete .case-encart input { cursor: pointer; accent-color: var(--accent); }
 @media (max-width: 1500px) {
   .modele-et-encart { grid-template-columns: minmax(0, 1fr); }
