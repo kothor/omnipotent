@@ -1,6 +1,7 @@
 # Journal des changements
 
 ## v0.0.2 (en cours)
+- Propriétés propres à une fiche (demandé par Kothor) : une fiche peut déclarer sa propre propriété (nom et type) et la remplir ; aucune autre fiche ne l'a. En mode Modifier, les propriétés sont en deux parties : « Propriétés du modèle » et « Propriétés de la fiche », chacune avec une saisie selon son type.
 - Propriétés toujours obligatoires (demandé par Kothor) : une propriété appartient au modèle qui la déclare et vaut pour ses sous-modèles ; elle est toujours obligatoire (plus de facultative ni d'interdite). Dans le bloc Obligatoires, deux boutons : « + Ajouter une propriété » (nom et type) et « + Ajouter un modèle lié » ; × pour retirer une propriété déclarée ici. Plus de boutons ↶ et ↺ sur les lignes.
 - Mise à jour toute seule à l'ouverture (demandé par Kothor) : en ouvrant omnipotent par le raccourci, la nouvelle version est prise sans rien demander, même juste après une fusion (la petite fenêtre noire attend que GitHub ait fini de préparer l'interface, 3 minutes au plus). L'encadré « Mettre à jour » ne sert plus que si une PR est fusionnée pendant qu'omnipotent est ouvert.
 - Bouton « Tests » et environnement de test (demandé par Kothor) : le bouton « Essayer une PR » s'appelle « Tests » ; son panneau a en haut « Ouvrir un environnement de test », qui ouvre la version actuelle d'omnipotent sur une copie de ta base, sans PR, pour essayer sans risque.
