@@ -1,0 +1,1 @@
+- « Valeurs » devient « Propriétés » (demandé par Kothor) : la liste déroulante, la page d'une propriété et le type affiché sur la page d'un modèle disent « propriété » ; rien d'autre ne change.

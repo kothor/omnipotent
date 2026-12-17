@@ -178,7 +178,7 @@ def valeur(cx: sqlite3.Connection, code: str) -> dict:
     lignes = cx.execute("SELECT c.id, c.type_id, c.libelle, c.nature, t.code FROM champ c "
                         "JOIN type t ON t.objet_id = c.type_id WHERE c.code = ? ORDER BY t.code", (code,)).fetchall()
     if not lignes:
-        raise ValueError(f"valeur inconnue : « {code} »")
+        raise ValueError(f"propriété inconnue : « {code} »")
     fiches = cx.execute("SELECT count(DISTINCT v.objet_id) FROM valeur v JOIN champ c ON c.id = v.champ_id "
                         "JOIN objet o ON o.id = v.objet_id WHERE c.code = ? AND o.supprime_le IS NULL",
                         (code,)).fetchone()[0]

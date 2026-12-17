@@ -83,7 +83,7 @@ def test_modes_tags_et_valeurs_suivent_l_adresse():
 def test_la_barre_change_selon_le_type_d_objet():
     app = (SRC / "App.svelte").read_text(encoding="utf-8")
     choix = (SRC / "ChoixObjet.svelte").read_text(encoding="utf-8")
-    assert '["tags", "Tags"]' in choix and '["valeurs", "Valeurs"]' in choix
+    assert '["tags", "Tags"]' in choix and '["valeurs", "Propriétés"]' in choix
     nav = app[app.index("<nav>"):app.index("</nav>")]
     assert "<BarreTags" in nav and "<BarreValeurs" in nav
     assert "<Tag id={route.param}" in app and "<Valeur code={route.param}" in app

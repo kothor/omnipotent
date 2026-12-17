@@ -32,7 +32,7 @@
 
   let etat = $state(null);
   let types = $state([]);
-  // nombres montrés dans la liste déroulante Fiches / Modèles / Tags / Valeurs
+  // nombres montrés dans la liste déroulante Fiches / Modèles / Tags / Propriétés
   let comptes = $state({});
   $effect(() => { version;
     api.tags().then((t) => (comptes.tags = t.filter((x) => !x.axe).length)).catch(() => {});
@@ -339,7 +339,7 @@
     <div class="tete-barre" bind:this={teteBarre}>
     <a class="logo" href="#/"><img src="/logo.svg" alt="" />omnipotent</a>
     <!-- type d'objet sur lequel on travaille (liste déroulante, Kothor 16/12) : Fiches, clair, par défaut (un clic
-         sur un modèle ouvre ses fiches) ; Modèles (un clic ouvre son réglage), Tags, Valeurs : sombres -->
+         sur un modèle ouvre ses fiches) ; Modèles (un clic ouvre son réglage), Tags, Propriétés : sombres -->
     <ChoixObjet {mode} comptes={{ modeles: types.length, tags: comptes.tags, valeurs: comptes.valeurs }}
                 onchoisir={changerMode} />
     <div class="au-hasard">
@@ -455,7 +455,7 @@
 
   <div class="principal-zone" class:avec-apercu={apercu.pile.length > 0}>
     <header class="barre">
-      <!-- « + Nouveau… » suit le mode (fiche, modèle, tag ; aucun en mode Valeurs), à gauche de la recherche (Kothor, 16/12) ; le
+      <!-- « + Nouveau… » suit le mode (fiche, modèle, tag ; aucun en mode Propriétés), à gauche de la recherche (Kothor, 16/12) ; le
            modèle ou le tag regardé est proposé comme parent -->
       {#if BOUTON_NOUVEAU[mode]}
         <button class="bouton-nouveau" onclick={() => aller(BOUTON_NOUVEAU[mode][1],
@@ -578,8 +578,8 @@
           d'autres tags et les modèles qui le posent.</p></section>{/if}
       {:else if route.page === "valeur" || route.page === "valeurs"}
         {#if route.param}{#key `${version}|${route.param}`}<Valeur code={route.param} />{/key}
-        {:else}<section class="detail-objet"><h1>Valeurs</h1><p class="discret">Les valeurs sont les champs des
-          modèles (date, nombre, texte, oui / non). Choisir une valeur à gauche pour voir son type et les modèles
+        {:else}<section class="detail-objet"><h1>Propriétés</h1><p class="discret">Les propriétés sont les champs des
+          modèles (date, nombre, texte, oui / non). Choisir une propriété à gauche pour voir son type et les modèles
           qui l'utilisent.</p></section>{/if}
       {:else if route.page === "nouveau"}
         <Nouveau type={route.param} {types} />

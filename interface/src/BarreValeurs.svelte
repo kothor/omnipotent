@@ -1,5 +1,5 @@
 <script>
-  // Barre de gauche en mode « Valeurs » : chaque valeur (champ des modèles, une par code) avec son type. Un clic
+  // Barre de gauche en mode « Propriétés » : chaque propriété (champ des modèles, une par code) avec son type. Un clic
   // ouvre sa page. En lecture : les valeurs partagées et leur réglage viendront ensuite.
   import { api } from "./api.js";
   let { actif = null } = $props();
