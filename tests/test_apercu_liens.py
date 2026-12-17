@@ -1,4 +1,4 @@
-"""Pages Modèle et Tag : les tags, les modèles (parents, modèles qui ont un tag) et les valeurs sont des liens, qui
+"""Pages Modèle et Tag : les tags, les modèles (parents, modèles qui ont un tag) sont des liens, qui
 ouvrent l'aperçu latéral (Kothor, 16/12)."""
 
 from pathlib import Path
@@ -22,10 +22,9 @@ def test_page_tag_liens_vers_tags_et_modeles():
     assert '<a href={"#/modele/" + encodeURIComponent(code)}>{code}</a>' in lecture
 
 
-def test_page_modele_liens_vers_parents_et_valeurs():
+def test_page_modele_liens_vers_parents():
     modele = lire("Modele.svelte")
     assert '<a href={"#/modele/" + encodeURIComponent(codes[i])}>{c}</a>' in modele
-    assert '<a href={"#/valeur/" + encodeURIComponent(p.code)} draggable="false">{p.libelle}</a>' in modele
 
 
 def test_lignes_lien_menent_au_modele_lie(tmp_path):
@@ -50,5 +49,5 @@ def test_lignes_lien_menent_au_modele_lie(tmp_path):
     assert "vers" not in next(p for p in m["liens"] if p["nature"] != "lien")
     modele = lire("Modele.svelte")
     # le nom de la ligne est lui-même le lien (orange), vers le modèle lié
-    assert '{:else if p.vers?.length}<a href={"#/modele/" + encodeURIComponent(p.vers[0])}' in modele
-    assert "→" not in modele[modele.index("{:else if p.vers?.length}"):][:300]
+    assert '{#if p.vers?.length}<a href={"#/modele/" + encodeURIComponent(p.vers[0])}' in modele
+    assert "→" not in modele[modele.index("{#if p.vers?.length}<a"):][:300]

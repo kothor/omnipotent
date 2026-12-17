@@ -1,0 +1,1 @@
+- Plus de mode « Propriétés » (demandé par Kothor) : la liste en haut à gauche ne propose plus que Fiches, Modèles et Tags. Une propriété se voit et se règle sur son modèle ou sa fiche ; sur un modèle, son nom n'est plus un lien. Aucune propriété ni valeur n'est retirée.

@@ -6,7 +6,6 @@
   import Liste from "./Liste.svelte";
   import Modele from "./Modele.svelte";
   import Tag from "./Tag.svelte";
-  import Valeur from "./Valeur.svelte";
   const cible = $derived(apercu.pile.at(-1));
 </script>
 
@@ -23,7 +22,6 @@
         {#if cible.page === "objet"}<Fiche id={cible.param} apercu={true} />
         {:else if cible.page === "modele"}<Modele type={cible.param} apercu={true} />
         {:else if cible.page === "tag"}<Tag id={cible.param} />
-        {:else if cible.page === "valeur"}<Valeur code={cible.param} />
         {:else if cible.page === "type"}<Liste type={cible.param} />{/if}
       {/key}
     </div>
