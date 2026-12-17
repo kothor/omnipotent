@@ -652,4 +652,9 @@ ul.recentes .discret { display: block; font-size: .82em; }
 /* fiche en mode Modifier : propriétés du modèle / de la fiche, une ligne par propriété (nom, saisie, type, ×) */
 .proprietes-saisie .ligne-saisie { display: grid; grid-template-columns: 200px 1fr 110px 20px; gap: 10px; align-items: center; }
 .proprietes-saisie .ligne-saisie > label { overflow-wrap: anywhere; }
+/* sous une date en saisie : la date en clair, l'erreur (rouge) ou ce qui manque */
+.proprietes-saisie .aide-date { grid-column: 2 / span 2; margin-top: -6px; font-size: .85em; color: var(--discret); }
+.proprietes-saisie .aide-date.erreur-date { color: var(--erreur); }
+.proprietes-saisie .aide-date.manque-date { color: var(--attention); }
+.edition input.date-impossible { border-color: var(--erreur); box-shadow: inset 3px 0 0 var(--erreur); }
 .proprietes-saisie p.discret { margin: 0; }
