@@ -230,6 +230,7 @@ class EcrireModeles:
     def _ecrire_regle(self, tid: str, k: tuple, regle: str | None) -> None:
         # « facultatif » n'apprend rien (c'est la règle par défaut, et un sous-modèle ne peut pas assouplir celle
         # de son parent) : on ne l'enregistre pas, la ligne reprend simplement la règle héritée (Kothor, 17/12).
+        demandee = regle
         if regle == modeles.PAR_DEFAUT:
             regle = None
         tr, sens = k
@@ -238,6 +239,8 @@ class EcrireModeles:
             if regle is not None:
                 self.cx.execute("INSERT INTO regle_propriete (type_id, nature, code, regle) VALUES (?,?,?,?)",
                                 (tid, tr[1:], sens, regle))
+            if tr == "#champ" and demandee in ("obligatoire", "facultatif"):
+                self._declarer_propriete(tid, sens)  # propriété partagée reçue par ce modèle : ses fiches peuvent la saisir
             return
         self.cx.execute("DELETE FROM regle_lien WHERE type_id=? AND type_relation_id=? AND sens=?", (tid, tr, sens))
         if regle is not None:

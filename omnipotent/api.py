@@ -98,6 +98,12 @@ class NouveauModele(BaseModel):
     famille: str | None = None  # celle d'un modèle racine (Événement, Entité, Article)
 
 
+class NouvellePropriete(BaseModel):
+    """« + Nouvelle propriété » : son nom et son type (texte, nombre, date, booléen)."""
+    nom: str
+    nature: str = "texte"
+
+
 class NouveauTag(BaseModel):
     """« + Nouveau tag » : son nom, sous quel tag ou axe (id ; None : tag racine), sa définition."""
     nom: str
@@ -551,6 +557,11 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
     @app.post("/api/tag/creer")
     def creer_tag(d: NouveauTag):
         return {"id": ecrire(lambda e: e.creer_tag(d.nom, d.sous or None, d.definition or None))}
+
+    @app.post("/api/propriete/creer")
+    def creer_propriete(d: NouvellePropriete):
+        ecrire(lambda e: e.creer_propriete(d.nom, d.nature))
+        return {"code": d.nom.strip()}
 
     @app.get("/api/valeurs")
     def valeurs_():

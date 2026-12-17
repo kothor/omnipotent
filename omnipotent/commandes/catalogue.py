@@ -8,7 +8,7 @@ from omnipotent import familles
 from omnipotent.commandes.communs import JOURNAUX, parseur
 from omnipotent.edition.commun import regroupe
 
-COMMANDES = {'type-lien', 'nouveau-champ', 'terme', 'ligne', 'modele', 'calendrier'}
+COMMANDES = {'type-lien', 'nouveau-champ', 'terme', 'ligne', 'modele', 'calendrier', 'propriete'}
 
 
 def ajouter_commandes(sous) -> None:
@@ -39,6 +39,14 @@ def ajouter_commandes(sous) -> None:
     c.add_argument("code", help="nom du champ, ex. « en cours »")
     c.add_argument("--nature", choices=ed.NATURES_CHAMP, default="texte",
                    help="texte, nombre, date, ou booléen (case à cocher)")
+    c.add_argument("--auteur", default="Claude")
+    c = ajouter("propriete", "propriétés partagées (Date, Fin, Population…) : la liste, une propriété et les modèles "
+                "qui l'ont, en créer une (--creer) (catalogue)")
+    c.add_argument("code", nargs="?", help="code de la propriété, ex. « début » (sans : toutes les propriétés)")
+    c.add_argument("--creer", choices=ed.NATURES_CHAMP, metavar="TYPE",
+                   help="la créer, de ce type : texte, nombre, date ou booléen ; un modèle la reçoit ensuite par sa "
+                        "règle (« modele M --regle champ:CODE=obligatoire ») ou dès qu'une fiche la saisit")
+    c.add_argument("--libelle", help="avec --creer : son nom (par défaut, le code)")
     c.add_argument("--auteur", default="Claude")
     c = ajouter("terme", "créer un terme de classement (--creer), le renommer, le ranger sous un autre, changer sa "
                 "définition, ou le retirer s'il ne sert plus (--supprimer) (catalogue)")
@@ -88,6 +96,9 @@ def ajouter_commandes(sous) -> None:
     c.add_argument("--renommer-champ", action="append", default=[], metavar="CODE=NOM",
                    help="changer le nom affiché d'un champ du modèle (« début=Début ») ; le code et les valeurs ne "
                         "changent pas ; répétable")
+    c.add_argument("--separer-propriete", action="append", default=[], metavar="CODE=NOUVEAU",
+                   help="le modèle prend sa propre propriété NOUVEAU (même type) à la place de la propriété partagée "
+                        "CODE (« Type=Type de ticket ») : valeurs, règles et encart suivent ; répétable")
     c.add_argument("--regroupe", choices=["oui", "non"],
                    help="oui : le modèle racine ne fait que regrouper (Entité au-dessus de Faction, Personnage…) ; "
                         "aucune fiche à lui, et ce qu'est une fiche (nom affiché, recherche, liens proposés) suit sa "
@@ -161,6 +172,8 @@ def executer(a, cx) -> tuple[object, str]:
                 o = e.role_type_relation(a.code, a.role)
                 morceaux.append(f"Rôle de « {a.code} » : {'aucun' if a.role == 'aucun' else a.role} (catalogue : à envoyer)")
             texte = "\n".join(morceaux)
+    elif a.commande == "propriete":
+        return _propriete(cx, e, a)
     elif a.commande == "nouveau-champ":
         o = e.creer_champ(a.type, a.code, a.nature)
         texte = f"Champ créé : {o} (catalogue : à envoyer)"
@@ -198,6 +211,31 @@ def executer(a, cx) -> tuple[object, str]:
         o = e.regler_ligne(a.univers, a.parente, a.divergence, a.aucune)
         texte = f"Ligne temporelle réglée : {a.univers.strip()} (fiche {o})"
     return {"id": o}, texte
+
+
+def _propriete(cx, e, a) -> tuple[object, str]:
+    from omnipotent.edition import objets
+    if not a.code:
+        if a.creer:
+            raise ed.ErreurEdition("donner le code de la propriété")
+        vals = objets.lister_valeurs(cx)
+        return vals, "\n".join(f"{v['libelle']} ({v['code']}) : {v['type']}, {v['modeles']} modèle(s)" for v in vals)
+    morceau = ""
+    if a.creer:
+        e.creer_propriete(a.code, a.creer, a.libelle)
+        morceau = f"Propriété créée : {a.code.strip()} ({a.creer}) (catalogue : à envoyer)\n"
+    try:
+        v = objets.valeur(cx, a.code.strip())
+    except ValueError as err:
+        raise ed.ErreurEdition(f"{err} (liste : « propriete »)") from None
+    lignes = [f"{v['libelle']} ({v['code']}) : {v['type']}, {v['fiches']} fiche(s)"]
+    for m in v["modeles"]:
+        nom = f" (nommée « {m['libelle_champ']} »)" if m["libelle_champ"] != v["libelle"] else ""
+        lignes.append(f"  {m['type']}{nom} : {m['regle'] or '?'}"
+                      + (", verrouillée" if m["verrouillee"] else "") + f", {m['fiches_qui_ont']}/{m['fiches']} fiches")
+    if not v["modeles"]:
+        lignes.append("  Déclarée sur aucun modèle.")
+    return v, morceau + "\n".join(lignes)
 
 
 def _modele(cx, a) -> tuple[object, str]:
@@ -257,6 +295,11 @@ def _modele(cx, a) -> tuple[object, str]:
         if not egal:
             raise ed.ErreurEdition(f"--renommer-champ attend CODE=NOM, reçu « {x} »")
         ed.Edition(cx, a.auteur).renommer_champ(a.type, code.strip(), nom)
+    for x in a.separer_propriete:
+        code, egal, nom = x.partition("=")
+        if not egal:
+            raise ed.ErreurEdition(f"--separer-propriete attend CODE=NOUVEAU, reçu « {x} »")
+        ed.Edition(cx, a.auteur).separer_propriete(a.type, code.strip(), nom)
     if a.regle:
         regles = {}
         for x in a.regle:

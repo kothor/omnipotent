@@ -455,7 +455,7 @@
 
   <div class="principal-zone" class:avec-apercu={apercu.pile.length > 0}>
     <header class="barre">
-      <!-- « + Nouveau… » suit le mode (fiche, modèle, tag ; aucun en mode Propriétés), à gauche de la recherche (Kothor, 16/12) ; le
+      <!-- « + Nouveau… » suit le mode (fiche, modèle, tag, propriété), à gauche de la recherche (Kothor, 16/12) ; le
            modèle ou le tag regardé est proposé comme parent -->
       {#if BOUTON_NOUVEAU[mode]}
         <button class="bouton-nouveau" onclick={() => aller(BOUTON_NOUVEAU[mode][1],
@@ -587,6 +587,8 @@
         {#key route.param}<NouvelObjet quoi="modele" parent={route.param} {types} />{/key}
       {:else if route.page === "nouveau-tag"}
         {#key route.param}<NouvelObjet quoi="tag" parent={route.param} />{/key}
+      {:else if route.page === "nouvelle-propriete"}
+        <NouvelObjet quoi="propriete" />
       {:else if route.page === "tableau" && route.param}
         {#key route.param}<Tableau param={route.param} />{/key}
       {:else if route.page === "copies"}

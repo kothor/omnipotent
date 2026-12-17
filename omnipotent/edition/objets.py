@@ -1,7 +1,7 @@
 """Lecture des objets autres que les fiches et les modèles, pour la barre de gauche (liste déroulante Fiches /
 Modèles / Tags / Valeurs) et leurs pages : les TAGS (termes de classement, sauf univers, rangés sous leur axe)
-et les VALEURS (champs des modèles, une par code). En lecture seulement : on les règle encore par la CLI
-(``terme … --avec``, ``modele … --tag``, ``--renommer-champ``)."""
+et les VALEURS (table propriete : définies une fois, réutilisées par les modèles). En lecture seulement : on
+les règle par la CLI (``terme … --avec``, ``modele … --tag``, ``valeur …``, ``--renommer-champ``)."""
 
 import sqlite3
 
@@ -156,42 +156,36 @@ def _sous_tags(cx: sqlite3.Connection, parent: str) -> list[dict]:
 
 
 def lister_valeurs(cx: sqlite3.Connection) -> list[dict]:
-    """Les valeurs (champs), une par code, même déclarées sur plusieurs modèles : {code, libelle, nature, type,
-    modeles}. Le libellé : le plus courant (« Début » sur deux modèles, « Date » sur un)."""
-    par_code: dict[str, dict] = {}
-    for code, libelle, nature in cx.execute("SELECT code, libelle, nature FROM champ ORDER BY type_id"):
-        v = par_code.setdefault(code, {"code": code, "libelles": {}, "nature": nature, "modeles": 0})
-        v["libelles"][libelle] = v["libelles"].get(libelle, 0) + 1
-        v["modeles"] += 1
-    res = []
-    for v in par_code.values():
-        libelles = v.pop("libelles")
-        v["libelle"] = max(libelles, key=lambda x: (libelles[x], x))
-        v["type"] = TYPES_VALEUR.get(v["nature"], v["nature"])
-        res.append(v)
+    """Les propriétés partagées (table propriete), chacune définie une fois et réutilisée par les modèles :
+    {code, libelle (nom général), nature, type, modeles (nombre de modèles qui la déclarent)}."""
+    declarees = dict(cx.execute("SELECT code, count(*) FROM champ GROUP BY code COLLATE NOCASE"))
+    res = [{"code": code, "libelle": libelle, "nature": nature, "type": TYPES_VALEUR.get(nature, nature),
+            "modeles": declarees.get(code, 0)}
+           for code, libelle, nature in cx.execute("SELECT code, libelle, nature FROM propriete")]
     return sorted(res, key=lambda v: v["libelle"].casefold())
 
 
 def valeur(cx: sqlite3.Connection, code: str) -> dict:
-    """La page d'une valeur : son nom, son type, combien de fiches l'ont, et chaque modèle qui la déclare avec sa
-    règle (obligatoire, facultative, interdite), son « au plus » et ses fiches qui l'ont."""
-    lignes = cx.execute("SELECT c.id, c.type_id, c.libelle, c.nature, t.code FROM champ c "
-                        "JOIN type t ON t.objet_id = c.type_id WHERE c.code = ? ORDER BY t.code", (code,)).fetchall()
-    if not lignes:
+    """La page d'une valeur : son nom général, son type, combien de fiches l'ont, et chaque modèle qui la déclare
+    avec le nom qu'elle y porte, sa règle (obligatoire, facultative, interdite), son « au plus » et ses fiches
+    qui l'ont."""
+    d = cx.execute("SELECT code, libelle, nature FROM propriete WHERE code = ?", (code,)).fetchone()
+    if not d:
         raise ValueError(f"propriété inconnue : « {code} »")
+    code, libelle, nature = d
+    lignes = cx.execute("SELECT c.libelle, t.code FROM champ c JOIN type t ON t.objet_id = c.type_id "
+                        "WHERE c.code = ? COLLATE NOCASE ORDER BY t.code", (code,)).fetchall()
     fiches = cx.execute("SELECT count(DISTINCT v.objet_id) FROM valeur v JOIN champ c ON c.id = v.champ_id "
-                        "JOIN objet o ON o.id = v.objet_id WHERE c.code = ? AND o.supprime_le IS NULL",
+                        "JOIN objet o ON o.id = v.objet_id WHERE c.code = ? COLLATE NOCASE AND o.supprime_le IS NULL",
                         (code,)).fetchone()[0]
     modeles_ = []
-    for _cid, _tid, libelle, _nature, type_code in lignes:
+    for libelle_champ, type_code in lignes:
         m = modeles.modele(cx, type_code)
         p = next((x for x in m["liens"] if x["lien"] == modeles.CHAMP + code), None)
-        modeles_.append({"type": type_code, "libelle_champ": libelle, "regle": p and p["regle"],
+        modeles_.append({"type": type_code, "libelle_champ": libelle_champ, "regle": p and p["regle"],
                          "verrouillee": p and p.get("verrouillee"), "maximum": p and p.get("maximum"),
                          "fiches_qui_ont": p["fiches"] if p else 0, "fiches": m["fiches"]})
-    libelles = [x[2] for x in lignes]
-    nature = lignes[0][3]
-    return {"code": code, "libelle": max(set(libelles), key=libelles.count), "nature": nature,
+    return {"code": code, "libelle": libelle, "nature": nature,
             "type": TYPES_VALEUR.get(nature, nature), "fiches": fiches, "modeles": modeles_}
 
 

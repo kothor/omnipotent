@@ -1,17 +1,19 @@
 <script>
-  // Créer un modèle ou un tag : la page qu'ouvre le bouton « + Nouveau… » de la barre du haut, qui suit
+  // Créer un modèle, un tag ou une propriété : la page qu'ouvre le bouton « + Nouveau… » de la barre du haut, qui suit
   // le mode (Kothor, 16/12 : on ne crée plus rien depuis la barre de gauche). Même présentation que « Nouvelle
   // fiche ». ``parent`` : celui qu'on regardait (un modèle, un tag), proposé par défaut.
   import { api } from "./api.js";
   import { aller } from "./route.svelte.js";
+  import { TYPES_VALEUR } from "./modeles.js";
   let { quoi, parent = "", types = [] } = $props();
   let nom = $state("");
   let sous = $state(parent);
   let famille = $state("Article");
   let definition = $state("");
+  let nature = $state("texte");
   let tags = $state([]);
   let erreur = $state("");
-  const TITRES = { modele: "Nouveau modèle", tag: "Nouveau tag" };
+  const TITRES = { modele: "Nouveau modèle", tag: "Nouveau tag", propriete: "Nouvelle propriété" };
   if (quoi === "tag") api.tags().then((t) => (tags = t));
   const modeles = $derived(types.filter((t) => !t.cache).toSorted((a, b) =>
     (a.libelle ?? a.code).localeCompare(b.libelle ?? b.code, "fr")));
@@ -24,6 +26,10 @@
         await api.nouveauModele(nom, sous || null, sous ? null : famille || null);
         window.dispatchEvent(new Event("omnipotent:change"));
         aller("modele", nom.trim().split(/\s+/).join(" "));
+      } else if (quoi === "propriete") {
+        const r = await api.creerPropriete({ nom, nature });
+        window.dispatchEvent(new Event("omnipotent:change"));
+        aller("valeur", r.code);
       } else {
         const r = await api.creerTag({ nom, sous: sous || null, definition: definition || null });
         aller("tag", r.id);
@@ -60,6 +66,12 @@
       </select>
     </label>
     <label>Définition (facultatif) <input bind:value={definition} /></label>
+  {:else if quoi === "propriete"}
+    <label>Type
+      <select bind:value={nature}>
+        {#each Object.entries(TYPES_VALEUR) as [n, nom] (n)}<option value={n}>{nom}</option>{/each}
+      </select>
+    </label>
   {/if}
   <div class="boutons"><button type="submit" class="principal">Créer</button></div>
 </form>

@@ -241,11 +241,32 @@
   }
 
   // Ajoutée depuis un bloc : elle y va (si le parent le permet).
+  // « + Créer la propriété « … » » : le texte cherché ne correspond à aucune propriété ; on la crée (nom et type),
+  // puis elle est ajoutée dans le bloc comme une propriété trouvée (en attente jusqu'à « Enregistrer »).
+  const nouvelleProposee = $derived(ajout && ajout.texte.trim() && !proprietes.some((p) => p.nature === "champ"
+    && (p.libelle.toLowerCase() === ajout.texte.trim().toLowerCase() || p.code.toLowerCase() === ajout.texte.trim().toLowerCase()))
+    ? ajout.texte.trim() : "");
+  async function creerPropriete() {
+    const nom = nouvelleProposee, regle = ajout?.regle;
+    erreur = "";
+    try {
+      const r = await api.creerPropriete({ nom, nature: ajout.nature ?? "texte" });
+      await charger();
+      const p = m.liens.find((x) => x.lien === "champ:" + r.code);
+      ajout = { regle, texte: "" };
+      if (p) ajouter(p);
+    } catch (e) { erreur = e.message; }
+  }
+
   function ajouter(p) {
     const regle = ajout?.regle;
     ajoutees = [...ajoutees, p.lien];
     ajout = null;
     if (deposable(p, regle)) regler(p, regle);
+    // une propriété pas encore déclarée, ajoutée dans Facultatives (sa règle par défaut) : notée quand même, pour
+    // que « Enregistrer » la déclare sur ce modèle (une règle « facultatif » n'est plus gardée, 17/12)
+    else if (p.nature === "champ" && !p.declaree && regle === "facultatif")
+      attente = { ...attente, regles: { ...attente.regles, [p.lien]: "facultatif" } };
   }
 
   // Sur un modèle racine, rien n'est hérité : pas d'origine à montrer. Sur un sous-modèle : réglé ici, ou
@@ -253,6 +274,8 @@
   function origine(p) {
     if (p.verrouillee) return `famille ${p.verrouillee}`;
     if (p.enAttente) return p.propre === null ? `reprendra la règle de ${nomType(m.parent)}` : "changé, à enregistrer";
+    if (p.regle === "facultatif" && p.maximum == null && p.declaree)  // propriété native ou héritée (17/12)
+      return p.declaree === "ici" ? "déclarée ici" : `héritée de ${nomType(p.declaree)}`;
     if (!m.parent) return "";
     const d = provenance(p, true);
     if (d === "neutre") return "";  // facultative sans « au plus » : rien à hériter
@@ -278,18 +301,23 @@
   <!-- « + Ajouter une propriété » : sous le titre de chaque bloc, elle y va (Kothor, 17/12) -->
   <div class="ajout-propriete">
     {#if ajout === null || ajout.regle !== regle}
-      <button onclick={() => (ajout = { regle, texte: "" })}>+ Ajouter une propriété</button>
+      <button onclick={() => (ajout = { regle, texte: "", nature: "texte" })}>+ Ajouter une propriété</button>
     {:else}
       <!-- svelte-ignore a11y_autofocus -->
-      <input placeholder="Chercher un champ ou un lien…" bind:value={ajout.texte} autofocus
+      <input placeholder="Chercher une propriété ou un lien…" bind:value={ajout.texte} autofocus
              onkeydown={(e) => { if (e.key === "Escape") ajout = null; }} />
       <button class="lien" onclick={() => (ajout = null)}>Fermer</button>
       <ul class="resultats">
         {#each candidates as p (p.lien)}
           <li><button class="lien" onclick={() => ajouter(p)}>{p.libelle}</button>
-            <span class="discret">{p.nature === "lien" ? p.code : p.nature}{p.regle === "interdit" && regle !== "interdit" ? " · interdite pour l'instant" : ""}</span></li>
+            <span class="discret">{p.nature === "lien" ? p.code : p.nature === "champ" ? typeValeur(p.valeur) : p.nature}{p.regle === "interdit" && regle !== "interdit" ? " · interdite pour l'instant" : ""}</span></li>
         {/each}
-        {#if !candidates.length}<li class="discret">Rien à ajouter.</li>{/if}
+        {#if nouvelleProposee}
+          <li><button class="lien" onclick={creerPropriete}>+ Créer la propriété « {nouvelleProposee} »</button>
+            <select class="type-nouvelle" bind:value={ajout.nature} title="Type de la nouvelle propriété">
+              {#each Object.entries(TYPES_VALEUR) as [n, nom] (n)}<option value={n}>{nom}</option>{/each}
+            </select></li>
+        {:else if !candidates.length}<li class="discret">Rien à ajouter.</li>{/if}
       </ul>
     {/if}
   </div>

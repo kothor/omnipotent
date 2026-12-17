@@ -29,15 +29,19 @@ export function lignesVisibles(liens, { filtre = "", tout = false, changements =
 // interdictions sans fiche ne sont que comptées (il y en a souvent une centaine).
 export function montree(p, ajoutees = []) {
   if (p.fiches > 0 || p.defauts > 0 || p.regle === "obligatoire" || ajoutees.includes(p.lien)) return true;
+  if (p.declaree && p.regle !== "interdit") return true;  // une propriété déclarée sur ce modèle ou un parent
   if (p.maximum_propre && p.regle !== "interdit") return true;  // une limite « au plus N » posée ici
   return !!p.propre && p.regle !== "interdit";  // une interdiction sans fiche n'est que comptée
 }
 
 // D'où vient l'information d'une ligne, pour sa couleur (celles des tags) : « neutre » quand elle n'en porte
 // aucune (facultative sans « au plus » : rien à hériter, Kothor 17/12), « racine » sur un modèle sans parent,
-// « propre » si elle est réglée sur ce modèle, « heritee » si elle vient d'un parent.
+// « propre » si elle est réglée sur ce modèle, « heritee » si elle vient d'un parent. Une propriété facultative
+// déclarée sur ce modèle est native (« racine », rouge), déclarée sur un parent héritée (orange) (Kothor, 17/12).
 export function provenance(p, aParent) {
-  if (p.regle === "facultatif" && p.maximum == null) return "neutre";
+  if (p.regle === "facultatif" && p.maximum == null) {
+    return p.declaree === "ici" ? "racine" : p.declaree ? "heritee" : "neutre";
+  }
   if (!aParent) return "racine";
   if (p.regle === "facultatif") return p.maximum_propre != null ? "propre" : "heritee";  // seulement l'« au plus »
   return p.propre ? "propre" : "heritee";

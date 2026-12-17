@@ -1,11 +1,16 @@
 <script>
   // Barre de gauche en mode « Propriétés » : chaque propriété (champ des modèles, une par code) avec son type. Un clic
-  // ouvre sa page. En lecture : les valeurs partagées et leur réglage viendront ensuite.
+  // ouvre sa page. Relue quand une propriété est créée (« + Nouvelle propriété »).
   import { api } from "./api.js";
   let { actif = null } = $props();
   let valeurs = $state([]);
   let erreur = $state("");
-  api.valeurs().then((v) => (valeurs = v)).catch((e) => (erreur = e.message));
+  const charger = () => api.valeurs().then((v) => (valeurs = v)).catch((e) => (erreur = e.message));
+  charger();
+  $effect(() => {
+    window.addEventListener("omnipotent:change", charger);
+    return () => window.removeEventListener("omnipotent:change", charger);
+  });
 </script>
 
 {#if erreur}<p class="erreur">{erreur}</p>{/if}

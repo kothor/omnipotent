@@ -37,11 +37,11 @@ export function cheminModele(types, code) {
 // (#/modele/…). Le mode suit l'adresse : ouvrir une fiche ou une liste revient en mode « Fiches ».
 export const modeDe = (page) => (["modele", "modeles", "nouveau-modele"].includes(page) ? "modeles"
   : ["tag", "tags", "nouveau-tag"].includes(page) ? "tags"
-  : ["valeur", "valeurs"].includes(page) ? "valeurs" : "fiches");
+  : ["valeur", "valeurs", "nouvelle-propriete"].includes(page) ? "valeurs" : "fiches");
 
 // Le bouton « + Nouveau… » de la barre du haut suit le mode (Kothor, 16/12) : [texte, page du formulaire].
 export const BOUTON_NOUVEAU = { fiches: ["+ Nouvelle fiche", "nouveau"], modeles: ["+ Nouveau modèle", "nouveau-modele"],
-  tags: ["+ Nouveau tag", "nouveau-tag"] };
+  tags: ["+ Nouveau tag", "nouveau-tag"], valeurs: ["+ Nouvelle propriété", "nouvelle-propriete"] };
 
 export const adresseModele = (code, mode) => (mode === "modeles" ? "#/modele/" : "#/type/") + encodeURIComponent(code);
 

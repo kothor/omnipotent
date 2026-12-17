@@ -1,0 +1,1 @@
+- Propriétés partagées (demandé par Kothor) : une propriété est définie une seule fois (nom et type) et se réutilise dans tous les modèles ; « + Nouvelle propriété » en mode Propriétés ; sur la page d'un modèle, « + Ajouter une propriété » cherche dans toutes les propriétés et peut en créer une ; une propriété déclarée sur le modèle est rouge, héritée d'un parent orange.
