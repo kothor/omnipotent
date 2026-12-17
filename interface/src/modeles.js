@@ -44,6 +44,11 @@ export function garderAjoutees(liens, ajoutees) {
 // aucune (facultative sans « au plus » : rien à hériter, Kothor 17/12), « racine » sur un modèle sans parent,
 // « propre » si elle est réglée sur ce modèle, « heritee » si elle vient d'un parent.
 export function provenance(p, aParent) {
+  // imposée par la famille (la Date d'un événement) : rouge sur la racine de la famille, orange (héritée) sur ses
+  // sous-modèles (Kothor, 17/12 : la Date de Naissance vient d'Événement)
+  if (p.verrouillee) return aParent ? "heritee" : "famille";
+  // une propriété (champ) : déclarée sur ce modèle (vert, même sur une racine) ou héritée d'un parent (orange)
+  if (p.nature === "champ") return p.nouvelle || p.propre ? "propre" : "heritee";
   if (p.regle === "facultatif" && p.maximum == null) return "neutre";
   if (!aParent) return "racine";
   if (p.regle === "facultatif") return p.maximum_propre != null ? "propre" : "heritee";  // seulement l'« au plus »
@@ -80,7 +85,8 @@ export function blocs(liens, ajoutees = [], ordre = []) {
 // ``regle`` : le bloc où on ajoute ; seulement ce qui peut y aller (Kothor, 17/12 : un « + Ajouter » par bloc).
 export function aAjouter(liens, ajoutees = [], texte = "", regle = null) {
   const f = simple(texte.trim());
-  return liens.filter((p) => !montree(p, ajoutees) && (!f || simple(p.libelle).includes(f) || simple(p.code).includes(f))
+  // « + Ajouter un modèle lié » : les liens (une propriété se crée avec « + Ajouter une propriété »)
+  return liens.filter((p) => p.nature !== "champ" && !montree(p, ajoutees) && (!f || simple(p.libelle).includes(f) || simple(p.code).includes(f))
     && (!regle || p.regle === regle || deposable(p, regle)))
     .sort((a, b) => a.libelle.localeCompare(b.libelle, "fr")).slice(0, 15);
 }
@@ -90,8 +96,9 @@ export function aAjouter(liens, ajoutees = [], texte = "", regle = null) {
 export const TYPES_VALEUR = { texte: "texte", nombre: "nombre", date: "date", "booléen": "oui / non" };
 
 export function deposable(p, regle) {
-  // Une règle verrouillée par la famille reste dans son bloc (elle peut seulement aller dans l'encart).
-  return !!p && !p.verrouillee && p.regle !== regle && (!p.imposee || p.imposee === regle);
+  // Une règle verrouillée par la famille reste dans son bloc (elle peut seulement aller dans l'encart), et une
+  // propriété (champ) est toujours obligatoire (Kothor, 17/12).
+  return !!p && !p.verrouillee && p.nature !== "champ" && p.regle !== regle && (!p.imposee || p.imposee === regle);
 }
 
 // Colonne « Au plus » : ce qui est tapé → limite à envoyer (null : pas de limite propre, donc infinie ou celle
@@ -182,7 +189,23 @@ export function detailsOrdonnes(proprietes, choisis) {
 // ``attente`` : { regles: {propriété: règle, ou null pour reprendre celle du parent}, encart: undefined (pas
 // touché) | null (reprendre celui du parent) | [lignes] }. Le modèle reçu du serveur reste tel quel ; l'écran
 // montre ``appliquerAttente(m, attente)`` : chaque glisser ou case cochée est donc immédiat, sans appel.
-export const attenteVide = () => ({ regles: {}, encart: undefined, limites: {}, minimums: {}, ordre: undefined, tags: {} });
+export const attenteVide = () => ({ regles: {}, encart: undefined, limites: {}, minimums: {}, ordre: undefined, tags: {},
+  proprietes: [], retraits: [] });
+
+// Propriétés du modèle : en créer une (nom et type, déclarée ici à « Enregistrer ») ou retirer une propriété
+// déclarée ici (une nouvelle pas encore enregistrée est simplement oubliée). Refus : { erreur }.
+export function noterNouvelle(attente, liens, nom, type) {
+  const n = String(nom ?? "").trim();
+  if (!n) return { erreur: "Donner un nom à la propriété." };
+  const pris = (x) => simple(x) === simple(n);
+  if (liens.some((p) => p.nature === "champ" && (pris(p.code) || pris(p.libelle))) || (attente.proprietes ?? []).some((x) => pris(x.nom)))
+    return { erreur: `Le modèle a déjà une propriété « ${n} ».` };
+  return { attente: { ...attente, proprietes: [...(attente.proprietes ?? []), { nom: n, type }] } };
+}
+export function noterRetrait(attente, p) {
+  if (p.nouvelle) return { ...attente, proprietes: (attente.proprietes ?? []).filter((x) => x.nom !== p.code) };
+  return { ...attente, retraits: [...new Set([...(attente.retraits ?? []), p.lien])] };
+}
 
 // Tags du modèle (seulement obligatoires) : ajouter un tag (« obligatoire ») ou retirer un tag réglé ici (null).
 // Revenir à l'état enregistré efface l'attente.
@@ -291,7 +314,11 @@ export function appliquerAttente(m, attente) {
   }
   const ordre = attente.ordre !== undefined ? { cles: attente.ordre, propre: true, herite_de: null, enAttente: true }
     : m.ordre ?? { cles: [], propre: false, herite_de: null };
-  return { ...m, liens, encart, ordre };
+  const retraits = new Set(attente.retraits ?? []);
+  const nouvelles = (attente.proprietes ?? []).map((x) => ({ lien: "champ:" + x.nom, nature: "champ", code: x.nom,
+    sens: null, libelle: x.nom, valeur: x.type, regle: "obligatoire", propre: "obligatoire", nouvelle: true,
+    enAttente: true, fiches: 0, defauts: m.fiches ?? 0, estime: true, minimum: 1, maximum: null }));
+  return { ...m, liens: [...liens.filter((p) => !retraits.has(p.lien)), ...nouvelles], encart, ordre };
 }
 
 // L'ordre des lignes des blocs changé en glissant : en attente (rien si c'est l'ordre déjà enregistré).
@@ -339,7 +366,8 @@ export function noterEncart(attente, encartEnregistre, lignes) {
 
 const bornesEnAttente = (attente) => new Set([...Object.keys(attente.limites ?? {}), ...Object.keys(attente.minimums ?? {})]).size;
 export const nombreEnAttente = (attente) => Object.keys(attente.regles).length + bornesEnAttente(attente)
-  + (attente.encart !== undefined ? 1 : 0) + (attente.ordre !== undefined ? 1 : 0) + Object.keys(attente.tags ?? {}).length;
+  + (attente.encart !== undefined ? 1 : 0) + (attente.ordre !== undefined ? 1 : 0) + Object.keys(attente.tags ?? {}).length
+  + (attente.proprietes ?? []).length + (attente.retraits ?? []).length;
 
 // Ce qui attend « Enregistrer », en clair (barre du bas) : « 2 règles, l'encart ».
 export function resumeAttente(attente) {
@@ -352,6 +380,9 @@ export function resumeAttente(attente) {
   if (attente.ordre !== undefined) r.push("l'ordre des lignes");
   const t = Object.keys(attente.tags ?? {}).length;
   if (t) r.push(`${t} tag${t > 1 ? "s" : ""}`);
+  const a = (attente.proprietes ?? []).length, x = (attente.retraits ?? []).length;
+  if (a) r.push(`${a} propriété${a > 1 ? "s" : ""} ajoutée${a > 1 ? "s" : ""}`);
+  if (x) r.push(`${x} propriété${x > 1 ? "s" : ""} retirée${x > 1 ? "s" : ""}`);
   return r;
 }
 
@@ -363,5 +394,7 @@ export function corpsEnregistrement(attente) {
   if (attente.encart !== undefined) corps.encart = attente.encart === null ? null : lignesAEnvoyer(attente.encart);
   if (attente.ordre !== undefined) corps.ordre = attente.ordre;
   if (Object.keys(attente.tags ?? {}).length) corps.tags = attente.tags;
+  if ((attente.proprietes ?? []).length) corps.proprietes = attente.proprietes;
+  if ((attente.retraits ?? []).length) corps.retirer = attente.retraits;
   return corps;
 }

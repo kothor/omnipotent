@@ -88,6 +88,9 @@ def ajouter_commandes(sous) -> None:
     c.add_argument("--renommer-champ", action="append", default=[], metavar="CODE=NOM",
                    help="changer le nom affiché d'un champ du modèle (« début=Début ») ; le code et les valeurs ne "
                         "changent pas ; répétable")
+    c.add_argument("--retirer-propriete", action="append", default=[], metavar="CODE",
+                   help="le modèle ne déclare plus cette propriété (déclarée sur lui) ; refusé si une fiche y a une "
+                        "valeur ; répétable")
     c.add_argument("--regroupe", choices=["oui", "non"],
                    help="oui : le modèle racine ne fait que regrouper (Entité au-dessus de Faction, Personnage…) ; "
                         "aucune fiche à lui, et ce qu'est une fiche (nom affiché, recherche, liens proposés) suit sa "
@@ -257,6 +260,8 @@ def _modele(cx, a) -> tuple[object, str]:
         if not egal:
             raise ed.ErreurEdition(f"--renommer-champ attend CODE=NOM, reçu « {x} »")
         ed.Edition(cx, a.auteur).renommer_champ(a.type, code.strip(), nom)
+    for code in a.retirer_propriete:
+        ed.Edition(cx, a.auteur).retirer_propriete(a.type, code)
     if a.regle:
         regles = {}
         for x in a.regle:

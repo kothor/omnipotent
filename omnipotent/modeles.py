@@ -134,6 +134,7 @@ def regles_de_famille(cx: sqlite3.Connection, famille: str) -> dict[tuple[str, s
     « début ») et la date de fin (champ « fin »), et les liens de rôle « debut » / « fin » (Début, Fin, Apparition,
     Naissance…) portés par la fiche. Événement : une date obligatoire, ni fin ni événement de début ou de fin.
     Entité : aucune date (elle est datée par ses événements de début et de fin). Article : rien d'imposé.
+    Un modèle ne peut pas déclarer une propriété que sa famille interdit (``Edition.creer_champ``).
     Elles ne sont pas écrites dans les données : elles découlent de la famille, et on ne peut pas les changer."""
     from omnipotent import familles
     from omnipotent.formes import DEBUT, FIN
@@ -161,6 +162,13 @@ def _regles_propres(cx: sqlite3.Connection) -> dict[str, dict[tuple[str, str], s
     toute règle écrite sur la même propriété dans l'arbre (elle est ignorée)."""
     from omnipotent import familles
     res = _regles_stockees(cx)
+    # Une propriété (champ) est toujours obligatoire, sur le modèle qui la déclare et ses sous-modèles (Kothor,
+    # 17/12) : les règles de champ écrites autrefois (facultatif, interdit) ne comptent plus.
+    for regles in res.values():
+        for k in [k for k in regles if k[0] == "#champ"]:
+            del regles[k]
+    for tid, code in cx.execute("SELECT type_id, code FROM champ"):
+        res.setdefault(tid, {})[("#champ", code)] = "obligatoire"
     types, par_famille, de = _types(cx), {}, familles.toutes(cx)
     for tid in types:
         f = de.get(tid, familles.PAR_DEFAUT)
@@ -514,8 +522,15 @@ def regles_en_conflit(cx: sqlite3.Connection, tid: str) -> list[tuple[str, tuple
     return res
 
 
+def _booleens(cx: sqlite3.Connection) -> set[tuple[str, str]]:
+    """Clés des propriétés « case à cocher » (booléen) : une case vide veut dire « non », elle ne manque jamais
+    même si la propriété est obligatoire (toute propriété l'est, Kothor 17/12)."""
+    return {("#champ", c) for (c,) in cx.execute("SELECT DISTINCT code FROM champ WHERE nature = 'booléen'")}
+
+
 def _juger(types, propres, tid: str, famille: list[str], k: tuple, compte, totaux: dict[str, int],
-           limites: dict | None = None, trop=None, minimums: dict | None = None, trop_peu=None) -> dict:
+           limites: dict | None = None, trop=None, minimums: dict | None = None, trop_peu=None,
+           sans_manque: bool = False) -> dict:
     """Règle d'une propriété pour ce type, d'où elle vient, et combien de fiches du type (sous-types compris)
     l'ont et sont en défaut. ``compte(t)`` : nombre de fiches du type ``t`` (lui seul) qui l'ont ; ``trop(t, n)`` :
     nombre de fiches du type ``t`` qui l'ont plus de ``n`` fois (limite « au plus N »)."""
@@ -530,7 +545,7 @@ def _juger(types, propres, tid: str, famille: list[str], k: tuple, compte, totau
         if r_t == "interdit":
             defauts += compte(t)
             continue
-        if r_t == "obligatoire":
+        if r_t == "obligatoire" and not sans_manque:
             defauts += totaux.get(t, 0) - compte(t)
         maxi_t = _limite(types, limites, t, k)[0]
         if maxi_t is not None and trop and compte(t):
@@ -577,7 +592,7 @@ def modele(cx: sqlite3.Connection, type_code: str) -> dict:
                            "libelle": libelle, "base": "", "calcule": False, "symetrique": False,
                            **_juger(types, propres, tid, famille, k, lambda t, k=k: autres.get((t, k), 0), totaux,
                                   limites, trop(k), minimums, peu(k))})
-    place = ",".join("?" * len(_ascendance(types, tid)))
+    place, cases = ",".join("?" * len(_ascendance(types, tid))), _booleens(cx)
     for code, libelle, nature in cx.execute(
             f"SELECT code, min(libelle), min(nature) FROM champ WHERE type_id IN ({place}) GROUP BY code "
             "ORDER BY code", _ascendance(types, tid)):
@@ -585,7 +600,7 @@ def modele(cx: sqlite3.Connection, type_code: str) -> dict:
         proprietes.append({"lien": CHAMP + code, "nature": "champ", "code": code, "sens": None,
                            "libelle": libelle, "valeur": nature, "base": "", "calcule": False, "symetrique": False,
                            **_juger(types, propres, tid, famille, k, lambda t, k=k: autres.get((t, k), 0), totaux,
-                                  limites, trop(k), minimums, peu(k))})
+                                  limites, trop(k), minimums, peu(k), sans_manque=k in cases)})
     for tr, d in sorted(trs.items(), key=lambda x: x[1]["code"]):
         for sens in (("sortant",) if d["symetrique"] else ("sortant", "entrant")):
             proprietes.append({
@@ -696,7 +711,7 @@ def fiches_en_defaut(cx: sqlite3.Connection, type_code: str, lien: str, limite: 
     par_regle: dict[str, list[str]] = {"interdit": [], "obligatoire": []}
     for t in _descendance(types, tid):
         r_t = _effective(types, propres, t, k)[0]
-        if r_t in par_regle:
+        if r_t in par_regle and not (r_t == "obligatoire" and k in _booleens(cx)):
             par_regle[r_t].append(t)
     a_le_lien = _condition_lien(bool(sym), sens)
     morceaux, params = [], {"tr": tr}
@@ -765,7 +780,7 @@ def _defauts_regles(cx: sqlite3.Connection, objet: str) -> list[dict]:
     from omnipotent.edition import libelles_types
     noms = libelles_types(cx)
     nom = lambda t: noms.get(types[t]["code"], types[t]["code"])
-    res = []
+    res, cases = [], _booleens(cx)
     for k in cles:
         texte = texte_cle(trs, k)
         if not texte:
@@ -780,6 +795,8 @@ def _defauts_regles(cx: sqlite3.Connection, objet: str) -> list[dict]:
         if regle_ == "interdit" and n:
             defaut, borne, ou_ = "interdit", None, ou
             message = f"« {libelle} » : interdit, la fiche en a {n}"
+        elif regle_ == "obligatoire" and not n and k in cases:
+            continue  # case à cocher vide : « non »
         elif regle_ == "obligatoire" and not n:
             defaut, borne, ou_ = "obligatoire", (mini if mini > 1 else None), ou
             message = f"« {libelle} » : " + (f"au moins {mini}" if mini > 1 else "obligatoire") + ", la fiche n'en a pas"

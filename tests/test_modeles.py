@@ -38,6 +38,11 @@ def _lien(m, lien):
     return next(x for x in m["liens"] if x["lien"] == lien)
 
 
+def _defauts_liens(m):
+    """Défauts hors propriétés (champs) : une propriété est toujours obligatoire (Kothor, 17/12)."""
+    return sum(x["defauts"] for x in m["liens"] if x["nature"] != "champ")
+
+
 def test_table_des_regles_dans_les_catalogues(cx):
     assert cx.execute("SELECT count(*) FROM regle_lien").fetchone()[0] == 0
     assert "regle_lien" in donnees.CATALOGUES
@@ -45,7 +50,7 @@ def test_table_des_regles_dans_les_catalogues(cx):
 
 def test_sans_regle_tout_est_facultatif(cx):
     m = modeles.modele(cx, "Région")
-    assert m["parent"] == "Lieu" and m["fiches"] == 4 and m["defauts"] == 0
+    assert m["parent"] == "Lieu" and m["fiches"] == 4 and _defauts_liens(m) == 0
     x = _lien(m, PARENT)
     assert (x["regle"], x["propre"], x["herite_de"], x["fiches"]) == ("facultatif", None, None, 4)
     # les liens entrants ont leur propre ligne (« ~ ») : les factions qui citent la région…
@@ -72,9 +77,9 @@ def test_un_sous_type_herite_puis_change_la_regle(cx):
 def test_regle_interdite_mais_utilisee_signalee(cx):
     ed.Edition(cx, "Kothor").regler_lien("Lieu", PARENT, "interdit")
     m = modeles.modele(cx, "Lieu")
-    assert _lien(m, PARENT)["defauts"] == m["defauts"] > 0 and m["regles_en_defaut"] == 1
+    assert _lien(m, PARENT)["defauts"] == _defauts_liens(m) > 0
     liste = modeles.fiches_en_defaut(cx, "Lieu", PARENT)
-    assert liste["total"] == m["defauts"]
+    assert liste["total"] == _lien(m, PARENT)["defauts"]
     assert {f["type"] for f in liste["fiches"]} <= {"Région", "Macro-région"}
     assert all(f["regle"] == "interdit" for f in liste["fiches"])
     # seule la région l'interdit : seules ses fiches sont en défaut, chez elle comme chez son parent
@@ -133,10 +138,10 @@ def test_regles_de_depart_deduites_des_fiches(cx):
     assert cx.execute("SELECT count(*) FROM regle_lien").fetchone()[0] == 0  # rien d'écrit
     ed.Edition(cx, "Claude").deduire_regles(appliquer=True)
     assert modeles.regle(cx, "Région", "Personnages:Espèce") == "interdit"
-    assert all(m["defauts"] == 0 for m in (modeles.modele(cx, t) for t in ("Faction", "Lieu")))
+    assert all(_defauts_liens(m) == 0 for m in (modeles.modele(cx, t) for t in ("Faction", "Lieu")))
     # Événement : seuls restent les écarts aux règles de sa famille (4 événements ont une date de fin)
-    assert [(x["lien"], x["defauts"]) for x in modeles.modele(cx, "Événement")["liens"] if x["defauts"]] == [
-        ("champ:fin", 4)]
+    ev = modeles.modele(cx, "Événement")
+    assert _defauts_liens(ev) == 0 and _lien(ev, "champ:fin")["defauts"] == 4
     assert "Faction" not in modeles.deduire(cx)  # un type déjà réglé n'est pas touché
 
 
@@ -152,7 +157,7 @@ def test_api_des_modeles(tmp_path):
     m = client.get("/api/modeles/Événement").json()
     assert m["libelle"] == "Histoire" and "Événement ponctuel" in m["sous_types"]
     r = client.post("/api/modeles/Lieu/regles", json={"regles": {PARENT: "interdit"}})
-    assert r.status_code == 200 and r.json()["regles_en_defaut"] == 1
+    assert r.status_code == 200 and [x["lien"] for x in r.json()["liens"] if x["defauts"] and x["nature"] != "champ"] == [PARENT]
     d = client.get("/api/modeles/Région/defauts", params={"lien": PARENT}).json()
     assert d["total"] == 4
     r = client.post("/api/modeles/Lieu/regles", json={"regles": {PARENT: "peut-être"}})
@@ -167,7 +172,7 @@ def test_ligne_de_commande(tmp_path):
                                        capture_output=True, text=True, check=True).stdout
     assert "Factions:Géographie" in lancer("modele", "Faction")
     sortie = lancer("modele", "Lieu", "--regle", f"{PARENT}=interdit")
-    assert "1 règles non respectées" in sortie and "EN DÉFAUT" in sortie
+    assert "règles non respectées" in sortie and "EN DÉFAUT" in sortie
     assert "rien n'est posé" in lancer("modele", "--deduire")
 
 
