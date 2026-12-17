@@ -16,6 +16,7 @@ import re
 import subprocess
 import sys
 import threading
+import time
 from pathlib import Path
 
 from omnipotent.processus import CREATE_NO_WINDOW, lancer
@@ -168,6 +169,53 @@ class MiseAJour:
             self.lancer_processus(commande, self.code)
         self.etat = {**etat, "disponible": False, "changements": 0, "relance": relance}
         return {"code": "relance" if relance else "a-jour", "prs": etat.get("prs", [])}
+
+
+def au_lancement(code: Path, attente: float = 180, pause: float = 10, afficher=print,
+                 dormir=time.sleep) -> dict:
+    """À l'ouverture par le raccourci (``omnipotent.bat``, avant de lancer l'interface) : prend toute seule la
+    nouvelle version, avec les mêmes vérifications que le bouton « Mettre à jour » (Kothor, 17/12 : l'encadré
+    ne sert que quand omnipotent est déjà ouvert).
+
+    Juste après une fusion, GitHub construit l'interface (« en préparation ») : on attend qu'elle soit prête,
+    ``attente`` secondes au plus, en regardant toutes les ``pause`` secondes. Toute gêne (pas d'internet, code
+    changé sur ce PC, construction trop longue) est dite, et omnipotent s'ouvre avec la version actuelle."""
+    m = MiseAJour(code, [], lancer_processus=lambda *_: None, version="-")
+
+    def regarder() -> tuple[dict, bool]:
+        etat = m.regarder()
+        # le « git pull » du lanceur a peut-être déjà pris la fusion sans son interface : on regarde main
+        # elle-même, pas seulement ce qui manque à ce PC
+        try:
+            return etat, not etat["erreur"] and interface_en_preparation(code)
+        except (ErreurMiseAJour, OSError, subprocess.SubprocessError):
+            return etat, False
+
+    etat, preparation = regarder()
+    for _ in range(int(attente // pause)):
+        if not preparation:
+            break
+        afficher("Nouvelle version en préparation sur GitHub : on attend qu'elle soit prête…")
+        dormir(pause)
+        etat, preparation = regarder()
+    if preparation:
+        raison = "la nouvelle version n'est pas encore prête sur GitHub"
+        afficher(f"Code non mis à jour ({raison}) : on continue avec la version actuelle.")
+        return {"code": "erreur", "erreur": raison, "prs": []}
+    if not etat["changements"]:
+        return {"code": "a-jour", "prs": []}
+    if etat["erreur"]:
+        raison = etat["erreur"]
+        afficher(f"Code non mis à jour ({raison}) : on continue avec la version actuelle.")
+        return {"code": "erreur", "erreur": raison, "prs": []}
+    try:
+        _git(code, "merge", "--ff-only", "-q", "origin/main")
+    except (ErreurMiseAJour, OSError, subprocess.SubprocessError) as e:
+        afficher(f"Code non mis à jour ({e}) : on continue avec la version actuelle.")
+        return {"code": "erreur", "erreur": str(e), "prs": []}
+    for pr in etat["prs"]:
+        afficher(f"Nouveau : PR #{pr['numero']} {pr['titre']}")
+    return {"code": "mis-a-jour", "prs": etat["prs"]}
 
 
 def lancer_en_arriere_plan(commande: list[str], dossier: Path) -> subprocess.Popen:
