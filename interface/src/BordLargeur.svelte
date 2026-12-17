@@ -12,8 +12,11 @@
     const l = Number(localStorage.getItem(cle));
     return l >= min ? l : null;
   }
-  // max : part de la largeur de la fenêtre
-  function borner(l) { return Math.round(Math.min(Math.max(l, min), window.innerWidth * max)); }
+  const RESTE = 480;  // largeur minimale de la page du milieu (même valeur dans style.css)
+  // max : part de la largeur de la fenêtre ; plafond : ce que la page du milieu peut céder
+  function borner(l, plafond = Infinity) {
+    return Math.round(Math.max(Math.min(l, window.innerWidth * max, plafond), min));
+  }
   $effect(() => {
     const racine = document.documentElement.style;
     if (largeur === null) racine.removeProperty(variable);
@@ -26,12 +29,15 @@
     // largeur affichée au départ (celle de la page, déjà bornée à la fenêtre) : lue sur la place du bord
     const bord = ev.currentTarget.getBoundingClientRect(), cadre = ev.currentTarget.parentElement.getBoundingClientRect();
     const milieu = bord.left + bord.width / 2;
-    tire = { x: ev.clientX, l: cote === "gauche" ? milieu - cadre.left : cadre.right - milieu };
+    const l = cote === "gauche" ? milieu - cadre.left : cadre.right - milieu;
+    // la page du milieu garde au moins RESTE pixels : on ne lui prend que ce qu'elle a de plus
+    const page = document.querySelector(".principal-zone")?.getBoundingClientRect().width ?? RESTE;
+    tire = { x: ev.clientX, l, plafond: Math.max(l, l + page - RESTE) };
   }
   function bouger(ev) {
     if (!tire) return;
     const ecart = ev.clientX - tire.x;
-    largeur = borner(tire.l + (cote === "gauche" ? ecart : -ecart));
+    largeur = borner(tire.l + (cote === "gauche" ? ecart : -ecart), tire.plafond);
   }
   function lacher() {
     if (!tire) return;

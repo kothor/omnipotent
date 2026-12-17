@@ -77,7 +77,9 @@ textarea { width: 100%; font-family: var(--police-code); font-size: 13px; }
 /* largeurs de la barre de gauche et de l'aperçu, réglables en glissant leur bord (BordLargeur.svelte, Kothor 17/12) ;
    bornées à la fenêtre, pour qu'une largeur gardée ne mange pas la page quand la fenêtre est plus petite */
 :root { --largeur-barre: 250px; --largeur-apercu: 540px; }
-.cadre { --barre: clamp(160px, var(--largeur-barre), 30vw); --cote-apercu: clamp(320px, var(--largeur-apercu), 55vw); }
+/* la page du milieu garde au moins 480 px (même marge en glissant : RESTE dans BordLargeur.svelte) */
+.cadre { --barre: clamp(160px, var(--largeur-barre), 30vw);
+  --cote-apercu: clamp(320px, var(--largeur-apercu), min(55vw, 100vw - var(--barre) - 480px)); }
 .bord-largeur { position: absolute; top: 0; bottom: 0; width: 8px; cursor: ew-resize; touch-action: none; z-index: 6; }
 .bord-largeur.gauche { left: calc(var(--barre) - 4px); }
 .bord-largeur.droite { right: calc(var(--cote-apercu) - 4px); }
@@ -333,6 +335,8 @@ a.bouton:hover { border-color: var(--accent); text-decoration: none; }
 .badge.consigne-sans { background: var(--accent-clair); color: var(--accent); }
 .badge.consigne-avant { background: var(--attention-clair); color: var(--attention); }
 .badge.consigne-aucune { background: var(--neutre-fond); color: var(--neutre-texte); }
+/* page ou aperçu étroits (largeurs glissées, Kothor 17/12) : l'encart passe au-dessus du texte au lieu de déborder */
+.principal-zone, .apercu { container-type: inline-size; }
 aside.encart { float: right; width: 300px; margin: 6px 0 12px 20px; border: 1px solid var(--bord); border-radius: 8px;
   background: var(--panneau); padding: 8px 12px; font-size: 13.5px; position: static; height: auto; overflow: visible; }
 .encart-titre { font-weight: 700; text-align: center; padding-bottom: 6px; margin-bottom: 6px; border-bottom: 1px solid var(--bord); }
@@ -342,6 +346,7 @@ aside.encart dd { margin: 0; min-width: 0; }
 aside.encart .defile { overflow-y: auto; line-height: 1.5em; padding-right: 4px; border-bottom: 1px dashed var(--bord); }
 aside.encart .defile-compte { display: block; font-size: 12px; }
 @media (max-width: 900px) { aside.encart { float: none; width: auto; margin: 8px 0; } }
+@container (max-width: 700px) { aside.encart { float: none; width: auto; margin: 8px 0; } }
 .bandeau-essai .a-tester { flex-basis: 100%; background: var(--essai-encart); border: 1px solid var(--essai-marque); border-radius: 8px; padding: 6px 12px; max-height: 40vh; overflow-y: auto; }
 .bandeau-essai .a-tester summary { font-weight: 600; cursor: pointer; }
 .bandeau-essai .a-tester .source { font-size: .85em; opacity: .75; margin-top: 6px; }

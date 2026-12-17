@@ -39,9 +39,19 @@ def test_largeurs_lues_par_la_grille_et_bornees_a_la_fenetre():
     css = lire("style.css")
     assert ":root { --largeur-barre: 250px; --largeur-apercu: 540px; }" in css
     assert "--barre: clamp(160px, var(--largeur-barre), 30vw)" in css
-    assert "--cote-apercu: clamp(320px, var(--largeur-apercu), 55vw)" in css
+    # la page du milieu garde au moins 480 px, en glissant comme à l'ouverture
+    assert "--cote-apercu: clamp(320px, var(--largeur-apercu), min(55vw, 100vw - var(--barre) - 480px))" in css
+    bord = lire("BordLargeur.svelte")
+    assert "const RESTE = 480;" in bord and "plafond: Math.max(l, l + page - RESTE)" in bord
     assert "grid-template-columns: var(--barre) 1fr;" in css
     assert "linear-gradient(to right, var(--panneau) var(--barre), transparent var(--barre))" in css
     assert css.count("250px") == 1  # plus aucune largeur de barre en dur, hors la valeur d'origine
     app = lire("App.svelte")
     assert "min={160} max={0.3}" in app and "min={320} max={0.55}" in app  # mêmes bornes en glissant
+
+
+def test_l_encart_passe_au_dessus_du_texte_quand_la_page_est_etroite():
+    # page du milieu ou aperçu rétrécis : l'encart (300 px, à droite) ne déborde plus à gauche (Kothor, 17/12)
+    css = lire("style.css")
+    assert ".principal-zone, .apercu { container-type: inline-size; }" in css
+    assert "@container (max-width: 700px) { aside.encart { float: none; width: auto; margin: 8px 0; } }" in css
