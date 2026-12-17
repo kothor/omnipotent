@@ -392,7 +392,7 @@
 
 <!-- sous une date en saisie : la date en clair, ou ce qui ne va pas, ou ce qui manque (maquette 17/12) -->
 {#snippet aideDate(valeur, cal, obligatoire)}
-  {@const lu = lireDateSaisie(valeur, cal)}
+  {@const lu = lireDateSaisie(valeur, cal, calendrierNomme(calendrierActif()))}
   {@const manque = [obligatoire && !lu ? "à remplir · obligatoire" : "", !lu && modeleSaisie(cal) === "Année" ? "ce calendrier n'a que des années" : ""].filter(Boolean).join(" · ")}
   {#if lu?.erreur}<div class="aide-date erreur-date">{lu.erreur}</div>
   {:else if lu}<div class="aide-date">{lu.texte}</div>

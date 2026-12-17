@@ -151,9 +151,10 @@ export function formaterSaisie(texte, cal) {
   return r;
 }
 
-// Ce que dit une saisie, sous le champ : { texte } (la date en clair dans ce calendrier ; en jour près, aussi en
-// grégorien quand le calendrier en est un autre) ou { erreur } (format ou date impossible) ; null si vide.
-export function lireDateSaisie(texte, cal) {
+// Ce que dit une saisie, sous le champ : { texte } (la date en clair dans ce calendrier ; en jour près, aussi dans
+// le calendrier actif de l'appli ``actif`` quand c'en est un autre, Kothor 17/12) ou { erreur } (format ou date
+// impossible) ; null si vide.
+export function lireDateSaisie(texte, cal, actif = GREGORIEN) {
   if (!String(texte ?? "").trim()) return null;
   const lu = lireSaisie(texte);
   if (!lu || (!aDesMois(cal) && (lu[1] || lu[2]))) return { erreur: `format attendu : ${modeleSaisie(cal)}` };
@@ -168,7 +169,8 @@ export function lireDateSaisie(texte, cal) {
   if (!m) return { texte: cal.libelle ? cal.afficher(jours + MILIEU_ANNEE, "annee") : `année ${cal.texteAnnee(a)}` };
   const precision = j ? "jour" : "mois";
   let lisible = cal.afficher(jours, precision);
-  if (j && cal.nom !== GREGORIEN.nom) lisible += ` ${cal.nom.toLowerCase()} = ${GREGORIEN.afficher(jours, "jour")} grégorien`;
+  if (j && cal.nom !== actif.nom && !actif.incomplet && actif.mois.length)
+    lisible += ` ${cal.nom.toLowerCase()} = ${actif.afficher(jours, "jour")} ${actif.nom.toLowerCase()}`;
   return { texte: lisible };
 }
 

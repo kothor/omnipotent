@@ -46,8 +46,17 @@ def test_la_date_en_clair_ou_l_erreur():
         {"texte": "6 mai 1803 julien = 18 mai 1803 grégorien"}, {"erreur": "format attendu : Année"}]
 
 
+def test_l_equivalent_suit_le_calendrier_actif():
+    # Kothor, 17/12 : écrit en grégorien avec l'appli en julien → l'équivalent julien ; même calendrier → rien
+    assert _js("[c.lireDateSaisie('1803-12-03', G, J), c.lireDateSaisie('1803-12-03', J, J),"
+               " c.lireDateSaisie('1803-12-03', G, G), c.lireDateSaisie('1803-12-03', G, A)]") == [
+        {"texte": "3 décembre 1803 grégorien = 21 novembre 1803 julien"}, {"texte": "3 décembre 1803"},
+        {"texte": "3 décembre 1803"}, {"texte": "3 décembre 1803"}]
+
+
 def test_la_fiche_s_en_sert():
     page = (SRC / "Fiche.svelte").read_text(encoding="utf-8")
     assert page.count("saisirDate(e, calendrierNomme(") == 2  # propriétés du modèle et nouvelles de la fiche
     assert page.count("placeholder={modeleSaisie(") == 2
     assert page.count("{@render aideDate(") == 2
+    assert "lireDateSaisie(valeur, cal, calendrierNomme(calendrierActif()))" in page
