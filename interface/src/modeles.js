@@ -333,6 +333,9 @@ export function noterRegle(attente, p, regle) {
   const regles = { ...attente.regles };
   const minimums = { ...(attente.minimums ?? {}) };
   delete minimums[p.lien];  // glisser la ligne remplace un « au moins » en attente
+  // facultatif là où le parent ne dit rien de plus (ou sur une racine) : rien à enregistrer (Kothor, 17/12), comme
+  // une règle propre retirée
+  if (regle === "facultatif" && (p.heritee ?? "facultatif") === "facultatif") regle = null;
   if ((regle ?? null) === (p.propre_enregistree ?? null)) delete regles[p.lien];
   else regles[p.lien] = regle ?? null;
   return { ...attente, regles, minimums };

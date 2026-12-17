@@ -34,3 +34,19 @@ def test_l_ecran_le_dit_et_l_applique():
     page = (SRC / "Modele.svelte").read_text(encoding="utf-8")
     assert "rien à enregistrer sans « Au plus »" in page
     assert page.count("garderAjoutees(") >= 3  # ajout suivant, ouverture d'une recherche, Enregistrer
+
+
+def test_glisser_en_facultatif_sans_rien_de_plus_que_le_parent():
+    # ajoutée en interdit (pas encore enregistrée), puis glissée dans Facultatives : plus rien à enregistrer
+    p = {"lien": "Faire:Géographie liés", "regle": "facultatif", "propre_enregistree": None, "heritee": None}
+    r = _js(f"const p = {json.dumps(p)};"
+            "const a = m.noterRegle(m.attenteVide(), p, 'interdit');"
+            "const b = m.noterRegle(a, p, 'facultatif');"
+            "const c = m.noterRegle(m.attenteVide(), {...p, heritee: 'interdit'}, 'facultatif');"
+            "console.log(JSON.stringify([a.regles, b.regles, c.regles]));")
+    assert r == [{"Faire:Géographie liés": "interdit"}, {}, {"Faire:Géographie liés": "facultatif"}]
+
+
+def test_annuler_reste_possible():
+    page = (SRC / "Modele.svelte").read_text(encoding="utf-8")
+    assert "disabled={(!nAttente && !ajoutees.length) || envoi} onclick={annuler}" in page

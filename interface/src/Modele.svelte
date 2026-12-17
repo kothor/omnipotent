@@ -550,6 +550,7 @@
   <div class="barre-edition barre-modele" class:a-enregistrer={nAttente > 0}>
     <span class="discret" class:erreur={!!erreur && nAttente > 0}>{#if envoi}Enregistrement…{:else if erreur && nAttente}Pas enregistré : {erreur}{:else if nAttente}À enregistrer : {resumeAttente(attente).join(", ")}{:else if message}{message}{:else}Aucun changement pour l'instant{/if}</span>
     <button class="principal" disabled={!nAttente || envoi} onclick={enregistrer}>Enregistrer</button>
-    <button disabled={!nAttente || envoi} onclick={annuler}>Annuler</button>
+    <!-- Annuler oublie aussi les lignes ajoutées qui n'apprennent rien (Enregistrer reste grisé : rien à envoyer) -->
+    <button disabled={(!nAttente && !ajoutees.length) || envoi} onclick={annuler}>Annuler</button>
   </div>
 {/if}
