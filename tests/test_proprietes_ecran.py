@@ -80,3 +80,35 @@ def test_bouton_nouvelle_propriete_et_creation_depuis_le_modele():
     assert "api.creerPropriete({ nom, nature })" in nouvel
     modele = (SRC / "Modele.svelte").read_text(encoding="utf-8")
     assert "+ Créer la propriété « {nouvelleProposee} »" in modele
+
+
+def test_retirer_une_propriete_declaree_ici(client):
+    """× sur une propriété déclarée sur le modèle (Kothor, 17/12) : « Enregistrer » la retire du modèle ; elle
+    reste dans la liste des propriétés. Refusé si une fiche y a une valeur."""
+    client.post("/api/propriete/creer", json={"nom": "Superficie", "nature": "nombre"})
+    client.post("/api/modeles/Lieu/enregistrer", json={"regles": {"champ:Superficie": "obligatoire"}})
+    r = client.post("/api/modeles/Lieu/enregistrer", json={"retirer": ["champ:Superficie"]})
+    assert r.status_code == 200, r.text
+    p = next(x for x in r.json()["liens"] if x["lien"] == "champ:Superficie")
+    assert p["declaree"] is None and p["regle"] == "facultatif"
+    assert client.get("/api/valeur", params={"code": "Superficie"}).json()["modeles"] == []
+    client.post("/api/modeles/Faction/enregistrer", json={"regles": {"champ:Superficie": "facultatif"}})
+    f = client.post("/api/objets", json={"type": "Faction", "nom": "Faction mesurée", "champs": {"Superficie": "12"}})
+    assert f.status_code == 200, f.text
+    r = client.post("/api/modeles/Faction/enregistrer", json={"retirer": ["champ:Superficie"]})
+    assert r.status_code >= 400 and "1 fiche a une valeur" in r.text
+
+
+def test_retrait_en_attente_a_l_ecran():
+    p = {"lien": "champ:Superficie", "nature": "champ", "regle": "facultatif", "maximum": None, "declaree": "ici",
+         "propre": None, "fiches": 0}
+    m = {"parent": "Entité", "encart": {"lignes": []}, "liens": [p]}
+    js = (f"(() => {{ const a = m.noterRetrait(m.attenteVide(), {json.dumps(p)}); "
+          f"const v = m.appliquerAttente({json.dumps(m)}, a); "
+          "return [m.montree(v.liens[0]), m.corpsEnregistrement(a).retirer, m.resumeAttente(a), m.nombreEnAttente(a)]; })()")
+    assert _js("modeles.js", js) == [False, ["champ:Superficie"], ["1 propriété retirée"], 1]
+    # juste ajoutée, pas encore enregistrée : le × annule l'ajout, rien à retirer
+    js = ("(() => { let a = m.attenteVide(); a.regles['champ:Superficie'] = 'facultatif'; "
+          f"const v = m.appliquerAttente({json.dumps({**m, 'liens': [{**p, 'declaree': None}]})}, a); "
+          "a = m.noterRetrait(a, v.liens[0]); return [a.regles, a.retraits]; })()")
+    assert _js("modeles.js", js) == [{}, []]

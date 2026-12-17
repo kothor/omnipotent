@@ -28,6 +28,7 @@ export function lignesVisibles(liens, { filtre = "", tout = false, changements =
 // posée sur ce modèle (sauf une interdiction), si elle est obligatoire, ou si on vient de l'ajouter. Les
 // interdictions sans fiche ne sont que comptées (il y en a souvent une centaine).
 export function montree(p, ajoutees = []) {
+  if (p.retiree) return false;  // retirée, en attente d'« Enregistrer »
   if (p.fiches > 0 || p.defauts > 0 || p.regle === "obligatoire" || ajoutees.includes(p.lien)) return true;
   if (p.declaree && p.regle !== "interdit") return true;  // une propriété déclarée sur ce modèle ou un parent
   if (p.maximum_propre && p.regle !== "interdit") return true;  // une limite « au plus N » posée ici
@@ -180,7 +181,17 @@ export function detailsOrdonnes(proprietes, choisis) {
 // ``attente`` : { regles: {propriété: règle, ou null pour reprendre celle du parent}, encart: undefined (pas
 // touché) | null (reprendre celui du parent) | [lignes] }. Le modèle reçu du serveur reste tel quel ; l'écran
 // montre ``appliquerAttente(m, attente)`` : chaque glisser ou case cochée est donc immédiat, sans appel.
-export const attenteVide = () => ({ regles: {}, encart: undefined, limites: {}, minimums: {}, ordre: undefined, tags: {} });
+export const attenteVide = () => ({ regles: {}, encart: undefined, limites: {}, minimums: {}, ordre: undefined, tags: {},
+  retraits: [] });
+
+// Retirer une propriété déclarée sur ce modèle (×, Kothor 17/12) : il ne la déclare plus (à l'enregistrement) ;
+// ce qui attendait pour elle (règle, bornes) est oublié. Juste ajoutée, pas encore enregistrée : l'ajout est annulé.
+export function noterRetrait(attente, p) {
+  const regles = { ...attente.regles }, limites = { ...(attente.limites ?? {}) }, minimums = { ...(attente.minimums ?? {}) };
+  delete regles[p.lien]; delete limites[p.lien]; delete minimums[p.lien];
+  const retraits = p.declareeEnAttente ? (attente.retraits ?? []) : [...new Set([...(attente.retraits ?? []), p.lien])];
+  return { ...attente, regles, limites, minimums, retraits };
+}
 
 // Tags du modèle (seulement obligatoires) : ajouter un tag (« obligatoire ») ou retirer un tag réglé ici (null).
 // Revenir à l'état enregistré efface l'attente.
@@ -269,7 +280,10 @@ export function appliquerAttente(m, attente) {
       q = { ...q, regle, propre, enAttente: true };
       // une propriété pas encore déclarée, ajoutée obligatoire ou facultative : elle le sera à l'enregistrement,
       // donc déjà verte (« déclarée ici ») avant (Kothor, 17/12)
-      if (p.nature === "champ" && !p.declaree && ["obligatoire", "facultatif"].includes(propre)) q.declaree = "ici";
+      if (p.nature === "champ" && !p.declaree && ["obligatoire", "facultatif"].includes(propre)) {
+        q.declaree = "ici";
+        q.declareeEnAttente = true;
+      }
     }
     if (p.lien in minis) {  // « au moins N » : 1 ou plus rend obligatoire, 0 facultative (une interdite le reste)
       const n = minis[p.lien];
@@ -281,6 +295,7 @@ export function appliquerAttente(m, attente) {
       const n = bornes[p.lien];
       q = { ...q, maximum_propre: n, maximum: n ?? p.maximum_impose ?? null, enAttente: true };
     }
+    if ((attente.retraits ?? []).includes(p.lien)) q = { ...q, declaree: null, retiree: true, enAttente: true };
     if (q.enAttente && q.regle !== p.regle) q = { ...q, defauts: defautsEstimes(p, q.regle), estime: true };
     return q;
   });
@@ -340,7 +355,8 @@ export function noterEncart(attente, encartEnregistre, lignes) {
 
 const bornesEnAttente = (attente) => new Set([...Object.keys(attente.limites ?? {}), ...Object.keys(attente.minimums ?? {})]).size;
 export const nombreEnAttente = (attente) => Object.keys(attente.regles).length + bornesEnAttente(attente)
-  + (attente.encart !== undefined ? 1 : 0) + (attente.ordre !== undefined ? 1 : 0) + Object.keys(attente.tags ?? {}).length;
+  + (attente.encart !== undefined ? 1 : 0) + (attente.ordre !== undefined ? 1 : 0) + Object.keys(attente.tags ?? {}).length
+  + (attente.retraits ?? []).length;
 
 // Ce qui attend « Enregistrer », en clair (barre du bas) : « 2 règles, l'encart ».
 export function resumeAttente(attente) {
@@ -353,6 +369,8 @@ export function resumeAttente(attente) {
   if (attente.ordre !== undefined) r.push("l'ordre des lignes");
   const t = Object.keys(attente.tags ?? {}).length;
   if (t) r.push(`${t} tag${t > 1 ? "s" : ""}`);
+  const x = (attente.retraits ?? []).length;
+  if (x) r.push(`${x} propriété${x > 1 ? "s" : ""} retirée${x > 1 ? "s" : ""}`);
   return r;
 }
 
@@ -364,5 +382,6 @@ export function corpsEnregistrement(attente) {
   if (attente.encart !== undefined) corps.encart = attente.encart === null ? null : lignesAEnvoyer(attente.encart);
   if (attente.ordre !== undefined) corps.ordre = attente.ordre;
   if (Object.keys(attente.tags ?? {}).length) corps.tags = attente.tags;
+  if ((attente.retraits ?? []).length) corps.retirer = attente.retraits;
   return corps;
 }

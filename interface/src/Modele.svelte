@@ -10,7 +10,7 @@
   // tant qu'on ne change pas le sien.
   import { api } from "./api.js";
   import { CHOIX, TYPES_VALEUR, provenance, blocs, aAjouter, deposable, dansEncart, basculerEncart, deplacerEncart, attenteVide,
-    appliquerAttente, noterRegle, noterEncart, noterLimite, noterMinimum, nombreEnAttente, resumeAttente,
+    appliquerAttente, noterRegle, noterRetrait, noterEncart, noterLimite, noterMinimum, nombreEnAttente, resumeAttente,
     corpsEnregistrement, noterOrdre, noterTag, chainesTags, ancienAxe, reordonner, basculerDetail, detailsOrdonnes, entreeEncart, sortieEncart, lireLimite, lireMinimum, limiteGrise } from "./modeles.js";
   import Recherche from "./Recherche.svelte";
   import ChaineTags from "./ChaineTags.svelte";
@@ -480,6 +480,13 @@
             {:else if p.propre && m.parent && !p.imposee}
               <button class="lien" disabled={envoi} onclick={() => regler(p, null)}
                       title={`Revenir à la règle de « ${nomType(m.parent)} » (${p.heritee})`}>↺</button>
+            {/if}
+            {#if p.nature === "champ" && p.declaree === "ici" && !p.verrouillee}
+              <!-- retirer une propriété déclarée ici (Kothor, 17/12) : impossible tant qu'une fiche a une valeur -->
+              <button class="lien retirer-propriete" disabled={envoi || p.fiches > 0}
+                      onclick={() => { attente = noterRetrait(attente, p); ajoutees = ajoutees.filter((l) => l !== p.lien); }}
+                      title={p.fiches > 0 ? `${nombre(p.fiches)} fiche${p.fiches > 1 ? "s ont" : " a"} une valeur : la retirer d'abord des fiches`
+                        : "Retirer cette propriété du modèle"}>×</button>
             {/if}
           </span>
           <span class="nombre">{nombre(p.fiches)}</span>

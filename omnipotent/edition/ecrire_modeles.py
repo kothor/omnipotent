@@ -8,6 +8,7 @@ from omnipotent.edition.commun import (
     INCHANGE,
     ErreurEdition,
     nom_principal,
+    resoudre_type,
 )
 
 
@@ -199,15 +200,17 @@ class EcrireModeles:
     def enregistrer_modele(self, type_code: str, regles: dict[str, str | None] | None = None,
                            encart: list | None | object = INCHANGE, limites: dict[str, int | None] | None = None,
                            minimums: dict[str, int | None] | None = None, ordre: list | None | object = INCHANGE,
-                           tags_: dict[str, str | None] | None = None) -> str:
+                           tags_: dict[str, str | None] | None = None, retirer: list[str] | None = None) -> str:
         """Tout ce qu'un « Enregistrer » de l'écran des modèles envoie, appliqué d'un bloc : les règles d'abord
         (une propriété qu'on autorise peut alors entrer dans l'encart), puis les bornes « au plus » / « au moins »
         (voir ``limiter``), les tags ({id ou « axe:terme »: « obligatoire » | None}, ``regler_tags_modele``),
+        les propriétés que le modèle ne déclare plus (``retirer`` : clés « champ:CODE », ``retirer_propriete``),
         puis l'encart (None : reprendre celui du
         parent ; ``INCHANGE`` : ne pas y toucher). Si une partie échoue, rien n'est gardé. Une seule ligne
         d'historique sur la fiche du modèle."""
         def faire() -> str:
-            if not regles and not limites and not minimums and not tags_ and encart is INCHANGE and ordre is INCHANGE:
+            if (not regles and not limites and not minimums and not tags_ and not retirer and encart is INCHANGE
+                    and ordre is INCHANGE):
                 raise ErreurEdition("rien à enregistrer")
             self._regroupees = {}
             try:
@@ -218,6 +221,10 @@ class EcrireModeles:
                     tid = self.limiter(type_code, limites or {}, minimums or {})
                 if tags_:
                     tid = self.regler_tags_modele(type_code, tags_)
+                for cle in retirer or []:
+                    if not cle.startswith(modeles.CHAMP):
+                        raise ErreurEdition(f"seule une propriété se retire d'un modèle, pas « {cle} »")
+                    tid = self._retirer_propriete(resoudre_type(self.cx, type_code), cle[len(modeles.CHAMP):])
                 if encart is not INCHANGE:
                     tid = self.regler_encart(type_code, encart)
                 if ordre is not INCHANGE:
