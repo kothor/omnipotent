@@ -1,1 +1,0 @@
-- Bouton « Tests » et environnement de test (demandé par Kothor) : le bouton « Essayer une PR » s'appelle « Tests » ; son panneau a en haut « Ouvrir un environnement de test », qui ouvre la version actuelle d'omnipotent sur une copie de ta base, sans PR, pour essayer sans risque.
