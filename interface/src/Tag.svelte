@@ -103,7 +103,7 @@
 <section class="detail-objet">
 {#if erreur && !t}<p class="erreur">{erreur}</p>
 {:else if t}
-  <p class="discret chemin-objet">Tag{#each t.chemin as c, i (i)}&nbsp;› <a href={lien(c.id)}>{c.libelle}</a>{/each}</p>
+  <p class="discret chemin-objet">Tag</p>  <!-- plus de chemin : les tags n'ont plus de parent (Kothor, 17/12) -->
   <h1>{t.libelle}</h1>
   <p class="discret">{n(t.fiches)} fiche{t.fiches > 1 ? "s" : ""} (classées ainsi, ou d'un modèle qui le rend obligatoire){#if t.definition}&nbsp;· {t.definition}{/if}</p>
   {#if t.sous_tags.length}

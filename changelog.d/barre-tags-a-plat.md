@@ -1,0 +1,1 @@
+- Barre des tags à plat (demandé par Kothor) : en mode Tags, la barre de gauche liste tous les tags sans les ranger sous leur axe, les plus utilisés d'abord puis par ordre alphabétique ; le nombre de fiches compte aussi celles des modèles ; la page d'un tag n'affiche plus de chemin.
