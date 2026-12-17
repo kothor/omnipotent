@@ -13,6 +13,9 @@ echo Mise a jour du code...
 set AVANT=
 for /f %%i in ('git rev-parse HEAD 2^>nul') do set AVANT=%%i
 git pull -q --ff-only || echo (code non mis a jour, on continue avec la version actuelle)
+rem Ce que le pull n'a pas pu prendre (interface encore en construction juste apres une fusion) :
+rem attendre qu'elle soit prete, puis prendre la nouvelle version (memes verifications que le bouton)
+".venv\Scripts\python.exe" -m omnipotent mettre-a-jour
 rem Reinstaller seulement si la liste des composants a change (pyproject.toml)
 if defined AVANT (
   git diff --quiet %AVANT% HEAD -- pyproject.toml || (

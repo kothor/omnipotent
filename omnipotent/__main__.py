@@ -113,6 +113,8 @@ def main(argv: list[str] | None = None) -> int:
     ihm.add_argument("--recuperer", action="store_true", help="récupérer les données à l'ouverture")
     ihm.add_argument("--sauvegarde-auto", type=float, default=3, metavar="MINUTES",
                      help="synchroniser les changements toutes les N minutes (0 : jamais)")
+    sous.add_parser("mettre-a-jour", help="(omnipotent.bat, à l'ouverture) prendre la nouvelle version du code, "
+                                          "une fois l'interface construite sur GitHub")
     pre = sous.add_parser("presence", help="qui travaille en ce moment (PC, cloud) ; poser ou retirer sa marque")
     pre.add_argument("action", nargs="?", choices=["voir", "poser", "retirer"], default="voir")
     pre.add_argument("--qui", default="Claude", help="nom affiché (par défaut : Claude)")
@@ -179,6 +181,10 @@ def main(argv: list[str] | None = None) -> int:
             return executer_masse(a)
         if a.commande == "interface":
             return _interface(a)
+        if a.commande == "mettre-a-jour":
+            from omnipotent.mise_a_jour import au_lancement
+            au_lancement(RACINE, afficher=lambda texte: print(texte, flush=True))
+            return 0  # jamais d'échec : omnipotent s'ouvre quand même, avec la version actuelle
         if a.commande == "organiser":
             from omnipotent.base import ouvrir as ouvrir_base
             from omnipotent.notion.importer import CONFIG
