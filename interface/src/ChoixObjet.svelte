@@ -1,13 +1,13 @@
 <script>
   // Liste déroulante en haut de la barre de gauche (Kothor, 16/12) : sur quel type d'objet on travaille. Fiches
-  // (un modèle ouvre ses fiches), Modèles (il ouvre son réglage), Tags, Propriétés. Le choix suit l'adresse.
+  // (un modèle ouvre ses fiches), Modèles (il ouvre son réglage), Tags. Le choix suit l'adresse. Plus de mode
+  // « Propriétés » : une propriété appartient à son modèle ou à sa fiche, elle se règle là (Kothor, 17/12).
   let { mode, comptes = {}, onchoisir } = $props();
-  const CHOIX = [["fiches", "Fiches"], ["modeles", "Modèles"], ["tags", "Tags"], ["valeurs", "Propriétés"]];
+  const CHOIX = [["fiches", "Fiches"], ["modeles", "Modèles"], ["tags", "Tags"]];
   const AIDES = {
     fiches: "Un clic sur un modèle ouvre la liste de ses fiches.",
     modeles: "Un clic sur un modèle ouvre son réglage ; « + » crée un sous-modèle ; glisser un modèle sur un autre l'y range.",
     tags: "Les tags (termes de classement, sauf univers), rangés sous leur axe : un clic ouvre la page du tag.",
-    valeurs: "Les propriétés (champs des modèles) : un clic ouvre la page de la propriété.",
   };
   let ouvert = $state(false);
   let boite;

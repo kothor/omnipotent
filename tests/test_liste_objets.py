@@ -1,6 +1,5 @@
-"""Liste déroulante Fiches / Modèles / Tags / Valeurs (Kothor, 16/12) : en mode « Tags », la barre de gauche
-montre les axes et leurs tags (sauf univers) ; en mode « Valeurs », les valeurs (champs, une par code) avec leur
-type. Chacun a sa page, en lecture pour l'instant."""
+"""Liste déroulante Fiches / Modèles / Tags (Kothor, 16/12) : en mode « Tags », la barre de gauche montre les axes
+et leurs tags (sauf univers), chacun avec sa page. (Le mode « Propriétés » est retiré : Kothor, 17/12.)"""
 
 import json
 import shutil
@@ -58,32 +57,20 @@ def test_page_d_un_tag_regles_dans_les_deux_sens_et_modeles(client):
     assert client.get("/api/tag", params={"id": "terme:univers:Univers réels"}).status_code == 404
 
 
-def test_valeurs_une_par_code_et_leur_page(client):
-    valeurs = client.get("/api/valeurs").json()
-    debut = next(v for v in valeurs if v["code"] == "début")
-    assert debut["type"] == "date" and debut["modeles"] >= 1
-    page = client.get("/api/valeur", params={"code": "début"}).json()
-    evenement = next(m for m in page["modeles"] if m["type"] == "Événement")
-    assert evenement["regle"] == "obligatoire" and evenement["verrouillee"] == "Événement"
-    assert page["fiches"] >= evenement["fiches_qui_ont"] > 0
-    assert client.get("/api/valeur", params={"code": "inconnue"}).status_code == 404
-
-
 @pytest.mark.skipif(not shutil.which("node"), reason="node absent")
-def test_modes_tags_et_valeurs_suivent_l_adresse():
+def test_le_mode_tags_suit_l_adresse():
     script = (f"const m = await import({json.dumps((SRC / 'types.js').as_uri())});"
               "const b = (page, vers) => m.basculerMode({ page, param: '' }, null, vers);"
-              "console.log(JSON.stringify([m.modeDe('tag'), m.modeDe('tags'), m.modeDe('valeur'), m.modeDe('valeurs'),"
-              " b('type', 'tags'), b('modele', 'valeurs'), b('tag', 'fiches'), b('valeur', 'modeles'), b('tags', 'tags')]));")
+              "console.log(JSON.stringify([m.modeDe('tag'), m.modeDe('tags'),"
+              " b('type', 'tags'), b('tag', 'fiches'), b('tags', 'tags')]));")
     sortie = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True, check=True)
-    assert json.loads(sortie.stdout) == ["tags", "tags", "valeurs", "valeurs", ["tags", ""], ["valeurs", ""],
-                                         ["", ""], ["modeles", ""], None]
+    assert json.loads(sortie.stdout) == ["tags", "tags", ["tags", ""], ["", ""], None]
 
 
 def test_la_barre_change_selon_le_type_d_objet():
     app = (SRC / "App.svelte").read_text(encoding="utf-8")
     choix = (SRC / "ChoixObjet.svelte").read_text(encoding="utf-8")
-    assert '["tags", "Tags"]' in choix and '["valeurs", "Propriétés"]' in choix
+    assert '["tags", "Tags"]' in choix
     nav = app[app.index("<nav>"):app.index("</nav>")]
-    assert "<BarreTags" in nav and "<BarreValeurs" in nav
-    assert "<Tag id={route.param}" in app and "<Valeur code={route.param}" in app
+    assert "<BarreTags" in nav
+    assert "<Tag id={route.param}" in app

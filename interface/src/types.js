@@ -36,8 +36,7 @@ export function cheminModele(types, code) {
 // clic sur un modèle ouvre la liste de ses fiches (#/type/…) ; en mode « Modèles », il ouvre son réglage
 // (#/modele/…). Le mode suit l'adresse : ouvrir une fiche ou une liste revient en mode « Fiches ».
 export const modeDe = (page) => (["modele", "modeles", "nouveau-modele"].includes(page) ? "modeles"
-  : ["tag", "tags", "nouveau-tag"].includes(page) ? "tags"
-  : ["valeur", "valeurs"].includes(page) ? "valeurs" : "fiches");
+  : ["tag", "tags", "nouveau-tag"].includes(page) ? "tags" : "fiches");
 
 // Le bouton « + Nouveau… » de la barre du haut suit le mode (Kothor, 16/12) : [texte, page du formulaire].
 export const BOUTON_NOUVEAU = { fiches: ["+ Nouvelle fiche", "nouveau"], modeles: ["+ Nouveau modèle", "nouveau-modele"],
@@ -56,7 +55,7 @@ export function codeModele(types, nomOuCode) {
 // inversement ; depuis une fiche, son modèle. Renvoie [page, param] pour aller(), ou null (déjà dans ce mode).
 export function basculerMode(route, modeleFiche, vers) {
   if (vers === modeDe(route.page)) return null;
-  if (vers === "tags" || vers === "valeurs") return [vers, ""];  // la barre montre les tags ou les valeurs
+  if (vers === "tags") return [vers, ""];  // la barre montre les tags
   if (vers === "modeles") {
     const code = route.page === "type" && route.param ? route.param : modeleFiche;
     return code ? ["modele", code] : ["modeles", ""];

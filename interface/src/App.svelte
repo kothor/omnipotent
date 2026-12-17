@@ -11,9 +11,7 @@
   import Modele from "./Modele.svelte";
   import ChoixObjet from "./ChoixObjet.svelte";
   import BarreTags from "./BarreTags.svelte";
-  import BarreValeurs from "./BarreValeurs.svelte";
   import Tag from "./Tag.svelte";
-  import Valeur from "./Valeur.svelte";
   import Apercu from "./Apercu.svelte";
   import BordLargeur from "./BordLargeur.svelte";
   import { apercu, intercepter, fermerApercu, PAGES_EDITION } from "./apercu.svelte.js";
@@ -32,11 +30,10 @@
 
   let etat = $state(null);
   let types = $state([]);
-  // nombres montrés dans la liste déroulante Fiches / Modèles / Tags / Propriétés
+  // nombres montrés dans la liste déroulante Fiches / Modèles / Tags
   let comptes = $state({});
   $effect(() => { version;
-    api.tags().then((t) => (comptes.tags = t.filter((x) => !x.axe).length)).catch(() => {});
-    api.valeurs().then((v) => (comptes.valeurs = v.length)).catch(() => {}); });
+    api.tags().then((t) => (comptes.tags = t.filter((x) => !x.axe).length)).catch(() => {}); });
   let ouverts = $state({});
   let synchro = $state({ message: "", erreur: "" });
   let resultats = $state([]);
@@ -343,8 +340,8 @@
     <div class="tete-barre" bind:this={teteBarre}>
     <a class="logo" href="#/"><img src="/logo.svg" alt="" />omnipotent</a>
     <!-- type d'objet sur lequel on travaille (liste déroulante, Kothor 16/12) : Fiches, clair, par défaut (un clic
-         sur un modèle ouvre ses fiches) ; Modèles (un clic ouvre son réglage), Tags, Propriétés : sombres -->
-    <ChoixObjet {mode} comptes={{ modeles: types.length, tags: comptes.tags, valeurs: comptes.valeurs }}
+         sur un modèle ouvre ses fiches) ; Modèles (un clic ouvre son réglage), Tags : sombres -->
+    <ChoixObjet {mode} comptes={{ modeles: types.length, tags: comptes.tags }}
                 onchoisir={changerMode} />
     <div class="au-hasard">
       <button class="tirer" onclick={pageAleatoire}
@@ -354,7 +351,7 @@
               title="Choisir les modèles dont les fiches peuvent sortir">{choixHasard ? "▴" : "▾"}</button>
     </div>
     <!-- tout déplier / tout replier les modèles de la barre (comme « Tout cocher » / « Tout décocher ») -->
-    {#if mode !== "tags" && mode !== "valeurs"}
+    {#if mode !== "tags"}
     <p class="plis">
       {#if plis.some((c) => !ouverts[c])}<button class="lien" onclick={() => plier(true)}>Tout déplier</button>{/if}
       {#if plis.some((c) => ouverts[c])}<button class="lien" onclick={() => plier(false)}>Tout replier</button>{/if}
@@ -376,7 +373,6 @@
     </div>
     <nav>
       {#if mode === "tags"}<BarreTags actif={route.page === "tag" ? route.param : null} />
-      {:else if mode === "valeurs"}<BarreValeurs actif={route.page === "valeur" ? route.param : null} />
       {:else}
       <!-- un modèle et, dépliés, ses sous-modèles (à toute profondeur). Fiche ouverte : son modèle est surligné
            (« modele-fiche »), ses ascendants marqués (« chemin-fiche »). -->
@@ -459,7 +455,7 @@
 
   <div class="principal-zone" class:avec-apercu={apercu.pile.length > 0}>
     <header class="barre">
-      <!-- « + Nouveau… » suit le mode (fiche, modèle, tag ; aucun en mode Propriétés), à gauche de la recherche (Kothor, 16/12) ; le
+      <!-- « + Nouveau… » suit le mode (fiche, modèle, tag), à gauche de la recherche (Kothor, 16/12) ; le
            modèle ou le tag regardé est proposé comme parent -->
       {#if BOUTON_NOUVEAU[mode]}
         <button class="bouton-nouveau" onclick={() => aller(BOUTON_NOUVEAU[mode][1],
@@ -580,11 +576,6 @@
         {:else}<section class="detail-objet"><h1>Tags</h1><p class="discret">Les tags sont les termes de classement
           (sauf les univers), rangés sous leur axe. Choisir un tag à gauche pour voir ses fiches, ses règles avec
           d'autres tags et les modèles qui le posent.</p></section>{/if}
-      {:else if route.page === "valeur" || route.page === "valeurs"}
-        {#if route.param}{#key `${version}|${route.param}`}<Valeur code={route.param} />{/key}
-        {:else}<section class="detail-objet"><h1>Propriétés</h1><p class="discret">Les propriétés sont les champs des
-          modèles (date, nombre, texte, oui / non). Choisir une propriété à gauche pour voir son type et les modèles
-          qui l'utilisent.</p></section>{/if}
       {:else if route.page === "nouveau"}
         <Nouveau type={route.param} {types} />
       {:else if route.page === "nouveau-modele"}

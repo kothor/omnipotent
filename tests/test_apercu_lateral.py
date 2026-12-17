@@ -1,4 +1,4 @@
-"""Aperçu latéral (Kothor, 16/12) : dans les pages d'édition (modèle, tag, valeur), un lien ouvre la cible à droite
+"""Aperçu latéral (Kothor, 16/12) : dans les pages d'édition (modèle, tag), un lien ouvre la cible à droite
 (modifiable depuis le 17/12) ; la page principale se rétrécit (pas de panneau par-dessus) ; pas d'« Ouvrir en grand » ; un lien dans
 l'aperçu fait naviguer l'aperçu (← Retour) ; quitter la page principale ferme l'aperçu."""
 
@@ -13,10 +13,10 @@ def lire(nom):
 
 def test_les_liens_des_pages_d_edition_ouvrent_l_apercu():
     app, js = lire("App.svelte"), lire("apercu.svelte.js")
-    assert 'PAGES_EDITION = ["modele", "tag", "valeur", "objet"]' in js
+    assert 'PAGES_EDITION = ["modele", "tag", "objet"]' in js
     assert "if (PAGES_EDITION.includes(route.page)) intercepter(e)" in app
     assert "e.preventDefault();\n  ouvrirApercu(cible);" in js
-    for page in ("objet", "modele", "tag", "valeur", "type"):
+    for page in ("objet", "modele", "tag", "type"):
         assert f'"{page}"' in js.split("PAGES_APERCU")[1].split("\n")[0]
 
 
@@ -34,6 +34,6 @@ def test_a_cote_de_la_page_et_ferme_en_quittant():
 def test_meme_mise_en_page():
     apercu, fiche = lire("Apercu.svelte"), lire("Fiche.svelte")
     for composant in ("<Fiche id={cible.param} apercu={true} />", "<Modele type={cible.param} apercu={true} />",
-                      "<Tag id={cible.param} />", "<Valeur code={cible.param} />"):
+                      "<Tag id={cible.param} />"):
         assert composant in apercu
     assert "if (!apercu) ficheOuverte.type" in fiche  # une fiche en aperçu ne change pas la barre de gauche

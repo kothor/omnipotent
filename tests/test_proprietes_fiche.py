@@ -12,7 +12,6 @@ from omnipotent import donnees, modeles
 from omnipotent import edition as ed
 from omnipotent.api import creer_app
 from omnipotent.base import ouvrir
-from omnipotent.edition.objets import lister_valeurs
 from omnipotent.notion.export import Export
 from omnipotent.notion.importer import importer
 
@@ -39,10 +38,9 @@ def test_une_fiche_declare_et_remplit_sa_propriete(cx):
     f = ed.fiche(cx, TUTA)
     assert f["proprietes_fiche"] == [{"code": "Effectifs", "nature": "nombre"}]
     assert {"champ": "Effectifs", "valeur": "1200"} in f["champs"]
-    # le modèle ne la voit pas : ni dans ses lignes, ni dans ses champs, ni dans les valeurs
+    # le modèle ne la voit pas : ni dans ses lignes, ni dans ses champs
     assert not any(x["lien"] == "champ:Effectifs" for x in modeles.modele(cx, "Faction")["liens"])
     assert all(c["code"] != "Effectifs" for c in ed.lister_champs(cx, "Faction"))
-    assert all(v["code"] != "Effectifs" for v in lister_valeurs(cx))
     # ni règle ni défaut pour le modèle : les autres factions n'ont pas à la remplir
     assert "champ:Effectifs" not in modeles.regles_propres(cx, "type:Faction")
     assert all("Effectifs" not in d["propriete"] for d in modeles.defauts_fiche(cx, _autre_faction(cx)))

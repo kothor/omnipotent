@@ -1,9 +1,9 @@
-// Aperçu latéral (Kothor, 16/12) : dans les pages d'édition (modèle, tag, valeur) et sur une fiche (17/12), un clic sur un lien n'emmène
+// Aperçu latéral (Kothor, 16/12) : dans les pages d'édition (modèle, tag) et sur une fiche (17/12), un clic sur un lien n'emmène
 // nulle part : il ouvre la cible à droite (modifiable comme la page : Kothor, 17/12), et la page principale se
 // rétrécit. Un clic dans l'aperçu
 // fait naviguer l'aperçu (pas de « Retour » : Kothor, 16/12) ; quitter la page principale le ferme.
-export const PAGES_APERCU = ["objet", "modele", "tag", "valeur", "type"];  // ce qu'un aperçu sait montrer
-export const PAGES_EDITION = ["modele", "tag", "valeur", "objet"];  // pages où les liens ouvrent l'aperçu
+export const PAGES_APERCU = ["objet", "modele", "tag", "type"];  // ce qu'un aperçu sait montrer
+export const PAGES_EDITION = ["modele", "tag", "objet"];  // pages où les liens ouvrent l'aperçu
 
 export const apercu = $state({ pile: [] });  // [{page, param}] : la dernière est montrée
 

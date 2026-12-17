@@ -556,19 +556,6 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
     def creer_tag(d: NouveauTag):
         return {"id": ecrire(lambda e: e.creer_tag(d.nom, d.sous or None, d.definition or None))}
 
-    @app.get("/api/valeurs")
-    def valeurs_():
-        from omnipotent.edition import objets
-        return objets.lister_valeurs(cx())
-
-    @app.get("/api/valeur")
-    def valeur_(code: str):
-        from omnipotent.edition import objets
-        try:
-            return objets.valeur(cx(), code)
-        except ValueError as e:
-            raise HTTPException(404, str(e)) from None
-
     @app.get("/api/axes/{code}/termes")
     def termes(code: str):
         return ed.lister_termes(cx(), code)

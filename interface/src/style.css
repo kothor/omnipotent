@@ -106,7 +106,6 @@ aside .mode-barre.modeles { background: var(--mode-modeles-fond); color: var(--m
 .choix-objet .menu .ligne:hover, .choix-objet .menu .ligne.actif { background: var(--panneau); }
 .choix-objet .menu .ligne.actif { font-weight: 600; }
 .choix-objet .menu .ligne span { color: var(--discret); font-size: 0.85em; }
-aside .type-valeur-barre { font-size: 0.8em; white-space: nowrap; }
 /* pages d'un tag et d'une valeur */
 .detail-objet { max-width: 1240px; }
 .detail-objet .chemin-objet { margin-bottom: 0; }
