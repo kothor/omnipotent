@@ -32,7 +32,7 @@ def test_seules_les_lignes_qui_apprennent_quelque_chose_restent():
 
 def test_l_ecran_le_dit_et_l_applique():
     page = (SRC / "Modele.svelte").read_text(encoding="utf-8")
-    assert "rien à enregistrer sans « Au plus »" in page
+    assert "rien à enregistrer sans « Au plus »" in (SRC / "modeles.js").read_text(encoding="utf-8")  # origineLigne
     assert page.count("garderAjoutees(") >= 3  # ajout suivant, ouverture d'une recherche, Enregistrer
 
 

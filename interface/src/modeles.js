@@ -40,6 +40,26 @@ export function garderAjoutees(liens, ajoutees) {
   return ajoutees.filter((l) => !sansInformation(liens.find((p) => p.lien === l)));
 }
 
+// Colonne « Origine » d'une ligne. Tout ce qui vient d'un parent se dit pareil, « hérité de X », un seul mot sans accord
+// (Kothor, 17/12 : « imposé par », « famille X » et « héritée de » disaient la même chose) ; le 🔒 devant le nom suffit à
+// montrer une propriété de la famille. Sur un modèle sans parent : rien. ``nom`` : code d'un modèle → son nom.
+export function origineLigne(p, m, nom = (x) => x, ajoutees = []) {
+  const racine = m.ascendance?.at(-1) ?? m.parent;
+  if (p.verrouillee) return m.parent ? `hérité de ${nom(racine)}` : "";
+  if (ajoutees.includes(p.lien) && sansInformation(p) && !p.fiches) return "rien à enregistrer sans « Au plus »";
+  if (p.nature === "champ") {  // une propriété : déclarée sur ce modèle, ou héritée de celui qui la déclare
+    if (p.nouvelle) return "ajoutée, à enregistrer";
+    return p.propre ? "déclarée ici" : `hérité de ${nom(p.herite_de ?? m.parent)}`;
+  }
+  if (p.enAttente) return p.propre === null ? `reprendra la règle de ${nom(m.parent)}` : "changé, à enregistrer";
+  if (!m.parent) return "";
+  const d = provenance(p, true);
+  if (d === "neutre") return "";  // facultative sans « au plus » : rien à hériter
+  if (p.regle === "facultatif") return d === "propre" ? "au plus réglé ici" : `au plus hérité de ${nom(p.maximum_de ?? m.parent)}`;
+  if (p.propre) return `réglé ici (le parent dit : ${p.heritee})`;
+  return `hérité de ${nom((p.imposee ? p.heritee_de : p.herite_de) ?? m.parent)}`;
+}
+
 // D'où vient l'information d'une ligne, pour sa couleur (celles des tags) : « neutre » quand elle n'en porte
 // aucune (facultative sans « au plus » : rien à hériter, Kothor 17/12), « racine » sur un modèle sans parent,
 // « propre » si elle est réglée sur ce modèle, « heritee » si elle vient d'un parent.

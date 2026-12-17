@@ -59,7 +59,7 @@ def test_ligne_verrouillee_et_type_de_valeur_dans_l_ecran():
     assert "draggable={!envoi && saisie !== p.lien" in page and "!p.verrouillee && saisie" not in page
     assert "disabled={envoi || !!p.verrouillee}" in page  # ni ses bornes
     assert 'class="type-valeur"' in page and "typeValeur(p.valeur)" in page
-    assert "famille ${p.verrouillee}" in page
+    assert "origineLigne(p, m, nomType, ajoutees)" in page  # origine : « hérité de X » (test_origines_heritage)
 
 
 @pytest.mark.skipif(not shutil.which("node"), reason="node absent")
