@@ -11,7 +11,7 @@
   import { api } from "./api.js";
   import { CHOIX, TYPES_VALEUR, provenance, blocs, aAjouter, deposable, dansEncart, basculerEncart, deplacerEncart, attenteVide,
     appliquerAttente, noterRegle, noterEncart, noterLimite, noterMinimum, nombreEnAttente, resumeAttente,
-    corpsEnregistrement, noterOrdre, noterTag, chainesTags, ancienAxe, reordonner, basculerDetail, detailsOrdonnes, entreeEncart, sortieEncart, lireLimite, lireMinimum, limiteGrise } from "./modeles.js";
+    corpsEnregistrement, garderAjoutees, sansInformation, noterOrdre, noterTag, chainesTags, ancienAxe, reordonner, basculerDetail, detailsOrdonnes, entreeEncart, sortieEncart, lireLimite, lireMinimum, limiteGrise } from "./modeles.js";
   import Recherche from "./Recherche.svelte";
   import ChaineTags from "./ChaineTags.svelte";
   import { garder } from "./route.svelte.js";
@@ -144,6 +144,7 @@
     try {
       m = await api.enregistrerModele(type, corpsEnregistrement(attente));
       attente = attenteVide();
+      ajoutees = garderAjoutees(m.liens, ajoutees);
       ouverts = {}; deplie = null;
       message = "Modèle enregistré.";
       window.dispatchEvent(new Event("omnipotent:change"));
@@ -243,7 +244,7 @@
   // Ajoutée depuis un bloc : elle y va (si le parent le permet).
   function ajouter(p) {
     const regle = ajout?.regle;
-    ajoutees = [...ajoutees, p.lien];
+    ajoutees = [...garderAjoutees(vue.liens, ajoutees), p.lien];
     ajout = null;
     if (deposable(p, regle)) regler(p, regle);
   }
@@ -252,6 +253,7 @@
   // hérité du parent (en gris), ou imposé par lui (🔒).
   function origine(p) {
     if (p.verrouillee) return `famille ${p.verrouillee}`;
+    if (ajoutees.includes(p.lien) && sansInformation(p) && !p.fiches) return "rien à enregistrer sans « Au plus »";
     if (p.enAttente) return p.propre === null ? `reprendra la règle de ${nomType(m.parent)}` : "changé, à enregistrer";
     if (!m.parent) return "";
     const d = provenance(p, true);
@@ -278,7 +280,7 @@
   <!-- « + Ajouter une propriété » : sous le titre de chaque bloc, elle y va (Kothor, 17/12) -->
   <div class="ajout-propriete">
     {#if ajout === null || ajout.regle !== regle}
-      <button onclick={() => (ajout = { regle, texte: "" })}>+ Ajouter une propriété</button>
+      <button onclick={() => { ajout = { regle, texte: "" }; ajoutees = garderAjoutees(vue.liens, ajoutees); }}>+ Ajouter une propriété</button>
     {:else}
       <!-- svelte-ignore a11y_autofocus -->
       <input placeholder="Chercher un champ ou un lien…" bind:value={ajout.texte} autofocus
