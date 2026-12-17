@@ -61,6 +61,16 @@ def test_couleur_et_affichage_d_une_propriete_declaree():
         == [True, False]
 
 
+def test_couleur_juste_avant_d_enregistrer():
+    """Ajoutée dans Facultatives, une propriété est verte tout de suite, pas seulement après « Enregistrer »."""
+    m = {"parent": "Entité", "encart": {"lignes": []}, "liens": [
+        {"lien": "champ:Superficie", "nature": "champ", "regle": "facultatif", "maximum": None, "declaree": None,
+         "propre": None, "heritee": "facultatif", "fiches": 0}]}
+    attente = {"regles": {"champ:Superficie": "facultatif"}}
+    assert _js("modeles.js", f"(() => {{ const v = m.appliquerAttente({json.dumps(m)}, {json.dumps(attente)}); "
+                             "return [v.liens[0].declaree, m.provenance(v.liens[0], true)]; })()") == ["ici", "propre"]
+
+
 def test_bouton_nouvelle_propriete_et_creation_depuis_le_modele():
     assert _js("types.js", "[m.BOUTON_NOUVEAU.valeurs, m.modeDe('nouvelle-propriete')]") == \
         [["+ Nouvelle propriété", "nouvelle-propriete"], "valeurs"]

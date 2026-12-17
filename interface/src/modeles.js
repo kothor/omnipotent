@@ -267,6 +267,9 @@ export function appliquerAttente(m, attente) {
       const propre = attente.regles[p.lien];
       const regle = propre ?? (m.parent ? p.heritee : "facultatif");
       q = { ...q, regle, propre, enAttente: true };
+      // une propriété pas encore déclarée, ajoutée obligatoire ou facultative : elle le sera à l'enregistrement,
+      // donc déjà verte (« déclarée ici ») avant (Kothor, 17/12)
+      if (p.nature === "champ" && !p.declaree && ["obligatoire", "facultatif"].includes(propre)) q.declaree = "ici";
     }
     if (p.lien in minis) {  // « au moins N » : 1 ou plus rend obligatoire, 0 facultative (une interdite le reste)
       const n = minis[p.lien];
