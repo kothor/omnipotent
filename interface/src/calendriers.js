@@ -128,6 +128,50 @@ export function convertirSaisie(texte, de, vers) {
   return String(d.annee);
 }
 
+// Saisie d'une date, pendant la frappe (Kothor, 17/12 : ne pas taper les tirets, suivre le calendrier choisi) :
+// on ne garde que les chiffres (et un « - » devant pour une année négative) ; dans un calendrier à mois, les
+// tirets se placent seuls après une année de 4 chiffres (« 18030518 » → « 1803-05-18 ») ; une année d'une
+// autre longueur se termine par un « - » tapé soi-même (« 476-9 »). Sans mois : l'année seule.
+const aDesMois = (cal) => !cal.incomplet && cal.mois.length > 0;
+export const modeleSaisie = (cal) => (aDesMois(cal) ? "AAAA-MM-JJ" : "Année");
+export function formaterSaisie(texte, cal) {
+  const brut = String(texte ?? "").replace(/[^\d-]/g, "");
+  const signe = brut.startsWith("-") ? "-" : "";
+  const reste = brut.slice(signe.length);
+  if (!aDesMois(cal)) return signe + reste.replace(/-/g, "");
+  let morceaux = reste.split("-");
+  if (morceaux.length === 1 && reste.length > 4) morceaux = [reste.slice(0, 4), reste.slice(4)];
+  const [annee, ...suite] = morceaux;
+  // mois et jour : 2 chiffres chacun, le surplus du mois passe au jour
+  const mois = (suite[0] ?? "").slice(0, 2);
+  const jour = ((suite[0] ?? "").slice(2) + (suite[1] ?? "")).slice(0, 2);
+  let r = signe + annee;
+  if (suite.length) r += "-" + mois;
+  if (jour || (suite.length > 1 && mois.length)) r += "-" + jour;
+  return r;
+}
+
+// Ce que dit une saisie, sous le champ : { texte } (la date en clair dans ce calendrier ; en jour près, aussi en
+// grégorien quand le calendrier en est un autre) ou { erreur } (format ou date impossible) ; null si vide.
+export function lireDateSaisie(texte, cal) {
+  if (!String(texte ?? "").trim()) return null;
+  const lu = lireSaisie(texte);
+  if (!lu || (!aDesMois(cal) && (lu[1] || lu[2]))) return { erreur: `format attendu : ${modeleSaisie(cal)}` };
+  const [a, m, j] = lu;
+  if (m && (m < 1 || m > cal.mois.length)) return { erreur: `il n'y a que ${cal.mois.length} mois` };
+  const jours = cal.enJours(a, m, j);
+  if (jours === null) {
+    let n = 31;
+    while (n > 1 && cal.enJours(a, m, n) === null) n--;
+    return { erreur: `${cal.mois[m - 1][0]} ${cal.texteAnnee(a)} n'a que ${n} jours` };
+  }
+  if (!m) return { texte: cal.libelle ? cal.afficher(jours + MILIEU_ANNEE, "annee") : `année ${cal.texteAnnee(a)}` };
+  const precision = j ? "jour" : "mois";
+  let lisible = cal.afficher(jours, precision);
+  if (j && cal.nom !== GREGORIEN.nom) lisible += ` ${cal.nom.toLowerCase()} = ${GREGORIEN.afficher(jours, "jour")} grégorien`;
+  return { texte: lisible };
+}
+
 // Le calendrier actif : null = le grégorien d'origine (mise en forme habituelle de dateFr).
 let actif = null;
 export function activerCalendrier(nom, definition) {

@@ -10,7 +10,7 @@
   import ChaineTags from "./ChaineTags.svelte";
   import { dateFr, horodatage, differences, nombreFr } from "./format.js";
   import { calendrier } from "./calendrier.svelte.js";
-  import { GREGORIEN, creerCalendrier, convertirSaisie, calendrierActif } from "./calendriers.js";
+  import { GREGORIEN, creerCalendrier, convertirSaisie, calendrierActif, formaterSaisie, lireDateSaisie, modeleSaisie } from "./calendriers.js";
   import { choisirUnivers } from "./univers.svelte.js";
   import { noterOuverture } from "./recentes.js";
   import { TYPES_VALEUR } from "./modeles.js";
@@ -194,6 +194,21 @@
     form.calendriers[code] = nom;
   }
 
+  // une date pendant la frappe : chiffres seuls, tirets placés selon le calendrier (formaterSaisie) ; le curseur
+  // reste après le même nombre de chiffres
+  function saisirDate(e, cal, ecrire) {
+    const el = e.target, brut = el.value, pos = el.selectionStart ?? brut.length;
+    const v = formaterSaisie(brut, cal);
+    ecrire(v);
+    if (v === brut) return;
+    const avant = brut.slice(0, pos), n = avant.replace(/\D/g, "").length;
+    let i = v.startsWith("-") && avant.startsWith("-") ? 1 : 0;
+    for (let k = 0; i < v.length && k < n; i++) if (/\d/.test(v[i])) k++;
+    if (avant.endsWith("-") && v[i] === "-") i++;
+    el.value = v;
+    el.setSelectionRange(i, i);
+  }
+
   function enregistrer() {
     const d = { sources: form.source.trim() ? [form.source.trim()] : [], extrait: form.extrait.trim() || null };
     if (form.nom !== (f.noms[0]?.texte ?? "")) d.nom = form.nom;
@@ -375,6 +390,15 @@
     onclick={() => remplir(o)}>à remplir</button><span class="discret">{" · obligatoire"}{#if o.minimum > 1}{", au moins " + o.minimum}{/if}</span>{/if}
 {/snippet}
 
+<!-- sous une date en saisie : la date en clair, ou ce qui ne va pas, ou ce qui manque (maquette 17/12) -->
+{#snippet aideDate(valeur, cal, obligatoire)}
+  {@const lu = lireDateSaisie(valeur, cal)}
+  {@const manque = [obligatoire && !lu ? "à remplir · obligatoire" : "", !lu && modeleSaisie(cal) === "Année" ? "ce calendrier n'a que des années" : ""].filter(Boolean).join(" · ")}
+  {#if lu?.erreur}<div class="aide-date erreur-date">{lu.erreur}</div>
+  {:else if lu}<div class="aide-date">{lu.texte}</div>
+  {:else if manque}<div class="aide-date manque-date">{manque}</div>{/if}
+{/snippet}
+
 <!-- une ligne de saisie d'une propriété : nom, saisie selon le type, type ; × pour une propriété de la fiche -->
 {#snippet saisiePropriete(code, nature, obligatoire, propre, libelle = code)}
   <div class="ligne-saisie">
@@ -385,7 +409,10 @@
                 title={`Calendrier dans lequel la date est écrite (${calendrierNomme(form.calendriers[code]).format})`}>
           {#each calendriersSaisie as cal (cal.nom)}<option>{cal.nom}</option>{/each}
         </select>
-        <input id={"champ-" + code} class:a-remplir={obligatoire && !(form.champs[code] ?? "").trim()} bind:value={form.champs[code]} />
+        <input id={"champ-" + code} class:a-remplir={obligatoire && !(form.champs[code] ?? "").trim()}
+               class:date-impossible={lireDateSaisie(form.champs[code], calendrierNomme(form.calendriers[code]))?.erreur}
+               value={form.champs[code] ?? ""} placeholder={modeleSaisie(calendrierNomme(form.calendriers[code]))} inputmode="numeric"
+               oninput={(e) => saisirDate(e, calendrierNomme(form.calendriers[code]), (v) => (form.champs[code] = v))} />
       </span>
     {:else if nature === "booléen"}
       <!-- case à cocher : « oui » si cochée, rien sinon -->
@@ -398,6 +425,7 @@
     <span class="discret">{TYPES_VALEUR[nature] ?? nature}</span>
     {#if propre}<button type="button" class="x" title="Retirer cette propriété de la fiche (à l'enregistrement)"
       onclick={() => retirerPropriete(code)}>×</button>{:else}<span></span>{/if}
+    {#if nature === "date"}{@render aideDate(form.champs[code], calendrierNomme(form.calendriers[code]), obligatoire)}{/if}
   </div>
 {/snippet}
 
@@ -563,7 +591,9 @@
                 <select bind:value={x.calendrier} title="Calendrier dans lequel la date est écrite">
                   {#each calendriersSaisie as cal (cal.nom)}<option>{cal.nom}</option>{/each}
                 </select>
-                <input aria-label="Valeur" bind:value={x.valeur} />
+                <input aria-label="Valeur" class:date-impossible={lireDateSaisie(x.valeur, calendrierNomme(x.calendrier))?.erreur}
+                       value={x.valeur} placeholder={modeleSaisie(calendrierNomme(x.calendrier))} inputmode="numeric"
+                       oninput={(e) => saisirDate(e, calendrierNomme(x.calendrier), (v) => (x.valeur = v))} />
               </span>
             {:else if x.type === "booléen"}
               <span><input type="checkbox" aria-label="Valeur" checked={x.valeur === "oui"} onchange={(e) => (x.valeur = e.target.checked ? "oui" : "")} /></span>
@@ -574,6 +604,7 @@
               {#each Object.entries(TYPES_VALEUR) as [v, t] (v)}<option value={v}>{t}</option>{/each}
             </select>
             <button type="button" class="x" title="Ne pas ajouter cette propriété" onclick={() => form.aDeclarer.splice(form.aDeclarer.indexOf(x), 1)}>×</button>
+            {#if x.type === "date"}{@render aideDate(x.valeur, calendrierNomme(x.calendrier), false)}{/if}
           </div>
         {/each}
         {#if avisPropriete}<p class="erreur avis-propriete">{avisPropriete}</p>{/if}
