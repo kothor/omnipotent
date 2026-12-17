@@ -22,6 +22,13 @@
   let corps = $state(null), mini = $state(null), dock = $state(null);
   let hauteurTete = $state(24), hauteurMini = $state(34);  // hauteur de la ligne du titre : la ligne des dates du haut reste juste dessous
   let curseur = $state(null);         // position de la souris, en années (null : hors de la frise)
+  // Sa hauteur à l'écran, pour que les barres « Enregistrer » (fiche, modèle, tag) restent juste au-dessus de la
+  // frise au lieu de passer devant (Kothor, 17/12) : variable --frise-hauteur de la page.
+  let hauteurDock = $state(0);
+  $effect(() => {
+    document.documentElement.style.setProperty("--frise-hauteur", hauteurDock + "px");
+    return () => document.documentElement.style.setProperty("--frise-hauteur", "0px");
+  });
 
   // Hauteur choisie en glissant le bord du haut (en pixels ; null : hauteur d'origine, réglée dans style.css).
   const CLE_HAUTEUR = "omnipotent:frise-hauteur";
@@ -230,7 +237,7 @@
   });
 </script>
 
-<section class="frise-dock" bind:this={dock} class:masquee={replie} style:--frise-tete={hauteurTete + "px"} style:--frise-mini={hauteurMini + "px"}
+<section class="frise-dock" bind:this={dock} bind:offsetHeight={hauteurDock} class:masquee={replie} style:--frise-tete={hauteurTete + "px"} style:--frise-mini={hauteurMini + "px"}
   style:max-height={hauteur !== null && !replie ? hauteur + "px" : null} aria-label="Frise du temps">
   {#if !replie}
     <div class="frise-bord" role="separator" aria-orientation="horizontal" aria-label="Hauteur de la frise"

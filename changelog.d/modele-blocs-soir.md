@@ -1,0 +1,1 @@
+- Page d'un modèle plus claire (demandé par Kothor) : plus de cadenas entre « Au plus » et « Encart » ; le nom de chaque propriété est en pastille aux couleurs des tags (héritée orange, réglée ici verte, modèle racine rouge) ; « + Ajouter une propriété » est sous le titre de chaque bloc et la met dans ce bloc ; la barre « Enregistrer » ne passe plus devant la frise.

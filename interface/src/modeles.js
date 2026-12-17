@@ -60,9 +60,11 @@ export function blocs(liens, ajoutees = [], ordre = []) {
 }
 
 // « + Ajouter une propriété » : les propriétés pas encore montrées dont le nom contient le texte (15 au plus).
-export function aAjouter(liens, ajoutees = [], texte = "") {
+// ``regle`` : le bloc où on ajoute ; seulement ce qui peut y aller (Kothor, 17/12 : un « + Ajouter » par bloc).
+export function aAjouter(liens, ajoutees = [], texte = "", regle = null) {
   const f = simple(texte.trim());
-  return liens.filter((p) => !montree(p, ajoutees) && (!f || simple(p.libelle).includes(f) || simple(p.code).includes(f)))
+  return liens.filter((p) => !montree(p, ajoutees) && (!f || simple(p.libelle).includes(f) || simple(p.code).includes(f))
+    && (!regle || p.regle === regle || deposable(p, regle)))
     .sort((a, b) => a.libelle.localeCompare(b.libelle, "fr")).slice(0, 15);
 }
 

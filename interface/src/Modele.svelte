@@ -23,7 +23,7 @@
   let message = $state("");
   let erreur = $state("");
   let envoi = $state(false);
-  let ajout = $state(null);      // texte cherché dans « Ajouter une propriété » (null : fermé)
+  let ajout = $state(null);      // « Ajouter une propriété » ouvert : {regle (le bloc où on l'a ouvert), texte}
   let ajoutees = $state([]);     // propriétés ajoutées pendant la visite (montrées même sans fiche)
   let ouverts = $state({});      // {propriété: {total, fiches} | "chargement"} : fiches en défaut dépliées
   let glisse = $state(null);     // propriété qu'on fait glisser d'un bloc à l'autre
@@ -110,7 +110,8 @@
   }
   const rangDe = (regle, p) => (p ? (groupes?.[regle] ?? []).findIndex((x) => x.lien === p.lien) : -1);
   const calculees = $derived((vue?.encart?.calculees ?? []).filter((c) => dansEncart(encart, c.cle) < 0));
-  const candidates = $derived(vue && ajout !== null ? aAjouter(proprietes, ajoutees, ajout) : []);
+  // dans un bloc, seulement ce qui peut y aller (le parent peut l'imposer ailleurs)
+  const candidates = $derived(vue && ajout !== null ? aAjouter(proprietes, ajoutees, ajout.texte, ajout.regle) : []);
   const nombre = (n) => n.toLocaleString("fr");
   const chemin = $derived(m ? [...(m.ascendance_libelles ?? m.ascendance)].reverse() : []);
 
@@ -236,10 +237,12 @@
     reglerEncart(encart.map((l, j) => (j === i ? { ...l, libelle } : l)));
   }
 
+  // Ajoutée depuis un bloc : elle y va (si le parent le permet).
   function ajouter(p) {
+    const regle = ajout?.regle;
     ajoutees = [...ajoutees, p.lien];
     ajout = null;
-    if (p.regle === "interdit") regler(p, "facultatif");  // l'ajouter, c'est l'autoriser
+    if (deposable(p, regle)) regler(p, regle);
   }
 
   // Sur un modèle racine, rien n'est hérité : pas d'origine à montrer. Sur un sous-modèle : réglé ici, ou
@@ -264,6 +267,27 @@
     try { ouverts[p.lien] = await api.defautsModele(type, p.lien); } catch (e) { delete ouverts[p.lien]; erreur = e.message; }
   }
 </script>
+
+{#snippet ajoutPropriete(regle)}
+  <!-- « + Ajouter une propriété » : sous le titre de chaque bloc, elle y va (Kothor, 17/12) -->
+  <div class="ajout-propriete">
+    {#if ajout === null || ajout.regle !== regle}
+      <button onclick={() => (ajout = { regle, texte: "" })}>+ Ajouter une propriété</button>
+    {:else}
+      <!-- svelte-ignore a11y_autofocus -->
+      <input placeholder="Chercher un champ ou un lien…" bind:value={ajout.texte} autofocus
+             onkeydown={(e) => { if (e.key === "Escape") ajout = null; }} />
+      <button class="lien" onclick={() => (ajout = null)}>Fermer</button>
+      <ul class="resultats">
+        {#each candidates as p (p.lien)}
+          <li><button class="lien" onclick={() => ajouter(p)}>{p.libelle}</button>
+            <span class="discret">{p.nature === "lien" ? p.code : p.nature}{p.regle === "interdit" && regle !== "interdit" ? " · interdite pour l'instant" : ""}</span></li>
+        {/each}
+        {#if !candidates.length}<li class="discret">Rien à ajouter.</li>{/if}
+      </ul>
+    {/if}
+  </div>
+{/snippet}
 
 {#if erreur}<p class="erreur">{erreur}</p>{/if}
 {#if m}
@@ -392,13 +416,15 @@
                else if (deposable(p, regle)) regler(p, regle); }}
              role="list">
       <h3>{TITRES[regle]} <span class="discret">{AIDES[regle]}</span></h3>
+      {@render ajoutPropriete(regle)}
       {#if visibles.length}
         <div class="ligne-propriete entete discret"><span>Propriété</span><span>{m.parent ? "Origine" : ""}</span><span class="nombre">Fiches</span><span class="au-plus" title="Au moins combien de fois chaque fiche doit avoir la propriété">{regle === "obligatoire" ? "Au moins" : ""}</span><span class="au-plus" title="Au plus combien de fois une fiche peut avoir la propriété">{regle === "interdit" ? "" : "Au plus"}</span><span class="case-encart" title="Cocher pour mettre la propriété dans l'encart des fiches">Encart</span><span></span></div>
       {:else if !groupes.caches[regle]}
         <p class="discret vide">Aucune. Glisser une ligne ici.</p>
       {/if}
       {#each visibles as p, i (p.lien)}
-        <div class="ligne-propriete" class:heritee={!!m.parent && !p.propre} class:glissee={glisse?.lien === p.lien}
+        <div class="ligne-propriete" class:heritee={!!m.parent && !p.propre} class:propre={!!m.parent && !!p.propre}
+             class:racine={!m.parent} class:glissee={glisse?.lien === p.lien}
              class:en-attente={p.enAttente}
              class:verrouillee={!!p.verrouillee}
              draggable={!envoi && saisie !== p.lien && dansChamp !== p.lien} role="listitem"
@@ -413,7 +439,7 @@
              ondrop={(e) => { if (!glisse || glisse.regle !== regle) return;  /* autre bloc : le bloc s'en occupe */
                e.preventDefault(); e.stopPropagation(); const de = rangDe(regle, glisse);
                glisse = null; survol = null; cibleLigne = null; ranger(regle, de, i); }}>
-          <span class="nom">{#if p.verrouillee}<span class="cadenas" title={`Règle fondamentale de la famille ${p.verrouillee}`}>🔒</span>{:else}<span class="poignee">⠿</span>{/if}{#if p.nature === "champ"}<a href={"#/valeur/" + encodeURIComponent(p.code)} draggable="false">{p.libelle}</a>{:else if p.vers?.length}<a href={"#/modele/" + encodeURIComponent(p.vers[0])} draggable="false" title={"Mène à : " + p.vers.map(nomType).join(", ")}>{p.libelle}</a>{:else}{p.libelle}{/if}{#if p.nature === "champ"}<span class="type-valeur" title="Type de la valeur">{typeValeur(p.valeur)}</span>{:else if p.precision}&nbsp;<span class="discret">({p.precision})</span>{/if}</span>
+          <span class="nom">{#if p.verrouillee}<span class="cadenas" title={`Règle fondamentale de la famille ${p.verrouillee}`}>🔒</span>{:else}<span class="poignee">⠿</span>{/if}<span class="nom-propriete">{#if p.nature === "champ"}<a href={"#/valeur/" + encodeURIComponent(p.code)} draggable="false">{p.libelle}</a>{:else if p.vers?.length}<a href={"#/modele/" + encodeURIComponent(p.vers[0])} draggable="false" title={"Mène à : " + p.vers.map(nomType).join(", ")}>{p.libelle}</a>{:else}{p.libelle}{/if}</span>{#if p.nature === "champ"}<span class="type-valeur" title="Type de la valeur">{typeValeur(p.valeur)}</span>{:else if p.precision}&nbsp;<span class="discret">({p.precision})</span>{/if}</span>
           <span class="origine">{origine(p)}
             {#if p.enAttente}
               <button class="lien" disabled={envoi} onclick={() => regler(p, p.propre_enregistree)}
@@ -431,7 +457,7 @@
                      disabled={envoi || !!p.verrouillee} title={titreMinimum(p)} aria-label={`Au moins, pour ${p.libelle}`}
                      onfocus={(e) => { saisie = p.lien; e.currentTarget.select(); }} onblur={() => (saisie = null)}
                      onkeydown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") { e.currentTarget.value = p.minimum ?? 0; e.currentTarget.blur(); } }}
-                     onchange={(e) => minimiser(p, e.currentTarget)} />{#if p.minimum_impose > 1}<span class="verrou" title={titreMinimum(p)}>🔒</span>{/if}
+                     onchange={(e) => minimiser(p, e.currentTarget)} />
             {/if}
           </span>
           <span class="au-plus" role="presentation" onpointerenter={() => (dansChamp = p.lien)} onpointerleave={() => (dansChamp = null)}>
@@ -441,7 +467,7 @@
                      disabled={envoi || !!p.verrouillee} title={titreLimite(p)} aria-label={`Au plus, pour ${p.libelle}`}
                      onfocus={(e) => { saisie = p.lien; e.currentTarget.select(); }} onblur={() => (saisie = null)}
                      onkeydown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") { e.currentTarget.value = p.maximum_propre ?? ""; e.currentTarget.blur(); } }}
-                     onchange={(e) => limiter(p, e.currentTarget)} />{#if p.maximum_impose}<span class="verrou" title={titreLimite(p)}>🔒</span>{/if}
+                     onchange={(e) => limiter(p, e.currentTarget)} />
             {/if}
           </span>
           <span class="case-encart">
@@ -481,23 +507,6 @@
     </section>
   {/each}
 
-  <div class="ajout-propriete">
-    {#if ajout === null}
-      <button onclick={() => (ajout = "")}>+ Ajouter une propriété</button>
-    {:else}
-      <!-- svelte-ignore a11y_autofocus -->
-      <input placeholder="Chercher un champ ou un lien…" bind:value={ajout} autofocus
-             onkeydown={(e) => { if (e.key === "Escape") ajout = null; }} />
-      <button class="lien" onclick={() => (ajout = null)}>Fermer</button>
-      <ul class="resultats">
-        {#each candidates as p (p.lien)}
-          <li><button class="lien" onclick={() => ajouter(p)}>{p.libelle}</button>
-            <span class="discret">{p.nature === "lien" ? p.code : p.nature}{p.regle === "interdit" ? " · interdite pour l'instant" : ""}</span></li>
-        {/each}
-        {#if !candidates.length}<li class="discret">Rien à ajouter.</li>{/if}
-      </ul>
-    {/if}
-  </div>
   </div>
   </div>
 
