@@ -280,7 +280,7 @@
     const d = provenance(p, true);
     if (d === "neutre") return "";  // facultative sans « au plus » : rien à hériter
     if (p.regle === "facultatif") return d === "propre" ? "au plus réglé ici" : `au plus hérité de ${nomType(p.maximum_de ?? m.parent)}`;
-    if (p.propre) return "déclarée ici";  // sans « le parent dit… » (Kothor, 17/12)
+    if (p.propre) return "déclarée ici";  // rien de plus (Kothor, 17/12)
     if (p.imposee) return `🔒 imposé par ${nomType(p.heritee_de)}`;
     return `hérité de ${nomType(p.herite_de ?? m.parent)}`;
   }
