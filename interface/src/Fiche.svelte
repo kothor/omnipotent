@@ -365,7 +365,7 @@
     {#if (!datesDansEncart && (f.periode?.debut || f.periode?.fin)) || (!cache.sorte.has("univers") && f.univers?.length)}
       <div class="periode">
         {#if !datesDansEncart && (f.periode.debut || f.periode.fin)}<span class="dates">{#if f.periode.propre && !f.periode.fin}{dateFr(f.periode.debut)}{:else}{f.periode.debut ? dateFr(f.periode.debut) : "?"} – {f.periode.fin ? dateFr(f.periode.fin) : ""}{/if}</span>{/if}
-        {#each cache.sorte.has("univers") ? [] : f.univers as u}<a class="badge univers" href={"#/type/" + f.type} onclick={() => choisirUnivers(u)} title="Afficher cet univers"><Pastille univers={u} pastille={f.pastilles?.[u]} />{u}</a>{/each}
+        {#each cache.sorte.has("univers") ? [] : f.univers as u}<a class="badge univers" href={"#/type/" + f.type} data-naviguer onclick={() => choisirUnivers(u)} title="Afficher cet univers"><Pastille univers={u} pastille={f.pastilles?.[u]} />{u}</a>{/each}
       </div>
     {/if}
     {#if !edition && !f.supprime_le}

@@ -1,0 +1,1 @@
+- Aperçu latéral depuis les fiches (demandé par Kothor) : sur la page d'une fiche, un clic sur une autre fiche, un tag ou un modèle l'ouvre à droite, en lecture, comme sur les pages Modèle et Tag.

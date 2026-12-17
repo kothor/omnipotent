@@ -1,8 +1,8 @@
-// Aperçu latéral (Kothor, 16/12) : dans les pages d'édition (modèle, tag, valeur), un clic sur un lien n'emmène
+// Aperçu latéral (Kothor, 16/12) : dans les pages d'édition (modèle, tag, valeur) et sur une fiche (17/12), un clic sur un lien n'emmène
 // nulle part : il ouvre la cible à droite, en lecture, et la page principale se rétrécit. Un clic dans l'aperçu
 // fait naviguer l'aperçu (pas de « Retour » : Kothor, 16/12) ; quitter la page principale le ferme.
 export const PAGES_APERCU = ["objet", "modele", "tag", "valeur", "type"];  // ce qu'un aperçu sait montrer
-export const PAGES_EDITION = ["modele", "tag", "valeur"];  // pages où les liens ouvrent l'aperçu
+export const PAGES_EDITION = ["modele", "tag", "valeur", "objet"];  // pages où les liens ouvrent l'aperçu
 
 export const apercu = $state({ pile: [] });  // [{page, param}] : la dernière est montrée
 
@@ -25,7 +25,8 @@ export const fermerApercu = () => { if (apercu.pile.length) apercu.pile = []; };
 export function intercepter(e) {
   if (e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey) return;
   const a = e.target.closest?.("a[href]");
-  const cible = a ? lireLien(a.getAttribute("href")) : null;
+  // data-naviguer : un lien qui garde son effet d'avant (ex. le badge d'univers d'une fiche, qui choisit l'univers)
+  const cible = a && !a.hasAttribute("data-naviguer") ? lireLien(a.getAttribute("href")) : null;
   if (!cible) return;
   e.preventDefault();
   ouvrirApercu(cible);

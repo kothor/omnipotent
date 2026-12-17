@@ -13,7 +13,7 @@ def lire(nom):
 
 def test_les_liens_des_pages_d_edition_ouvrent_l_apercu():
     app, js = lire("App.svelte"), lire("apercu.svelte.js")
-    assert 'PAGES_EDITION = ["modele", "tag", "valeur"]' in js
+    assert 'PAGES_EDITION = ["modele", "tag", "valeur", "objet"]' in js
     assert "if (PAGES_EDITION.includes(route.page)) intercepter(e)" in app
     assert "e.preventDefault();\n  ouvrirApercu(cible);" in js
     for page in ("objet", "modele", "tag", "valeur", "type"):
