@@ -60,6 +60,8 @@ class Socle:
                 "citations": [[c["source_id"], c["localisation"]] for c in f["citations"]]}
         if f["statut_canonique"] != "réel":  # seulement s'il change : les photos des fiches réelles restent
             etat["statut"] = f["statut_canonique"]
+        if f["proprietes_fiche"]:  # ses propriétés propres, seulement s'il y en a
+            etat["proprietes"] = [[p["code"], p["nature"]] for p in f["proprietes_fiche"]]
         if f["fichiers"]:  # seulement s'il y en a : les photos des autres fiches ne changent pas
             etat["fichiers"] = [[x["chemin"], x["legende"]] for x in f["fichiers"]]
         encart_ = modeles.encart_propre(self.cx, o)  # fiche d'un type : l'encart de son modèle, s'il en a un
@@ -185,8 +187,10 @@ class Socle:
         type_id = self.cx.execute("SELECT type_id FROM objet WHERE id=?", (o,)).fetchone()[0]
         chaine = ascendance(self.cx, type_id)
         marques = ",".join("?" * len(chaine))
-        r = self.cx.execute(f"SELECT * FROM champ WHERE type_id IN ({marques}) AND (code = ? COLLATE NOCASE "
-                            f"OR libelle = ? COLLATE NOCASE)", (*chaine, code, code)).fetchone()
+        # une propriété du modèle (ou d'un parent), sinon une propriété propre à la fiche
+        r = self.cx.execute(f"SELECT * FROM champ WHERE ((type_id IN ({marques}) AND objet_id IS NULL) OR objet_id = ?) "
+                            f"AND (code = ? COLLATE NOCASE OR libelle = ? COLLATE NOCASE) ORDER BY objet_id IS NOT NULL",
+                            (*chaine, o, code, code)).fetchone()
         if r:
             return r
         if not creer:

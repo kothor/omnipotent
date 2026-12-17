@@ -167,7 +167,7 @@ def _regles_propres(cx: sqlite3.Connection) -> dict[str, dict[tuple[str, str], s
     for regles in res.values():
         for k in [k for k in regles if k[0] == "#champ"]:
             del regles[k]
-    for tid, code in cx.execute("SELECT type_id, code FROM champ"):
+    for tid, code in cx.execute("SELECT type_id, code FROM champ WHERE objet_id IS NULL"):  # pas celles des fiches
         res.setdefault(tid, {})[("#champ", code)] = "obligatoire"
     types, par_famille, de = _types(cx), {}, familles.toutes(cx)
     for tid in types:
@@ -458,7 +458,7 @@ def _usages_proprietes(cx: sqlite3.Connection, types_ids: list[str]) -> dict[tup
     par_axe = ("SELECT o.type_id, a.code, count(DISTINCT o.id) FROM classement c JOIN terme t ON t.id = c.terme_id "
                "JOIN axe a ON a.id = t.axe_id JOIN objet o ON o.id = c.objet_id")
     par_champ = ("SELECT o.type_id, ch.code, count(DISTINCT o.id) FROM valeur v JOIN champ ch ON ch.id = v.champ_id "
-                 "JOIN objet o ON o.id = v.objet_id")
+                 "JOIN objet o ON o.id = v.objet_id AND ch.objet_id IS NULL")
     for nature, sql in (("#axe", par_axe), ("#champ", par_champ)):
         for tid, code, n in cx.execute(f"{sql} WHERE o.type_id IN ({place}) AND o.supprime_le IS NULL "
                                        "GROUP BY o.type_id, 2", types_ids):
@@ -594,7 +594,7 @@ def modele(cx: sqlite3.Connection, type_code: str) -> dict:
                                   limites, trop(k), minimums, peu(k))})
     place, cases = ",".join("?" * len(_ascendance(types, tid))), _booleens(cx)
     for code, libelle, nature in cx.execute(
-            f"SELECT code, min(libelle), min(nature) FROM champ WHERE type_id IN ({place}) GROUP BY code "
+            f"SELECT code, min(libelle), min(nature) FROM champ WHERE type_id IN ({place}) AND objet_id IS NULL GROUP BY code "
             "ORDER BY code", _ascendance(types, tid)):
         k = ("#champ", code)
         proprietes.append({"lien": CHAMP + code, "nature": "champ", "code": code, "sens": None,
@@ -1093,7 +1093,7 @@ def _usages_lies(cx: sqlite3.Connection, type_id: str, cle: str) -> tuple[int, d
         else:
             res[INVERSE + code] = m
     for code, m in cx.execute("SELECT c.code, count(DISTINCT v.objet_id) FROM valeur v JOIN lies l ON l.id = v.objet_id "
-                              "JOIN champ c ON c.id = v.champ_id GROUP BY c.code"):
+                              "JOIN champ c ON c.id = v.champ_id AND c.objet_id IS NULL GROUP BY c.code"):
         res[CHAMP + code] = m
     for code, m in cx.execute("SELECT a.code, count(DISTINCT c.objet_id) FROM classement c JOIN lies l ON l.id = c.objet_id "
                               "JOIN terme t ON t.id = c.terme_id JOIN axe a ON a.id = t.axe_id GROUP BY a.code"):

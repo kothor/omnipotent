@@ -47,7 +47,10 @@ class EcrireFiches:
                  note: str | None = None, ajout_note: str | None = None, champs: dict[str, str] | None = None,
                  retirer_champs: list[str] = (), classer: list[str] = (), declasser: list[str] = (),
                  etat: str | None = None, type_code: str | None = None, sources: list[str] = (),
-                 extrait: str | None = None, creer_champ: bool = False, statut: str | None = None) -> str:
+                 extrait: str | None = None, creer_champ: bool = False, statut: str | None = None,
+                 proprietes: list[dict] = (), retirer_proprietes: list[str] = ()) -> str:
+        """``proprietes`` : propriétés propres à la fiche à déclarer ({nom, type}), avant de poser ``champs`` ;
+        ``retirer_proprietes`` : ses propriétés propres à retirer (avec leur valeur)."""
         if statut is not None and statut not in STATUTS:
             raise ErreurEdition(f"statut inconnu : « {statut} » (au choix : {', '.join(STATUTS)})")
 
@@ -81,6 +84,10 @@ class EcrireFiches:
                     cx.execute("INSERT INTO note (objet_id, markdown) VALUES (?,?)", (o, texte))
             if type_code:
                 cx.execute("UPDATE objet SET type_id=? WHERE id=?", (resoudre_type(cx, type_code), o))
+            for code in retirer_proprietes:
+                self._retirer_propriete_fiche(o, code)
+            for p in proprietes:
+                self._ajouter_propriete_fiche(o, p.get("nom", ""), p.get("type", "texte"))
             for code, valeur in (champs or {}).items():
                 self._poser_valeur(o, code, valeur, creer_champ)
             for code in retirer_champs:

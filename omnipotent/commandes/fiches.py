@@ -34,6 +34,11 @@ def ajouter_commandes(sous) -> None:
     c.add_argument("--retirer-alias", action="append", default=[])
     c.add_argument("--ajout-note", help="ajoute un paragraphe à la fin de la note")
     c.add_argument("--retirer-champ", action="append", default=[])
+    c.add_argument("--propriete", action="append", default=[], metavar="NOM=TYPE",
+                   help="une seule fiche : lui déclarer sa propre propriété (texte, nombre, date, booléen) ; "
+                        "la remplir avec --champ NOM=VALEUR")
+    c.add_argument("--retirer-propriete", action="append", default=[], metavar="NOM",
+                   help="une seule fiche : retirer sa propriété propre, avec sa valeur")
     c.add_argument("--declasser", action="append", default=[], metavar="AXE:TERME")
     c.add_argument("--statut", choices=ed.STATUTS, help="statut canonique (réel, canon, hypothèse, prédiction)")
     c.add_argument("--dater-pages-notion", action="store_true",
@@ -87,7 +92,10 @@ def executer(a, cx) -> tuple[object, str] | None:
         o = e.modifier(a.objet, nom=a.nom, alias=a.alias, retirer_alias=a.retirer_alias, note=note(a),
                        ajout_note=a.ajout_note, champs=champs(a), retirer_champs=a.retirer_champ,
                        classer=a.classer, declasser=a.declasser, etat=a.etat, type_code=a.nouveau_type,
-                       sources=a.sources, extrait=a.extrait, creer_champ=a.creer_champ, statut=a.statut)
+                       sources=a.sources, extrait=a.extrait, creer_champ=a.creer_champ, statut=a.statut,
+                       proprietes=[dict(zip(("nom", "type"), (x.strip() for x in p.rsplit("=", 1)), strict=False))
+                                   for p in a.propriete],
+                       retirer_proprietes=a.retirer_propriete)
         texte = f"Modifié : {o}"
     elif a.commande == "titrer-sources":
         sortie = e.titrer_sources(a.appliquer)
