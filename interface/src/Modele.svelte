@@ -11,7 +11,7 @@
   import { api } from "./api.js";
   import { CHOIX, TYPES_VALEUR, provenance, blocs, aAjouter, deposable, dansEncart, basculerEncart, deplacerEncart, attenteVide,
     appliquerAttente, noterRegle, noterEncart, noterLimite, noterMinimum, nombreEnAttente, resumeAttente,
-    corpsEnregistrement, garderAjoutees, sansInformation, noterOrdre, noterTag, noterNouvelle, noterRetrait, chainesTags, ancienAxe, reordonner, basculerDetail, detailsOrdonnes, entreeEncart, sortieEncart, lireLimite, lireMinimum, limiteGrise } from "./modeles.js";
+    corpsEnregistrement, garderAjoutees, sansInformation, origineLigne, noterOrdre, noterTag, noterNouvelle, noterRetrait, chainesTags, ancienAxe, reordonner, basculerDetail, detailsOrdonnes, entreeEncart, sortieEncart, lireLimite, lireMinimum, limiteGrise } from "./modeles.js";
   import Recherche from "./Recherche.svelte";
   import ChaineTags from "./ChaineTags.svelte";
   import { garder } from "./route.svelte.js";
@@ -260,22 +260,7 @@
 
   // Sur un modèle racine, rien n'est hérité : pas d'origine à montrer. Sur un sous-modèle : réglé ici, ou
   // hérité du parent (en gris), ou imposé par lui (🔒).
-  function origine(p) {
-    if (p.verrouillee) return `famille ${p.verrouillee}`;
-    if (ajoutees.includes(p.lien) && sansInformation(p) && !p.fiches) return "rien à enregistrer sans « Au plus »";
-    if (p.nature === "champ") {  // une propriété : déclarée sur ce modèle, ou héritée de celui qui la déclare
-      if (p.nouvelle) return "ajoutée, à enregistrer";
-      return p.propre ? "déclarée ici" : `héritée de ${nomType(p.herite_de ?? m.parent)}`;
-    }
-    if (p.enAttente) return p.propre === null ? `reprendra la règle de ${nomType(m.parent)}` : "changé, à enregistrer";
-    if (!m.parent) return "";
-    const d = provenance(p, true);
-    if (d === "neutre") return "";  // facultative sans « au plus » : rien à hériter
-    if (p.regle === "facultatif") return d === "propre" ? "au plus réglé ici" : `au plus hérité de ${nomType(p.maximum_de ?? m.parent)}`;
-    if (p.propre) return `réglé ici (le parent dit : ${p.heritee})`;
-    if (p.imposee) return `🔒 imposé par ${nomType(p.heritee_de)}`;
-    return `hérité de ${nomType(p.herite_de ?? m.parent)}`;
-  }
+  const origine = (p) => origineLigne(p, m, nomType, ajoutees);
   const typeValeur = (nature) => TYPES_VALEUR[nature] ?? nature ?? "";
   const nomType = (code) => {
     const i = m.ascendance.indexOf(code);

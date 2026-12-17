@@ -33,6 +33,6 @@ def test_une_facultative_sans_plafond_ne_vient_de_nulle_part():
 def test_la_page_suit_la_provenance():
     page = (SRC / "Modele.svelte").read_text(encoding="utf-8")
     assert '<div class={"ligne-propriete " + provenance(p, !!m.parent)}' in page
-    assert 'if (d === "neutre") return "";' in page
+    assert 'if (d === "neutre") return "";' in (SRC / "modeles.js").read_text(encoding="utf-8")  # origineLigne
     css = (SRC / "style.css").read_text(encoding="utf-8")
     assert ".ligne-propriete.neutre .nom-propriete {" in css
