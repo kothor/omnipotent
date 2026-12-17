@@ -172,7 +172,7 @@
       window.dispatchEvent(new Event("omnipotent:change"));
     } catch (e) { avisModeles = { ok: "", erreur: e.message }; }
   }
-  $effect(() => { route.page; route.param; untrack(fermerApercu); });  // quitter la page principale ferme l'aperçu
+  $effect(() => { route.page; route.param; untrack(() => fermerApercu(true)); });  // quitter la page principale ferme l'aperçu
   $effect(() => { route.page; route.param; if (!modeModeles) avisModeles = { ok: "", erreur: "" }; });
 
   // arbre des types : racines, puis sous-types ; total = objets du type et de ses sous-types. Les éléments
@@ -537,7 +537,7 @@
     {#if synchro.message}<p class="ok">{synchro.message}</p>{/if}
     {#if synchro.erreur}<p class="erreur">{synchro.erreur}</p>{/if}
 
-    <!-- pages d'édition (modèle, tag, valeur) : un lien ouvre l'aperçu à droite au lieu d'emmener ailleurs -->
+    <!-- pages d'édition (modèle, tag, valeur) et fiches : un lien ouvre l'aperçu à droite au lieu d'emmener ailleurs -->
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
     <main onclick={(e) => { if (PAGES_EDITION.includes(route.page)) intercepter(e); }}>
       {#if attente}

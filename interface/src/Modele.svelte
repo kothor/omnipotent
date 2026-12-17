@@ -15,9 +15,10 @@
   import Recherche from "./Recherche.svelte";
   import ChaineTags from "./ChaineTags.svelte";
   import { garder } from "./route.svelte.js";
+  import { garderApercu } from "./apercu.svelte.js";
   import { signalerEdition } from "./editions.js";
 
-  let { type, apercu = false } = $props();  // apercu : montré en lecture dans le panneau de droite
+  let { type, apercu = false } = $props();  // apercu : montré dans le panneau de droite
   let m = $state(null);           // le modèle tel qu'enregistré
   let attente = $state(attenteVide()); // changements pas encore enregistrés
   let message = $state("");
@@ -62,8 +63,8 @@
   // ses tags (seulement obligatoires) : posés ici (retirables), hérités d'un parent ou entraînés par un autre tag
   let nomsTags = $state({});  // id → nom, pour les tags ajoutés pas encore enregistrés
   let tousTags = $state([]);
-  // la liste des tags ne sert qu'à « + Ajouter un tag » : inutile dans l'aperçu (lecture), qui s'ouvre plus vite
-  if (!apercu) api.tags().then((tg) => (tousTags = tg.filter((x) => !x.axe))).catch(() => {});
+  // la liste des tags sert à « + Ajouter un tag »
+  api.tags().then((tg) => (tousTags = tg.filter((x) => !x.axe))).catch(() => {});
   // par chaînes : un tag, puis ceux qu'il entraîne de proche en proche, collés (Kothor, 16/12)
   // qui entraîne quoi : les chaînes se recalculent avant d'enregistrer (ce qu'un changement entraînera, en pâle)
   let graphe = $state(null);
@@ -195,8 +196,10 @@
     if (!nAttente) return;
     const avantFermeture = (e) => { e.preventDefault(); e.returnValue = DEPART; };
     window.addEventListener("beforeunload", avantFermeture);
-    const lacher = garder(() => confirm(DEPART));
-    return () => { window.removeEventListener("beforeunload", avantFermeture); lacher(); };
+    const demander = () => confirm(DEPART);
+    // dans l'aperçu : aussi avant d'y ouvrir autre chose ou de le fermer
+    const lacher = garder(demander), lacherApercu = apercu ? garderApercu(demander) : () => {};
+    return () => { window.removeEventListener("beforeunload", avantFermeture); lacher(); lacherApercu(); };
   });
 
   // Déplier une ligne de lien : ce qu'elle montre de chaque fiche liée. Les propriétés proposées viennent du

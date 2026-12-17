@@ -1,8 +1,9 @@
-// Aperçu latéral (Kothor, 16/12) : dans les pages d'édition (modèle, tag, valeur), un clic sur un lien n'emmène
-// nulle part : il ouvre la cible à droite, en lecture, et la page principale se rétrécit. Un clic dans l'aperçu
+// Aperçu latéral (Kothor, 16/12) : dans les pages d'édition (modèle, tag, valeur) et sur une fiche (17/12), un clic sur un lien n'emmène
+// nulle part : il ouvre la cible à droite (modifiable comme la page : Kothor, 17/12), et la page principale se
+// rétrécit. Un clic dans l'aperçu
 // fait naviguer l'aperçu (pas de « Retour » : Kothor, 16/12) ; quitter la page principale le ferme.
 export const PAGES_APERCU = ["objet", "modele", "tag", "valeur", "type"];  // ce qu'un aperçu sait montrer
-export const PAGES_EDITION = ["modele", "tag", "valeur"];  // pages où les liens ouvrent l'aperçu
+export const PAGES_EDITION = ["modele", "tag", "valeur", "objet"];  // pages où les liens ouvrent l'aperçu
 
 export const apercu = $state({ pile: [] });  // [{page, param}] : la dernière est montrée
 
@@ -14,18 +15,33 @@ export function lireLien(href) {
   return PAGES_APERCU.includes(page) && param ? { page, param } : null;
 }
 
+// Une page de l'aperçu peut retenir le départ (changements pas enregistrés) : ``garderApercu(f)`` ; f() dit si
+// l'on peut changer ou fermer l'aperçu (elle demande à la personne).
+const gardes = new Set();
+export function garderApercu(f) {
+  gardes.add(f);
+  return () => gardes.delete(f);
+}
+const peutPartir = () => [...gardes].every((f) => f());
+
 export function ouvrirApercu(cible) {
   const haut = apercu.pile.at(-1);
   if (haut && haut.page === cible.page && haut.param === cible.param) return;
+  if (!peutPartir()) return;
   apercu.pile = [cible];
 }
-export const fermerApercu = () => { if (apercu.pile.length) apercu.pile = []; };
+// sansDemander : la page principale a déjà demandé (changement de page : la garde de l'adresse vaut pour les deux)
+export function fermerApercu(sansDemander = false) {
+  if (!apercu.pile.length || (!sansDemander && !peutPartir())) return;
+  apercu.pile = [];
+}
 
 // À poser sur un conteneur (clic) : un lien interne vers une page que l'aperçu sait montrer l'y ouvre.
 export function intercepter(e) {
   if (e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey) return;
   const a = e.target.closest?.("a[href]");
-  const cible = a ? lireLien(a.getAttribute("href")) : null;
+  // data-naviguer : un lien qui garde son effet d'avant (ex. le badge d'univers d'une fiche, qui choisit l'univers)
+  const cible = a && !a.hasAttribute("data-naviguer") ? lireLien(a.getAttribute("href")) : null;
   if (!cible) return;
   e.preventDefault();
   ouvrirApercu(cible);

@@ -84,6 +84,8 @@
 
   // prévient le reste de l'interface (comptes, corbeille, état de synchronisation)
   const signaler = () => window.dispatchEvent(new Event("omnipotent:change"));
+  // la page ou l'aperçu à droite : une fiche peut être en modification des deux côtés à la fois (Kothor, 17/12)
+  const cadre = () => document.querySelector(apercu ? ".apercu-corps" : "main");
   async function supprimer() {
     try { await api.supprimer(id); confirmerSuppression = false; message = "Fiche mise à la corbeille."; await charger(); signaler(); }
     catch (e) { erreur = e.message; }
@@ -151,13 +153,13 @@
   }
   function preparer(o) {
     if (o.nature === "champ") {
-      setTimeout(() => { const x = document.getElementById("champ-" + o.code); x?.scrollIntoView({ block: "center" }); x?.focus(); });
+      setTimeout(() => { const x = cadre()?.querySelector("#" + CSS.escape("champ-" + o.code)); x?.scrollIntoView({ block: "center" }); x?.focus(); });
       return;
     }
     const code = o.nature === "axe" ? "axe:" + o.code : o.propriete;
     filtreLien = o.nature === "axe" ? (axes.some((a) => a.code === o.code) ? code : "")
       : (saisissables.some((t) => t.code === code) ? code : "");
-    setTimeout(() => { const x = document.querySelector(".outils input"); x?.scrollIntoView({ block: "center" }); x?.focus(); });
+    setTimeout(() => { const x = cadre()?.querySelector(".outils input"); x?.scrollIntoView({ block: "center" }); x?.focus(); });
   }
   // un lien ou un classement obligatoire déjà mis dans « À ajouter »
   const enCours = (o) => edition && (o.nature === "axe" ? form.aClasser?.some((c) => c.ref.startsWith(o.code + ":"))
@@ -203,7 +205,7 @@
     const sansType = form.aLier.find((x) => !x.relation);
     if (sansType) {
       avisLien = `Choisir le type du lien vers « ${sansType.cible.nom} » (liste « À ajouter »).`;
-      setTimeout(() => document.querySelector(".avis-lien")?.scrollIntoView({ block: "center", behavior: "smooth" }));
+      setTimeout(() => cadre()?.querySelector(".avis-lien")?.scrollIntoView({ block: "center", behavior: "smooth" }));
       return;
     }
     d.lier = form.aLier.map((x) => ({ relation: x.relation, cible: x.cible.id, sources: d.sources, extrait: d.extrait }));
@@ -365,7 +367,7 @@
     {#if (!datesDansEncart && (f.periode?.debut || f.periode?.fin)) || (!cache.sorte.has("univers") && f.univers?.length)}
       <div class="periode">
         {#if !datesDansEncart && (f.periode.debut || f.periode.fin)}<span class="dates">{#if f.periode.propre && !f.periode.fin}{dateFr(f.periode.debut)}{:else}{f.periode.debut ? dateFr(f.periode.debut) : "?"} – {f.periode.fin ? dateFr(f.periode.fin) : ""}{/if}</span>{/if}
-        {#each cache.sorte.has("univers") ? [] : f.univers as u}<a class="badge univers" href={"#/type/" + f.type} onclick={() => choisirUnivers(u)} title="Afficher cet univers"><Pastille univers={u} pastille={f.pastilles?.[u]} />{u}</a>{/each}
+        {#each cache.sorte.has("univers") ? [] : f.univers as u}<a class="badge univers" href={"#/type/" + f.type} data-naviguer onclick={() => choisirUnivers(u)} title="Afficher cet univers"><Pastille univers={u} pastille={f.pastilles?.[u]} />{u}</a>{/each}
       </div>
     {/if}
     {#if !edition && !f.supprime_le}
