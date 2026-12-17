@@ -1,6 +1,7 @@
 # Journal des changements
 
 ## v0.0.2 (en cours)
+- « Valeurs » devient « Propriétés » (demandé par Kothor) : la liste déroulante, la page d'une propriété et le type affiché sur la page d'un modèle disent « propriété » ; rien d'autre ne change.
 - Élargir la barre de gauche et l'aperçu (demandé par Kothor) : comme pour la frise, on glisse leur bord à la souris pour les élargir ou les rétrécir ; la largeur est gardée, un double-clic remet celle d'origine.
 - Flèche de « Page aléatoire » (demandé par Kothor) : la petite flèche qui choisit les modèles du tirage n'est plus orange ; elle a le même dessin que le bouton « Page aléatoire ».
 - Facultatives non enregistrées (demandé par Kothor) : une règle « facultatif » n'apprend rien ; la poser sur un modèle retire simplement sa règle, et fondre des modèles ne la recopie plus.
