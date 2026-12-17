@@ -1,6 +1,7 @@
 # Journal des changements
 
 ## v0.0.2 (en cours)
+- Facultatives sans héritage (demandé par Kothor) : sur la page d'un modèle, une propriété facultative sans « au plus » n'affiche plus « hérité de… » et sa pastille est neutre : elle ne dit rien, donc rien à hériter ; avec un « au plus », la ligne dit d'où vient cette limite.
 - Page d'un modèle plus claire (demandé par Kothor) : plus de cadenas entre « Au plus » et « Encart » ; le nom de chaque propriété est en pastille aux couleurs des tags (héritée orange, réglée ici verte, modèle racine rouge) ; « + Ajouter une propriété » est sous le titre de chaque bloc et la met dans ce bloc ; la barre « Enregistrer » ne passe plus devant la frise.
 - Barre des tags à plat (demandé par Kothor) : en mode Tags, la barre de gauche liste tous les tags sans les ranger sous leur axe, les plus utilisés d'abord puis par ordre alphabétique ; le nombre de fiches compte aussi celles des modèles ; la page d'un tag n'affiche plus de chemin.
 - Retirer un tag qui ne sert plus (demandé par Kothor) : `terme AXE TERME --supprimer` enlève un tag vide (aucune fiche, aucun sous-tag, aucun modèle) ; il refuse et dit pourquoi sinon.

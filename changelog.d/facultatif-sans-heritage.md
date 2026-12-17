@@ -1,1 +1,0 @@
-- Facultatives sans héritage (demandé par Kothor) : sur la page d'un modèle, une propriété facultative sans « au plus » n'affiche plus « hérité de… » et sa pastille est neutre : elle ne dit rien, donc rien à hériter ; avec un « au plus », la ligne dit d'où vient cette limite.
