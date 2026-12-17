@@ -83,7 +83,7 @@ def test_la_fiche_montre_les_obligatoires_vides():
     page = (SRC / "Fiche.svelte").read_text(encoding="utf-8")
     assert "f.obligatoires" in page and "à remplir" in page
     assert "champsManquants" in page and "liensManquants" in page  # lecture : champs et liens/classements
-    assert 'id={"champ-" + c.code}' in page and "remplir(o)" in page  # la case ouvre le mode Modifier dessus
+    assert 'id={"champ-" + code}' in page and "remplir(o)" in page  # la case ouvre le mode Modifier dessus
     css = (SRC / "style.css").read_text(encoding="utf-8")
     suite = css.split("button.lien.remplir", 1)[1]
     assert "#fff" not in suite.lower()  # thème sombre/beige : pas de blanc

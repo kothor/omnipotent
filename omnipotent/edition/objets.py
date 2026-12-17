@@ -159,7 +159,7 @@ def lister_valeurs(cx: sqlite3.Connection) -> list[dict]:
     """Les valeurs (champs), une par code, même déclarées sur plusieurs modèles : {code, libelle, nature, type,
     modeles}. Le libellé : le plus courant (« Début » sur deux modèles, « Date » sur un)."""
     par_code: dict[str, dict] = {}
-    for code, libelle, nature in cx.execute("SELECT code, libelle, nature FROM champ ORDER BY type_id"):
+    for code, libelle, nature in cx.execute("SELECT code, libelle, nature FROM champ WHERE objet_id IS NULL ORDER BY type_id"):
         v = par_code.setdefault(code, {"code": code, "libelles": {}, "nature": nature, "modeles": 0})
         v["libelles"][libelle] = v["libelles"].get(libelle, 0) + 1
         v["modeles"] += 1
@@ -176,7 +176,7 @@ def valeur(cx: sqlite3.Connection, code: str) -> dict:
     """La page d'une valeur : son nom, son type, combien de fiches l'ont, et chaque modèle qui la déclare avec sa
     règle (obligatoire, facultative, interdite), son « au plus » et ses fiches qui l'ont."""
     lignes = cx.execute("SELECT c.id, c.type_id, c.libelle, c.nature, t.code FROM champ c "
-                        "JOIN type t ON t.objet_id = c.type_id WHERE c.code = ? ORDER BY t.code", (code,)).fetchall()
+                        "JOIN type t ON t.objet_id = c.type_id WHERE c.code = ? AND c.objet_id IS NULL ORDER BY t.code", (code,)).fetchall()
     if not lignes:
         raise ValueError(f"propriété inconnue : « {code} »")
     fiches = cx.execute("SELECT count(DISTINCT v.objet_id) FROM valeur v JOIN champ c ON c.id = v.champ_id "

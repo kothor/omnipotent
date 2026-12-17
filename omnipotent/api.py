@@ -139,6 +139,8 @@ class Modification(BaseModel):
     ajout_note: str | None = None
     champs: dict[str, str] = {}
     retirer_champs: list[str] = []
+    proprietes: list[dict[str, str]] = []  # propriétés propres à la fiche à déclarer : {nom, type}
+    retirer_proprietes: list[str] = []
     classer: list[str] = []
     declasser: list[str] = []
     etat: str | None = None
@@ -688,7 +690,7 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
             ref, nom=d.nom, alias=d.alias, retirer_alias=d.retirer_alias, note=d.note, ajout_note=d.ajout_note,
             champs=d.champs, retirer_champs=d.retirer_champs, classer=d.classer, declasser=d.declasser,
             etat=d.etat, type_code=d.type, sources=d.sources, extrait=d.extrait, creer_champ=d.creer_champ,
-            statut=d.statut))
+            statut=d.statut, proprietes=d.proprietes, retirer_proprietes=d.retirer_proprietes))
         return {"id": o}
 
     @app.post("/api/objets/{ref}/enregistrer")

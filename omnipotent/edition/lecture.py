@@ -437,6 +437,9 @@ def fiche(cx: sqlite3.Connection, o: str, limite_relations: int | None = 50, ent
             "SELECT texte, sorte FROM nom WHERE objet_id=? ORDER BY sorte != 'principal', id", (o,))],
         "etat_redaction": obj["etat_redaction"], "statut_canonique": obj["statut_canonique"],
         "champs": champs, "classements": classements, "classements_detail": classements_detail,
+        # propriétés déclarées par la fiche elle-même (aucune autre fiche ne les a)
+        "proprietes_fiche": [{"code": r[0], "nature": r[1]} for r in cx.execute(
+            "SELECT code, nature FROM champ WHERE objet_id = ? ORDER BY code COLLATE NOCASE", (o,))],
         "univers": univers, "pastilles": {u: p for u, p in pastilles_univers(cx).items() if u in univers},
         "periode": periode,
         "cite_par": cite_par, "cite_par_total": cite_total,

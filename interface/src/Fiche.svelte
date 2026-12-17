@@ -13,6 +13,7 @@
   import { GREGORIEN, creerCalendrier, convertirSaisie, calendrierActif } from "./calendriers.js";
   import { choisirUnivers } from "./univers.svelte.js";
   import { noterOuverture } from "./recentes.js";
+  import { TYPES_VALEUR } from "./modeles.js";
   const LIGNES_DEFILE = 10; // une liste qui défile dans l'encart montre au moins 10 lignes à la fois
 
   let { id, apercu = false } = $props();  // apercu : montrée dans le panneau de droite (ne touche pas la barre)
@@ -71,6 +72,14 @@
   // formulaire d'édition
   let form = $state({});
   let champsType = $state([]);
+  // propriétés propres à la fiche (Kothor, 17/12) : celles enregistrées (moins celles à retirer), puis celles à
+  // déclarer à « Enregistrer »
+  // celles enregistrées (moins celles à retirer) ; les nouvelles sont des lignes à part (form.aDeclarer), où l'on
+  // tape tout de suite nom, type et valeur (Kothor, 17/12 : pas de bouton pour valider le type)
+  let proprietesFiche = $derived(edition && f && form.aRetirerProprietes
+    ? (f.proprietes_fiche ?? []).filter((p) => !form.aRetirerProprietes.includes(p.code)) : []);
+  let avisPropriete = $state("");
+  let nNouvelles = 0;
   let axes = $state([]);
   let typesRelation = $state([]);
   // type de lien choisi dans la liste : un simple filtre (facultatif) des fiches proposées
@@ -128,7 +137,10 @@
       axe: "", terme: "", source: "", extrait: "", calendriers: {}, initiaux: {},
       // classements et liens changés : rien n'est écrit avant « Enregistrer » (« Annuler » les oublie)
       aClasser: [], aDeclasser: [], aRetirerAlias: [], aLier: [], aDelier: [], aJoindre: [], aDetacher: [],
+      // propriétés propres à la fiche : à déclarer ({cle, nom, type, valeur, calendrier}), à retirer (codes)
+      aDeclarer: [], aRetirerProprietes: [],
     };
+    avisPropriete = "";
     edition = true;
     avisLien = "";
     filtreLien = ""; // le filtre d'une autre fiche (autre type) ne doit pas rester choisi
@@ -136,7 +148,7 @@
     champsType = c;
     // dates : saisies dans un calendrier choisi dans une liste (par défaut, le calendrier actif), au format
     // AAAA-MM-JJ de ce calendrier ; envoyées au serveur sous la forme « Julien:1917-10-25 »
-    for (const ch of c.filter((x) => x.nature === "date")) {
+    for (const ch of [...c, ...(f.proprietes_fiche ?? [])].filter((x) => x.nature === "date")) {
       const nom = calendrierActif();
       form.calendriers[ch.code] = nom;
       form.champs[ch.code] = convertirSaisie(form.champs[ch.code], GREGORIEN, calendrierNomme(nom));
@@ -192,12 +204,20 @@
     if (form.note !== f.note) d.note = form.note;
     const avant = Object.fromEntries(f.champs.map((c) => [c.champ, c.valeur]));
     d.champs = {}; d.retirer_champs = [];
+    const nouvelles = lireNouvelles();
+    if (nouvelles === null) return;  // nom manquant ou déjà pris : avisPropriete le dit
+    d.proprietes = nouvelles.map((x) => ({ nom: x.nom, type: x.type }));
+    d.retirer_proprietes = form.aRetirerProprietes;
     for (const [k, v] of Object.entries(form.champs)) {
       if ((v ?? "") === (form.initiaux[k] ?? avant[k] ?? "")) continue;
       const cal = form.calendriers[k];
       const texte = (v ?? "").trim();
       if (texte) d.champs[k] = cal && !/^gr[ée]gorien$/i.test(cal) ? `${cal}:${texte}` : texte;
       else if (avant[k] !== undefined) d.retirer_champs.push(k);
+    }
+    for (const x of nouvelles) {
+      const texte = (x.valeur ?? "").trim();
+      if (texte) d.champs[x.nom] = x.type === "date" && !/^gr[ée]gorien$/i.test(x.calendrier) ? `${x.calendrier}:${texte}` : texte;
     }
     d.classer = form.aClasser.map((c) => c.ref);
     d.declasser = form.aDeclasser;
@@ -275,6 +295,38 @@
     if (!form.aLier.some((x) => x.cible.id === cible.id && x.relation === lien.relation)) form.aLier.push(lien);
   }
   const libelleLien = (code) => typesRelation.find((x) => x.code === code)?.libelle ?? code;
+  // « + Ajouter une propriété à cette fiche » : une ligne où taper nom, type et valeur, déclarée à « Enregistrer »
+  function ajouterPropriete() {
+    form.aDeclarer.push({ cle: ++nNouvelles, nom: "", type: "texte", valeur: "", calendrier: calendrierActif() });
+    setTimeout(() => [...(cadre()?.querySelectorAll(".propriete-a-declarer") ?? [])].at(-1)?.querySelector("input")?.focus());
+  }
+  // Les nouvelles lignes, vérifiées avant l'envoi : sans nom ni valeur, ignorée ; nom vide ou déjà pris : refus
+  // (null, avec le message).
+  function lireNouvelles() {
+    const res = [];
+    const pareil = (a, b) => a.toLocaleLowerCase("fr") === b.toLocaleLowerCase("fr");
+    for (const x of form.aDeclarer) {
+      const nom = x.nom.trim();
+      if (!nom && !(x.valeur ?? "").trim()) continue;
+      let avis = "";
+      if (!nom) avis = "Donner un nom à la nouvelle propriété.";
+      else if (champsType.some((c) => pareil(c.code, nom) || pareil(c.libelle ?? "", nom))) avis = `Le modèle a déjà la propriété « ${nom} » : la remplir dans « Propriétés du modèle ».`;
+      else if (proprietesFiche.some((p) => pareil(p.code, nom)) || res.some((r) => pareil(r.nom, nom))) avis = `La fiche a déjà la propriété « ${nom} ».`;
+      if (avis) {
+        avisPropriete = avis;
+        setTimeout(() => cadre()?.querySelector(".avis-propriete")?.scrollIntoView({ block: "center", behavior: "smooth" }));
+        return null;
+      }
+      res.push({ ...x, nom });
+    }
+    avisPropriete = "";
+    return res;
+  }
+  function retirerPropriete(code) {
+    form.aRetirerProprietes.push(code);
+    delete form.champs[code];
+  }
+
   const retirerLienAjoute = (x) => form.aLier.splice(form.aLier.indexOf(x), 1);
   // ce qui attend « Enregistrer », en clair (barre du bas)
   let enAttente = $derived.by(() => {
@@ -283,6 +335,8 @@
     const n = (k, un, plusieurs) => k && r.push(`${k} ${k > 1 ? plusieurs : un}`);
     const avant = Object.fromEntries(f.champs.map((c) => [c.champ, c.valeur]));
     const champs = Object.entries(form.champs).filter(([k, v]) => (v ?? "") !== (form.initiaux[k] ?? avant[k] ?? "")).length;
+    n(form.aDeclarer.filter((x) => x.nom.trim() || (x.valeur ?? "").trim()).length, "propriété ajoutée", "propriétés ajoutées");
+    n(form.aRetirerProprietes.length, "propriété retirée", "propriétés retirées");
     if (form.nom !== (f.noms[0]?.texte ?? "")) r.push("nom");
     if (form.etat !== f.etat_redaction) r.push("état");
     if (form.statut !== f.statut_canonique) r.push("statut");
@@ -319,6 +373,32 @@
   {#if enCours(o)}<span class="discret">à ajouter (voir « À ajouter »)</span>
   {:else}<button type="button" class="lien remplir" title={"Obligatoire dans le modèle « " + o.modele_libelle + " » : cliquer pour remplir"}
     onclick={() => remplir(o)}>à remplir</button><span class="discret">{" · obligatoire"}{#if o.minimum > 1}{", au moins " + o.minimum}{/if}</span>{/if}
+{/snippet}
+
+<!-- une ligne de saisie d'une propriété : nom, saisie selon le type, type ; × pour une propriété de la fiche -->
+{#snippet saisiePropriete(code, nature, obligatoire, propre, libelle = code)}
+  <div class="ligne-saisie">
+    <label for={"champ-" + code}>{libelle || code}</label>
+    {#if nature === "date"}
+      <span class="saisie-date">
+        <select value={form.calendriers[code]} onchange={(e) => changerCalendrier(code, e.target.value)}
+                title={`Calendrier dans lequel la date est écrite (${calendrierNomme(form.calendriers[code]).format})`}>
+          {#each calendriersSaisie as cal (cal.nom)}<option>{cal.nom}</option>{/each}
+        </select>
+        <input id={"champ-" + code} class:a-remplir={obligatoire && !(form.champs[code] ?? "").trim()} bind:value={form.champs[code]} />
+      </span>
+    {:else if nature === "booléen"}
+      <!-- case à cocher : « oui » si cochée, rien sinon -->
+      <span><input id={"champ-" + code} type="checkbox" checked={(form.champs[code] ?? "") === "oui"}
+        onchange={(e) => (form.champs[code] = e.target.checked ? "oui" : "")} /></span>
+    {:else}
+      <input id={"champ-" + code} class:a-remplir={obligatoire && !(form.champs[code] ?? "").trim()} bind:value={form.champs[code]}
+             inputmode={nature === "nombre" ? "decimal" : undefined} />
+    {/if}
+    <span class="discret">{TYPES_VALEUR[nature] ?? nature}</span>
+    {#if propre}<button type="button" class="x" title="Retirer cette propriété de la fiche (à l'enregistrement)"
+      onclick={() => retirerPropriete(code)}>×</button>{:else}<span></span>{/if}
+  </div>
 {/snippet}
 
 {#snippet croix(retire, basculer)}
@@ -463,29 +543,42 @@
           <option>réel</option><option>canon</option><option>hypothèse</option><option>prédiction</option>
         </select>
       </label>
+      <!-- les propriétés en deux parties (Kothor, 17/12) : celles que le modèle déclare (chaque fiche doit les
+           remplir), puis celles que la fiche déclare elle-même ; chacune avec une saisie selon son type -->
       {#if champsType.length}
-        <fieldset><legend>Champs</legend>
-          {#each champsSaisis as c}
-            {#if c.nature === "date"}
-              <label>{c.code}{#if obligatoiresChamps.has(c.code)}{" "}<span class="obligatoire" title="Obligatoire dans le modèle">obligatoire</span>{/if} <span class="discret">({calendrierNomme(form.calendriers[c.code]).format})</span>
-                <span class="saisie-date">
-                  <select value={form.calendriers[c.code]} onchange={(e) => changerCalendrier(c.code, e.target.value)}
-                          title="Calendrier dans lequel la date est écrite">
-                    {#each calendriersSaisie as cal (cal.nom)}<option>{cal.nom}</option>{/each}
-                  </select>
-                  <input id={"champ-" + c.code} bind:value={form.champs[c.code]} />
-                </span>
-              </label>
-            {:else if c.nature === "booléen"}
-              <!-- case à cocher (« en cours ») : « oui » si cochée, rien sinon -->
-              <label class="case-champ"><input id={"champ-" + c.code} type="checkbox" checked={(form.champs[c.code] ?? "") === "oui"}
-                onchange={(e) => (form.champs[c.code] = e.target.checked ? "oui" : "")} /> {c.code}</label>
-            {:else}
-              <label>{c.code}{#if obligatoiresChamps.has(c.code)}{" "}<span class="obligatoire" title="Obligatoire dans le modèle">obligatoire</span>{/if} <input id={"champ-" + c.code} class:a-remplir={obligatoiresChamps.has(c.code) && !(form.champs[c.code] ?? "").trim()} bind:value={form.champs[c.code]} /></label>
-            {/if}
-          {/each}
+        <fieldset class="proprietes-saisie"><legend>Propriétés du modèle</legend>
+          <p class="discret">Déclarées par le modèle ({f.type} et ses parents) : chaque fiche doit les remplir.</p>
+          {#each champsSaisis as c (c.code)}{@render saisiePropriete(c.code, c.nature, obligatoiresChamps.has(c.code), false, c.libelle)}{/each}
         </fieldset>
       {/if}
+      <fieldset class="proprietes-saisie"><legend>Propriétés de la fiche</legend>
+        <p class="discret">Propres à cette fiche : aucune autre fiche ne les a.</p>
+        {#each proprietesFiche as p (p.code)}{@render saisiePropriete(p.code, p.nature, false, true)}{/each}
+        <!-- une nouvelle propriété : nom, valeur (selon le type choisi, tout de suite), type, × -->
+        {#each form.aDeclarer as x (x.cle)}
+          <div class="ligne-saisie propriete-a-declarer">
+            <input placeholder="Nom de la propriété" aria-label="Nom de la nouvelle propriété" bind:value={x.nom} />
+            {#if x.type === "date"}
+              <span class="saisie-date">
+                <select bind:value={x.calendrier} title="Calendrier dans lequel la date est écrite">
+                  {#each calendriersSaisie as cal (cal.nom)}<option>{cal.nom}</option>{/each}
+                </select>
+                <input aria-label="Valeur" bind:value={x.valeur} />
+              </span>
+            {:else if x.type === "booléen"}
+              <span><input type="checkbox" aria-label="Valeur" checked={x.valeur === "oui"} onchange={(e) => (x.valeur = e.target.checked ? "oui" : "")} /></span>
+            {:else}
+              <input aria-label="Valeur" bind:value={x.valeur} inputmode={x.type === "nombre" ? "decimal" : undefined} />
+            {/if}
+            <select aria-label="Type" bind:value={x.type} onchange={() => (x.valeur = "")}>
+              {#each Object.entries(TYPES_VALEUR) as [v, t] (v)}<option value={v}>{t}</option>{/each}
+            </select>
+            <button type="button" class="x" title="Ne pas ajouter cette propriété" onclick={() => form.aDeclarer.splice(form.aDeclarer.indexOf(x), 1)}>×</button>
+          </div>
+        {/each}
+        {#if avisPropriete}<p class="erreur avis-propriete">{avisPropriete}</p>{/if}
+        <div><button type="button" onclick={ajouterPropriete}>+ Ajouter une propriété à cette fiche</button></div>
+      </fieldset>
       <label>Note (Markdown) <textarea rows={Math.min(40, Math.max(12, (form.note ?? "").split("\n").length + 3))} bind:value={form.note}></textarea></label>
       <fieldset><legend>Source de ces changements (facultatif)</legend>
         <label>URL ou fiche source <input bind:value={form.source} placeholder="https://…" /></label>

@@ -19,7 +19,8 @@ class EcrireProprietes:
         return self._transaction(faire)
 
     def _retirer_propriete(self, tid: str, code: str) -> None:
-        r = self.cx.execute("SELECT id FROM champ WHERE type_id = ? AND code = ? COLLATE NOCASE", (tid, code)).fetchone()
+        r = self.cx.execute("SELECT id FROM champ WHERE type_id = ? AND code = ? COLLATE NOCASE AND objet_id IS NULL",
+                            (tid, code)).fetchone()
         if not r:
             raise ErreurEdition(f"ce modèle ne déclare pas lui-même la propriété « {code} »")
         n = self.cx.execute("SELECT count(DISTINCT objet_id) FROM valeur WHERE champ_id = ?", (r[0],)).fetchone()[0]

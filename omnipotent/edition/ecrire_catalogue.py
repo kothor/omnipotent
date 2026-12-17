@@ -8,6 +8,7 @@ from omnipotent.edition.commun import (
     ErreurEdition,
     _sous_types,
     ascendance,
+    nom_principal,
     resoudre_type,
 )
 from omnipotent.edition.univers import (
@@ -111,9 +112,15 @@ class EcrireCatalogue:
                 raise ErreurEdition(f"« {code_} » : la famille {familles.LIBELLES[f]} n'a pas cette date (choisir un "
                                     "autre nom)")
             famille = set(ascendance(self.cx, tid)) | set(_sous_types(self.cx, tid))
-            if self.cx.execute(f"SELECT 1 FROM champ WHERE code = ? COLLATE NOCASE AND type_id IN "
+            if self.cx.execute(f"SELECT 1 FROM champ WHERE code = ? COLLATE NOCASE AND objet_id IS NULL AND type_id IN "
                                f"({','.join('?' * len(famille))})", (code_, *famille)).fetchone():
                 raise ErreurEdition(f"le champ « {code_} » existe déjà pour ce modèle (ou un modèle parent ou enfant)")
+            sous = _sous_types(self.cx, tid)
+            r = self.cx.execute(f"SELECT objet_id FROM champ WHERE code = ? COLLATE NOCASE AND objet_id IS NOT NULL "
+                                f"AND type_id IN ({','.join('?' * len(sous))}) LIMIT 1", (code_, *sous)).fetchone()
+            if r:
+                raise ErreurEdition(f"la fiche « {nom_principal(self.cx, r[0])} » a déjà sa propre propriété "
+                                    f"« {code_} » : la retirer de la fiche d'abord")
             type_code_ = self.cx.execute("SELECT code FROM type WHERE objet_id=?", (tid,)).fetchone()[0]
             cid = f"champ:{type_code_}:{code_}"
             self.cx.execute("INSERT INTO champ (id, type_id, code, libelle, nature) VALUES (?,?,?,?,?)",
@@ -130,7 +137,7 @@ class EcrireCatalogue:
                 raise ErreurEdition("le nouveau nom du champ est vide")
             tid = resoudre_type(self.cx, type_code)
             for t in ascendance(self.cx, tid):
-                r = self.cx.execute("SELECT id, libelle FROM champ WHERE type_id = ? AND code = ? COLLATE NOCASE",
+                r = self.cx.execute("SELECT id, libelle FROM champ WHERE type_id = ? AND code = ? COLLATE NOCASE AND objet_id IS NULL",
                                     (t, code.strip())).fetchone()
                 if r:
                     if r[1] == libelle_:

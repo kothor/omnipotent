@@ -443,9 +443,9 @@ class EcrireModeles:
         marques = ",".join("?" * len(nouvelle))
         for cid, code, nature in self.cx.execute(
                 f"SELECT id, code, nature FROM champ WHERE type_id IN ({','.join('?' * len(perdus))}) "
-                "ORDER BY id", perdus).fetchall():
+                "AND objet_id IS NULL ORDER BY id", perdus).fetchall():
             r = self.cx.execute(f"SELECT id, nature FROM champ WHERE type_id IN ({marques}) AND code = ? "
-                                "COLLATE NOCASE", (*nouvelle, code)).fetchone()
+                                "COLLATE NOCASE AND objet_id IS NULL", (*nouvelle, code)).fetchone()
             if r and r[1] != nature:
                 raise ErreurEdition(f"le champ « {code} » est un {nature} dans l'ancien parent, un {r[1]} dans le "
                                     "nouveau")
