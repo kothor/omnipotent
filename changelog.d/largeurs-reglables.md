@@ -1,1 +1,0 @@
-- Élargir la barre de gauche et l'aperçu (demandé par Kothor) : comme pour la frise, on glisse leur bord à la souris pour les élargir ou les rétrécir ; la largeur est gardée, un double-clic remet celle d'origine.
