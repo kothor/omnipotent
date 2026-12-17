@@ -67,9 +67,13 @@ maintenant », et « Restaurer » à côté de chaque copie. Restaurer remet **t
 copie, puis l'envoie au cloud comme un changement normal. L'état actuel est copié juste avant : pour annuler une
 restauration, restaurer cette copie-là (raison « avant la restauration… »).
 
-## Essayer une PR avant de la fusionner
+## Tests : environnement de test, essayer une PR avant de la fusionner
 
-1. Dans omnipotent, bouton **🧪 Essayer une PR** en haut. La liste des PR ouvertes s'affiche (numéro et titre).
+Bouton **🧪 Tests** en haut. **Ouvrir un environnement de test** ouvre la version actuelle d'omnipotent sur une
+copie de ta base, sans PR : pour essayer quelque chose sans risque (bandeau « Environnement de test », puis
+« Fermer le test et revenir »). Pour une PR :
+
+1. Dans le panneau **Tests**, la liste des PR ouvertes s'affiche (numéro et titre).
 2. **Essayer** à côté de la PR voulue. omnipotent télécharge son code et recopie ta base (quelques secondes
    à une minute), puis ouvre la version d'essai dans le même onglet. Un **bandeau jaune** le rappelle :
    tout ce que tu y modifies reste dans la copie, rien n'est synchronisé ni envoyé.

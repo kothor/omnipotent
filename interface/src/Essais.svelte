@@ -1,5 +1,6 @@
 <script>
-  // « Essayer une PR » : choisir une demande de fusion ouverte et ouvrir sa version sur une copie de la base.
+  // panneau « Tests » : ouvrir un environnement de test (la version actuelle, numéro 0), ou choisir une demande de
+  // fusion ouverte et ouvrir sa version, sur une copie de la base.
   import { api } from "./api.js";
   import Consigne from "./Consigne.svelte";
 
@@ -34,14 +35,19 @@
 </script>
 
 <div class="fond-essais" onclick={(e) => { if (e.target === e.currentTarget && !essai) onfermer(); }} role="presentation">
-  <div class="panneau-essais" role="dialog" aria-label="Essayer une PR">
-    <h1>Essayer une PR avant de la fusionner</h1>
-    <p class="discret">La version de la PR s'ouvre sur une <strong>copie</strong> de ta base : elle ne synchronise rien et
+  <div class="panneau-essais" role="dialog" aria-label="Tests">
+    <h1>Tests</h1>
+    {#if !essai}
+      <p><button class="principal" onclick={() => essayer({ numero: 0, titre: "" })}>Ouvrir un environnement de test</button>
+        <span class="discret">La version actuelle d'omnipotent, sur une copie de ta base, sans PR.</span></p>
+    {/if}
+    <h2>Essayer une PR avant de la fusionner</h2>
+    <p class="discret">La version (de test ou de la PR) s'ouvre sur une <strong>copie</strong> de ta base : elle ne synchronise rien et
       n'envoie rien. Tu peux tout y modifier sans risque. La copie est gardée pour l'essai suivant (il démarre alors tout de
       suite) si tu n'y as rien changé ; sinon elle est effacée. « Mettre à jour les données », dans l'essai, en refait une neuve.</p>
     {#if essai}
       <div class="progression">
-        <p><strong>PR #{essai.numero}</strong> {essai.titre}</p>
+        <p>{#if essai.numero === 0}<strong>Environnement de test</strong>{:else}<strong>PR #{essai.numero}</strong> {essai.titre}{/if}</p>
         <p>{essai.etape}…</p>
         <progress></progress>
       </div>
