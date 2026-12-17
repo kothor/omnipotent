@@ -19,7 +19,7 @@ def test_plus_de_cadenas_dans_les_colonnes_au_moins_au_plus():
 
 def test_nom_des_proprietes_aux_couleurs_des_tags():
     assert 'class="nom-propriete"' in PAGE
-    assert "class:propre={!!m.parent && !!p.propre}" in PAGE and "class:racine={!m.parent}" in PAGE
+    assert '<div class={"ligne-propriete " + provenance(p, !!m.parent)}' in PAGE  # classe : voir provenance
     for classe, couleur in [("heritee", "herite"), ("propre", "propre"), ("racine", "modele")]:
         assert re.search(rf"\.ligne-propriete\.{classe} \.nom-propriete \{{ background: var\(--tag-{couleur}-fond\); "
                          rf"color: var\(--tag-{couleur}-texte\); \}}", CSS), classe

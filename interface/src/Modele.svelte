@@ -9,7 +9,7 @@
   // les lignes) ; ce qui n'y est pas va dans le corps de la page. Un sous-modèle prend l'encart de son parent
   // tant qu'on ne change pas le sien.
   import { api } from "./api.js";
-  import { CHOIX, TYPES_VALEUR, blocs, aAjouter, deposable, dansEncart, basculerEncart, deplacerEncart, attenteVide,
+  import { CHOIX, TYPES_VALEUR, provenance, blocs, aAjouter, deposable, dansEncart, basculerEncart, deplacerEncart, attenteVide,
     appliquerAttente, noterRegle, noterEncart, noterLimite, noterMinimum, nombreEnAttente, resumeAttente,
     corpsEnregistrement, noterOrdre, noterTag, chainesTags, ancienAxe, reordonner, basculerDetail, detailsOrdonnes, entreeEncart, sortieEncart, lireLimite, lireMinimum, limiteGrise } from "./modeles.js";
   import Recherche from "./Recherche.svelte";
@@ -251,6 +251,9 @@
     if (p.verrouillee) return `famille ${p.verrouillee}`;
     if (p.enAttente) return p.propre === null ? `reprendra la règle de ${nomType(m.parent)}` : "changé, à enregistrer";
     if (!m.parent) return "";
+    const d = provenance(p, true);
+    if (d === "neutre") return "";  // facultative sans « au plus » : rien à hériter
+    if (p.regle === "facultatif") return d === "propre" ? "au plus réglé ici" : `au plus hérité de ${nomType(p.maximum_de ?? m.parent)}`;
     if (p.propre) return `réglé ici (le parent dit : ${p.heritee})`;
     if (p.imposee) return `🔒 imposé par ${nomType(p.heritee_de)}`;
     return `hérité de ${nomType(p.herite_de ?? m.parent)}`;
@@ -423,8 +426,7 @@
         <p class="discret vide">Aucune. Glisser une ligne ici.</p>
       {/if}
       {#each visibles as p, i (p.lien)}
-        <div class="ligne-propriete" class:heritee={!!m.parent && !p.propre} class:propre={!!m.parent && !!p.propre}
-             class:racine={!m.parent} class:glissee={glisse?.lien === p.lien}
+        <div class={"ligne-propriete " + provenance(p, !!m.parent)} class:glissee={glisse?.lien === p.lien}
              class:en-attente={p.enAttente}
              class:verrouillee={!!p.verrouillee}
              draggable={!envoi && saisie !== p.lien && dansChamp !== p.lien} role="listitem"
