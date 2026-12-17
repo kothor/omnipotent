@@ -70,7 +70,7 @@
   // frise du bas : la fiche ouverte, et elle seule (rien gardé en mémoire). Ailleurs (accueil, recherche,
   // listes, modèles…) ou sur une fiche sans date, la frise est repliée et son bouton grisé.
   const ficheFrise = $derived(route.page === "objet" && route.param ? route.param : "");
-  let essais = $state(false);  // panneau « Essayer une PR » ouvert (ou {numero, titre} : essai à relancer)
+  let essais = $state(false);  // panneau « Tests » ouvert (ou {numero, titre} : essai à relancer)
   // date de la copie de la base d'un essai : « 15/12 à 21 h 05 »
   const dateEssai = (iso) => {
     const d = new Date(iso);
@@ -315,9 +315,13 @@
 {:else}
 {#if etat?.essai}
   <div class="bandeau-essai">
+    {#if etat.essai.numero === 0}
+    🧪 <strong>Environnement de test : version actuelle.</strong>
+    {:else}
     🧪 <strong>Version d'essai : {#if etat.essai.url}<a class="lien-pr" href={etat.essai.url} target="_blank" rel="noopener noreferrer"
       title="Ouvrir la PR sur GitHub : description, fichiers changés, bouton de fusion">PR #{etat.essai.numero} ↗</a>{:else}PR #{etat.essai.numero}{/if}</strong>{etat.essai.titre ? " — " + etat.essai.titre : ""}.
     <Consigne valeur={etat.essai.consigne} />
+    {/if}
     Tes changements ne seront pas gardés (copie de ta base, rien n'est synchronisé).
     {#if etat.essai.donnees_le}
       <span class="donnees-essai">Données du {dateEssai(etat.essai.donnees_le)}
@@ -325,10 +329,10 @@
           + encodeURIComponent(etat.essai.titre || ""))}
           title="Recopier ta base telle qu'elle est maintenant (l'essai redémarre ; ce que tu as changé dans l'essai est perdu)">↻ Mettre à jour les données</button></span>
     {/if}
-    <a class="bouton" href={etat.essai.retour + "?fermer-essai=1"}>Fermer l'essai et revenir</a>
+    <a class="bouton" href={etat.essai.retour + "?fermer-essai=1"}>{etat.essai.numero === 0 ? "Fermer le test" : "Fermer l'essai"} et revenir</a>
     {#if etat.essai.a_tester?.length}
       <ATester rubriques={etat.essai.a_tester} />
-    {:else}
+    {:else if etat.essai.numero !== 0}
       <span class="discret">(La PR ne dit pas quoi tester : pas de rubrique « À tester » sur GitHub.)</span>
     {/if}
   </div>
@@ -497,11 +501,11 @@
       {#if etat}<span class="discret">auteur : {etat.auteur}</span>{/if}
       {#if etat?.essais}
         {#if etat.essais.statut === "lance"}
-          <a class="bouton" href={etat.essais.url} title="Une version d'essai tourne : la rouvrir">🧪 Essai PR #{etat.essais.numero} en cours</a>
+          <a class="bouton" href={etat.essais.url} title="Une version d'essai tourne : la rouvrir">🧪 {etat.essais.numero === 0 ? "Test" : "Essai PR #" + etat.essais.numero} en cours</a>
           <button onclick={async () => { try { await api.fermerEssai(); etat = await api.etat(); } catch (e) { synchro.erreur = e.message; } }}
                   title="Arrêter la version d'essai et effacer sa copie de la base">Arrêter l'essai</button>
         {:else}
-          <button onclick={() => (essais = true)} title="Ouvrir la version d'une PR sur une copie de la base, avant de la fusionner">🧪 Essayer une PR</button>
+          <button onclick={() => (essais = true)} title="Ouvrir un environnement de test ou la version d'une PR, sur une copie de la base">🧪 Tests</button>
         {/if}
       {/if}
       {#if etat?.quitter && !etat?.essai}<button class="quitter" onclick={() => demanderQuitter()} title="Arrêter omnipotent">Quitter</button>{/if}

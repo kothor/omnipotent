@@ -1,7 +1,7 @@
 """Essayer une demande de fusion (pull request) avant de la fusionner.
 
-Depuis l'interface (bouton « Essayer une PR »), Kothor choisit une PR dans la liste des PR
-ouvertes. omnipotent télécharge le code de cette PR dans ``essais/pr-N`` (à côté du code
+Depuis l'interface (bouton « Tests »), Kothor choisit une PR dans la liste des PR
+ouvertes (ou « Ouvrir un environnement de test » : la version actuelle, sans PR, voir ``ENVIRONNEMENT_TEST``). omnipotent télécharge le code de cette PR dans ``essais/pr-N`` (à côté du code
 normal, jamais à sa place), y recopie la base (copie légère : l'historique ancien en moins), et lance cette version sur un autre port, sans
 dossier de données : elle ne synchronise rien et n'envoie rien. Ce qu'on y modifie reste dans la
 copie, effacée à la fermeture de l'essai. La version normale continue de tourner pendant ce temps.
@@ -34,12 +34,20 @@ from pathlib import Path
 from omnipotent.processus import CREATE_NO_WINDOW, lancer
 
 PORT_ESSAI = 8766
+# « Ouvrir un environnement de test » (panneau « Tests ») : la version actuelle d'omnipotent, sans PR, sur la même
+# copie de la base qu'un essai de PR. Elle passe partout sous ce numéro (aucune PR ne porte le numéro 0).
+ENVIRONNEMENT_TEST = 0
 VARIABLE = "OMNIPOTENT_ESSAI"  # décrit l'essai à la version lancée (bandeau, bouton de retour)
 _SANS_INVITE = {"GIT_TERMINAL_PROMPT": "0", "GCM_INTERACTIVE": "never", "GIT_ASKPASS": "", "SSH_ASKPASS": ""}
 
 
 class ErreurEssai(Exception):
     pass
+
+
+def nom_essai(numero) -> str:
+    """« la PR #12 », ou « l'environnement de test » (numéro 0) : pour les messages et le journal."""
+    return "l'environnement de test" if numero == ENVIRONNEMENT_TEST else f"la PR #{numero}"
 
 
 def info_essai() -> dict | None:
@@ -59,6 +67,17 @@ def info_essai() -> dict | None:
         if isinstance(r, dict) and not all("morceaux" in e for e in r.get("etapes") or [{}]):
             r["etapes"] = etapes(r.get("texte") or "")
     return d
+
+
+def lieux_essai(racine: Path) -> tuple[Path, Path]:
+    """Pour une version d'essai : (dossier de l'essai, dossier qui contient le code normal et ses voisins
+    omnipotent-donnees et omnipotent-copies). L'essai d'une PR tourne avec son code dans ``essais/pr-N`` ;
+    l'environnement de test, avec le code normal et sa base dans ``essais/test`` : la version qui lance l'essai
+    donne les deux chemins (repli, si elle est plus ancienne : le code est dans ``essais/pr-N``)."""
+    info = info_essai() or {}
+    dossier = Path(info["dossier"]) if info.get("dossier") else Path(racine)
+    normal = Path(info["code_normal"]) if info.get("code_normal") else Path(racine).parent.parent
+    return dossier, normal.parent
 
 
 def _git(code: Path, *args: str, entree: str | None = None, timeout: float = 120) -> str:
@@ -481,7 +500,7 @@ class Essais:
         try:
             with urllib.request.urlopen(self.url + "api/etat", timeout=5) as r:
                 essai = json.load(r).get("essai") or {}
-            return int(essai["numero"]) if isinstance(essai, dict) and essai.get("numero") else None
+            return int(essai["numero"]) if isinstance(essai, dict) and essai.get("numero") is not None else None
         except (OSError, ValueError, AttributeError, TypeError, KeyError):
             return None
 
@@ -517,7 +536,7 @@ class Essais:
                 essai = json.load(r).get("essai") or {}
         except (OSError, ValueError, AttributeError):
             return False
-        if not isinstance(essai, dict) or not essai.get("numero"):
+        if not isinstance(essai, dict) or essai.get("numero") is None:
             return False
         with self.verrou:
             if self.etat["statut"] == "aucun":
@@ -647,7 +666,7 @@ class Essais:
         if self._etape_en_cours is not None:
             self.durees.append((self._etape_en_cours[0], time.monotonic() - self._etape_en_cours[1]))
             self._etape_en_cours = None
-        lignes = [f"Essai de la PR #{numero} ({issue}) : préparé en {sum(d for _, d in self.durees):.1f} s"]
+        lignes = [f"Essai de {nom_essai(numero)} ({issue}) : préparé en {sum(d for _, d in self.durees):.1f} s"]
         lignes += [f"  {d:6.1f} s  {texte}" for texte, d in self.durees]
         _noter("\n".join(lignes))
 
@@ -656,7 +675,7 @@ class Essais:
         if self.etat.get("statut") != "preparation":
             return
         pile = sys._current_frames().get(fil)
-        _noter(f"Essai de la PR #{numero} : préparation encore en cours après {ALERTE_PREPARATION:.0f} s, à l'étape "
+        _noter(f"Essai de {nom_essai(numero)} : préparation encore en cours après {ALERTE_PREPARATION:.0f} s, à l'étape "
                f"« {self.etat.get('etape', '')} ». Où elle en est :\n"
                + ("".join(traceback.format_stack(pile)) if pile is not None else "(fil introuvable)"))
 
@@ -667,7 +686,7 @@ class Essais:
         try:
             self._preparer_etapes(numero, titre, copier, attente, rafraichir)
         except BaseException:  # noqa: BLE001 — imprévu jusque dans la gestion des erreurs : panneau jamais bloqué
-            _noter(f"Essai de la PR #{numero} : préparation arrêtée net\n{traceback.format_exc()}")
+            _noter(f"Essai de {nom_essai(numero)} : préparation arrêtée net\n{traceback.format_exc()}")
         finally:
             alerte.cancel()
             with self.verrou:
@@ -681,6 +700,9 @@ class Essais:
         try:
             self._etape("Arrêt d'un essai précédent")
             self.fermer(garder_etat=True)
+            if numero == ENVIRONNEMENT_TEST:
+                self._preparer_test(copier, attente, rafraichir)
+                return
             dossier = self.dossier / f"pr-{numero}"
             self._etape(f"Vérification de la PR #{numero} (qui l'a écrite)")
             attendu = verifier_pr(self.code, numero, self.api)
@@ -730,35 +752,51 @@ class Essais:
             self._etape("Lecture de ce qui est à tester (GitHub)")
             info = {"numero": numero, "titre": titre, "retour": self.url_principale, "donnees_le": donnees_le,
                     **lecture_infos.result(), "a_tester": avertissements + lecture_a_tester.result()}
-            self._etape("Lancement de la version d'essai")
-            # PYTHONUNBUFFERED : le journal de la version d'essai s'écrit au fil de l'eau (sinon il reste vide
-            # tant qu'elle tourne, et on ne voit pas où elle en est)
-            env = {**os.environ, VARIABLE: json.dumps(info, ensure_ascii=False), "PYTHONPATH": str(dossier),
-                   "PYTHONUNBUFFERED": "1"}
-            options = {"creationflags": CREATE_NO_WINDOW} if sys.platform == "win32" else {}
-            # messages et erreurs de la version d'essai : dans son omnipotent.log (lu si elle s'arrête)
-            journal = open(dossier / "omnipotent.log", "a", encoding="utf-8")  # noqa: SIM115
-            self.processus = subprocess.Popen(
-                [python, "-m", "omnipotent", "--base", str(dossier / "omnipotent.db"),
-                 "--donnees", str(dossier / "pas-de-donnees"), "interface", "--port", str(self.port),
-                 "--sans-navigateur", "--sauvegarde-auto", "0"],
-                cwd=dossier, env=env, stdin=subprocess.DEVNULL, stdout=journal, stderr=subprocess.STDOUT,
-                **options)
-            journal.close()  # la version d'essai garde le sien
-            fin = time.monotonic() + attente
-            while time.monotonic() < fin:
-                if self.processus.poll() is not None:
-                    raise ErreurEssai("la version d'essai s'est arrêtée au démarrage" + self._fin_journal(dossier))
-                if self._repond():
-                    self._noter_durees(numero, "lancé")
-                    self.etat = {"statut": "lance", "numero": numero, "titre": titre, "url": self.url}
-                    return
-                time.sleep(0.2)
-            raise ErreurEssai("la version d'essai ne répond pas" + self._fin_journal(dossier))
+            self._demarrer(dossier, dossier, python, info, attente)
         except Exception as e:  # noqa: BLE001 — affiché tel quel dans l'interface
             self._noter_durees(numero, "erreur")
             self.fermer(garder_etat=True)
             self.etat = {"statut": "erreur", "numero": numero, "titre": titre, "erreur": str(e)}
+
+    def _preparer_test(self, copier, attente: float, rafraichir: bool) -> None:
+        """L'environnement de test : le code de la version normale (rien à télécharger, son interface), sur une
+        copie de la base dans ``essais/test``."""
+        dossier = self.dossier / "test"
+        dossier.mkdir(parents=True, exist_ok=True)
+        donnees_le = self._prendre_base(dossier / "omnipotent.db", copier, rafraichir)
+        info = {"numero": ENVIRONNEMENT_TEST, "titre": "", "retour": self.url_principale, "donnees_le": donnees_le,
+                "a_tester": []}
+        self._demarrer(dossier, self.code, self.python, info, attente)
+
+    def _demarrer(self, dossier: Path, code: Path, python: str, info: dict, attente: float) -> None:
+        """Lance la version d'essai (code ``code``, base et journal dans ``dossier``) et attend qu'elle réponde."""
+        numero, titre = info["numero"], info.get("titre", "")
+        info = {**info, "dossier": str(dossier), "code_normal": str(self.code)}
+        self._etape("Lancement de la version d'essai")
+        # PYTHONUNBUFFERED : le journal de la version d'essai s'écrit au fil de l'eau (sinon il reste vide
+        # tant qu'elle tourne, et on ne voit pas où elle en est)
+        env = {**os.environ, VARIABLE: json.dumps(info, ensure_ascii=False), "PYTHONPATH": str(code),
+               "PYTHONUNBUFFERED": "1"}
+        options = {"creationflags": CREATE_NO_WINDOW} if sys.platform == "win32" else {}
+        # messages et erreurs de la version d'essai : dans son omnipotent.log (lu si elle s'arrête)
+        journal = open(dossier / "omnipotent.log", "a", encoding="utf-8")  # noqa: SIM115
+        self.processus = subprocess.Popen(
+            [python, "-m", "omnipotent", "--base", str(dossier / "omnipotent.db"),
+             "--donnees", str(dossier / "pas-de-donnees"), "interface", "--port", str(self.port),
+             "--sans-navigateur", "--sauvegarde-auto", "0"],
+            cwd=dossier, env=env, stdin=subprocess.DEVNULL, stdout=journal, stderr=subprocess.STDOUT,
+            **options)
+        journal.close()  # la version d'essai garde le sien
+        fin = time.monotonic() + attente
+        while time.monotonic() < fin:
+            if self.processus.poll() is not None:
+                raise ErreurEssai("la version d'essai s'est arrêtée au démarrage" + self._fin_journal(dossier))
+            if self._repond():
+                self._noter_durees(numero, "lancé")
+                self.etat = {"statut": "lance", "numero": numero, "titre": titre, "url": self.url}
+                return
+            time.sleep(0.2)
+        raise ErreurEssai("la version d'essai ne répond pas" + self._fin_journal(dossier))
 
     @staticmethod
     def _fin_journal(dossier: Path) -> str:

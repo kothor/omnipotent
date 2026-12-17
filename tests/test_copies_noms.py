@@ -195,7 +195,7 @@ def test_page_des_copies_dans_une_version_d_essai(tmp_path):
 
 def test_le_lanceur_donne_les_temoins_a_une_version_d_essai():
     lanceur = (ICI.parent / "omnipotent" / "__main__.py").read_text(encoding="utf-8")
-    assert "copies.preparer_temoins(RACINE / copies.TEMOINS" in lanceur and "copies_temoins=temoins" in lanceur
+    assert "copies.preparer_temoins(dossier_essai / copies.TEMOINS" in lanceur and "copies_temoins=temoins" in lanceur
     page = (SRC / "Copies.svelte").read_text(encoding="utf-8")
     assert "copies témoins" in page and "info.temoins" in page
 

@@ -213,6 +213,7 @@ def test_essai_sur_une_copie_puis_fermeture(depots, tmp_path, monkeypatch):
         assert not (depots / "omnipotent" / "nouveau.py").exists()  # le code normal n'a pas bougé
         e = http(essais.url + "api/etat")
         assert e["essai"].pop("donnees_le")  # date de la copie de la base (bandeau)
+        assert Path(e["essai"].pop("dossier")) == dossier and Path(e["essai"].pop("code_normal")) == depots
         assert e["essai"] == {"numero": 7, "titre": "Titre de la PR", "retour": "http://127.0.0.1:8765/",
                               **es.infos_pr(depots, 7, faux_github),  # lien vers GitHub et consigne de test
                               "a_tester": es.a_tester(depots, 7, faux_github)}  # affiché dans le bandeau

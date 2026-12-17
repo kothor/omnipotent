@@ -486,7 +486,7 @@ def _interface(a) -> int:
     def arreter() -> None:
         serveur.should_exit = True
 
-    from omnipotent.essai import Essais, info_essai
+    from omnipotent.essai import Essais, info_essai, lieux_essai
     # « Essayer une PR » : seulement dans la version normale, installée avec git (pas dans un essai)
     normale = (RACINE / ".git").exists() and info_essai() is None
     essais = Essais(RACINE, Path(a.base), url) if normale else None
@@ -497,13 +497,14 @@ def _interface(a) -> int:
     if "--sans-navigateur" not in relance:
         relance.append("--sans-navigateur")  # la page ouverte se recharge seule
     mise_a_jour = MiseAJour(RACINE, relance, version=version_code()) if normale else None
-    # une version d'essai (essais/pr-N dans le dossier du code) lit aussi les images des vraies données
-    lecture = [] if info_essai() is None else [RACINE.parent.parent.parent / "omnipotent-donnees" / "fichiers"]
-    # … et montre des copies témoins (sans les fiches) des vraies copies, qui ne sont que lues
-    temoins = None
+    # une version d'essai (essais/pr-N ou essais/test dans le dossier du code) lit aussi les images des vraies données
+    lecture, temoins = [], None
     if info_essai() is not None:
         from omnipotent import copies
-        temoins = copies.preparer_temoins(RACINE / copies.TEMOINS, RACINE.parent.parent.parent / copies.DOSSIER)
+        dossier_essai, voisins = lieux_essai(RACINE)
+        lecture = [voisins / "omnipotent-donnees" / "fichiers"]
+        # … et montre des copies témoins (sans les fiches) des vraies copies, qui ne sont que lues
+        temoins = copies.preparer_temoins(dossier_essai / copies.TEMOINS, voisins / copies.DOSSIER)
     app = creer_app(a.base, donnees, a.auteur, recuperer_au_demarrage=a.recuperer, arreter=arreter,
                     sauvegarde_auto=a.sauvegarde_auto * 60 or None, poste=_poste(a), essais=essais,
                     fichiers_lecture=lecture, copie_quotidienne=True, mise_a_jour=mise_a_jour,
