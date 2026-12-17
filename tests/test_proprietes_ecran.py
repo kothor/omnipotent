@@ -117,3 +117,8 @@ def test_retrait_en_attente_a_l_ecran():
 def test_origine_reglee_ici_dit_seulement_declaree_ici():
     page = (SRC / "Modele.svelte").read_text(encoding="utf-8")
     assert 'if (p.propre) return "déclarée ici";' in page and "le parent dit" not in page
+
+
+def test_plus_de_bouton_revenir_a_la_regle_du_parent_sur_une_ligne():
+    page = (SRC / "Modele.svelte").read_text(encoding="utf-8")
+    assert "Revenir à la règle de" not in page

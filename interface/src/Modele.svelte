@@ -477,10 +477,9 @@
             {#if p.enAttente}
               <button class="lien" disabled={envoi} onclick={() => regler(p, p.propre_enregistree)}
                       title="Annuler ce changement (garder la règle enregistrée)">↶</button>
-            {:else if p.propre && m.parent && !p.imposee}
-              <button class="lien" disabled={envoi} onclick={() => regler(p, null)}
-                      title={`Revenir à la règle de « ${nomType(m.parent)} » (${p.heritee})`}>↺</button>
             {/if}
+            <!-- plus de ↺ « revenir à la règle du parent » sur une ligne (Kothor, 17/12 : bizarre) : glisser la ligne
+                 dans un autre bloc, ou × pour une propriété déclarée ici -->
             {#if p.nature === "champ" && p.declaree === "ici" && !p.verrouillee}
               <!-- retirer une propriété déclarée ici (Kothor, 17/12) : impossible tant qu'une fiche a une valeur -->
               <button class="lien retirer-propriete" disabled={envoi || p.fiches > 0}
