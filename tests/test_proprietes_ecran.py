@@ -1,6 +1,7 @@
 """Propriétés à l'écran (Kothor, 17/12) : « + Nouvelle propriété » en mode Propriétés (nom et type) ; sur la page
 d'un modèle, « + Ajouter une propriété » cherche dans toutes les propriétés et peut en créer une ; une propriété
-déclarée sur ce modèle est native (rouge), sur un parent héritée (orange), même facultative."""
+imposée par la famille est rouge (la date d'un événement, aussi chez ses héritiers), déclarée sur ce modèle verte,
+sur un parent orange, même facultative."""
 
 import json
 import subprocess
@@ -51,7 +52,10 @@ def test_couleur_et_affichage_d_une_propriete_declaree():
     cas = [{"regle": "facultatif", "maximum": None, "declaree": "ici"},
            {"regle": "facultatif", "maximum": None, "declaree": "Entité"},
            {"regle": "facultatif", "maximum": None, "declaree": None}]
-    assert _js("modeles.js", f"{json.dumps(cas)}.map((p) => m.provenance(p, true))") == ["racine", "heritee", "neutre"]
+    assert _js("modeles.js", f"{json.dumps(cas)}.map((p) => m.provenance(p, true))") == ["propre", "heritee", "neutre"]
+    famille = {"regle": "obligatoire", "verrouillee": "Événement", "propre": None}
+    assert _js("modeles.js", f"[m.provenance({json.dumps(famille)}, true), m.provenance({json.dumps(famille)}, false)]") \
+        == ["famille", "famille"]
     p = {"regle": "facultatif", "fiches": 0, "defauts": 0, "lien": "champ:Superficie", "declaree": "ici"}
     assert _js("modeles.js", f"[m.montree({json.dumps(p)}), m.montree({{...{json.dumps(p)}, declaree: null}})]") \
         == [True, False]

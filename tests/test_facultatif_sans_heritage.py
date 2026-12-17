@@ -25,9 +25,11 @@ def test_une_facultative_sans_plafond_ne_vient_de_nulle_part():
         [{"regle": "facultatif", "maximum": 1, "maximum_propre": 1}, True],            # l'« au plus » est d'ici
         [{"regle": "obligatoire", "propre": None, "herite_de": "Faction"}, True],
         [{"regle": "interdit", "propre": "interdit"}, True],
-        [{"regle": "obligatoire", "propre": "obligatoire"}, False],
+        [{"regle": "obligatoire", "propre": "obligatoire"}, False],                   # racine : réglée ici
+        [{"regle": "obligatoire", "propre": None, "verrouillee": "Événement"}, True],  # imposée par la famille
     ]
-    assert _provenance(cas) == ["neutre", "neutre", "neutre", "heritee", "propre", "heritee", "propre", "racine"]
+    assert _provenance(cas) == ["neutre", "neutre", "neutre", "heritee", "propre", "heritee", "propre", "propre",
+                                "famille"]
 
 
 def test_la_page_suit_la_provenance():

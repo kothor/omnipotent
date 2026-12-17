@@ -34,15 +34,16 @@ export function montree(p, ajoutees = []) {
   return !!p.propre && p.regle !== "interdit";  // une interdiction sans fiche n'est que comptée
 }
 
-// D'où vient l'information d'une ligne, pour sa couleur (celles des tags) : « neutre » quand elle n'en porte
-// aucune (facultative sans « au plus » : rien à hériter, Kothor 17/12), « racine » sur un modèle sans parent,
-// « propre » si elle est réglée sur ce modèle, « heritee » si elle vient d'un parent. Une propriété facultative
-// déclarée sur ce modèle est native (« racine », rouge), déclarée sur un parent héritée (orange) (Kothor, 17/12).
+// D'où vient l'information d'une ligne, pour sa couleur (Kothor, 17/12) : « famille » (rouge) si la famille du
+// modèle l'impose (la date d'un événement, pour lui et tous ses héritiers) ; « propre » (vert) si elle est réglée
+// ou déclarée sur ce modèle ; « heritee » (orange) si elle vient d'un parent ; « neutre » quand elle ne porte
+// aucune information (facultative sans « au plus » ni déclaration : rien à hériter).
 export function provenance(p, aParent) {
+  if (p.verrouillee) return "famille";
   if (p.regle === "facultatif" && p.maximum == null) {
-    return p.declaree === "ici" ? "racine" : p.declaree ? "heritee" : "neutre";
+    return p.declaree === "ici" ? "propre" : p.declaree ? "heritee" : "neutre";
   }
-  if (!aParent) return "racine";
+  if (!aParent) return "propre";
   if (p.regle === "facultatif") return p.maximum_propre != null ? "propre" : "heritee";  // seulement l'« au plus »
   return p.propre ? "propre" : "heritee";
 }

@@ -1,5 +1,5 @@
 """Page d'un modèle, petits défauts du 17/12 (Kothor) : plus de cadenas entre « Au plus » et « Encart » ; nom des
-propriétés en pastille aux couleurs des tags (héritée orange, réglée ici vert, modèle racine rouge) ;
+propriétés en pastille aux couleurs des tags (héritée orange, réglée ici vert, imposée par la famille rouge) ;
 « + Ajouter une propriété » sous le titre de chaque bloc (plus en bas) ; la barre « Enregistrer » reste au-dessus
 de la frise au lieu de passer devant."""
 
@@ -20,7 +20,7 @@ def test_plus_de_cadenas_dans_les_colonnes_au_moins_au_plus():
 def test_nom_des_proprietes_aux_couleurs_des_tags():
     assert 'class="nom-propriete"' in PAGE
     assert '<div class={"ligne-propriete " + provenance(p, !!m.parent)}' in PAGE  # classe : voir provenance
-    for classe, couleur in [("heritee", "herite"), ("propre", "propre"), ("racine", "modele")]:
+    for classe, couleur in [("heritee", "herite"), ("propre", "propre"), ("famille", "modele")]:
         assert re.search(rf"\.ligne-propriete\.{classe} \.nom-propriete \{{ background: var\(--tag-{couleur}-fond\); "
                          rf"color: var\(--tag-{couleur}-texte\); \}}", CSS), classe
 

@@ -274,7 +274,7 @@
   function origine(p) {
     if (p.verrouillee) return `famille ${p.verrouillee}`;
     if (p.enAttente) return p.propre === null ? `reprendra la règle de ${nomType(m.parent)}` : "changé, à enregistrer";
-    if (p.regle === "facultatif" && p.maximum == null && p.declaree)  // propriété native ou héritée (17/12)
+    if (p.regle === "facultatif" && p.maximum == null && p.declaree)  // déclarée ici ou sur un parent (17/12)
       return p.declaree === "ici" ? "déclarée ici" : `héritée de ${nomType(p.declaree)}`;
     if (!m.parent) return "";
     const d = provenance(p, true);
