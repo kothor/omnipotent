@@ -70,11 +70,11 @@ def test_regles_heritees_et_fiches_en_defaut(cx):
 
 def test_classement_ou_champ_interdit_refuse(cx):
     e = ed.Edition(cx, "Kothor")
-    e.regler_liens("Lieu", {"axe:sorte": "interdit", "champ:Type": "interdit"})
+    e.regler_liens("Lieu", {"axe:sorte": "interdit"})
     with pytest.raises(modeles.ErreurModele, match="classement « sorte » interdit"):
         e.modifier(REGION, classer=["sorte:Naissance"])
-    with pytest.raises(modeles.ErreurModele, match="champ « Type » interdit"):
-        e.modifier(REGION, champs={"Type": "plaine"})
+    with pytest.raises(ed.ErreurEdition, match="toujours obligatoire"):  # une propriété n'est jamais interdite
+        e.regler_liens("Lieu", {"champ:Type": "interdit"})
     with pytest.raises(modeles.ErreurModele):
         e.creer("Région", "Région classée", classements=["sorte:Mort"])
     e.modifier(NAISSANCE, classer=["sorte:Mort"])  # rien d'interdit pour un événement
@@ -83,11 +83,11 @@ def test_classement_ou_champ_interdit_refuse(cx):
 def test_regles_dans_le_catalogue_et_l_historique(cx, tmp_path):
     ed.Edition(cx, "Kothor").regler_liens("Lieu", {"axe:sorte": "interdit", "champ:Type": "obligatoire"})
     resume = ed.historique(cx, "type:Lieu")[0]["resume"]
-    assert "règle « classement Sorte » : interdit" in resume and "règle « champ Type » : obligatoire" in resume
+    assert "règle « classement Sorte » : interdit" in resume  # une propriété : obligatoire sans rien écrire
     assert "regle_propriete" in donnees.CATALOGUES
     donnees.ecrire(cx, tmp_path)
     lignes = (tmp_path / "catalogues" / "regle_propriete.jsonl").read_text(encoding="utf-8").splitlines()
-    assert {json.loads(x)["code"] for x in lignes} == {"sorte", "Type"}
+    assert {json.loads(x)["code"] for x in lignes} == {"sorte"}
     relue = donnees.lire(tmp_path, tmp_path / "relue.db")
     assert modeles.regle(relue, "Région", "axe:sorte") == "interdit"
     with pytest.raises(ed.ErreurEdition, match="axe inconnu"):
