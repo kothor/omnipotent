@@ -172,7 +172,7 @@
       window.dispatchEvent(new Event("omnipotent:change"));
     } catch (e) { avisModeles = { ok: "", erreur: e.message }; }
   }
-  $effect(() => { route.page; route.param; untrack(fermerApercu); });  // quitter la page principale ferme l'aperçu
+  $effect(() => { route.page; route.param; untrack(() => fermerApercu(true)); });  // quitter la page principale ferme l'aperçu
   $effect(() => { route.page; route.param; if (!modeModeles) avisModeles = { ok: "", erreur: "" }; });
 
   // arbre des types : racines, puis sous-types ; total = objets du type et de ses sous-types. Les éléments

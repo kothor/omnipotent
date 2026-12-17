@@ -8,14 +8,15 @@ export const route = $state(lire());
 
 // Une page peut retenir le départ (changements pas enregistrés) : ``garder(f)`` ; f() dit si l'on peut partir
 // (elle demande à la personne). Refusé : l'adresse revient à la précédente, la page reste affichée.
-let garde = null;
+// Plusieurs gardes à la fois : la page et l'aperçu à droite (Kothor, 17/12) ; il faut l'accord de chacune.
+const gardes = new Set();
 let precedente = location.hash;
 export function garder(f) {
-  garde = f;
-  return () => { if (garde === f) garde = null; };
+  gardes.add(f);
+  return () => gardes.delete(f);
 }
 window.addEventListener("hashchange", () => {
-  if (garde && location.hash !== precedente && !garde()) { history.replaceState(null, "", precedente || "#/"); return; }
+  if (location.hash !== precedente && ![...gardes].every((f) => f())) { history.replaceState(null, "", precedente || "#/"); return; }
   precedente = location.hash;
   Object.assign(route, lire());
 });

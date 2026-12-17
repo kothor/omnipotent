@@ -1,1 +1,1 @@
-- Aperçu latéral depuis les fiches (demandé par Kothor) : sur la page d'une fiche, un clic sur une autre fiche, un tag ou un modèle l'ouvre à droite, en lecture, comme sur les pages Modèle et Tag.
+- Aperçu latéral depuis les fiches, et modifiable (demandé par Kothor) : sur la page d'une fiche, un clic sur une autre fiche, un tag ou un modèle l'ouvre à droite, comme sur les pages Modèle et Tag ; dans l'aperçu, on peut tout modifier comme sur la page (retirer un tag, Modifier, Enregistrer…). Un modèle changé mais pas enregistré demande avant de fermer l'aperçu.
