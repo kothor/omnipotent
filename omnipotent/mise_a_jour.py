@@ -141,7 +141,10 @@ class MiseAJour:
         les fiches en cours de modification, qu'elle seule connaît)."""
         r = []
         if essais is not None and essais.etat.get("statut") in ("preparation", "lance"):
-            r.append(f"un essai de la PR #{essais.etat.get('numero')} est ouvert : il sera fermé")
+            from omnipotent.essai import ENVIRONNEMENT_TEST
+            numero = essais.etat.get("numero")
+            r.append(("l'environnement de test" if numero == ENVIRONNEMENT_TEST else f"un essai de la PR #{numero}")
+                     + " est ouvert : il sera fermé")
         if self.etat.get("composants"):
             r.append("de nouveaux composants doivent être installés : omnipotent se fermera environ une minute, "
                      "et il faut internet pour les télécharger")
