@@ -1,1 +1,0 @@
-- Modèle lié facultatif sans information (demandé par Kothor) : ajouté sans « Au plus », il ne reste plus à l'écran ; il disparaît à l'ajout suivant, à « Enregistrer » ou « Annuler ».
