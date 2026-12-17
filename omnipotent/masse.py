@@ -837,8 +837,8 @@ def fondre_modeles(e: Edition, anciens: list[str], cible: str, parent: str | Non
                 b.remarques.append(f"Sous-modèle rangé sous « {cible_code} » : "
                                    f"« {modeles._types(cx)[sous]['code']} »")
             lignee = modeles._ascendance(modeles._types(cx), cible_id)
-            for cid, code in cx.execute("SELECT id, code FROM champ WHERE type_id=?", (t,)).fetchall():
-                deja = cx.execute(f"SELECT 1 FROM champ WHERE type_id IN ({','.join('?' * len(lignee))}) AND code=?",
+            for cid, code in cx.execute("SELECT id, code FROM champ WHERE type_id=? AND objet_id IS NULL", (t,)).fetchall():
+                deja = cx.execute(f"SELECT 1 FROM champ WHERE type_id IN ({','.join('?' * len(lignee))}) AND code=? AND objet_id IS NULL",
                                   (*lignee, code)).fetchone()
                 if deja:
                     raise ErreurEdition(f"le champ « {code} » de « {codes[t]} » existe aussi dans « {cible_code} »")

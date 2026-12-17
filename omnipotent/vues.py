@@ -68,7 +68,7 @@ def colonnes_disponibles(cx: sqlite3.Connection, type_code: str) -> list[dict]:
     for c in ([] if type_code == TOUS else ed.lister_champs(cx, type_code)):
         res.append({"sorte": "champ", "code": c["code"], "libelle": c["code"], "nature": c["nature"]})
     # champs déclarés sur les sous-types
-    for r in cx.execute(f"SELECT code, nature FROM champ WHERE type_id IN ({marques}) ORDER BY code", types):
+    for r in cx.execute(f"SELECT code, nature FROM champ WHERE type_id IN ({marques}) AND objet_id IS NULL ORDER BY code", types):
         if not any(x.get("sorte") == "champ" and x["code"] == r[0] for x in res):
             res.append({"sorte": "champ", "code": r[0], "libelle": r[0], "nature": r[1]})
     for sens, col in (("sortant", "source_id"), ("entrant", "cible_id")):
@@ -133,7 +133,7 @@ def _obligatoires(cx: sqlite3.Connection, type_code: str) -> list[dict]:
 def _champ_ids(cx, types: list[str], code: str) -> list[str]:
     chaine = {t for ty in types for t in ed.ascendance(cx, ty)}
     return [r[0] for r in cx.execute(
-        f"SELECT id FROM champ WHERE code = ? AND type_id IN ({','.join('?' * len(chaine))})", (code, *chaine))]
+        f"SELECT id FROM champ WHERE objet_id IS NULL AND code = ? AND type_id IN ({','.join('?' * len(chaine))})", (code, *chaine))]
 
 
 def _valeur_sql(cx, ids: list[str], code: str) -> tuple[str, list]:

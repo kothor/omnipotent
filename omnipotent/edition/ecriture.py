@@ -4,10 +4,11 @@ from omnipotent.edition.ecrire_catalogue import EcrireCatalogue
 from omnipotent.edition.ecrire_fiches import EcrireFiches
 from omnipotent.edition.ecrire_liens import EcrireLiens
 from omnipotent.edition.ecrire_modeles import EcrireModeles
+from omnipotent.edition.ecrire_proprietes_fiche import EcrireProprietesFiche
 from omnipotent.edition.ecrire_tags import EcrireTags
 from omnipotent.edition.socle import Socle
 
 
-class Edition(EcrireFiches, EcrireLiens, EcrireCatalogue, EcrireModeles, EcrireTags, Socle):
+class Edition(EcrireFiches, EcrireLiens, EcrireCatalogue, EcrireModeles, EcrireProprietesFiche, EcrireTags, Socle):
     """Modifications d'un auteur, chacune dans une transaction, avec historique."""
 

@@ -1,0 +1,1 @@
+- Propriétés propres à une fiche (demandé par Kothor) : une fiche peut déclarer sa propre propriété (nom et type) et la remplir ; aucune autre fiche ne l'a. En mode Modifier, les propriétés sont en deux parties : « Propriétés du modèle » et « Propriétés de la fiche », chacune avec une saisie selon son type.

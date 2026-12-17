@@ -645,3 +645,8 @@ ul.recentes .discret { display: block; font-size: .82em; }
 /* dans l'aperçu (étroit) : les lignes d'un modèle gardent toutes leurs colonnes, resserrées */
 .apercu .ligne-propriete { grid-template-columns: minmax(90px, 1fr) minmax(0, 110px) 46px 44px 44px 40px minmax(60px, 80px); gap: 0 6px; }
 .apercu .detail-modele .alerte-modele { margin-left: 0; }
+/* fiche en mode Modifier : propriétés du modèle / de la fiche, une ligne par propriété (nom, saisie, type, ×) */
+.proprietes-saisie .ligne-saisie { display: grid; grid-template-columns: 200px 1fr 70px 20px; gap: 10px; align-items: center; }
+.proprietes-saisie .ligne-saisie > label { overflow-wrap: anywhere; }
+.proprietes-saisie p.discret { margin: 0; }
+.proprietes-saisie .nouvelle-propriete { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; }

@@ -67,9 +67,9 @@ def lister_types(cx: sqlite3.Connection, univers: str | None = None) -> list[dic
 
 def lister_champs(cx: sqlite3.Connection, type_code: str) -> list[dict]:
     chaine = ascendance(cx, resoudre_type(cx, type_code))
-    return [{"code": r[0], "nature": r[1], "type": r[2]} for r in cx.execute(
-        f"SELECT c.code, c.nature, t.code FROM champ c JOIN type t ON t.objet_id = c.type_id "
-        f"WHERE c.type_id IN ({','.join('?' * len(chaine))}) ORDER BY c.code", chaine)]
+    return [{"code": r[0], "nature": r[1], "type": r[2], "libelle": r[3]} for r in cx.execute(
+        f"SELECT c.code, c.nature, t.code, c.libelle FROM champ c JOIN type t ON t.objet_id = c.type_id "
+        f"WHERE c.objet_id IS NULL AND c.type_id IN ({','.join('?' * len(chaine))}) ORDER BY c.code", chaine)]
 
 
 def lister_types_relation(cx: sqlite3.Connection, pour: str | None = None, entrants: bool = False) -> list[dict]:

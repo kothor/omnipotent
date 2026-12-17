@@ -159,4 +159,4 @@ def test_pas_de_double_ecart_avec_la_regle_du_modele(cx):
 
 def test_case_a_cocher_dans_l_ecran_de_modification():
     texte = FICHE.read_text(encoding="utf-8")
-    assert 'c.nature === "booléen"' in texte and 'type="checkbox"' in texte
+    assert 'nature === "booléen"' in texte and 'type="checkbox"' in texte

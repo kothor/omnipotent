@@ -72,7 +72,7 @@ def a_le_champ(cx: sqlite3.Connection, type_id: str, code: str) -> bool:
     """Le modèle ``type_id`` (ou un modèle parent) déclare-t-il le champ ``code`` ?"""
     from omnipotent.edition import ascendance
     chaine = ascendance(cx, type_id)
-    return cx.execute(f"SELECT 1 FROM champ WHERE code = ? AND type_id IN ({','.join('?' * len(chaine))})",
+    return cx.execute(f"SELECT 1 FROM champ WHERE objet_id IS NULL AND code = ? AND type_id IN ({','.join('?' * len(chaine))})",
                       (code, *chaine)).fetchone() is not None
 
 
@@ -80,7 +80,7 @@ def types_dates(cx: sqlite3.Connection) -> list[str]:
     """Les modèles qui déclarent le champ « début » (eux ou un modèle parent) : l'arbre d'Histoire."""
     from omnipotent.edition import _sous_types
     res: set[str] = set()
-    for (t,) in cx.execute("SELECT type_id FROM champ WHERE code = ?", (DEBUT,)):
+    for (t,) in cx.execute("SELECT type_id FROM champ WHERE code = ? AND objet_id IS NULL", (DEBUT,)):
         res.update(_sous_types(cx, t))
     return sorted(res)
 
