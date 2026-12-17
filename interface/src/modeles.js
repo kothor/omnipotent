@@ -37,7 +37,9 @@ export function montree(p, ajoutees = []) {
 // aucune (facultative sans « au plus » : rien à hériter, Kothor 17/12), « racine » sur un modèle sans parent,
 // « propre » si elle est réglée sur ce modèle, « heritee » si elle vient d'un parent.
 export function provenance(p, aParent) {
-  if (p.verrouillee) return "famille";  // imposée par la famille (la Date d'un événement) : rouge
+  // imposée par la famille (la Date d'un événement) : rouge sur la racine de la famille, orange (héritée) sur ses
+  // sous-modèles (Kothor, 17/12 : la Date de Naissance vient d'Événement)
+  if (p.verrouillee) return aParent ? "heritee" : "famille";
   // une propriété (champ) : déclarée sur ce modèle (vert, même sur une racine) ou héritée d'un parent (orange)
   if (p.nature === "champ") return p.nouvelle || p.propre ? "propre" : "heritee";
   if (p.regle === "facultatif" && p.maximum == null) return "neutre";

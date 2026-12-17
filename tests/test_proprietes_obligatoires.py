@@ -137,9 +137,10 @@ def test_ecran_couleurs_et_blocs_d_une_propriete():
     r = _js(f"const p = {json.dumps(champ)};"
             "console.log(JSON.stringify([m.provenance({...p, propre: 'obligatoire'}, true),"
             " m.provenance({...p, propre: 'obligatoire'}, false), m.provenance({...p, propre: null}, true),"
-            " m.provenance({...p, verrouillee: 'Événement'}, true), m.deposable({...p, propre: 'obligatoire'}, 'facultatif'),"
+            " m.provenance({...p, verrouillee: 'Événement'}, false), m.provenance({...p, verrouillee: 'Événement'}, true),"
+            " m.deposable({...p, propre: 'obligatoire'}, 'facultatif'),"
             " m.aAjouter([{...p, fiches: 0, defauts: 0, regle: 'facultatif', propre: null}], [], '', 'obligatoire').length]));")
-    assert r == ["propre", "propre", "heritee", "famille", False, 0]
+    assert r == ["propre", "propre", "heritee", "famille", "heritee", False, 0]
 
 
 def test_ecran_nouvelle_propriete_et_retrait_en_attente():
