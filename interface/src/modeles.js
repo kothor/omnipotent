@@ -33,6 +33,16 @@ export function montree(p, ajoutees = []) {
   return !!p.propre && p.regle !== "interdit";  // une interdiction sans fiche n'est que comptée
 }
 
+// D'où vient l'information d'une ligne, pour sa couleur (celles des tags) : « neutre » quand elle n'en porte
+// aucune (facultative sans « au plus » : rien à hériter, Kothor 17/12), « racine » sur un modèle sans parent,
+// « propre » si elle est réglée sur ce modèle, « heritee » si elle vient d'un parent.
+export function provenance(p, aParent) {
+  if (p.regle === "facultatif" && p.maximum == null) return "neutre";
+  if (!aParent) return "racine";
+  if (p.regle === "facultatif") return p.maximum_propre != null ? "propre" : "heritee";  // seulement l'« au plus »
+  return p.propre ? "propre" : "heritee";
+}
+
 // Les propriétés montrées, rangées par règle (les plus utilisées d'abord), et le nombre de cachées par règle.
 // Deux propriétés de même nom (liens venus de deux bases Notion) reçoivent ``precision`` : le nom de la base.
 export function blocs(liens, ajoutees = [], ordre = []) {
