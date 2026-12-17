@@ -23,7 +23,7 @@
   let message = $state("");
   let erreur = $state("");
   let envoi = $state(false);
-  let ajout = $state(null);      // « Ajouter une propriété » ouvert : {regle (bloc où on l'a ouvert ; null : en bas), texte}
+  let ajout = $state(null);      // « Ajouter une propriété » ouvert : {regle (le bloc où on l'a ouvert), texte}
   let ajoutees = $state([]);     // propriétés ajoutées pendant la visite (montrées même sans fiche)
   let ouverts = $state({});      // {propriété: {total, fiches} | "chargement"} : fiches en défaut dépliées
   let glisse = $state(null);     // propriété qu'on fait glisser d'un bloc à l'autre
@@ -110,7 +110,9 @@
   }
   const rangDe = (regle, p) => (p ? (groupes?.[regle] ?? []).findIndex((x) => x.lien === p.lien) : -1);
   const calculees = $derived((vue?.encart?.calculees ?? []).filter((c) => dansEncart(encart, c.cle) < 0));
-  const candidates = $derived(vue && ajout !== null ? aAjouter(proprietes, ajoutees, ajout.texte) : []);
+  // dans un bloc, seulement ce qui peut y aller (le parent peut l'imposer ailleurs)
+  const candidates = $derived(vue && ajout !== null
+    ? aAjouter(proprietes.filter((p) => p.regle === ajout.regle || deposable(p, ajout.regle)), ajoutees, ajout.texte) : []);
   const nombre = (n) => n.toLocaleString("fr");
   const chemin = $derived(m ? [...(m.ascendance_libelles ?? m.ascendance)].reverse() : []);
 
@@ -236,12 +238,12 @@
     reglerEncart(encart.map((l, j) => (j === i ? { ...l, libelle } : l)));
   }
 
-  // Ajoutée depuis un bloc : elle y va (si le parent le permet) ; depuis le bas : une interdite devient facultative.
+  // Ajoutée depuis un bloc : elle y va (si le parent le permet).
   function ajouter(p) {
-    const regle = ajout?.regle ?? (p.regle === "interdit" ? "facultatif" : null);
+    const regle = ajout?.regle;
     ajoutees = [...ajoutees, p.lien];
     ajout = null;
-    if (regle && deposable(p, regle)) regler(p, regle);
+    if (deposable(p, regle)) regler(p, regle);
   }
 
   // Sur un modèle racine, rien n'est hérité : pas d'origine à montrer. Sur un sous-modèle : réglé ici, ou
@@ -268,8 +270,8 @@
 </script>
 
 {#snippet ajoutPropriete(regle)}
-  <!-- « + Ajouter une propriété » : sous le titre de chaque bloc (elle y va) et en bas (Kothor, 17/12) -->
-  <div class="ajout-propriete" class:dans-bloc={regle !== null}>
+  <!-- « + Ajouter une propriété » : sous le titre de chaque bloc, elle y va (Kothor, 17/12) -->
+  <div class="ajout-propriete">
     {#if ajout === null || ajout.regle !== regle}
       <button onclick={() => (ajout = { regle, texte: "" })}>+ Ajouter une propriété</button>
     {:else}
@@ -506,7 +508,6 @@
     </section>
   {/each}
 
-  {@render ajoutPropriete(null)}
   </div>
   </div>
 

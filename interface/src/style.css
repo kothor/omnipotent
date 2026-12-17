@@ -438,8 +438,7 @@ ul.arbre-modeles { list-style: none; padding: 0; line-height: 1.7; }
 .bloc-regle .vide { margin: 0; }
 .bloc-regle button.replier { margin-top: 6px; font-size: 0.85em; }
 .detail-modele .aide-glisser { margin: 4px 0 0; font-size: 0.85em; }
-.ajout-propriete { margin: 12px 0 30px; }
-.ajout-propriete.dans-bloc { margin: 4px 0 8px; }
+.ajout-propriete { margin: 4px 0 8px; }
 .ajout-propriete input { min-width: 320px; }
 /* écran des modèles : l'encart des fiches à droite des trois blocs (au-dessus sur un écran étroit) */
 .modele-et-encart { display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 0 20px; align-items: start; }
