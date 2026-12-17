@@ -1,0 +1,1 @@
+- Mise à jour toute seule à l'ouverture (demandé par Kothor) : en ouvrant omnipotent par le raccourci, la nouvelle version est prise sans rien demander, même juste après une fusion (la petite fenêtre noire attend que GitHub ait fini de préparer l'interface, 3 minutes au plus). L'encadré « Mettre à jour » ne sert plus que si une PR est fusionnée pendant qu'omnipotent est ouvert.
