@@ -474,12 +474,8 @@
                glisse = null; survol = null; cibleLigne = null; ranger(regle, de, i); }}>
           <span class="nom">{#if p.verrouillee}<span class="cadenas" title={`Règle fondamentale de la famille ${p.verrouillee}`}>🔒</span>{:else}<span class="poignee">⠿</span>{/if}<span class="nom-propriete">{#if p.nature === "champ"}<a href={"#/valeur/" + encodeURIComponent(p.code)} draggable="false">{p.libelle}</a>{:else if p.vers?.length}<a href={"#/modele/" + encodeURIComponent(p.vers[0])} draggable="false" title={"Mène à : " + p.vers.map(nomType).join(", ")}>{p.libelle}</a>{:else}{p.libelle}{/if}</span>{#if p.nature === "champ"}<span class="type-valeur" title="Type de la propriété">{typeValeur(p.valeur)}</span>{:else if p.precision}&nbsp;<span class="discret">({p.precision})</span>{/if}</span>
           <span class="origine">{origine(p)}
-            {#if p.enAttente}
-              <button class="lien" disabled={envoi} onclick={() => regler(p, p.propre_enregistree)}
-                      title="Annuler ce changement (garder la règle enregistrée)">↶</button>
-            {/if}
-            <!-- plus de ↺ « revenir à la règle du parent » sur une ligne (Kothor, 17/12 : bizarre) : glisser la ligne
-                 dans un autre bloc, ou × pour une propriété déclarée ici -->
+            <!-- plus de ↺ ni de ↶ sur une ligne (Kothor, 17/12 : bizarres) : glisser la ligne dans un autre bloc,
+                 × pour une propriété déclarée ici, ou « Annuler » en bas pour tout ce qui n'est pas enregistré -->
             {#if p.nature === "champ" && p.declaree === "ici" && !p.verrouillee}
               <!-- retirer une propriété déclarée ici (Kothor, 17/12) : impossible tant qu'une fiche a une valeur -->
               <button class="lien retirer-propriete" disabled={envoi || p.fiches > 0}

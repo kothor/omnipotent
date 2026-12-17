@@ -122,3 +122,9 @@ def test_origine_reglee_ici_dit_seulement_declaree_ici():
 def test_plus_de_bouton_revenir_a_la_regle_du_parent_sur_une_ligne():
     page = (SRC / "Modele.svelte").read_text(encoding="utf-8")
     assert "Revenir à la règle de" not in page
+
+
+def test_plus_de_bouton_annuler_le_changement_sur_une_ligne():
+    # Kothor 17/12 : le ↶ d'une ligne laissait la propriété ajoutée hors de la recherche ; « Annuler » en bas suffit
+    page = (SRC / "Modele.svelte").read_text(encoding="utf-8")
+    assert "Annuler ce changement (garder la règle enregistrée)" not in page
