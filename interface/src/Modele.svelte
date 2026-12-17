@@ -11,7 +11,7 @@
   import { api } from "./api.js";
   import { CHOIX, TYPES_VALEUR, provenance, blocs, aAjouter, deposable, dansEncart, basculerEncart, deplacerEncart, attenteVide,
     appliquerAttente, noterRegle, noterEncart, noterLimite, noterMinimum, nombreEnAttente, resumeAttente,
-    corpsEnregistrement, noterOrdre, noterTag, noterNouvelle, noterRetrait, chainesTags, ancienAxe, reordonner, basculerDetail, detailsOrdonnes, entreeEncart, sortieEncart, lireLimite, lireMinimum, limiteGrise } from "./modeles.js";
+    corpsEnregistrement, garderAjoutees, sansInformation, noterOrdre, noterTag, noterNouvelle, noterRetrait, chainesTags, ancienAxe, reordonner, basculerDetail, detailsOrdonnes, entreeEncart, sortieEncart, lireLimite, lireMinimum, limiteGrise } from "./modeles.js";
   import Recherche from "./Recherche.svelte";
   import ChaineTags from "./ChaineTags.svelte";
   import { garder } from "./route.svelte.js";
@@ -145,6 +145,7 @@
     try {
       m = await api.enregistrerModele(type, corpsEnregistrement(attente));
       attente = attenteVide();
+      ajoutees = garderAjoutees(m.liens, ajoutees);
       ouverts = {}; deplie = null;
       message = "Modèle enregistré.";
       window.dispatchEvent(new Event("omnipotent:change"));
@@ -252,7 +253,7 @@
   // Ajoutée depuis un bloc : elle y va (si le parent le permet).
   function ajouter(p) {
     const regle = ajout?.regle;
-    ajoutees = [...ajoutees, p.lien];
+    ajoutees = [...garderAjoutees(vue.liens, ajoutees), p.lien];
     ajout = null;
     if (deposable(p, regle)) regler(p, regle);
   }
@@ -261,6 +262,7 @@
   // hérité du parent (en gris), ou imposé par lui (🔒).
   function origine(p) {
     if (p.verrouillee) return `famille ${p.verrouillee}`;
+    if (ajoutees.includes(p.lien) && sansInformation(p) && !p.fiches) return "rien à enregistrer sans « Au plus »";
     if (p.nature === "champ") {  // une propriété : déclarée sur ce modèle, ou héritée de celui qui la déclare
       if (p.nouvelle) return "ajoutée, à enregistrer";
       return p.propre ? "déclarée ici" : `héritée de ${nomType(p.herite_de ?? m.parent)}`;
@@ -305,7 +307,7 @@
       {#if regle === "obligatoire"}
         <button onclick={() => { nouvelle = { nom: "", type: "texte" }; ajout = null; }}>+ Ajouter une propriété</button>
       {/if}
-      <button onclick={() => { ajout = { regle, texte: "" }; nouvelle = null; }}>+ Ajouter un modèle lié</button>
+      <button onclick={() => { ajout = { regle, texte: "" }; nouvelle = null; ajoutees = garderAjoutees(vue.liens, ajoutees); }}>+ Ajouter un modèle lié</button>
     {:else}
       <!-- svelte-ignore a11y_autofocus -->
       <input placeholder="Chercher un modèle lié…" bind:value={ajout.texte} autofocus
@@ -548,6 +550,7 @@
   <div class="barre-edition barre-modele" class:a-enregistrer={nAttente > 0}>
     <span class="discret" class:erreur={!!erreur && nAttente > 0}>{#if envoi}Enregistrement…{:else if erreur && nAttente}Pas enregistré : {erreur}{:else if nAttente}À enregistrer : {resumeAttente(attente).join(", ")}{:else if message}{message}{:else}Aucun changement pour l'instant{/if}</span>
     <button class="principal" disabled={!nAttente || envoi} onclick={enregistrer}>Enregistrer</button>
-    <button disabled={!nAttente || envoi} onclick={annuler}>Annuler</button>
+    <!-- Annuler oublie aussi les lignes ajoutées qui n'apprennent rien (Enregistrer reste grisé : rien à envoyer) -->
+    <button disabled={(!nAttente && !ajoutees.length) || envoi} onclick={annuler}>Annuler</button>
   </div>
 {/if}

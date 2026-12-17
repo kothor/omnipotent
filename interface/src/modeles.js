@@ -33,6 +33,13 @@ export function montree(p, ajoutees = []) {
   return !!p.propre && p.regle !== "interdit";  // une interdiction sans fiche n'est que comptée
 }
 
+// Un modèle lié ajouté en facultatif sans « au plus » n'apprend rien (Kothor, 17/12) : rien à enregistrer. Montré
+// le temps de lui mettre un « Au plus », il disparaît à l'ajout suivant, à « Enregistrer » ou « Annuler ».
+export const sansInformation = (p) => !!p && p.regle === "facultatif" && p.maximum_propre == null && !p.enAttente;
+export function garderAjoutees(liens, ajoutees) {
+  return ajoutees.filter((l) => !sansInformation(liens.find((p) => p.lien === l)));
+}
+
 // D'où vient l'information d'une ligne, pour sa couleur (celles des tags) : « neutre » quand elle n'en porte
 // aucune (facultative sans « au plus » : rien à hériter, Kothor 17/12), « racine » sur un modèle sans parent,
 // « propre » si elle est réglée sur ce modèle, « heritee » si elle vient d'un parent.
@@ -326,6 +333,9 @@ export function noterRegle(attente, p, regle) {
   const regles = { ...attente.regles };
   const minimums = { ...(attente.minimums ?? {}) };
   delete minimums[p.lien];  // glisser la ligne remplace un « au moins » en attente
+  // facultatif là où le parent ne dit rien de plus (ou sur une racine) : rien à enregistrer (Kothor, 17/12), comme
+  // une règle propre retirée
+  if (regle === "facultatif" && (p.heritee ?? "facultatif") === "facultatif") regle = null;
   if ((regle ?? null) === (p.propre_enregistree ?? null)) delete regles[p.lien];
   else regles[p.lien] = regle ?? null;
   return { ...attente, regles, minimums };
