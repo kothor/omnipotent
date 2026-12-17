@@ -1,1 +1,0 @@
-- Origine des lignes d'un modèle harmonisée (demandé par Kothor) : tout ce qui vient d'un parent s'écrit « hérité de X » (plus de « imposé par », « famille X » ni « héritée de ») ; rien sur un modèle racine.
