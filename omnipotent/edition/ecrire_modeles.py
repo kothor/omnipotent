@@ -228,6 +228,10 @@ class EcrireModeles:
         return self._transaction(faire)
 
     def _ecrire_regle(self, tid: str, k: tuple, regle: str | None) -> None:
+        # « facultatif » n'apprend rien (c'est la règle par défaut, et un sous-modèle ne peut pas assouplir celle
+        # de son parent) : on ne l'enregistre pas, la ligne reprend simplement la règle héritée (Kothor, 17/12).
+        if regle == modeles.PAR_DEFAUT:
+            regle = None
         tr, sens = k
         if tr.startswith("#"):  # classement (« #axe », code) ou champ (« #champ », code)
             self.cx.execute("DELETE FROM regle_propriete WHERE type_id=? AND nature=? AND code=?", (tid, tr[1:], sens))

@@ -638,11 +638,11 @@ def renommer_type_lien(e: Edition, ref: str, libelle: str | None = None, inverse
 # -- fondre des modèles --------------------------------------------------------------------------------
 
 def _regles_de(cx: sqlite3.Connection, tid: str) -> set[tuple]:
-    """Les règles posées sur ce modèle lui-même (sans héritage), comme lignes des tables du catalogue."""
+    """Les règles posées sur ce modèle lui-même (sans héritage, sauf « facultatif » qui n'apprend rien)."""
     return ({("lien", tr, sens, regle) for tr, sens, regle in cx.execute(
-                "SELECT type_relation_id, sens, regle FROM regle_lien WHERE type_id=?", (tid,))}
+                "SELECT type_relation_id, sens, regle FROM regle_lien WHERE type_id=? AND regle != 'facultatif'", (tid,))}
             | {("propriete", nature, code, regle) for nature, code, regle in cx.execute(
-                "SELECT nature, code, regle FROM regle_propriete WHERE type_id=?", (tid,))}
+                "SELECT nature, code, regle FROM regle_propriete WHERE type_id=? AND regle != 'facultatif'", (tid,))}
             | {("limite", nature, code, sens, maxi, mini) for nature, code, sens, maxi, mini in cx.execute(
                 "SELECT nature, code, sens, maximum, minimum FROM limite_propriete WHERE type_id=?", (tid,))})
 
