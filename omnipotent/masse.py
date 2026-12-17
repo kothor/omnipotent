@@ -668,7 +668,7 @@ def _ecarts(cx: sqlite3.Connection, ancien: str, cible: str) -> tuple[list[tuple
     cles = {k for t in modeles._ascendance(types, ancien) + modeles._ascendance(types, cible)
             for k in [*propres.get(t, {}), *limites.get(t, {}), *minimums.get(t, {})]}
     plus_strict, perdu = [], []
-    for k in sorted(cles):
+    for k in sorted(k for k in cles if k[0] != "#champ"):  # un champ passe à la cible : rien ne se perd
         ra, rc = modeles._effective(types, propres, ancien, k)[0], modeles._effective(types, propres, cible, k)[0]
         ma, mc = modeles._limite(types, limites, ancien, k)[0], modeles._limite(types, limites, cible, k)[0]
         na = modeles._minimum(types, propres, minimums, ancien, k)[0]
