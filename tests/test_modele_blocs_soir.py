@@ -3,7 +3,9 @@ propriétés en pastille aux couleurs des tags (héritée orange, réglée ici v
 « + Ajouter une propriété » sous le titre de chaque bloc (plus en bas) ; la barre « Enregistrer » reste au-dessus
 de la frise au lieu de passer devant."""
 
+import json
 import re
+import subprocess
 from pathlib import Path
 
 SRC = Path(__file__).resolve().parent.parent / "interface" / "src"
@@ -38,4 +40,12 @@ def test_barre_enregistrer_au_dessus_de_la_frise():
 
 
 def test_un_bloc_ne_propose_que_ce_qui_peut_y_aller():
-    assert "proprietes.filter((p) => p.regle === ajout.regle || deposable(p, ajout.regle))" in PAGE
+    assert "aAjouter(proprietes, ajoutees, ajout.texte, ajout.regle)" in PAGE
+    liens = [{"lien": "a", "libelle": "A", "code": "a", "regle": "interdit", "imposee": "interdit", "fiches": 0},
+             {"lien": "b", "libelle": "B", "code": "b", "regle": "interdit", "fiches": 0},
+             {"lien": "c", "libelle": "C", "code": "c", "regle": "facultatif", "fiches": 0}]
+    script = (f"const m = await import({json.dumps((SRC / 'modeles.js').as_uri())});"
+              f"const l = {json.dumps(liens)};"
+              "console.log(JSON.stringify(['obligatoire', 'interdit', null].map((r) => m.aAjouter(l, [], '', r).map((p) => p.lien))));")
+    sortie = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True, check=True)
+    assert json.loads(sortie.stdout) == [["b", "c"], ["a", "b", "c"], ["a", "b", "c"]]

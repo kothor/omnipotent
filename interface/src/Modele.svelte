@@ -111,8 +111,7 @@
   const rangDe = (regle, p) => (p ? (groupes?.[regle] ?? []).findIndex((x) => x.lien === p.lien) : -1);
   const calculees = $derived((vue?.encart?.calculees ?? []).filter((c) => dansEncart(encart, c.cle) < 0));
   // dans un bloc, seulement ce qui peut y aller (le parent peut l'imposer ailleurs)
-  const candidates = $derived(vue && ajout !== null
-    ? aAjouter(proprietes.filter((p) => p.regle === ajout.regle || deposable(p, ajout.regle)), ajoutees, ajout.texte) : []);
+  const candidates = $derived(vue && ajout !== null ? aAjouter(proprietes, ajoutees, ajout.texte, ajout.regle) : []);
   const nombre = (n) => n.toLocaleString("fr");
   const chemin = $derived(m ? [...(m.ascendance_libelles ?? m.ascendance)].reverse() : []);
 
