@@ -15,6 +15,7 @@
   import Tag from "./Tag.svelte";
   import Valeur from "./Valeur.svelte";
   import Apercu from "./Apercu.svelte";
+  import BordLargeur from "./BordLargeur.svelte";
   import { apercu, intercepter, fermerApercu, PAGES_EDITION } from "./apercu.svelte.js";
   import { enfantsParParent, racines, cheminModele, modeDe, adresseModele, codeModele, basculerMode, rangeable, BOUTON_NOUVEAU } from "./types.js";
   import Essais from "./Essais.svelte";
@@ -449,6 +450,8 @@
       {/if}
     </nav>
   </aside>
+  <BordLargeur variable="--largeur-barre" cle="omnipotent:largeur-barre" cote="gauche" min={160} max={0.3}
+    libelle="Largeur de la barre de gauche" />
 
   <div class="principal-zone" class:avec-apercu={apercu.pile.length > 0}>
     <header class="barre">
@@ -609,5 +612,9 @@
     {#if etat?.base_presente && !attente}{#key `${version}|${calendrier.choix}`}<Frise id={ficheFrise} />{/key}{/if}
   </div>
   <Apercu />
+  {#if apercu.pile.length > 0}
+    <BordLargeur variable="--largeur-apercu" cle="omnipotent:largeur-apercu" cote="droite" min={320} max={0.55}
+      libelle="Largeur de l'aperçu" />
+  {/if}
 </div>
 {/if}

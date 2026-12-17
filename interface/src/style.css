@@ -72,7 +72,18 @@ textarea { width: 100%; font-family: var(--police-code); font-size: 13px; }
 /* Barre de gauche et partie droite défilent chacune pour elle (Kothor, 15/12) : la page entière ne défile jamais,
    le bandeau d'essai reste au-dessus sans rien cacher, et la molette au bout d'un côté ne fait pas bouger l'autre. */
 #app { display: flex; flex-direction: column; height: 100vh; }
-.cadre { display: grid; grid-template-columns: 250px 1fr; grid-template-rows: minmax(0, 1fr); flex: 1; min-height: 0; }
+.cadre { display: grid; grid-template-columns: var(--barre) 1fr; grid-template-rows: minmax(0, 1fr); flex: 1; min-height: 0;
+  position: relative; }
+/* largeurs de la barre de gauche et de l'aperçu, réglables en glissant leur bord (BordLargeur.svelte, Kothor 17/12) ;
+   bornées à la fenêtre, pour qu'une largeur gardée ne mange pas la page quand la fenêtre est plus petite */
+:root { --largeur-barre: 250px; --largeur-apercu: 540px; }
+/* la page du milieu garde au moins 480 px (même marge en glissant : RESTE dans BordLargeur.svelte) */
+.cadre { --barre: clamp(160px, var(--largeur-barre), 30vw);
+  --cote-apercu: clamp(320px, var(--largeur-apercu), min(55vw, 100vw - var(--barre) - 480px)); }
+.bord-largeur { position: absolute; top: 0; bottom: 0; width: 8px; cursor: ew-resize; touch-action: none; z-index: 6; }
+.bord-largeur.gauche { left: calc(var(--barre) - 4px); }
+.bord-largeur.droite { right: calc(var(--cote-apercu) - 4px); }
+.bord-largeur:hover { background: var(--accent); opacity: .5; }
 aside { background: var(--panneau); border-right: 1px solid var(--bord); padding: 12px; overflow-y: auto; min-height: 0;
   overscroll-behavior: contain; }
 .logo { font-family: var(--police-titre); font-stretch: var(--titre-largeur); font-weight: 700; font-size: 19px; display: flex; align-items: center; gap: 8px; margin-bottom: 12px; color: var(--texte); }
@@ -219,7 +230,7 @@ fieldset { border: 1px solid var(--bord); border-radius: 8px; display: flex; fle
 .info { color: var(--discret); margin: 8px 20px; }
 main .erreur, main .ok, main .info { margin: 8px 0; }
 .identifiant { margin-top: 30px; font-size: 12px; }
-.cadre { background: linear-gradient(to right, var(--panneau) 250px, transparent 250px); }
+.cadre { background: linear-gradient(to right, var(--panneau) var(--barre), transparent var(--barre)); }
 .note h1, .note h2, .note h3, .note h4 { font-size: 15px; border: none; margin: 14px 0 4px; color: var(--discret); }
 ol.sources li { margin: 8px 0; line-height: 1.45; }
 blockquote { margin: 3px 0 0; padding: 0 0 0 10px; border-left: 3px solid var(--bord); }
@@ -323,6 +334,8 @@ a.bouton:hover { border-color: var(--accent); text-decoration: none; }
 .badge.consigne-sans { background: var(--accent-clair); color: var(--accent); }
 .badge.consigne-avant { background: var(--attention-clair); color: var(--attention); }
 .badge.consigne-aucune { background: var(--neutre-fond); color: var(--neutre-texte); }
+/* page ou aperçu étroits (largeurs glissées, Kothor 17/12) : l'encart passe au-dessus du texte au lieu de déborder */
+.principal-zone, .apercu { container-type: inline-size; }
 aside.encart { float: right; width: 300px; margin: 6px 0 12px 20px; border: 1px solid var(--bord); border-radius: 8px;
   background: var(--panneau); padding: 8px 12px; font-size: 13.5px; position: static; height: auto; overflow: visible; }
 .encart-titre { font-weight: 700; text-align: center; padding-bottom: 6px; margin-bottom: 6px; border-bottom: 1px solid var(--bord); }
@@ -332,6 +345,7 @@ aside.encart dd { margin: 0; min-width: 0; }
 aside.encart .defile { overflow-y: auto; line-height: 1.5em; padding-right: 4px; border-bottom: 1px dashed var(--bord); }
 aside.encart .defile-compte { display: block; font-size: 12px; }
 @media (max-width: 900px) { aside.encart { float: none; width: auto; margin: 8px 0; } }
+@container (max-width: 700px) { aside.encart { float: none; width: auto; margin: 8px 0; } }
 .bandeau-essai .a-tester { flex-basis: 100%; background: var(--essai-encart); border: 1px solid var(--essai-marque); border-radius: 8px; padding: 6px 12px; max-height: 40vh; overflow-y: auto; }
 .bandeau-essai .a-tester summary { font-weight: 600; cursor: pointer; }
 .bandeau-essai .a-tester .source { font-size: .85em; opacity: .75; margin-top: 6px; }
@@ -617,8 +631,7 @@ ul.recentes .discret { display: block; font-size: .82em; }
 
 /* Aperçu latéral (Kothor, 16/12) : à droite, à côté de la page (qui se rétrécit), jamais par-dessus ; même mise
    en page que la page, et modifiable comme elle (Kothor, 17/12) */
-:root { --largeur-apercu: 540px; }
-.cadre:has(> .apercu) { grid-template-columns: 250px minmax(0, 1fr) var(--largeur-apercu); }
+.cadre:has(> .apercu) { grid-template-columns: var(--barre) minmax(0, 1fr) var(--cote-apercu); }
 .apercu { min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; border-left: 2px solid var(--bord);
   background: var(--fond); padding: 0 18px 30px; }
 .apercu-tete { display: flex; gap: 8px; align-items: center; position: sticky; top: 0; z-index: 5; background: var(--fond);

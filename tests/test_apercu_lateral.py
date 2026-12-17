@@ -24,7 +24,7 @@ def test_a_cote_de_la_page_et_ferme_en_quittant():
     app, css, apercu = lire("App.svelte"), lire("style.css"), lire("Apercu.svelte")
     assert "<Apercu />" in app and "untrack(() => fermerApercu(true))" in app
     # une colonne de plus dans la grille : la page se rétrécit, rien n'est posé par-dessus
-    assert ".cadre:has(> .apercu) { grid-template-columns: 250px minmax(0, 1fr) var(--largeur-apercu); }" in css
+    assert ".cadre:has(> .apercu) { grid-template-columns: var(--barre) minmax(0, 1fr) var(--cote-apercu); }" in css
     assert "position: fixed" not in css.split(".apercu {")[1].split("}")[0]
     assert "Ouvrir en grand" not in apercu and "Retour" not in apercu  # ni l'un ni l'autre (Kothor, 16/12)
     # l'aperçu navigue dans l'aperçu
