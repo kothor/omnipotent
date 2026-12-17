@@ -85,7 +85,7 @@
   // prévient le reste de l'interface (comptes, corbeille, état de synchronisation)
   const signaler = () => window.dispatchEvent(new Event("omnipotent:change"));
   // la page ou l'aperçu à droite : une fiche peut être en modification des deux côtés à la fois (Kothor, 17/12)
-  const dansLaPage = (sel) => document.querySelector(apercu ? ".apercu-corps" : "main")?.querySelector(sel);
+  const cadre = () => document.querySelector(apercu ? ".apercu-corps" : "main");
   async function supprimer() {
     try { await api.supprimer(id); confirmerSuppression = false; message = "Fiche mise à la corbeille."; await charger(); signaler(); }
     catch (e) { erreur = e.message; }
@@ -153,13 +153,13 @@
   }
   function preparer(o) {
     if (o.nature === "champ") {
-      setTimeout(() => { const x = dansLaPage("#" + CSS.escape("champ-" + o.code)); x?.scrollIntoView({ block: "center" }); x?.focus(); });
+      setTimeout(() => { const x = cadre()?.querySelector("#" + CSS.escape("champ-" + o.code)); x?.scrollIntoView({ block: "center" }); x?.focus(); });
       return;
     }
     const code = o.nature === "axe" ? "axe:" + o.code : o.propriete;
     filtreLien = o.nature === "axe" ? (axes.some((a) => a.code === o.code) ? code : "")
       : (saisissables.some((t) => t.code === code) ? code : "");
-    setTimeout(() => { const x = dansLaPage(".outils input"); x?.scrollIntoView({ block: "center" }); x?.focus(); });
+    setTimeout(() => { const x = cadre()?.querySelector(".outils input"); x?.scrollIntoView({ block: "center" }); x?.focus(); });
   }
   // un lien ou un classement obligatoire déjà mis dans « À ajouter »
   const enCours = (o) => edition && (o.nature === "axe" ? form.aClasser?.some((c) => c.ref.startsWith(o.code + ":"))
@@ -205,7 +205,7 @@
     const sansType = form.aLier.find((x) => !x.relation);
     if (sansType) {
       avisLien = `Choisir le type du lien vers « ${sansType.cible.nom} » (liste « À ajouter »).`;
-      setTimeout(() => dansLaPage(".avis-lien")?.scrollIntoView({ block: "center", behavior: "smooth" }));
+      setTimeout(() => cadre()?.querySelector(".avis-lien")?.scrollIntoView({ block: "center", behavior: "smooth" }));
       return;
     }
     d.lier = form.aLier.map((x) => ({ relation: x.relation, cible: x.cible.id, sources: d.sources, extrait: d.extrait }));
