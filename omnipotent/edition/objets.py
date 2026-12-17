@@ -13,9 +13,9 @@ TYPES_VALEUR = {"texte": "texte", "nombre": "nombre", "date": "date", "booléen"
 
 def lister_tags(cx: sqlite3.Connection) -> list[dict]:
     """Tous les tags, à plat, dans l'ordre de l'arbre : chaque axe (sauf univers) puis ses termes sous leur parent.
-    {id, libelle, parent (id ou None), profondeur, fiches (fiches classées, corbeille exclue), enfants}."""
-    fiches = dict(cx.execute("SELECT c.terme_id, count(DISTINCT c.objet_id) FROM classement c "
-                             "JOIN objet o ON o.id = c.objet_id WHERE o.supprime_le IS NULL GROUP BY c.terme_id"))
+    {id, libelle, parent (id ou None), profondeur, fiches, enfants}. ``fiches`` : les fiches qui ont le tag, comptées
+    comme sur sa page (classées ainsi, avec un tag qui l'entraîne, ou d'un modèle qui l'a obligatoire ; corbeille
+    exclue)."""
     des_modeles = {t for (t,) in cx.execute("SELECT id FROM terme WHERE modele_id IS NOT NULL")}
     termes = cx.execute("SELECT t.id, t.axe_id, t.parent_id, t.libelle FROM terme t JOIN axe a ON a.id = t.axe_id "
                         "WHERE a.code != ? COLLATE NOCASE", (AXE_UNIVERS,)).fetchall()
@@ -28,7 +28,7 @@ def lister_tags(cx: sqlite3.Connection) -> list[dict]:
         total = 0
         for libelle, tid in sorted(sous.get(parent, []), key=lambda x: x[0].casefold()):
             ligne = {"id": tid, "libelle": libelle, "parent": parent, "profondeur": profondeur,
-                     "fiches": fiches.get(tid, 0)}
+                     "fiches": _nombre_de_fiches(cx, tid)}
             if tid in des_modeles:
                 ligne["modele"] = True  # tag d'un modèle : ni posé à la main, ni entraîné par un autre tag
             res.append(ligne)
@@ -43,6 +43,11 @@ def lister_tags(cx: sqlite3.Connection) -> list[dict]:
         res.append(ligne)
         descendre(aid, 1)
     return res
+
+
+def _nombre_de_fiches(cx: sqlite3.Connection, tid: str) -> int:
+    cond, params = sql_a_le_tag(cx, "o", tid)
+    return cx.execute(f"SELECT count(*) FROM objet o WHERE o.supprime_le IS NULL AND {cond}", params).fetchone()[0]
 
 
 def _libelle_tag(cx: sqlite3.Connection, tid: str) -> str:
@@ -75,8 +80,7 @@ def tag(cx: sqlite3.Connection, tid: str) -> dict:
         parents.append({"id": p, "libelle": q[0]})
         p = q[1]
     chemin = [{"id": r[5], "libelle": r[2]}, *reversed(parents)]
-    cond, params = sql_a_le_tag(cx, "o", tid)  # classées ainsi, ou d'un modèle qui l'a obligatoire
-    fiches = cx.execute(f"SELECT count(*) FROM objet o WHERE o.supprime_le IS NULL AND {cond}", params).fetchone()[0]
+    fiches = _nombre_de_fiches(cx, tid)  # classées ainsi, ou d'un modèle qui l'a obligatoire
     regles = []
     for autre, regle in cx.execute("SELECT autre_id, regle FROM tag_regle WHERE terme_id = ?", (tid,)):
         regles.append({"id": autre, "libelle": _libelle_tag(cx, autre), "regle": regle, "pose_ici": True})
