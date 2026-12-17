@@ -1,6 +1,7 @@
 # Journal des changements
 
 ## v0.0.2 (en cours)
+- Barre des tags à plat (demandé par Kothor) : en mode Tags, la barre de gauche liste tous les tags sans les ranger sous leur axe, les plus utilisés d'abord puis par ordre alphabétique ; le nombre de fiches compte aussi celles des modèles ; la page d'un tag n'affiche plus de chemin.
 - Retirer un tag qui ne sert plus (demandé par Kothor) : `terme AXE TERME --supprimer` enlève un tag vide (aucune fiche, aucun sous-tag, aucun modèle) ; il refuse et dit pourquoi sinon.
 - Chaque modèle a son propre tag (demandé par Kothor) : un tag du même nom que le modèle, en rouge sur le modèle, en orange (hérité) sur ses sous-modèles ; toutes leurs fiches l'ont d'office ; il est réservé à eux (ni posé à la main, ni entraîné par un autre tag).
 - Tags posés à la main (demandé par Kothor) : un tag posé directement sur une fiche entraîne aussi ses tags, de proche en proche, comme celui d'un modèle (compte des fiches d'un tag, filtre --classe).
