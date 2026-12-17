@@ -112,3 +112,8 @@ def test_retrait_en_attente_a_l_ecran():
           f"const v = m.appliquerAttente({json.dumps({**m, 'liens': [{**p, 'declaree': None}]})}, a); "
           "a = m.noterRetrait(a, v.liens[0]); return [a.regles, a.retraits]; })()")
     assert _js("modeles.js", js) == [{}, []]
+
+
+def test_origine_reglee_ici_dit_seulement_declaree_ici():
+    page = (SRC / "Modele.svelte").read_text(encoding="utf-8")
+    assert 'if (p.propre) return "déclarée ici";' in page and "le parent dit" not in page
