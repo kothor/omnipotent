@@ -74,11 +74,12 @@
   let champsType = $state([]);
   // propriétés propres à la fiche (Kothor, 17/12) : celles enregistrées (moins celles à retirer), puis celles à
   // déclarer à « Enregistrer »
-  let proprietesFiche = $derived(edition && f && form.aDeclarer ? [
-    ...(f.proprietes_fiche ?? []).filter((p) => !form.aRetirerProprietes.includes(p.code)),
-    ...form.aDeclarer.map((x) => ({ code: x.nom, nature: x.type, nouvelle: true }))] : []);
-  let nouvellePropriete = $state(null);  // « + Ajouter une propriété à cette fiche » ouvert : {nom, type}
+  // celles enregistrées (moins celles à retirer) ; les nouvelles sont des lignes à part (form.aDeclarer), où l'on
+  // tape tout de suite nom, type et valeur (Kothor, 17/12 : pas de bouton pour valider le type)
+  let proprietesFiche = $derived(edition && f && form.aRetirerProprietes
+    ? (f.proprietes_fiche ?? []).filter((p) => !form.aRetirerProprietes.includes(p.code)) : []);
   let avisPropriete = $state("");
+  let nNouvelles = 0;
   let axes = $state([]);
   let typesRelation = $state([]);
   // type de lien choisi dans la liste : un simple filtre (facultatif) des fiches proposées
@@ -136,9 +137,10 @@
       axe: "", terme: "", source: "", extrait: "", calendriers: {}, initiaux: {},
       // classements et liens changés : rien n'est écrit avant « Enregistrer » (« Annuler » les oublie)
       aClasser: [], aDeclasser: [], aRetirerAlias: [], aLier: [], aDelier: [], aJoindre: [], aDetacher: [],
-      aDeclarer: [], aRetirerProprietes: [],  // propriétés propres à la fiche : à déclarer ({nom, type}), à retirer
+      // propriétés propres à la fiche : à déclarer ({cle, nom, type, valeur, calendrier}), à retirer (codes)
+      aDeclarer: [], aRetirerProprietes: [],
     };
-    nouvellePropriete = null; avisPropriete = "";
+    avisPropriete = "";
     edition = true;
     avisLien = "";
     filtreLien = ""; // le filtre d'une autre fiche (autre type) ne doit pas rester choisi
@@ -202,13 +204,20 @@
     if (form.note !== f.note) d.note = form.note;
     const avant = Object.fromEntries(f.champs.map((c) => [c.champ, c.valeur]));
     d.champs = {}; d.retirer_champs = [];
-    d.proprietes = form.aDeclarer; d.retirer_proprietes = form.aRetirerProprietes;
+    const nouvelles = lireNouvelles();
+    if (nouvelles === null) return;  // nom manquant ou déjà pris : avisPropriete le dit
+    d.proprietes = nouvelles.map((x) => ({ nom: x.nom, type: x.type }));
+    d.retirer_proprietes = form.aRetirerProprietes;
     for (const [k, v] of Object.entries(form.champs)) {
       if ((v ?? "") === (form.initiaux[k] ?? avant[k] ?? "")) continue;
       const cal = form.calendriers[k];
       const texte = (v ?? "").trim();
       if (texte) d.champs[k] = cal && !/^gr[ée]gorien$/i.test(cal) ? `${cal}:${texte}` : texte;
       else if (avant[k] !== undefined) d.retirer_champs.push(k);
+    }
+    for (const x of nouvelles) {
+      const texte = (x.valeur ?? "").trim();
+      if (texte) d.champs[x.nom] = x.type === "date" && !/^gr[ée]gorien$/i.test(x.calendrier) ? `${x.calendrier}:${texte}` : texte;
     }
     d.classer = form.aClasser.map((c) => c.ref);
     d.declasser = form.aDeclasser;
@@ -286,22 +295,36 @@
     if (!form.aLier.some((x) => x.cible.id === cible.id && x.relation === lien.relation)) form.aLier.push(lien);
   }
   const libelleLien = (code) => typesRelation.find((x) => x.code === code)?.libelle ?? code;
-  // « + Ajouter une propriété à cette fiche » : déclarée (et remplie) à « Enregistrer »
+  // « + Ajouter une propriété à cette fiche » : une ligne où taper nom, type et valeur, déclarée à « Enregistrer »
   function ajouterPropriete() {
-    const nom = (nouvellePropriete?.nom ?? "").trim();
-    const pareil = (x) => x.toLocaleLowerCase("fr") === nom.toLocaleLowerCase("fr");
-    if (!nom) { avisPropriete = "Donner un nom à la propriété."; return; }
-    if (champsType.some((c) => pareil(c.code))) { avisPropriete = `Le modèle a déjà la propriété « ${nom} » : la remplir dans « Propriétés du modèle ».`; return; }
-    if (proprietesFiche.some((p) => pareil(p.code))) { avisPropriete = `La fiche a déjà la propriété « ${nom} ».`; return; }
-    form.aDeclarer.push({ nom, type: nouvellePropriete.type });
-    form.champs[nom] = ""; form.initiaux[nom] = "";
-    if (nouvellePropriete.type === "date") form.calendriers[nom] = calendrierActif();
-    nouvellePropriete = null; avisPropriete = "";
+    form.aDeclarer.push({ cle: ++nNouvelles, nom: "", type: "texte", valeur: "", calendrier: calendrierActif() });
+    setTimeout(() => [...(cadre()?.querySelectorAll(".propriete-a-declarer") ?? [])].at(-1)?.querySelector("input")?.focus());
   }
-  function retirerPropriete(p) {
-    if (p.nouvelle) form.aDeclarer.splice(form.aDeclarer.findIndex((x) => x.nom === p.code), 1);
-    else form.aRetirerProprietes.push(p.code);
-    delete form.champs[p.code];
+  // Les nouvelles lignes, vérifiées avant l'envoi : sans nom ni valeur, ignorée ; nom vide ou déjà pris : refus
+  // (null, avec le message).
+  function lireNouvelles() {
+    const res = [];
+    const pareil = (a, b) => a.toLocaleLowerCase("fr") === b.toLocaleLowerCase("fr");
+    for (const x of form.aDeclarer) {
+      const nom = x.nom.trim();
+      if (!nom && !(x.valeur ?? "").trim()) continue;
+      let avis = "";
+      if (!nom) avis = "Donner un nom à la nouvelle propriété.";
+      else if (champsType.some((c) => pareil(c.code, nom) || pareil(c.libelle ?? "", nom))) avis = `Le modèle a déjà la propriété « ${nom} » : la remplir dans « Propriétés du modèle ».`;
+      else if (proprietesFiche.some((p) => pareil(p.code, nom)) || res.some((r) => pareil(r.nom, nom))) avis = `La fiche a déjà la propriété « ${nom} ».`;
+      if (avis) {
+        avisPropriete = avis;
+        setTimeout(() => cadre()?.querySelector(".avis-propriete")?.scrollIntoView({ block: "center", behavior: "smooth" }));
+        return null;
+      }
+      res.push({ ...x, nom });
+    }
+    avisPropriete = "";
+    return res;
+  }
+  function retirerPropriete(code) {
+    form.aRetirerProprietes.push(code);
+    delete form.champs[code];
   }
 
   const retirerLienAjoute = (x) => form.aLier.splice(form.aLier.indexOf(x), 1);
@@ -312,7 +335,7 @@
     const n = (k, un, plusieurs) => k && r.push(`${k} ${k > 1 ? plusieurs : un}`);
     const avant = Object.fromEntries(f.champs.map((c) => [c.champ, c.valeur]));
     const champs = Object.entries(form.champs).filter(([k, v]) => (v ?? "") !== (form.initiaux[k] ?? avant[k] ?? "")).length;
-    n(form.aDeclarer.length, "propriété ajoutée", "propriétés ajoutées");
+    n(form.aDeclarer.filter((x) => x.nom.trim() || (x.valeur ?? "").trim()).length, "propriété ajoutée", "propriétés ajoutées");
     n(form.aRetirerProprietes.length, "propriété retirée", "propriétés retirées");
     if (form.nom !== (f.noms[0]?.texte ?? "")) r.push("nom");
     if (form.etat !== f.etat_redaction) r.push("état");
@@ -374,7 +397,7 @@
     {/if}
     <span class="discret">{TYPES_VALEUR[nature] ?? nature}</span>
     {#if propre}<button type="button" class="x" title="Retirer cette propriété de la fiche (à l'enregistrement)"
-      onclick={() => retirerPropriete({ code, nouvelle: form.aDeclarer.some((x) => x.nom === code) })}>×</button>{:else}<span></span>{/if}
+      onclick={() => retirerPropriete(code)}>×</button>{:else}<span></span>{/if}
   </div>
 {/snippet}
 
@@ -531,21 +554,30 @@
       <fieldset class="proprietes-saisie"><legend>Propriétés de la fiche</legend>
         <p class="discret">Propres à cette fiche : aucune autre fiche ne les a.</p>
         {#each proprietesFiche as p (p.code)}{@render saisiePropriete(p.code, p.nature, false, true)}{/each}
-        {#if nouvellePropriete}
-          <div class="nouvelle-propriete">
-            <!-- svelte-ignore a11y_autofocus -->
-            <label>Nom <input bind:value={nouvellePropriete.nom} autofocus
-              onkeydown={(e) => { if (e.key === "Enter") { e.preventDefault(); ajouterPropriete(); } else if (e.key === "Escape") nouvellePropriete = null; }} /></label>
-            <label>Type <select bind:value={nouvellePropriete.type}>
+        <!-- une nouvelle propriété : nom, valeur (selon le type choisi, tout de suite), type, × -->
+        {#each form.aDeclarer as x (x.cle)}
+          <div class="ligne-saisie propriete-a-declarer">
+            <input placeholder="Nom de la propriété" aria-label="Nom de la nouvelle propriété" bind:value={x.nom} />
+            {#if x.type === "date"}
+              <span class="saisie-date">
+                <select bind:value={x.calendrier} title="Calendrier dans lequel la date est écrite">
+                  {#each calendriersSaisie as cal (cal.nom)}<option>{cal.nom}</option>{/each}
+                </select>
+                <input aria-label="Valeur" bind:value={x.valeur} />
+              </span>
+            {:else if x.type === "booléen"}
+              <span><input type="checkbox" aria-label="Valeur" checked={x.valeur === "oui"} onchange={(e) => (x.valeur = e.target.checked ? "oui" : "")} /></span>
+            {:else}
+              <input aria-label="Valeur" bind:value={x.valeur} inputmode={x.type === "nombre" ? "decimal" : undefined} />
+            {/if}
+            <select aria-label="Type" bind:value={x.type} onchange={() => (x.valeur = "")}>
               {#each Object.entries(TYPES_VALEUR) as [v, t] (v)}<option value={v}>{t}</option>{/each}
-            </select></label>
-            <button type="button" class="principal" onclick={ajouterPropriete}>Ajouter</button>
-            <button type="button" class="lien" onclick={() => { nouvellePropriete = null; avisPropriete = ""; }}>Fermer</button>
+            </select>
+            <button type="button" class="x" title="Ne pas ajouter cette propriété" onclick={() => form.aDeclarer.splice(form.aDeclarer.indexOf(x), 1)}>×</button>
           </div>
-          {#if avisPropriete}<p class="erreur">{avisPropriete}</p>{/if}
-        {:else}
-          <div><button type="button" onclick={() => (nouvellePropriete = { nom: "", type: "texte" })}>+ Ajouter une propriété à cette fiche</button></div>
-        {/if}
+        {/each}
+        {#if avisPropriete}<p class="erreur avis-propriete">{avisPropriete}</p>{/if}
+        <div><button type="button" onclick={ajouterPropriete}>+ Ajouter une propriété à cette fiche</button></div>
       </fieldset>
       <label>Note (Markdown) <textarea rows={Math.min(40, Math.max(12, (form.note ?? "").split("\n").length + 3))} bind:value={form.note}></textarea></label>
       <fieldset><legend>Source de ces changements (facultatif)</legend>
