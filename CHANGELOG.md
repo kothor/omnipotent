@@ -1,6 +1,7 @@
 # Journal des changements
 
 ## v0.0.2 (en cours)
+- Saisie des dates simplifiée (demandé par Kothor) : on tape seulement les chiffres, les tirets se placent seuls selon le calendrier choisi ; un champ vide montre le format (AAAA-MM-JJ, ou « Année ») ; sous le champ, la date en clair (en julien, aussi en grégorien) ou l'erreur en rouge (30 février…).
 - Origine des lignes d'un modèle harmonisée (demandé par Kothor) : tout ce qui vient d'un parent s'écrit « hérité de X » (plus de « imposé par », « famille X » ni « héritée de ») ; rien sur un modèle racine.
 - Modèle lié facultatif sans information (demandé par Kothor) : ajouté sans « Au plus », il ne reste plus à l'écran ; il disparaît à l'ajout suivant, à « Enregistrer » ou « Annuler ».
 - Propriétés propres à une fiche (demandé par Kothor) : une fiche peut déclarer sa propre propriété (nom et type) et la remplir ; aucune autre fiche ne l'a. En mode Modifier, les propriétés sont en deux parties : « Propriétés du modèle » et « Propriétés de la fiche », chacune avec une saisie selon son type.

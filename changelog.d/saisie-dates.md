@@ -1,1 +1,0 @@
-- Saisie des dates simplifiée (demandé par Kothor) : on tape seulement les chiffres, les tirets se placent seuls selon le calendrier choisi ; un champ vide montre le format (AAAA-MM-JJ, ou « Année ») ; sous le champ, la date en clair (en julien, aussi en grégorien) ou l'erreur en rouge (30 février…).
