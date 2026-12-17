@@ -344,7 +344,8 @@
     <div class="au-hasard">
       <button class="tirer" onclick={pageAleatoire}
               title="Ouvrir une fiche tirée au hasard (hors corbeille, brouillons et éléments spéciaux)">Page aléatoire</button>
-      <button class="choisir" class:actif={hasardValide.length && hasardValide.length < arbre.ordinaires.length} onclick={() => (choixHasard = !choixHasard)}
+      <!-- même dessin que « Page aléatoire », jamais orange (Kothor, 17/12) -->
+      <button class="choisir" onclick={() => (choixHasard = !choixHasard)}
               title="Choisir les modèles dont les fiches peuvent sortir">{choixHasard ? "▴" : "▾"}</button>
     </div>
     <!-- tout déplier / tout replier les modèles de la barre (comme « Tout cocher » / « Tout décocher ») -->

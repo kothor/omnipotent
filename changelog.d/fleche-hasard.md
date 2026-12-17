@@ -1,0 +1,1 @@
+- Flèche de « Page aléatoire » (demandé par Kothor) : la petite flèche qui choisit les modèles du tirage n'est plus orange ; elle a le même dessin que le bouton « Page aléatoire ».
