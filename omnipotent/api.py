@@ -90,6 +90,13 @@ class EnregistrementModele(BaseModel):
     nouveaux_tags: list[dict[str, str]] = []  # tags à créer : [{« nom »}] (posés : « nouveau:Nom »)
 
 
+class Revers(BaseModel):
+    """Nom sur l'autre fiche d'un lien double, vérifié pendant la frappe (rien n'est écrit)."""
+    nom: str = ""
+    tags: list[str] = []
+    revers: str = ""
+
+
 class EnregistrementTag(BaseModel):
     """« Enregistrer » de la page d'un tag : ses règles avec d'autres tags (id du terme → règle, None : plus de
     règle) et ce tag dans des modèles (code du modèle → règle, None : reprendre celle du parent)."""
@@ -651,6 +658,10 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
     def regler_encart(code: str, d: Encart):
         ecrire(lambda e: e.regler_encart(code, d.lignes))
         return modele(code)
+
+    @app.post("/api/modeles/{code}/refus-revers")
+    def refus_revers(code: str, d: Revers):
+        return {"refus": ed.Edition(cx(), "lecture").refus_revers(code, d.nom, d.tags, d.revers)}
 
     @app.post("/api/modeles/{code}/enregistrer")
     def enregistrer_modele(code: str, d: EnregistrementModele):

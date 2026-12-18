@@ -110,3 +110,30 @@ def test_noter_le_revers_et_sa_couleur():
     assert sortie[0] == '"Lieu de vie"'
     assert "tag" in sortie[1] and sortie[2] == '"Alliés"'  # même nom : lien symétrique, accepté
     assert sortie[3] == "revers | lien double : nom sur cette fiche"
+
+
+def test_refus_du_revers_dit_pendant_la_frappe(cx):
+    """Kothor, 18/12 : le nom sur l'autre fiche déjà pris en face est refusé dès la frappe, sans « Enregistrer » ; la
+    vérification n'écrit rien."""
+    e = ed.Edition(cx, "Kothor")
+    e.enregistrer_modele("Lieu", proprietes=[{"nom": "Habitants", "type": "fiches", "tags": ["modele:Personnage"],
+                                             "revers": "Lieu de vie"}])
+    avant = cx.total_changes
+    refus = e.refus_revers("Lieu", "Visiteurs", ["modele:Personnage"], "Lieu de vie")
+    assert "« Personnage »" in refus and "« Lieu de vie »" in refus
+    assert e.refus_revers("Lieu", "Visiteurs", ["modele:Personnage"], "Visité") == ""
+    assert "choisir le tag" in e.refus_revers("Lieu", "Visiteurs", [], "Visité")
+    assert e.refus_revers("Lieu", "Visiteurs", [], "") == ""
+    assert cx.total_changes == avant
+
+
+def test_enregistrer_ecrit_la_propriete_du_formulaire():
+    """Kothor, 18/12 : plus de bouton « Ajouter » puis « Enregistrer » : la propriété en cours compte dans
+    « Enregistrer », qui l'écrit avec le reste ; le refus du revers est demandé au serveur pendant la frappe."""
+    modele = (SRC / "Modele.svelte").read_text(encoding="utf-8")
+    assert ">Ajouter</button>" not in modele and 'type="submit"' not in modele
+    assert "nombreEnAttente(attente) + (remplie ? 1 : 0)" in modele
+    assert "if (remplie && !creerPropriete()) return;" in modele
+    assert "api.refusRevers(type, corps)" in modele
+    api = (SRC / "api.js").read_text(encoding="utf-8")
+    assert "/refus-revers" in api

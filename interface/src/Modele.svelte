@@ -51,7 +51,10 @@
   // id → nom de chaque tag (filtres « fiches · tag X » pas encore enregistrés)
   const nomsDeTags = $derived(Object.fromEntries(tousTags.map((x) => [x.id, x.libelle])));
   const vue = $derived(appliquerAttente(m, attente, nomsDeTags));  // ce que l'écran montre : l'enregistré + l'attente
-  const nAttente = $derived(nombreEnAttente(attente));
+  // la propriété en cours d'ajout compte déjà : « Enregistrer » l'écrit avec le reste (pas de bouton « Ajouter »,
+  // Kothor 18/12)
+  const remplie = $derived(!!nouvelle && !!(nouvelle.nom ?? "").trim());
+  const nAttente = $derived(nombreEnAttente(attente) + (remplie ? 1 : 0));
   // changements pas enregistrés : notés pour l'avertissement de la mise à jour d'omnipotent
   $effect(() => { if (nAttente) return signalerEdition(`le modèle « ${m?.libelle ?? type} » a des changements pas enregistrés`); });
   const encart = $derived(vue?.encart?.lignes ?? []);
@@ -190,7 +193,8 @@
 
   // « Enregistrer » : tout d'un bloc ; le modèle revient recalculé (fiches en défaut comprises).
   async function enregistrer() {
-    if (!nAttente || envoi) return;
+    if (!nAttente || envoi || refusNouvelle) return;
+    if (remplie && !creerPropriete()) return;
     envoi = true; erreur = ""; message = "";
     try {
       m = await api.enregistrerModele(type, corpsEnregistrement(attente));
@@ -268,9 +272,25 @@
   // un lien qui existe déjà sous ce nom, pas encore dans la liste : repris (pas un nom pris)
   const existantDe = (n) => n.type === "fiches" && vue.liens.find((p) => p.nature === "lien" && !montreeListe(p, ajoutees)
     && p.libelle.toLocaleLowerCase("fr") === (n.nom ?? "").trim().toLocaleLowerCase("fr"));
-  // nom déjà pris : dit dès la frappe, « Ajouter » grisé (Kothor, 18/12)
+  // nom déjà pris : dit dès la frappe, « Enregistrer » grisé (Kothor, 18/12)
   const refusNom = $derived(nouvelle && vue && !existantDe(nouvelle) ? nomPris(attente, vue.liens, nouvelle.nom) : "");
+  // nom sur l'autre fiche déjà pris en face (ou sans tag) : demandé au serveur pendant la frappe, sans rien écrire
+  let refusRevers = $state("");
+  $effect(() => {
+    const n = nouvelle;
+    const corps = n && n.type === "fiches" && (n.revers ?? "").trim() && !existantDe(n)
+      ? { nom: n.nom ?? "", tags: [...n.tags], revers: n.revers } : null;
+    if (!corps) { refusRevers = ""; return; }
+    let fini = false;
+    const t = setTimeout(async () => {
+      try { const r = await api.refusRevers(type, corps); if (!fini) refusRevers = r.refus ?? ""; } catch { /* rien */ }
+    }, 250);
+    return () => { fini = true; clearTimeout(t); };
+  });
+  const refusNouvelle = $derived(refusNom || refusRevers);
+  // la propriété du formulaire passe dans l'attente (une ligne « à enregistrer ») ; false : refusée (erreur dite)
   function creerPropriete() {
+    if (refusNouvelle) { erreur = refusNouvelle; return false; }
     const nom = (nouvelle.nom ?? "").trim();
     const existant = existantDe(nouvelle);
     if (existant) {
@@ -279,10 +299,16 @@
       ajoutees = [...ajoutees, existant.lien];
     } else {
       const r = noterNouvelle(attente, vue.liens, nom, nouvelle.type, nouvelle.nombre, nouvelle.tags, nouvelle.revers);
-      if (r.erreur) { erreur = r.erreur; return; }
+      if (r.erreur) { erreur = r.erreur; return false; }
       attente = r.attente;
     }
     nouvelle = null; erreur = ""; message = "";
+    return true;
+  }
+  // « + Ajouter une propriété » avec une propriété déjà commencée : elle rejoint la liste, et une autre s'ouvre
+  function ajouterUneAutre() {
+    if (remplie && !creerPropriete()) return;
+    nouvelle = nouvelleVide();
   }
 
   const origine = (p) => origineListe(p, m, nomType);
@@ -303,7 +329,7 @@
   <!-- « + Ajouter une propriété » : nom, type, nombre, et pour « fiches » le tag qu'elles doivent avoir -->
   <div class="ajout-propriete">
     {#if nouvelle}
-      <form class="nouvelle-propriete" onsubmit={(e) => { e.preventDefault(); creerPropriete(); }}>
+      <form class="nouvelle-propriete" onsubmit={(e) => e.preventDefault()}>
         <!-- svelte-ignore a11y_autofocus -->
         <label>Nom <input bind:value={nouvelle.nom} autofocus list="liens-existants"
                           onkeydown={(e) => { if (e.key === "Escape") { nouvelle = null; erreur = ""; } }} /></label>
@@ -329,13 +355,12 @@
             {#each nouvelle.type === "fiches" ? Object.keys(NOMBRES) : ["0-1", "1"] as v (v)}<option value={v}>{NOMBRES[v]}</option>{/each}
           </select></label>
         {/if}
-        <button type="submit" class="principal" disabled={!!refusNom}>Ajouter</button>
-        <button type="button" class="lien" onclick={() => { nouvelle = null; erreur = ""; }}>Fermer</button>
-        {#if refusNom}<p class="erreur refus-nom">{refusNom}</p>{/if}
+        <button type="button" class="lien" title="Ne pas ajouter cette propriété" onclick={() => { nouvelle = null; erreur = ""; }}>Abandonner</button>
+        {#if refusNouvelle}<p class="erreur refus-nom">{refusNouvelle}</p>
+        {:else if remplie}<p class="discret">Écrite à « Enregistrer », avec les autres changements.</p>{/if}
       </form>
-    {:else}
-      <button onclick={() => (nouvelle = nouvelleVide())}>+ Ajouter une propriété</button>
     {/if}
+    <button onclick={ajouterUneAutre} disabled={remplie && !!refusNouvelle}>+ Ajouter une propriété</button>
   </div>
 {/snippet}
 
@@ -581,8 +606,8 @@
 
   <!-- toujours visible en bas de l'écran : rien n'est écrit avant « Enregistrer » (comme pour les fiches) -->
   <div class="barre-edition barre-modele" class:a-enregistrer={nAttente > 0}>
-    <span class="discret" class:erreur={!!erreur && nAttente > 0}>{#if envoi}Enregistrement…{:else if erreur && nAttente}Pas enregistré : {erreur}{:else if nAttente}À enregistrer : {resumeAttente(attente).join(", ")}{:else if message}{message}{:else}Aucun changement pour l'instant{/if}</span>
-    <button class="principal" disabled={!nAttente || envoi} onclick={enregistrer}>Enregistrer</button>
+    <span class="discret" class:erreur={!!erreur && nAttente > 0}>{#if envoi}Enregistrement…{:else if erreur && nAttente}Pas enregistré : {erreur}{:else if nAttente}À enregistrer : {[...resumeAttente(attente), ...(remplie ? [`la propriété « ${nouvelle.nom.trim()} »`] : [])].join(", ")}{:else if message}{message}{:else}Aucun changement pour l'instant{/if}</span>
+    <button class="principal" disabled={!nAttente || envoi || (remplie && !!refusNouvelle)} title={remplie && refusNouvelle ? refusNouvelle : ""} onclick={enregistrer}>Enregistrer</button>
     <!-- Annuler oublie aussi les lignes ajoutées qui n'apprennent rien (Enregistrer reste grisé : rien à envoyer) -->
     <button disabled={(!nAttente && !ajoutees.length) || envoi} onclick={annuler}>Annuler</button>
   </div>

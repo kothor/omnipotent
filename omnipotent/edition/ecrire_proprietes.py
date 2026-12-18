@@ -164,20 +164,7 @@ class EcrireProprietes:
                 raise ErreurEdition("donner un nom à la propriété")
             self._verifier_nom_libre(tid, nom)
             if revers:
-                if not p.get("tags"):
-                    raise ErreurEdition(f"« {nom} » : choisir le tag des fiches pour lui donner un nom sur l'autre fiche")
-                # le même nom des deux côtés : un seul lien, symétrique (un allié est l'allié de son allié, Kothor
-                # 18/12) ; sinon deux colonnes du même nom dans les tableaux
-                symetrique = _simple(revers) == _simple(nom)
-                types = modeles._types(self.cx)
-                en_face = [c for c in self._modeles_des_tags(p["tags"])
-                           if not (symetrique and tid in modeles._ascendance(types, resoudre_type(self.cx, c)))]
-                for code in en_face:
-                    try:
-                        self._verifier_nom_libre(resoudre_type(self.cx, code), revers)
-                    except ErreurEdition:
-                        raise ErreurEdition(f"le modèle « {code} » (les fiches d'en face) a déjà une propriété "
-                                            f"« {revers} » : choisir un autre nom sur l'autre fiche") from None
+                en_face = self._en_face(tid, nom, p.get("tags") or [], revers)
             symetrique = bool(revers) and _simple(revers) == _simple(nom)
             cle = self.creer_type_relation(nom, nom, inverse=None if symetrique else revers or None,
                                            symetrique=symetrique)[len("rel:"):]
@@ -192,6 +179,37 @@ class EcrireProprietes:
             self.regler_liens(code, {revers_cle: "facultatif"})
             if mon_tag:
                 self._poser_cibles(resoudre_type(self.cx, code), revers_cle, [mon_tag])
+
+    def _en_face(self, tid: str, nom: str, tags_: list[str], revers: str) -> list[str]:
+        """Les modèles qui reçoivent le revers d'un lien double (ceux des tags) ; refus si l'un a déjà une propriété
+        de ce nom. Le même nom des deux côtés : un seul lien, symétrique (un allié est l'allié de son allié, Kothor
+        18/12) ; le modèle d'ici n'est alors pas « en face »."""
+        from omnipotent import modeles
+        if not tags_:
+            raise ErreurEdition(f"« {nom} » : choisir le tag des fiches pour lui donner un nom sur l'autre fiche")
+        symetrique = _simple(revers) == _simple(nom)
+        types = modeles._types(self.cx)
+        en_face = [c for c in self._modeles_des_tags(tags_)
+                   if not (symetrique and tid in modeles._ascendance(types, resoudre_type(self.cx, c)))]
+        for code in en_face:
+            try:
+                self._verifier_nom_libre(resoudre_type(self.cx, code), revers)
+            except ErreurEdition:
+                raise ErreurEdition(f"le modèle « {code} » (les fiches d'en face) a déjà une propriété "
+                                    f"« {revers} » : choisir un autre nom sur l'autre fiche") from None
+        return en_face
+
+    def refus_revers(self, type_code: str, nom: str, tags_: list[str], revers: str) -> str:
+        """Lecture seule, pour l'écran pendant la frappe (Kothor, 18/12) : pourquoi ce nom sur l'autre fiche serait
+        refusé à « Enregistrer » (vide : accepté)."""
+        revers = " ".join(str(revers or "").split())
+        if not revers:
+            return ""
+        try:
+            self._en_face(resoudre_type(self.cx, type_code), " ".join(str(nom or "").split()), tags_, revers)
+        except ErreurEdition as e:
+            return str(e)
+        return ""
 
     def _lien_du_nom(self, tid: str, nom: str) -> str | None:
         """Le type de lien qui porte ce nom, vu depuis ce modèle (« CODE » ou « ~CODE ») ; plusieurs (anciennes bases
