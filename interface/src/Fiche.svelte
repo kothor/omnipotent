@@ -700,15 +700,6 @@
     {/if}
   {/if}
 
-  {#if edition}
-    <!-- toujours visible en bas de l'écran : rien n'est écrit avant « Enregistrer » -->
-    <div class="barre-edition">
-      <span class="discret">{enAttente.length ? "À enregistrer : " + enAttente.join(", ") : "Aucun changement pour l'instant"}</span>
-      <button type="submit" form="form-edition" class="principal">Enregistrer</button>
-      <button type="button" onclick={() => (edition = false)}>Annuler</button>
-    </div>
-  {/if}
-
   {#if jeux.length && !edition}
     <h2>Jeux de données</h2>
     <ul class="sources">
@@ -764,4 +755,14 @@
   </ul>
   {#if !historique}<button class="lien" onclick={voirHistorique}>Tout l'historique (avec le détail des changements)</button>{/if}
   <p class="discret identifiant">id : {f.id}{#if f.notion_id}{" · Notion"} : {f.notion_id}{/if}</p>
+
+  {#if edition}
+    <!-- toujours visible en bas de l'écran : rien n'est écrit avant « Enregistrer » ; en dernier, pour rester
+         collée en bas même tout en bas de la fiche (Kothor, 18/12) -->
+    <div class="barre-edition">
+      <span class="discret">{enAttente.length ? "À enregistrer : " + enAttente.join(", ") : "Aucun changement pour l'instant"}</span>
+      <button type="submit" form="form-edition" class="principal">Enregistrer</button>
+      <button type="button" onclick={() => (edition = false)}>Annuler</button>
+    </div>
+  {/if}
 {/if}

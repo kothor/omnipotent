@@ -604,12 +604,13 @@
         {#key version}<Accueil auteur={etat?.auteur} synchro={etat?.synchro} />{/key}
       {/if}
     </main>
-    {#if etat?.base_presente && !attente}{#key `${version}|${calendrier.choix}`}<Frise id={ficheFrise} />{/key}{/if}
   </div>
   <Apercu />
   {#if apercu.pile.length > 0}
     <BordLargeur variable="--largeur-apercu" cle="omnipotent:largeur-apercu" cote="droite" min={320} max={0.55}
       libelle="Largeur de l'aperçu" />
   {/if}
+  <!-- toute la largeur, sous la barre de gauche, la page et l'aperçu (Kothor, 18/12) -->
+  {#if etat?.base_presente && !attente}{#key `${version}|${calendrier.choix}`}<Frise id={ficheFrise} />{/key}{/if}
 </div>
 {/if}
