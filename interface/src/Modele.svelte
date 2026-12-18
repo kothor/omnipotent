@@ -494,7 +494,7 @@
             <select value={actuel} disabled={envoi || !!p.verrouillee} aria-label={`Nombre, pour ${p.libelle}`}
                     title={p.verrouillee ? `Règle fondamentale de la famille ${p.verrouillee}` : "Combien de fois chaque fiche l'a (un sous-modèle peut seulement durcir)"}
                     onchange={(e) => choisirNombre(p, e.currentTarget)}>
-              {#if actuel === ""}<option value="" disabled>{p.regle === "interdit" ? "— interdite" : "— pas déclarée"}</option>{/if}
+              {#if actuel === ""}<option value="" disabled>— interdite</option>{/if}
               {#each choix as v (v)}<option value={v} disabled={!!nombreImpossible(p, v)}>{NOMBRES[v]}{nombreImpossible(p, v) ? ` (${nombreImpossible(p, v)})` : ""}</option>{/each}
             </select>
           {:else}<span class="discret" title="Une case vide veut dire « non » : jamais en défaut">—</span>{/if}
@@ -509,9 +509,10 @@
         </span>
         <span class="x-ligne">
           {#if retirable(p)}
-            <button class="lien retirer-propriete" disabled={envoi || (p.nature === "champ" && !p.nouvelle && p.fiches > 0)}
+            <!-- × seulement pour une propriété qu'aucune fiche n'utilise (Kothor, 18/12) -->
+            <button class="lien retirer-propriete" disabled={envoi || (!p.nouvelle && p.fiches > 0)}
                     onclick={() => retirer(p)}
-                    title={p.nature === "champ" && !p.nouvelle && p.fiches > 0 ? `${nombre(p.fiches)} fiche${p.fiches > 1 ? "s ont" : " a"} une valeur : la retirer d'abord des fiches`
+                    title={!p.nouvelle && p.fiches > 0 ? `${nombre(p.fiches)} fiche${p.fiches > 1 ? "s l'ont" : " l'a"} : la retirer d'abord des fiches`
                       : p.nature === "lien" ? "Ne plus déclarer ce lien sur ce modèle (les liens des fiches restent)" : "Retirer cette propriété du modèle"}>×</button>
           {/if}
         </span>
@@ -542,7 +543,7 @@
     {#if exclues.length}
       <p class="discret exclues">🔒 Pas prévu par la famille {exclues[0].verrouillee} : {exclues.map((p) => p.libelle).join(", ")}.</p>
     {/if}
-    <p class="discret legende-couleurs">Vert : déclarée ici · orange : héritée (contour : durcie ici) · bleu : revers d'un lien déclaré sur un autre modèle · gris : pas déclarée, mais des fiches l'ont.</p>
+    <p class="discret legende-couleurs">Vert : déclarée ici · orange : héritée (contour : durcie ici) · bleu : revers d'un lien déclaré sur un autre modèle · sans couleur : déduite des fiches (des fiches l'ont, « 0 ou plus » d'office).</p>
   </section>
 
   </div>

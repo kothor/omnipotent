@@ -161,7 +161,8 @@ def test_nombre_a_quatre_choix():
     ]
     r = _js(f"const l = {json.dumps(lignes)};"
             "console.log(JSON.stringify([l.map(m.nombreDe), l.map((p) => m.choixNombre(p).length)]));")
-    assert r == [["1", "0+", "", "0-1", None, ""], [4, 4, 4, 2, 0, 4]]
+    # une ligne que des fiches ont sans que le modèle l'écrive : « 0 ou plus » d'office (Kothor, 18/12)
+    assert r == [["1", "0+", "0+", "0-1", None, ""], [4, 4, 4, 2, 0, 4]]
 
 
 def test_un_sous_modele_peut_seulement_durcir():
@@ -303,3 +304,14 @@ def test_clic_sur_un_tag_du_type_ouvre_l_apercu():
     page = (SRC / "Modele.svelte").read_text(encoding="utf-8")
     assert '<a class="lien-tag" href={"#/tag/" + encodeURIComponent(x.id)}>{x.libelle}</a>' in page
     assert 'encodeURIComponent("terme:modele:" + v)' in page
+
+
+def test_plus_de_pas_declaree():
+    """Kothor, 18/12 18 h 31 : « pas déclarée » ne sert à rien ; un lien que des fiches ont est « 0 ou plus »,
+    « déduite des fiches », pas gris ; le × seulement pour une propriété qu'aucune fiche n'utilise."""
+    p = {"lien": "c", "nature": "lien", "regle": "facultatif", "maximum": None, "fiches": 3, "sens": "sortant"}
+    r = _js(f"const p = {json.dumps(p)};"
+            "console.log(JSON.stringify([m.couleur(p, false).classe, m.origineListe(p, {parent: null})]));")
+    assert r == ["deduite", "déduite des fiches"]
+    page = (SRC / "Modele.svelte").read_text(encoding="utf-8")
+    assert "— pas déclarée" not in page and "disabled={envoi || (!p.nouvelle && p.fiches > 0)}" in page
