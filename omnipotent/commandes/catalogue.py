@@ -98,6 +98,13 @@ def ajouter_commandes(sous) -> None:
     c.add_argument("--tags-de-modele", action="store_true",
                    help="donner son tag (même nom, axe Modèle) à chaque modèle qui n'en a pas : il vaut pour le modèle, "
                         "ses héritiers et leurs fiches, et leur est réservé (un nouveau modèle reçoit le sien)")
+    c.add_argument("--racines-en-tags", action="store_true",
+                   help="plus de racines : chaque racine (axe, sauf Univers) devient un tag du même nom, entraîné "
+                        "par ses tags (l'arbre est mis à plat) ; racine vide et tags qui ne classent plus que la "
+                        "corbeille supprimés (bilan ; --appliquer pour le faire)")
+    c.add_argument("--sans-tag", action="append", default=[], metavar="RACINE",
+                   help="avec --racines-en-tags : racine qui ne devient pas un tag (ses tags restent à plat, sans "
+                        "l'entraîner) ; répétable")
     c.add_argument("--reprendre-axe", metavar="AXE",
                    help="les termes de l'axe deviennent des sous-modèles de TYPE, et leurs fiches y passent "
                         "(bilan ; --appliquer pour le faire)")
@@ -212,6 +219,18 @@ def _modele(cx, a) -> tuple[object, str]:
                   f"{sum(r == 'interdit' for r in regles.values())} interdits" for t, regles in sortie.items()]
         fin = "règles posées." if a.appliquer else "rien n'est posé (relancer avec --appliquer)."
         return sortie, "\n".join(lignes + [f"{len(sortie)} types racines : {fin}"])
+    if a.racines_en_tags:
+        b = ed.Edition(cx, a.auteur).racines_en_tags(a.sans_tag, a.appliquer)
+        liste = lambda x: ", ".join(x) or "aucune"
+        lignes = [(f"Racines devenues tags ({len(b['tags_crees'])}) : {liste(b['tags_crees'])} ; "
+                   f"{b['entrainements']} entraînements posés"),
+                  f"Mises à plat sans tag : {liste(b['a_plat'])}",
+                  (f"Racines vides supprimées : {liste(b['racines_supprimees'])} ; "
+                   f"tags qui ne classaient que la corbeille supprimés : {liste(b['tags_supprimes'])}")]
+        if b["sautees"]:
+            lignes.append("Sautées : " + "; ".join(b["sautees"]))
+        lignes.append("Fait." if a.appliquer else "Rien n'est écrit (relancer avec --appliquer).")
+        return b, "\n".join(lignes)
     if a.tags_de_modele:
         crees = ed.Edition(cx, a.auteur).creer_tags_de_modeles()
         return {"crees": crees}, (f"{len(crees)} tags de modèle créés (axe Modèle)." if crees
