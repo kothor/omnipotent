@@ -72,15 +72,17 @@ textarea { width: 100%; font-family: var(--police-code); font-size: 13px; }
 /* Barre de gauche et partie droite défilent chacune pour elle (Kothor, 15/12) : la page entière ne défile jamais,
    le bandeau d'essai reste au-dessus sans rien cacher, et la molette au bout d'un côté ne fait pas bouger l'autre. */
 #app { display: flex; flex-direction: column; height: 100vh; }
-.cadre { display: grid; grid-template-columns: var(--barre) 1fr; grid-template-rows: minmax(0, 1fr); flex: 1; min-height: 0;
+.cadre { display: grid; grid-template-columns: var(--barre) 1fr; grid-template-rows: minmax(0, 1fr) auto; flex: 1; min-height: 0;
   position: relative; }
+/* barre de gauche, page, aperçu : sur la 1re ligne, dans cet ordre ; la frise prend la 2e (toute la largeur) */
+.cadre > aside, .principal-zone, .apercu { grid-row: 1; }
 /* largeurs de la barre de gauche et de l'aperçu, réglables en glissant leur bord (BordLargeur.svelte, Kothor 17/12) ;
    bornées à la fenêtre, pour qu'une largeur gardée ne mange pas la page quand la fenêtre est plus petite */
 :root { --largeur-barre: 250px; --largeur-apercu: 540px; }
 /* la page du milieu garde au moins 480 px (même marge en glissant : RESTE dans BordLargeur.svelte) */
 .cadre { --barre: clamp(160px, var(--largeur-barre), 30vw);
   --cote-apercu: clamp(320px, var(--largeur-apercu), min(55vw, 100vw - var(--barre) - 480px)); }
-.bord-largeur { position: absolute; top: 0; bottom: 0; width: 8px; cursor: ew-resize; touch-action: none; z-index: 6; }
+.bord-largeur { position: absolute; top: 0; bottom: var(--frise-hauteur, 0px); width: 8px; cursor: ew-resize; touch-action: none; z-index: 6; }
 .bord-largeur.gauche { left: calc(var(--barre) - 4px); }
 .bord-largeur.droite { right: calc(var(--cote-apercu) - 4px); }
 .bord-largeur:hover { background: var(--accent); opacity: .5; }
@@ -363,7 +365,7 @@ aside.encart .defile-compte { display: block; font-size: 12px; }
 .a-ajouter-liste { margin: 4px 0; font-size: 13px; }
 .puce .type-a-choisir { font-size: 12px; padding: 0 2px; margin: 0; }
 .puce .type-a-choisir.a-choisir { outline: 1px solid var(--a-choisir); }
-.barre-edition { position: sticky; bottom: var(--frise-hauteur, 0px); z-index: 5;  /* juste au-dessus de la frise */
+.barre-edition { position: sticky; bottom: 0; z-index: 5;  /* en bas de ce qui défile, donc juste au-dessus de la frise */
   display: flex; gap: 8px; align-items: center; justify-content: flex-end;
   flex-wrap: wrap; padding: 8px 12px; margin-top: 12px; background: var(--fond); border-top: 1px solid var(--bord); }
 .barre-edition .discret { margin-right: auto; }
@@ -557,8 +559,9 @@ ul.recentes li:first-child { border-top: none; }
 ul.recentes .discret { display: block; font-size: .82em; }
 .nombre-changements { font-size: .8em; color: var(--discret); border: 1px solid var(--bord); border-radius: 999px; padding: 0 6px; margin-left: 4px; white-space: nowrap; }
 
-/* frise du temps, en bas de l'écran (Frise.svelte) : toujours visible, suit la dernière fiche ouverte */
-.frise-dock { --frise-etiquette: 130px; position: sticky; bottom: 0; z-index: 4; background: var(--fond);
+/* frise du temps, en bas de l'écran (Frise.svelte) : toujours visible, suit la dernière fiche ouverte ; sur toute la
+   largeur, sous la barre de gauche, la page et l'aperçu (Kothor, 18/12) */
+.frise-dock { --frise-etiquette: 130px; grid-column: 1 / -1; grid-row: 2; position: relative; z-index: 4; background: var(--fond);
   border-top: 2px solid var(--accent); padding: 0 16px; max-height: 50vh; overflow-y: auto; }
 .frise-dock.masquee { overflow: hidden; padding-bottom: 4px; }
 .frise-bord { position: sticky; top: 0; height: 8px; margin: 0 -16px -8px; cursor: ns-resize; touch-action: none; z-index: 5; }
@@ -636,10 +639,9 @@ ul.recentes .discret { display: block; font-size: .82em; }
    en page que la page, et modifiable comme elle (Kothor, 17/12) */
 .cadre:has(> .apercu) { grid-template-columns: var(--barre) minmax(0, 1fr) var(--cote-apercu); }
 .apercu { min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; border-left: 2px solid var(--bord);
-  background: var(--fond); padding: 0 18px;
-  /* barre Enregistrer collée au bas, comme dans la page (Kothor, 18/12) : la frise n'est que sous la page de gauche,
-     et la marge du bas est dans le corps (celle du panneau, qui défile, laissait voir les lignes sous la barre) */
-  --frise-hauteur: 0px; }
+  background: var(--fond); padding: 0 18px; }
+/* barre Enregistrer collée au bas, comme dans la page (Kothor, 18/12) : la marge du bas est dans le corps (celle du
+   panneau, qui défile, laissait voir les lignes sous la barre) */
 .apercu-corps { padding-bottom: 30px; }
 .apercu-tete { display: flex; gap: 8px; align-items: center; position: sticky; top: 0; z-index: 5; background: var(--fond);
   padding: 10px 0 8px; border-bottom: 1px solid var(--bord); margin-bottom: 8px; }

@@ -143,7 +143,12 @@ def test_api_frise(tmp_path):
 def test_frise_en_bas_de_l_interface():
     app = (SRC / "App.svelte").read_text(encoding="utf-8")
     assert 'import Frise from "./Frise.svelte"' in app and "<Frise id={ficheFrise}" in app
-    assert app.index("</main>") < app.index("<Frise id={ficheFrise}")  # sous la page, dans la colonne principale
+    # toute la largeur, sous la barre de gauche, la page et l'aperçu (Kothor, 18/12)
+    assert app.index("<Apercu />") < app.index("<Frise id={ficheFrise}")
+    style = (SRC / "style.css").read_text(encoding="utf-8")
+    assert "grid-template-rows: minmax(0, 1fr) auto;" in style
+    assert ".cadre > aside, .principal-zone, .apercu { grid-row: 1; }" in style  # les trois colonnes dans l'ordre
+    assert "grid-column: 1 / -1; grid-row: 2;" in style[style.index(".frise-dock {"):].split("}")[0]
     assert "frise: (id) =>" in (SRC / "api.js").read_text(encoding="utf-8")
     frise = (SRC / "Frise.svelte").read_text(encoding="utf-8")
     assert "api.frise(" in frise and 'aller("objet"' in frise

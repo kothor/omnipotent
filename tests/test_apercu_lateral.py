@@ -40,11 +40,11 @@ def test_meme_mise_en_page():
 
 
 def test_barre_enregistrer_en_bas_de_l_apercu():
-    # La frise n'est que sous la page de gauche : dans l'aperçu, la barre Enregistrer se colle en bas comme dans
-    # la page, au lieu de flotter à la hauteur de la frise par-dessus les propriétés (Kothor, 18/12).
+    # Dans l'aperçu, la barre Enregistrer se colle en bas comme dans la page, au lieu de flotter par-dessus les
+    # propriétés (Kothor, 18/12) : la frise est sous l'aperçu aussi, il ne faut plus la décaler de sa hauteur.
     css = lire("style.css")
-    regle = css.split("\n.apercu {")[1].split("}")[0]
-    assert "--frise-hauteur: 0px" in regle
+    assert "var(--frise-hauteur" not in css.split(".barre-edition {")[1].split("}")[0]
     # pas de marge en bas du panneau qui défile : elle laisserait voir les lignes sous la barre collée
+    regle = css.split("\n.apercu {")[1].split("}")[0]
     assert "padding: 0 18px;" in regle and "30px" not in regle
     assert ".apercu-corps { padding-bottom: 30px; }" in css

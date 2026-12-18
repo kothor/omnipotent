@@ -1,1 +1,1 @@
-- Barre « Enregistrer » de l'aperçu (demandé par Kothor) : dans l'aperçu à droite, elle reste collée en bas comme dans la page, au lieu de flotter par-dessus les propriétés.
+- Frise sur toute la largeur (demandé par Kothor) : la frise passe sous la barre de gauche, la page et l'aperçu ; la barre « Enregistrer » de l'aperçu est au même niveau que celle de la page, juste au-dessus de la frise, au lieu de flotter par-dessus les propriétés.

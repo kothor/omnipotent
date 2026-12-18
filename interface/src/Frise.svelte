@@ -22,8 +22,8 @@
   let corps = $state(null), mini = $state(null), dock = $state(null);
   let hauteurTete = $state(24), hauteurMini = $state(34);  // hauteur de la ligne du titre : la ligne des dates du haut reste juste dessous
   let curseur = $state(null);         // position de la souris, en années (null : hors de la frise)
-  // Sa hauteur à l'écran, pour que les barres « Enregistrer » (fiche, modèle, tag) restent juste au-dessus de la
-  // frise au lieu de passer devant (Kothor, 17/12) : variable --frise-hauteur de la page.
+  // Sa hauteur à l'écran (variable --frise-hauteur de la page) : les bords qui élargissent la barre de gauche et
+  // l'aperçu s'arrêtent au-dessus de la frise, qui prend toute la largeur (Kothor, 18/12).
   let hauteurDock = $state(0);
   $effect(() => {
     document.documentElement.style.setProperty("--frise-hauteur", hauteurDock + "px");
