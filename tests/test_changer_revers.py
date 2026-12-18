@@ -138,3 +138,36 @@ def test_ecran_nom_sur_l_autre_fiche_dans_origine():
       console.log(origineListe(e, { type: "Faction", ascendance: ["Faction"] }));
     """], cwd=SRC, capture_output=True, text=True, check=True).stdout.strip().splitlines()
     assert sortie == ["Dirige", "{}", '{"Dirigeants":""} 1 nom sur l\'autre fiche', "déclarée ici"]
+
+
+def test_l_autre_cote_suit_les_modeles_vises(cx):
+    """Cas limite (Kothor, 18/12) : changer les modèles visés d'un lien double déplace l'autre côté (retiré des
+    modèles qui ne sont plus visés, déclaré sur les nouveaux) ; vers un parent, le nom de ce lien ne se gêne pas."""
+    e = ed.Edition(cx, "Kothor")
+    e.enregistrer_modele("Lieu", proprietes=[{"nom": "Habitants", "type": "fiches", "revers": "Lieu de vie",
+                                             "tags": ["modele:Personnage", "modele:Faction"]}])
+    e.enregistrer_modele("Lieu", cibles={"Habitants": ["modele:Personnage"]})
+    assert _propre(cx, "Faction", "~Habitants") is None
+    e.enregistrer_modele("Lieu", cibles={"Habitants": ["modele:Personnage", "modele:Faction"]})
+    assert _propre(cx, "Faction", "~Habitants") == "facultatif"
+    # vers son propre modèle, puis vers son parent : le retour monte sur le parent sans refus de nom
+    e.enregistrer_modele("Région", proprietes=[{"nom": "Filles", "type": "fiches", "tags": ["modele:Région"],
+                                               "revers": "Mère"}])
+    e.enregistrer_modele("Région", cibles={"Filles": ["modele:Lieu"]})
+    assert _propre(cx, "Lieu", "~Filles") == "facultatif"
+    e.enregistrer_modele("Région", cibles={"Filles": ["modele:Région"]})
+    assert _propre(cx, "Lieu", "~Filles") is None and _propre(cx, "Région", "~Filles") == "facultatif"
+    # symétrique : un modèle de plus le reçoit aussi
+    e.enregistrer_modele("Faction", proprietes=[{"nom": "Alliés", "type": "fiches", "tags": ["modele:Faction"],
+                                                "revers": "Alliés"}])
+    e.enregistrer_modele("Faction", cibles={"Alliés": ["modele:Faction", "modele:Personnage"]})
+    assert _propre(cx, "Personnage", "Alliés") == "facultatif"
+
+
+def test_nom_d_un_autre_lien_refuse_des_la_frappe(cx):
+    """Deux liens de la base n'ont pas le même nom (comme à leur création) : dit dès la frappe, et au changement."""
+    e = ed.Edition(cx, "Kothor")
+    pris = cx.execute("SELECT libelle FROM type_relation LIMIT 1").fetchone()[0]
+    assert "nomme déjà un autre lien" in e.refus_revers("Lieu", "Habitants", ["modele:Personnage"], pris)
+    _habitants(e)
+    assert "nomme déjà un autre lien" in e.refus_changer_revers("Lieu", "Habitants", pris)
