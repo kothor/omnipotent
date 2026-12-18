@@ -1,1 +1,0 @@
-- Page et aperçu toujours à jour (demandé par Kothor) : un enregistrement fait dans l'aperçu de droite se voit tout de suite sur la page de gauche, et l'inverse ; ce qui n'est pas encore enregistré de l'autre côté est gardé.
