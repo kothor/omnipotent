@@ -665,10 +665,10 @@ ul.recentes .discret { display: block; font-size: .82em; }
 .ligne-propriete.liste .alerte { white-space: nowrap; }
 .ligne-propriete.revers .nom-propriete { background: var(--tag-entraine-fond); color: var(--tag-entraine-texte); }
 .ligne-propriete.durcie .nom-propriete { outline: 2px solid var(--voyant-orange); outline-offset: 1px; }
-.ligne-propriete .type-ligne { font-size: 0.9em; min-width: 0; }
-.ligne-propriete .type-ligne button.lien { text-align: left; }
-.ligne-propriete .type-ligne.deduit button.lien { color: var(--discret); font-style: italic; }
-.ligne-propriete .type-ligne .type-valeur { margin-left: 0; }
+/* le type : même mise en page pour tous (Kothor, 18/12), comme la colonne Origine ; celui d'un lien se clique */
+.ligne-propriete .type-ligne { color: var(--discret); font-size: 0.85em; min-width: 0; overflow-wrap: anywhere; }
+.ligne-propriete .type-ligne button.lien { color: inherit; font: inherit; text-align: left; padding: 0; }
+.ligne-propriete .type-ligne button.lien:hover { color: var(--accent); text-decoration: underline; }
 .ligne-propriete .nombre-choix select { width: 100%; font-size: 0.9em; }
 .ligne-propriete .x-ligne { text-align: center; }
 .editeur-cibles { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
@@ -692,3 +692,4 @@ ul.recentes .discret { display: block; font-size: .82em; }
 .ligne-fiches .ajout-lien { flex: 0 1 280px; min-width: 200px; }
 .ligne-fiches .ajout-lien input { padding: 2px 10px; border-radius: 12px; border-style: dashed; }
 .ligne-fiches .ajout-lien.a-remplir input { border-color: var(--attention); }
+.nouvelle-propriete .refus-nom { flex-basis: 100%; margin: 0; }

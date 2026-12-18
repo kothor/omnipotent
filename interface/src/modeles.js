@@ -216,13 +216,22 @@ export const attenteVide = () => ({ regles: {}, encart: undefined, limites: {}, 
 // déclarée ici (une nouvelle pas encore enregistrée est simplement oubliée). Refus : { erreur }.
 // Jamais deux propriétés de même nom dans un modèle (Kothor, 18/12) : champs, liens montrés (déclarés ou utilisés,
 // revers compris) et propriétés ajoutées pas encore enregistrées. ``nombre`` et ``tags`` (pour « fiches ») : facultatifs.
-export function noterNouvelle(attente, liens, nom, type, nombre = null, tags = [], revers = "") {
+// Le nom d'une nouvelle propriété déjà pris dans le modèle (Kothor, 18/12 : jamais deux fois le même nom) : le refus,
+// en clair, dit dès la frappe ; "" s'il est libre.
+export function nomPris(attente, liens, nom) {
   const n = String(nom ?? "").trim().split(/\s+/).join(" ");
-  if (!n) return { erreur: "Donner un nom à la propriété." };
+  if (!n) return "";
   const pris = (x) => simple(x) === simple(n);
   if (liens.some((p) => (p.nature === "champ" || montreeListe(p)) && (pris(p.code) || pris(p.libelle)))
     || (attente.proprietes ?? []).some((x) => pris(x.nom)))
-    return { erreur: `Le modèle a déjà une propriété « ${n} ».` };
+    return `Le modèle a déjà une propriété « ${n} » : choisir un autre nom.`;
+  return "";
+}
+export function noterNouvelle(attente, liens, nom, type, nombre = null, tags = [], revers = "") {
+  const n = String(nom ?? "").trim().split(/\s+/).join(" ");
+  if (!n) return { erreur: "Donner un nom à la propriété." };
+  const refus = nomPris(attente, liens, n);
+  if (refus) return { erreur: refus };
   const x = { nom: n, type };
   if (nombre) x.nombre = nombre;
   if (type === "fiches" && tags.length) x.tags = tags;

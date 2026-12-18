@@ -207,7 +207,7 @@ def test_liste_unique_couleurs_et_noms():
     couleurs = dict(zip(r[0], r[1], strict=True))
     assert couleurs["~r"] == {"classe": "revers"} and couleurs["h"] == {"classe": "heritee", "durcie": True}
     assert r[2] == ["j"]
-    assert r[3] == "Le modèle a déjà une propriété « membres »." and r[4] is None
+    assert r[3] == "Le modèle a déjà une propriété « membres » : choisir un autre nom." and r[4] is None
     assert r[5] == [{"nom": "Capitale", "type": "fiches", "nombre": "0-1", "tags": ["t"]}]
 
 
@@ -217,3 +217,21 @@ def test_l_ecran_n_a_plus_qu_une_liste():
     assert '<section class="bloc-regle proprietes-modele"' in page and "Une fiche peut en ajouter pour elle seule." in page
     assert "choixNombre(p)" in page and "noterNombre(" in page and "noterCibles(" in page
     assert '<option value="fiches">fiches</option>' in page and "Au moins" not in page
+
+
+def test_nom_pris_dit_des_la_frappe_et_types_au_meme_style():
+    """Kothor, 18/12 : le refus d'un nom déjà pris s'affiche dès qu'on l'a tapé (« Ajouter » grisé) ; tous les types
+    ont la même mise en page (comme la colonne Origine)."""
+    page = (SRC / "Modele.svelte").read_text(encoding="utf-8")
+    assert "nomPris(attente, vue.liens, nouvelle.nom)" in page and "disabled={!!refusNom}" in page
+    assert 'class="erreur refus-nom"' in page
+    css = (SRC / "style.css").read_text(encoding="utf-8")
+    assert ".type-ligne.deduit button.lien" not in css  # plus de gris italique pour un type déduit
+    assert ".ligne-propriete .type-ligne { color: var(--discret); font-size: 0.85em;" in css
+    if shutil.which("node"):
+        sortie = subprocess.run(["node", "--input-type=module", "-e", """
+          import { nomPris } from "./modeles.js";
+          const liens = [{ nature: "champ", code: "Type", libelle: "Type" }];
+          console.log(nomPris({}, liens, " type ") + "|" + nomPris({}, liens, "Surnom") + "|" + nomPris({}, liens, ""));
+        """], cwd=SRC, capture_output=True, text=True, check=True).stdout.strip()
+        assert sortie == "Le modèle a déjà une propriété « type » : choisir un autre nom.||"
