@@ -72,6 +72,12 @@ class EcrireProprietes:
         if k[0].startswith("#"):
             raise ErreurEdition(f"« {cle} » n'est pas une propriété de lien : pas de filtre par tag")
         ids = self._ids_tags(refs)
+        # comme Notion, une propriété « fiches » vise des modèles (Kothor, 18/12) : le tag d'un modèle, pas un autre
+        for i in ids:
+            r = self.cx.execute("SELECT libelle, modele_id FROM terme WHERE id = ?", (i,)).fetchone()
+            if not r or not r[1]:
+                raise ErreurEdition(f"« {r[0] if r else i} » n'est pas un modèle : une propriété « fiches » vise des "
+                                    "modèles (sous-modèles compris)")
         types = modeles._types(self.cx)
         herites = cibles.effectif(types, cibles.propres(self.cx), types[tid]["parent"], k)[0]
         hors = cibles.resserre(self.cx, ids, herites)

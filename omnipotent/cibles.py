@@ -110,3 +110,35 @@ def noms_du_modele(cx: sqlite3.Connection, type_id: str) -> dict[str, str]:
             libelle = modeles.libelle_lien(cx, modeles.code_lien(trs[tr]["code"], sens))
             res.setdefault(simple(libelle), libelle)
     return res
+
+
+def doubles(cx: sqlite3.Connection, type_id: str, cles: list[str]) -> dict[str, dict]:
+    """Liens doubles vus d'un modèle (Kothor, 18/12, pour la colonne Origine) : pour chaque clé de lien (« CODE »,
+    « ~CODE ») qui a un nom de l'autre côté, {« nom » : ce nom, « modeles » : codes des modèles qui le déclarent
+    (vide : aucun, seules des fiches l'ont), « symetrique »}. Un lien symétrique n'a qu'un sens : l'autre côté, ce sont les
+    autres modèles qui le déclarent."""
+    types = modeles._types(cx)
+    declares: dict[tuple[str, str], list[str]] = {}
+    for t, tr, sens in cx.execute("SELECT type_id, type_relation_id, sens FROM regle_lien WHERE regle != 'interdit'"):
+        declares.setdefault((tr, sens), []).append(t)
+    infos = {tr: (lib, inv, sym) for tr, lib, inv, sym in cx.execute(
+        "SELECT id, libelle, libelle_inverse, symetrique FROM type_relation")}
+    r: dict[str, dict] = {}
+    for cle in cles:
+        try:
+            tr, sens = modeles.lire_cle(cx, cle)
+        except modeles.ErreurModele:
+            continue
+        if tr not in infos:
+            continue
+        lib, inv, sym = infos[tr]
+        if sym:
+            autre, nom = sens, lib
+        elif inv:
+            autre, nom = ("entrant", inv) if sens == "sortant" else ("sortant", lib)
+        else:
+            continue
+        chez = [t for t in declares.get((tr, autre), []) if t != type_id and t in types]
+        # « modeles » vide : l'autre côté n'est déclaré nulle part (seulement utilisé par des fiches)
+        r[cle] = {"nom": nom, "modeles": [types[t]["code"] for t in chez], "symetrique": bool(sym)}
+    return r

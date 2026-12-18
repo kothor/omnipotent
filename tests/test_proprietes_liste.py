@@ -206,7 +206,7 @@ def test_liste_unique_couleurs_et_noms():
             " m.noterNouvelle(m.attenteVide(), l, 'Capitale', 'fiches', '0-1', ['t']).attente.proprietes]));")
     assert sorted(r[0]) == ["h", "x", "~r"]  # ni interdite sans fiche, ni règle de famille sans fiche
     couleurs = dict(zip(r[0], r[1], strict=True))
-    assert couleurs["~r"] == {"classe": "revers"} and couleurs["h"] == {"classe": "heritee", "durcie": True}
+    assert couleurs["~r"] == {"classe": "deduite"} and couleurs["h"] == {"classe": "heritee", "durcie": True}
     assert r[2] == ["j"]
     assert r[3] == "Le modèle a déjà une propriété « membres » : choisir un autre nom." and r[4] is None
     assert r[5] == [{"nom": "Capitale", "type": "fiches", "nombre": "0-1", "tags": ["t"]}]
@@ -294,7 +294,7 @@ def test_pastilles_de_tag_toutes_de_la_meme_couleur():
 def test_sans_tag_ni_deduit_ecrit_toutes():
     """Kothor, 18/12 12 h 59 : une propriété « fiches » sans tag et sans fiche liée affiche « toutes »."""
     page = (SRC / "Modele.svelte").read_text(encoding="utf-8")
-    assert '<span class="toutes" title="Aucun tag : n\'importe quelle fiche">toutes</span>' in page
+    assert '<span class="toutes" title="Aucun modèle : n\'importe quelle fiche">toutes</span>' in page
     css = (SRC / "style.css").read_text(encoding="utf-8")
     assert ".type-fiches .toutes { color: var(--voyant-orange); }" in css
 

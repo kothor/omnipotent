@@ -2,7 +2,7 @@
   // Un modèle : ses propriétés, en UNE liste (Kothor, 18/12 : plus de blocs Obligatoires / Facultatives /
   // Interdites). Chaque propriété a un type (texte, nombre, date, oui / non, « fiches · tag X ») et un nombre
   // (0 ou 1, exactement 1, 0 ou plus, 1 ou plus) ; ce qui n'est pas déclaré n'est pas prévu. Vert : déclarée ici ;
-  // orange : héritée (un sous-modèle peut seulement la durcir) ; bleu : revers d'un lien déclaré ailleurs ; gris :
+  // orange : héritée (un sous-modèle peut seulement la durcir) ; gris :
   // pas déclarée, mais des fiches l'ont. Comme pour les fiches, chaque changement reste EN ATTENTE, marqué, jusqu'à
   // « Enregistrer » dans la barre du bas, qui envoie tout d'un bloc (une ligne d'historique) ; « Annuler » oublie
   // tout. L'ordre de la liste (glisser une ligne) est celui de la fiche. La colonne « Encart » range une propriété
@@ -164,10 +164,10 @@
   function chercherTagFiltre(deja) {
     return (texte) => {
       const q = texte.toLocaleLowerCase("fr");
-      // le nom exact d'abord, puis ceux qui commencent ainsi, puis les tags de modèle (« Faction » avant « Administration
-      // autonome (faction) »)
-      const rang = (x) => { const l = x.libelle.toLocaleLowerCase("fr"); return (l === q ? 0 : l.startsWith(q) ? 2 : 4) + (x.modele ? 0 : 1); };
-      return tousTags.filter((x) => !deja.includes(x.id) && x.libelle.toLocaleLowerCase("fr").includes(q))
+      // comme Notion, une propriété « fiches » vise des modèles (Kothor, 18/12) : seuls les tags de modèle sont
+      // proposés ; le nom exact d'abord, puis ceux qui commencent ainsi
+      const rang = (x) => { const l = x.libelle.toLocaleLowerCase("fr"); return l === q ? 0 : l.startsWith(q) ? 1 : 2; };
+      return tousTags.filter((x) => x.modele && !deja.includes(x.id) && x.libelle.toLocaleLowerCase("fr").includes(q))
         .sort((a, b) => rang(a) - rang(b) || a.libelle.localeCompare(b.libelle, "fr"))
         .slice(0, 12).map((x) => ({ cle: x.id, nom: x.libelle, quoi: "" }));
     };
@@ -489,8 +489,8 @@
             </select>
             {#if estFiches(nouvelle.type)}
               {#each nouvelle.tags as id (id)}<span class="tag-filtre">{nomsDeTags[id] ?? id}<button type="button" class="x"
-                title="Retirer ce tag" onclick={() => (nouvelle.tags = nouvelle.tags.filter((x) => x !== id))}>×</button></span>{/each}
-              <span class="choix-tag"><Recherche placeholder="+ tag…" source={chercherTagFiltre(nouvelle.tags)} onchoisir={(c) => (nouvelle.tags = [...nouvelle.tags, c.cle])} /></span>
+                title="Retirer ce modèle" onclick={() => (nouvelle.tags = nouvelle.tags.filter((x) => x !== id))}>×</button></span>{/each}
+              <span class="choix-tag"><Recherche placeholder="+ modèle…" source={chercherTagFiltre(nouvelle.tags)} onchoisir={(c) => (nouvelle.tags = [...nouvelle.tags, c.cle])} /></span>
             {/if}
           </span>
         </span>
@@ -542,11 +542,11 @@
               <span>fiches</span>
               {#each (p.cibles?.tags ?? []) as x (x.id)}
                 <span class="tag-filtre" class:herite={!p.cibles?.propre}
-                      title={p.cibles?.propre ? "Seules les fiches qui ont ce tag (ou un autre de la ligne)" : `Hérité de ${p.cibles?.de ?? "parent"} : ici, on peut seulement resserrer (ajouter un tag plus précis)`}><a class="lien-tag" href={"#/tag/" + encodeURIComponent(x.id)}>{x.libelle}</a>{#if p.cibles?.propre}<button class="x" disabled={envoi}
-                  title="Retirer ce tag" onclick={() => reglerCibles(p, p.cibles.tags.map((y) => y.id).filter((y) => y !== x.id))}>×</button>{/if}</span>
+                      title={p.cibles?.propre ? "Seules les fiches de ce modèle (ou d'un autre de la ligne), sous-modèles compris" : `Hérité de ${p.cibles?.de ?? "parent"} : ici, on peut seulement resserrer (choisir un sous-modèle)`}><a class="lien-tag" href={"#/tag/" + encodeURIComponent(x.id)}>{x.libelle}</a>{#if p.cibles?.propre}<button class="x" disabled={envoi}
+                  title="Retirer ce modèle" onclick={() => reglerCibles(p, p.cibles.tags.map((y) => y.id).filter((y) => y !== x.id))}>×</button>{/if}</span>
               {/each}
-              {#if !p.cibles?.tags?.length && p.vers?.length}{#each p.vers as v (v)}<span class="tag-filtre herite deduit" title="Aucun tag choisi : modèle des fiches liées aujourd'hui"><a class="lien-tag" href={"#/tag/" + encodeURIComponent("terme:modele:" + v)}>{nomType(v)}</a></span>{/each}{/if}
-              {#if !p.cibles?.tags?.length && !p.vers?.length}<span class="toutes" title="Aucun tag : n'importe quelle fiche">toutes</span>{/if}
+              {#if !p.cibles?.tags?.length && p.vers?.length}{#each p.vers as v (v)}<span class="tag-filtre herite deduit" title="Aucun modèle choisi : modèle des fiches liées aujourd'hui"><a class="lien-tag" href={"#/tag/" + encodeURIComponent("terme:modele:" + v)}>{nomType(v)}</a></span>{/each}{/if}
+              {#if !p.cibles?.tags?.length && !p.vers?.length}<span class="toutes" title="Aucun modèle : n'importe quelle fiche">toutes</span>{/if}
               <!-- double type : « ou date » (× si posé ici) ; au survol, « + ou … » pour l'ajouter -->
               {#if p.ou_valeur}<span class="ou-valeur" title="Une valeur tapée peut remplacer une fiche (elle compte dans le nombre)">ou {TYPES_VALEUR[p.ou_valeur] ?? p.ou_valeur}{#if p.ou_valeur_propre}<button class="x" disabled={envoi}
                   title="N'accepter que des fiches (refusé si des fiches ont une valeur)" onclick={() => (attente = noterValeur(attente, p, null))}>×</button>{/if}</span>
@@ -557,12 +557,12 @@
                 </select>
               {/if}
               {#if editeCibles === p.lien}
-                <span class="choix-tag"><Recherche autofocus placeholder="Tag…" source={chercherTagFiltre(idsFiltre(p))}
+                <span class="choix-tag"><Recherche autofocus placeholder="Modèle…" source={chercherTagFiltre(idsFiltre(p))}
                   onchoisir={(x) => { reglerCibles(p, [...idsFiltre(p), x.cle]); editeCibles = null; }} /><button class="x" title="Fermer"
                   onclick={() => (editeCibles = null)}>×</button></span>
               {:else}
-                <button class="lien plus-tag" disabled={envoi} title="Seules les fiches qui ont ce tag pourront y être mises"
-                        onclick={() => (editeCibles = p.lien)}>+ tag</button>
+                <button class="lien plus-tag" disabled={envoi} title="Seules les fiches de ce modèle (ou de ses sous-modèles) pourront y être mises"
+                        onclick={() => (editeCibles = p.lien)}>+ modèle</button>
               {/if}
             </span>
           {:else}<span title="Type de la propriété">{t.texte}</span>{/if}
@@ -622,7 +622,7 @@
     {#if exclues.length}
       <p class="discret exclues">🔒 Pas prévu par la famille {exclues[0].verrouillee} : {exclues.map((p) => p.libelle).join(", ")}.</p>
     {/if}
-    <p class="discret legende-couleurs">Vert : déclarée ici · orange : héritée (contour : durcie ici) · bleu : revers d'un lien déclaré sur un autre modèle · sans couleur : déduite des fiches (des fiches l'ont, « 0 ou plus » d'office).</p>
+    <p class="discret legende-couleurs">Vert : déclarée ici · orange : héritée (contour : durcie ici) · sans couleur : déduite des fiches (des fiches l'ont, « 0 ou plus » d'office). Un lien double est déclaré des deux côtés : l'Origine donne son nom de l'autre côté.</p>
   </section>
 
   </div>
