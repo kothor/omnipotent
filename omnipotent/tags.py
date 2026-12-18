@@ -14,6 +14,7 @@ dit explicitement). Tables ``tag_modele`` et ``tag_regle`` (migration 0015).
 """
 
 import sqlite3
+import unicodedata
 
 from omnipotent.organisation import AXE_UNIVERS
 
@@ -42,6 +43,25 @@ def tag_id(cx: sqlite3.Connection, ref: str) -> str:
     if not r:
         raise ErreurTag(f"tag inconnu : « {ref} » (liste : « termes {axe} » ; créer : « terme {axe} … --creer »)")
     return r[0]
+
+
+def cle_de_nom(texte: str) -> str:
+    """Ce qui compare deux noms de tags : sans majuscules, sans accents, espaces réduits (« Âge » = « age »)."""
+    sans = unicodedata.normalize("NFKD", (texte or "").casefold())
+    return " ".join("".join(c for c in sans if not unicodedata.combining(c)).split())
+
+
+def nom_pris(cx: sqlite3.Connection, libelle: str, sauf: str | None = None) -> str | None:
+    """Tous les tags ont un nom différent (Kothor, 18/12), majuscules et accents ignorés, tags racines et tags des
+    modèles compris (les univers ne sont pas des tags). Renvoie le nom du tag qui porte déjà ``libelle`` (autre
+    que ``sauf``, id d'un terme ou d'un axe), sinon None."""
+    cle = cle_de_nom(libelle)
+    for tid, lib in cx.execute(
+            "SELECT t.id, t.libelle FROM terme t JOIN axe a ON a.id = t.axe_id WHERE a.code != ? COLLATE NOCASE "
+            "UNION ALL SELECT id, libelle FROM axe WHERE code != ? COLLATE NOCASE", (AXE_UNIVERS, AXE_UNIVERS)):
+        if tid != sauf and cle_de_nom(lib) == cle:
+            return lib
+    return None
 
 
 def nom(cx: sqlite3.Connection, terme_id: str) -> str:
