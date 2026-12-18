@@ -108,7 +108,8 @@
   <div class="titre-bascule">
     <h1>{t.libelle}</h1>
     {#if t.modele}<button class="bascule" onclick={() => basculerVers("modele", t.modele, apercu)}
-      title="Ouvrir le modèle dont c'est le tag">Passer au modèle correspondant</button>{/if}
+      title="Ouvrir le modèle dont c'est le tag">Passer au modèle correspondant</button>
+    {:else}<button class="bascule" disabled title="Ce tag n'est le tag d'aucun modèle">Pas de modèle correspondant</button>{/if}
   </div>
   <p class="discret">{n(t.fiches)} fiche{t.fiches > 1 ? "s" : ""} (classées ainsi, ou d'un modèle qui le rend obligatoire){#if t.definition}&nbsp;· {t.definition}{/if}</p>
   {#if t.sous_tags.length}

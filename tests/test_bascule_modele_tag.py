@@ -47,6 +47,8 @@ def test_boutons_sur_les_deux_pages_et_dans_l_apercu():
     modele, tag, apercu, js = lire("Modele.svelte"), lire("Tag.svelte"), lire("Apercu.svelte"), lire("apercu.svelte.js")
     assert "Passer au tag correspondant" in modele and 'basculerVers("tag", m.tag_du_modele, apercu)' in modele
     assert "Passer au modèle correspondant" in tag and 'basculerVers("modele", t.modele, apercu)' in tag
+    # un tag sans modèle : le même bouton, grisé, non cliquable (Kothor, 18/12)
+    assert '{:else}<button class="bascule" disabled title="Ce tag n\'est le tag d\'aucun modèle">Pas de modèle correspondant</button>' in tag
     assert "<Tag id={cible.param} apercu={true} />" in apercu  # le tag sait qu'il est dans l'aperçu
     # dans l'aperçu : l'aperçu montre l'autre ; sur la page : la page passe à l'autre
     corps = js.split("export function basculerVers")[1].split("\n}")[0]
