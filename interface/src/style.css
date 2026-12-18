@@ -636,7 +636,11 @@ ul.recentes .discret { display: block; font-size: .82em; }
    en page que la page, et modifiable comme elle (Kothor, 17/12) */
 .cadre:has(> .apercu) { grid-template-columns: var(--barre) minmax(0, 1fr) var(--cote-apercu); }
 .apercu { min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; border-left: 2px solid var(--bord);
-  background: var(--fond); padding: 0 18px 30px; }
+  background: var(--fond); padding: 0 18px;
+  /* barre Enregistrer collée au bas, comme dans la page (Kothor, 18/12) : la frise n'est que sous la page de gauche,
+     et la marge du bas est dans le corps (celle du panneau, qui défile, laissait voir les lignes sous la barre) */
+  --frise-hauteur: 0px; }
+.apercu-corps { padding-bottom: 30px; }
 .apercu-tete { display: flex; gap: 8px; align-items: center; position: sticky; top: 0; z-index: 5; background: var(--fond);
   padding: 10px 0 8px; border-bottom: 1px solid var(--bord); margin-bottom: 8px; }
 .apercu-tete .espace { flex: 1; }

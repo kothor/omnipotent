@@ -1,0 +1,1 @@
+- Barre « Enregistrer » de l'aperçu (demandé par Kothor) : dans l'aperçu à droite, elle reste collée en bas comme dans la page, au lieu de flotter par-dessus les propriétés.
