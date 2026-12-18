@@ -70,7 +70,7 @@
   const lignesTags = $derived(chaines.flat());
   function origineTag(x, attache) {
     if (x.apercu) return `sera entraîné par « ${x.entraine_par} »`;
-    if (x.modele) return "🔒 tag du modèle";
+    if (x.modele) return "🔒";  // Kothor, 18/12 : plus de « tag du modèle » (inutile)
     if (!attache) {
       if (x.enAttente) return x.propre ? "ajouté, à enregistrer" : "retiré, à enregistrer";
       if (x.herite_de) return `🔒 hérité de ${nomType(x.herite_de)}`;
@@ -140,7 +140,7 @@
       const rang = (x) => { const l = x.libelle.toLocaleLowerCase("fr"); return (l === q ? 0 : l.startsWith(q) ? 2 : 4) + (x.modele ? 0 : 1); };
       return tousTags.filter((x) => !deja.includes(x.id) && x.libelle.toLocaleLowerCase("fr").includes(q))
         .sort((a, b) => rang(a) - rang(b) || a.libelle.localeCompare(b.libelle, "fr"))
-        .slice(0, 12).map((x) => ({ cle: x.id, nom: x.libelle, quoi: x.modele ? "tag du modèle" : "" }));
+        .slice(0, 12).map((x) => ({ cle: x.id, nom: x.libelle, quoi: "" }));
     };
   }
 
@@ -475,7 +475,7 @@
                       title={p.cibles?.propre ? "Seules les fiches qui ont ce tag (ou un autre de la ligne)" : `Hérité de ${p.cibles?.de ?? "parent"} : ici, on peut seulement resserrer (ajouter un tag plus précis)`}>{x.libelle}{#if p.cibles?.propre}<button class="x" disabled={envoi}
                   title="Retirer ce tag" onclick={() => reglerCibles(p, p.cibles.tags.map((y) => y.id).filter((y) => y !== x.id))}>×</button>{/if}</span>
               {/each}
-              {#if !p.cibles?.tags?.length && p.vers?.length}<span class="deduit" title="Aucun tag choisi : les modèles des fiches liées aujourd'hui">({p.vers.map(nomType).join(", ")})</span>{/if}
+              {#if !p.cibles?.tags?.length && p.vers?.length}{#each p.vers as v (v)}<span class="tag-filtre herite deduit" title="Aucun tag choisi : modèle des fiches liées aujourd'hui">{nomType(v)}</span>{/each}{/if}
               {#if editeCibles === p.lien}
                 <span class="choix-tag"><Recherche autofocus placeholder="Tag…" source={chercherTagFiltre(idsFiltre(p))}
                   onchoisir={(x) => { reglerCibles(p, [...idsFiltre(p), x.cle]); editeCibles = null; }} /><button class="x" title="Fermer"

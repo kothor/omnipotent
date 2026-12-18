@@ -673,8 +673,9 @@ ul.recentes .discret { display: block; font-size: .82em; }
 .ligne-propriete .x-ligne { text-align: center; }
 .editeur-cibles { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
 .tag-filtre { display: inline-flex; align-items: center; gap: 4px; padding: 1px 4px 1px 10px; border-radius: 12px;
-  background: var(--tag-propre-fond); color: var(--tag-propre-texte); }
-.tag-filtre.herite { background: var(--tag-herite-fond); color: var(--tag-herite-texte); }
+  background: var(--fond); color: var(--texte); border: 1px solid var(--bord); }
+/* Kothor, 18/12 : pastilles de tag neutres (la couleur d'origine reste sur le nom de la propriété) */
+.tag-filtre.herite { color: var(--discret); }
 .tag-filtre button.x { background: none; border: none; color: inherit; cursor: pointer; padding: 0 4px; }
 .filtre-nouvelle { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .proprietes-modele .exclues, .proprietes-modele .legende-couleurs { font-size: 0.85em; margin: 8px 0 0; }
@@ -702,7 +703,8 @@ ul.recentes .discret { display: block; font-size: .82em; }
 /* le type d'une propriété « fiches » : « fiches », ses tags en pastilles, « + tag » (Kothor, 18/12) */
 .type-fiches { display: inline-flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; }
 .type-fiches .tag-filtre { font-size: 1em; }
-.type-fiches .deduit { opacity: 0.8; }
+/* Kothor, 18/12 : modèles déduits = même pastille que les tags choisis (sans ×) */
+.type-fiches .tag-filtre.deduit { padding-right: 10px; }
 .type-fiches button.plus-tag { color: var(--accent); }
 /* Kothor, 18/12 : « + tag » n'apparaît que quand la souris est sur la ligne */
 .ligne-propriete .type-fiches button.plus-tag { visibility: hidden; }

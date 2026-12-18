@@ -262,3 +262,23 @@ def test_plus_tag_visible_seulement_au_survol_de_la_ligne():
     css = (SRC / "style.css").read_text(encoding="utf-8")
     assert ".ligne-propriete .type-fiches button.plus-tag { visibility: hidden; }" in css
     assert ".ligne-propriete:hover .type-fiches button.plus-tag" in css
+
+
+def test_plus_de_mention_tag_du_modele():
+    """Kothor, 18/12 12 h 39 : enlever « tag du modèle » partout (origine du tag et suggestions de la recherche)."""
+    page = (SRC / "Modele.svelte").read_text(encoding="utf-8")
+    assert '"🔒 tag du modèle"' not in page and '"tag du modèle"' not in page
+
+
+def test_pastilles_de_tag_neutres():
+    """Kothor, 18/12 12 h 42 : les tags du filtre ne sont plus verts/orange (tous auraient été verts)."""
+    css = (SRC / "style.css").read_text(encoding="utf-8")
+    regle = css[css.index(".tag-filtre {"):css.index(".tag-filtre button.x")]
+    assert "tag-propre" not in regle and "tag-herite" not in regle
+
+
+def test_modeles_deduits_en_pastilles_comme_les_tags():
+    """Kothor, 18/12 12 h 43 : « il faut unifier » : plus de « (Modèle) » gris entre parenthèses, la même pastille."""
+    page = (SRC / "Modele.svelte").read_text(encoding="utf-8")
+    assert 'class="tag-filtre herite deduit"' in page
+    assert '({p.vers.map(nomType).join(", ")})' not in page
