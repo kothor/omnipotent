@@ -11,7 +11,7 @@
   import { api } from "./api.js";
   import { TYPES_VALEUR, aAjouter, dansEncart, basculerEncart, deplacerEncart, attenteVide,
     appliquerAttente, noterEncart, nombreEnAttente, resumeAttente, corpsEnregistrement, noterOrdre, noterTag,
-    noterNouvelle, noterRetrait, chainesTags, ancienAxe, basculerDetail, detailsOrdonnes, entreeEncart, sortieEncart,
+    noterNouvelle, nomPris, noterRetrait, chainesTags, ancienAxe, basculerDetail, detailsOrdonnes, entreeEncart, sortieEncart,
     NOMBRES, choixNombre, nombreDe, nombreImpossible, noterNombre, noterRetraitLien, noterCibles, typeLigne, liste,
     montreeListe, exclueParFamille, reordonnerListe, couleur, origineListe } from "./modeles.js";
   import Recherche from "./Recherche.svelte";
@@ -239,10 +239,14 @@
   function changerType(type) {
     nouvelle = { ...nouvelle, type, nombre: type === "fiches" ? "0+" : type === "booléen" ? null : "1" };
   }
+  // un lien qui existe déjà sous ce nom, pas encore dans la liste : repris (pas un nom pris)
+  const existantDe = (n) => n.type === "fiches" && vue.liens.find((p) => p.nature === "lien" && !montreeListe(p, ajoutees)
+    && p.libelle.toLocaleLowerCase("fr") === (n.nom ?? "").trim().toLocaleLowerCase("fr"));
+  // nom déjà pris : dit dès la frappe, « Ajouter » grisé (Kothor, 18/12)
+  const refusNom = $derived(nouvelle && vue && !existantDe(nouvelle) ? nomPris(attente, vue.liens, nouvelle.nom) : "");
   function creerPropriete() {
     const nom = (nouvelle.nom ?? "").trim();
-    const existant = nouvelle.type === "fiches"
-      && vue.liens.find((p) => p.nature === "lien" && !montreeListe(p, ajoutees) && p.libelle.toLocaleLowerCase("fr") === nom.toLocaleLowerCase("fr"));
+    const existant = existantDe(nouvelle);
     if (existant) {
       attente = noterNombre(attente, existant, nouvelle.nombre ?? "0+", !!m.parent);
       if (nouvelle.tags.length) attente = noterCibles(attente, existant, nouvelle.tags);
@@ -294,8 +298,9 @@
             {#each nouvelle.type === "fiches" ? Object.keys(NOMBRES) : ["0-1", "1"] as v (v)}<option value={v}>{NOMBRES[v]}</option>{/each}
           </select></label>
         {/if}
-        <button type="submit" class="principal">Ajouter</button>
+        <button type="submit" class="principal" disabled={!!refusNom}>Ajouter</button>
         <button type="button" class="lien" onclick={() => { nouvelle = null; erreur = ""; }}>Fermer</button>
+        {#if refusNom}<p class="erreur refus-nom">{refusNom}</p>{/if}
       </form>
     {:else}
       <button onclick={() => (nouvelle = nouvelleVide())}>+ Ajouter une propriété</button>
