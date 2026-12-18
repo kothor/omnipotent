@@ -431,12 +431,15 @@
            ondrop={(e) => { e.preventDefault(); const de = glisseEncart; glisse = null; survol = false; glisseEncart = -1; cibleEncart = -1;
              if (de >= 0) reglerEncart(sortieEncart(encart, de)); /* une ligne de l'encart lâchée ici : elle en sort */ }}
            role="list">
+    <!-- le haut du bloc suit quand on fait défiler (Kothor, 18/12) : titre, « + Ajouter une propriété », colonnes -->
+    <div class="tete-proprietes">
     <h3>Propriétés <span class="discret">Ce que chaque fiche du modèle a. Une fiche peut en ajouter pour elle seule.</span></h3>
+    {@render ajoutPropriete()}
     {#if lignes.length}
       <div class="ligne-propriete liste entete discret"><span>Propriété</span><span>Type</span><span title="Combien de fois chaque fiche l'a">Nombre</span><span>{m.parent ? "Origine" : ""}</span><span class="nombre">Fiches</span><span class="case-encart" title="Cocher pour mettre la propriété dans l'encart des fiches">Encart</span><span></span><span></span></div>
-    {:else}
-      <p class="discret vide">Aucune propriété.</p>
     {/if}
+    </div>
+    {#if !lignes.length}<p class="discret vide">Aucune propriété.</p>{/if}
     {#each lignes as p, i (p.lien)}
       {@const c = couleur(p, !!m.parent)}
       {@const t = typeLigne(p, (id) => nomsDeTags[id] ?? id)}
@@ -526,7 +529,6 @@
     {#if exclues.length}
       <p class="discret exclues">🔒 Pas prévu par la famille {exclues[0].verrouillee} : {exclues.map((p) => p.libelle).join(", ")}.</p>
     {/if}
-    {@render ajoutPropriete()}
     <p class="discret legende-couleurs">Vert : déclarée ici · orange : héritée (contour : durcie ici) · bleu : revers d'un lien déclaré sur un autre modèle · gris : pas déclarée, mais des fiches l'ont.</p>
   </section>
 
