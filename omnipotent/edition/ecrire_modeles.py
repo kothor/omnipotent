@@ -313,17 +313,20 @@ class EcrireModeles:
             self._historiser(t, "modification", avant, self._etat(t))
 
     def creer_modele(self, nom: str, parent: str | None = None, note: str | None = None,
-                     famille: str | None = None) -> str:
+                     famille: str | None = None, nom_unique: bool = True) -> str:
         """Nouveau modèle (un type de fiche), sous ``parent`` s'il est donné : il en hérite toutes les règles et
         la famille. ``famille`` (Événement, Entité, Article) : celle d'un modèle racine ; sous un parent, elle
         doit être la sienne (on n'hérite qu'au sein de sa famille). Son code est son nom. Renvoie l'identifiant
-        de sa fiche."""
+        de sa fiche. Son tag porte son nom : aucun autre tag ne doit le porter (``nom_unique`` = False seulement pour
+        ``modele --reprendre-axe``, qui change un terme en modèle du même nom)."""
         def faire() -> str:
             code = " ".join(nom.split())
             if not code:
                 raise ErreurEdition("le nom du modèle est obligatoire")
             if self.cx.execute("SELECT 1 FROM type WHERE code = ? COLLATE NOCASE", (code,)).fetchone():
                 raise ErreurEdition(f"le modèle « {code} » existe déjà")
+            if nom_unique:
+                self._verifier_nom_de_tag(code)
             parent_id = modeles._type_id(self.cx, parent) if parent else None
             voulue = self._lire_famille(famille)
             if parent_id and voulue and voulue != familles.famille(self.cx, parent_id):
@@ -622,7 +625,7 @@ class EcrireModeles:
                 for t in prets:
                     lib, _, definition = termes[t]
                     note = f"Repris du classement « {lib} » ({r[1]})." + (f"\n\n{definition}" if definition else "")
-                    self.creer_modele(code_de(t), parent_de(t), note)
+                    self.creer_modele(code_de(t), parent_de(t), note, nom_unique=False)
                     restant.remove(t)
             types = modeles._types(self.cx)
             par_code = {d["code"].casefold(): t for t, d in types.items()}
