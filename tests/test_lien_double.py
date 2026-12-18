@@ -187,3 +187,24 @@ def test_origine_dit_le_lien_double_des_deux_cotes(cx):
         """], cwd=SRC, capture_output=True, text=True, check=True).stdout.strip().splitlines()
         assert sortie == ["déclarée ici · lien double : « Lieu de vie » sur Personnage",
                           "déclarée ici · lien double : « Habitants » sur Lieu"]
+
+
+def test_origine_lien_symetrique_et_plusieurs_modeles(cx):
+    """Kothor, 18/12 : Alliés ↔ Alliés vers son propre modèle se dit « lien symétrique » ; un lien double vers
+    plusieurs modèles les nomme tous."""
+    from omnipotent import cibles
+    e = ed.Edition(cx, "Kothor")
+    e.enregistrer_modele("Faction", proprietes=[{"nom": "Alliés", "type": "fiches", "tags": ["modele:Faction"],
+                                                "revers": "Alliés"}])
+    assert cibles.doubles(cx, "type:Faction", ["Alliés"])["Alliés"]["symetrique"] is True
+    e.enregistrer_modele("Lieu", proprietes=[{"nom": "Habitants", "type": "fiches", "revers": "Lieu de vie",
+                                             "tags": ["modele:Personnage", "modele:Faction"]}])
+    assert sorted(cibles.doubles(cx, "type:Lieu", ["Habitants"])["Habitants"]["modeles"]) == ["Faction", "Personnage"]
+    if shutil.which("node"):
+        sortie = subprocess.run(["node", "--input-type=module", "-e", """
+          import { origineListe } from "./modeles.js";
+          const m = { type: "Faction", ascendance: ["Faction"] };
+          const s = { nom: "Alliés", modeles: [], symetrique: true };
+          console.log(origineListe({ nature: "lien", sens: "sortant", regle: "facultatif", propre: "facultatif", double: s }, m));
+        """], cwd=SRC, capture_output=True, text=True, check=True).stdout.strip()
+        assert sortie == "déclarée ici · lien symétrique"
