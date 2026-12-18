@@ -7,7 +7,8 @@
   import Recherche from "./Recherche.svelte";
   import ChaineTags from "./ChaineTags.svelte";
   import { chainesDepuis } from "./modeles.js";
-  let { id } = $props();
+  import { basculerVers } from "./apercu.svelte.js";
+  let { id, apercu = false } = $props();  // apercu : montré dans le panneau de droite
   let t = $state(null);
   let erreur = $state("");
   let message = $state("");
@@ -104,7 +105,12 @@
 {#if erreur && !t}<p class="erreur">{erreur}</p>
 {:else if t}
   <p class="discret chemin-objet">Tag</p>  <!-- plus de chemin : les tags n'ont plus de parent (Kothor, 17/12) -->
-  <h1>{t.libelle}</h1>
+  <div class="titre-bascule">
+    <h1>{t.libelle}</h1>
+    {#if t.modele}<button class="bascule" onclick={() => basculerVers("modele", t.modele, apercu)}
+      title="Ouvrir le modèle dont c'est le tag">Passer au modèle correspondant</button>
+    {:else}<button class="bascule" disabled title="Ce tag n'est le tag d'aucun modèle">Pas de modèle correspondant</button>{/if}
+  </div>
   <p class="discret">{n(t.fiches)} fiche{t.fiches > 1 ? "s" : ""} (classées ainsi, ou d'un modèle qui le rend obligatoire){#if t.definition}&nbsp;· {t.definition}{/if}</p>
   {#if t.sous_tags.length}
     <p class="sous-tags">Tags dessous : {#each t.sous_tags as s, i (s.id)}{i ? ", " : ""}<a href={lien(s.id)}>{s.libelle}</a>{/each}</p>

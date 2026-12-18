@@ -22,7 +22,7 @@ def test_les_liens_des_pages_d_edition_ouvrent_l_apercu():
 
 def test_a_cote_de_la_page_et_ferme_en_quittant():
     app, css, apercu = lire("App.svelte"), lire("style.css"), lire("Apercu.svelte")
-    assert "<Apercu />" in app and "untrack(() => fermerApercu(true))" in app
+    assert "<Apercu />" in app and "untrack(() => pageChangee())" in app
     # une colonne de plus dans la grille : la page se rétrécit, rien n'est posé par-dessus
     assert ".cadre:has(> .apercu) { grid-template-columns: var(--barre) minmax(0, 1fr) var(--cote-apercu); }" in css
     assert "position: fixed" not in css.split(".apercu {")[1].split("}")[0]
@@ -34,7 +34,7 @@ def test_a_cote_de_la_page_et_ferme_en_quittant():
 def test_meme_mise_en_page():
     apercu, fiche = lire("Apercu.svelte"), lire("Fiche.svelte")
     for composant in ("<Fiche id={cible.param} apercu={true} />", "<Modele type={cible.param} apercu={true} />",
-                      "<Tag id={cible.param} />"):
+                      "<Tag id={cible.param} apercu={true} />"):
         assert composant in apercu
     assert "if (!apercu) ficheOuverte.type" in fiche  # une fiche en aperçu ne change pas la barre de gauche
 

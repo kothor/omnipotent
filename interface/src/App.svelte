@@ -14,7 +14,7 @@
   import Tag from "./Tag.svelte";
   import Apercu from "./Apercu.svelte";
   import BordLargeur from "./BordLargeur.svelte";
-  import { apercu, intercepter, fermerApercu, PAGES_EDITION } from "./apercu.svelte.js";
+  import { apercu, intercepter, pageChangee, PAGES_EDITION } from "./apercu.svelte.js";
   import { enfantsParParent, racines, cheminModele, modeDe, adresseModele, codeModele, basculerMode, rangeable, BOUTON_NOUVEAU } from "./types.js";
   import Essais from "./Essais.svelte";
   import Consigne from "./Consigne.svelte";
@@ -172,7 +172,7 @@
       window.dispatchEvent(new Event("omnipotent:change"));
     } catch (e) { avisModeles = { ok: "", erreur: e.message }; }
   }
-  $effect(() => { route.page; route.param; untrack(() => fermerApercu(true)); });  // quitter la page principale ferme l'aperçu
+  $effect(() => { route.page; route.param; untrack(() => pageChangee()); });  // quitter la page principale ferme l'aperçu (sauf « Passer au … correspondant »)
   $effect(() => { route.page; route.param; if (!modeModeles) avisModeles = { ok: "", erreur: "" }; });
 
   // arbre des types : racines, puis sous-types ; total = objets du type et de ses sous-types. Les éléments
