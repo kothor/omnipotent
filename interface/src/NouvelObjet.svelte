@@ -4,6 +4,7 @@
   // fiche ». ``parent`` : celui qu'on regardait (un modèle, un tag), proposé par défaut.
   import { api } from "./api.js";
   import { aller } from "./route.svelte.js";
+  import { annoncerChangement } from "./changements.js";
   let { quoi, parent = "", types = [] } = $props();
   let nom = $state("");
   let sous = $state(parent);
@@ -22,10 +23,11 @@
     try {
       if (quoi === "modele") {
         await api.nouveauModele(nom, sous || null, sous ? null : famille || null);
-        window.dispatchEvent(new Event("omnipotent:change"));
+        annoncerChangement();
         aller("modele", nom.trim().split(/\s+/).join(" "));
       } else {
         const r = await api.creerTag({ nom, sous: sous || null, definition: definition || null });
+        annoncerChangement();
         aller("tag", r.id);
       }
     } catch (err) { erreur = err.message; }

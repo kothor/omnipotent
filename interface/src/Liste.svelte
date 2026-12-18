@@ -8,6 +8,7 @@
   import { dateFr, sorte } from "./format.js";
   import { univers } from "./univers.svelte.js";
   import Pastille from "./Pastille.svelte";
+  import { suivreChangements } from "./changements.js";
 
   // dansUnivers : liste d'un univers (barre de gauche), toutes les fiches de cet univers, tous types confondus
   let { type, dansUnivers = "" } = $props();
@@ -61,6 +62,8 @@
     choisir(vues.some((v) => v.id === memorisee) || memorisee === BROUILLONS ? memorisee : "");
   }
   $effect(() => { type; untrack(ouvrirType); });
+  // un enregistrement ailleurs (aperçu, fiche…) : la même page de la liste se recharge (Kothor, 18/12)
+  $effect(() => suivreChangements(null, charger));
   // changement d'univers dans la barre de gauche : on recharge la même vue
   let universCharge = univers.choix;
   $effect(() => {

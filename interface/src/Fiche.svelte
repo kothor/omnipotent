@@ -3,6 +3,7 @@
   import { api } from "./api.js";
   import { aller, ficheOuverte } from "./route.svelte.js";
   import { signalerEdition } from "./editions.js";
+  import { annoncerChangement, suivreChangements, reprendreFormulaire } from "./changements.js";
   import Recherche from "./Recherche.svelte";
   import Pastille from "./Pastille.svelte";
   import { typesCibles, nouveauLien } from "./liens.js";
@@ -112,8 +113,9 @@
   let cibles = $derived(typesCibles(saisissables, filtreLien));
   let confirmerSuppression = $state(false);
 
-  // prévient le reste de l'interface (comptes, corbeille, état de synchronisation)
-  const signaler = () => window.dispatchEvent(new Event("omnipotent:change"));
+  // prévient le reste de l'interface (comptes, corbeille, état de synchronisation ; page ou aperçu de l'autre côté)
+  const moi = {};
+  const signaler = () => annoncerChangement(moi);
   // la page ou l'aperçu à droite : une fiche peut être en modification des deux côtés à la fois (Kothor, 17/12)
   const cadre = () => document.querySelector(apercu ? ".apercu-corps" : "main");
   async function supprimer() {
@@ -132,6 +134,22 @@
   }
   $effect(() => () => { if (!apercu) ficheOuverte.type = null; });  // fiche fermée : plus rien de surligné
   $effect(() => { id; edition = false; tout = false; message = ""; confirmerSuppression = false; charger(); });
+
+  // un enregistrement ailleurs (l'aperçu, la page, un autre modèle…) : la fiche se recharge sur place ; en mode
+  // Modifier, ce qui n'est pas encore enregistré est gardé, le reste prend les valeurs nouvelles (Kothor, 18/12)
+  async function recharger() {
+    const avant = f;
+    await charger();
+    if (!edition || !avant || !f) return;
+    const conv = (code, v) => code in form.calendriers
+      ? convertirSaisie(v, GREGORIEN, calendrierNomme(form.calendriers[code])) : v;
+    reprendreFormulaire(form, avant, f, conv);
+    const [c, t] = await Promise.all([api.champs(f.type), api.typesRelation(id)]).catch(() => [champsType, typesRelation]);
+    champsType = c;
+    typesRelation = t;
+    preparerDates([...c, ...(f.proprietes_fiche ?? [])]);  // une date nouvelle dans le modèle
+  }
+  $effect(() => suivreChangements(moi, recharger));
 
   // Les liens des notes importées pointent vers les pages Notion : on les ouvre dans omnipotent
   // (l'identifiant Notion suffit pour retrouver la fiche).
@@ -167,16 +185,21 @@
     filtreLien = ""; // le filtre d'une autre fiche (autre type) ne doit pas rester choisi
     const [c, a, t] = await Promise.all([api.champs(f.type), api.axes(), api.typesRelation(id)]);
     champsType = c;
-    // dates : saisies dans un calendrier choisi dans une liste (par défaut, le calendrier actif), au format
-    // AAAA-MM-JJ de ce calendrier ; envoyées au serveur sous la forme « Julien:1917-10-25 »
-    for (const ch of [...c, ...(f.proprietes_fiche ?? [])].filter((x) => x.nature === "date")) {
+    preparerDates([...c, ...(f.proprietes_fiche ?? [])]);
+    axes = a;
+    typesRelation = t;  // déjà filtrés par le modèle du type (liens interdits retirés)
+  }
+
+  // dates : saisies dans un calendrier choisi dans une liste (par défaut, le calendrier actif), au format
+  // AAAA-MM-JJ de ce calendrier ; envoyées au serveur sous la forme « Julien:1917-10-25 » (une date déjà préparée
+  // garde son calendrier)
+  function preparerDates(champs) {
+    for (const ch of champs.filter((x) => x.nature === "date" && !(x.code in form.calendriers))) {
       const nom = calendrierActif();
       form.calendriers[ch.code] = nom;
       form.champs[ch.code] = convertirSaisie(form.champs[ch.code], GREGORIEN, calendrierNomme(nom));
       form.initiaux[ch.code] = form.champs[ch.code];
     }
-    axes = a;
-    typesRelation = t;  // déjà filtrés par le modèle du type (liens interdits retirés)
   }
 
   // « à remplir » : ouvre le mode Modifier sur cette propriété (case du champ, ou ajout du lien / classement)
@@ -800,15 +823,6 @@
     {/if}
   {/if}
 
-  {#if edition}
-    <!-- toujours visible en bas de l'écran : rien n'est écrit avant « Enregistrer » -->
-    <div class="barre-edition">
-      <span class="discret">{enAttente.length ? "À enregistrer : " + enAttente.join(", ") : "Aucun changement pour l'instant"}</span>
-      <button type="submit" form="form-edition" class="principal">Enregistrer</button>
-      <button type="button" onclick={() => (edition = false)}>Annuler</button>
-    </div>
-  {/if}
-
   <!-- toutes les fiches qui pointent vers celle-ci (Kothor, 18/12), liens doubles compris, par propriété de la fiche
        d'où le lien part -->
   {#if !edition && f.pointent_ici?.length}
@@ -879,4 +893,14 @@
   </ul>
   {#if !historique}<button class="lien" onclick={voirHistorique}>Tout l'historique (avec le détail des changements)</button>{/if}
   <p class="discret identifiant">id : {f.id}{#if f.notion_id}{" · Notion"} : {f.notion_id}{/if}</p>
+
+  {#if edition}
+    <!-- toujours visible en bas de l'écran : rien n'est écrit avant « Enregistrer » ; en dernier, pour rester
+         collée en bas même tout en bas de la fiche (Kothor, 18/12) -->
+    <div class="barre-edition">
+      <span class="discret">{enAttente.length ? "À enregistrer : " + enAttente.join(", ") : "Aucun changement pour l'instant"}</span>
+      <button type="submit" form="form-edition" class="principal">Enregistrer</button>
+      <button type="button" onclick={() => (edition = false)}>Annuler</button>
+    </div>
+  {/if}
 {/if}

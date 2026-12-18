@@ -12,7 +12,7 @@
 <li class="chaine">
   {#each chaine as x, i (x.id + ":" + i)}
     {@const attache = i > 0}
-    <div class="tag-modele" class:en-attente={x.enAttente} class:apercu={x.apercu}
+    <div class="tag-modele" class:en-attente={x.enAttente} class:prevu={x.apercu}
          class:du-modele={x.modele} class:propre={!x.modele && !attache && x.propre}
          class:herite={!x.modele && !attache && !x.propre && !!x.herite_de}
          class:entraine={!x.modele && (attache || (!x.propre && !x.herite_de))}>

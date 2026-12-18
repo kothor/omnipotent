@@ -32,7 +32,7 @@ import sqlite3
 
 from omnipotent import divergence as dv
 from omnipotent import edition as ed
-from omnipotent import formes, modeles
+from omnipotent import formes, modeles, tags
 from omnipotent.organisation import AXE_UNIVERS, descendants
 from omnipotent.temps import analyser_date
 
@@ -206,10 +206,11 @@ def _condition(cx, types: list[str], f: dict, memo: dict | None = None) -> tuple
             return ("NOT " + existe + ")", [f["code"]])
         if op == "non_vide":
             return (existe + ")", [f["code"]])
-        # un terme compte avec ses sous-termes (« Univers réels » comprend Thanarchy…)
+        # un terme compte avec ses sous-termes (« Univers réels » comprend Thanarchy…) et les tags qui l'entraînent
+        # (les racines devenues tags ont mis leur arbre à plat, Kothor 18/12)
         terme = cx.execute("SELECT t.id FROM terme t JOIN axe a ON a.id = t.axe_id WHERE a.code = ? "
                            "AND t.libelle = ? COLLATE NOCASE", (f["code"], valeur)).fetchone()
-        ids = descendants(cx, terme[0]) if terme else [""]
+        ids = sorted(set(descendants(cx, terme[0])) | tags.qui_entrainent(cx, terme[0])) if terme else [""]
         cond = f"EXISTS (SELECT 1 FROM classement c WHERE c.objet_id = o.id AND c.terme_id IN ({','.join('?' * len(ids))}))"
         return (("NOT " + cond) if op == "na_pas" else cond, ids)
     if sorte == "divergence":

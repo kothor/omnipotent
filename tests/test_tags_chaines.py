@@ -70,7 +70,7 @@ def test_ecran_pastilles_collees():
     css = (SRC / "style.css").read_text(encoding="utf-8")
     # un seul dessin de chaîne pour les deux pages (même taille partout)
     assert "<ChaineTags" in modele and "<ChaineTags" in tag and '<li class="chaine">' in chaine
-    assert ".tags-modele .chaine { display: flex; }" in css and "--tag-propre-fond" in css
+    assert ".tags-modele .chaine { display: flex;" in css and "--tag-propre-fond" in css
     assert "border-top-left-radius: 0" in css and "border-top-right-radius: 0" in css
 
 

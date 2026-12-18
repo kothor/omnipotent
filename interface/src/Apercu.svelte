@@ -21,7 +21,7 @@
       {#key `${cible.page}|${cible.param}`}
         {#if cible.page === "objet"}<Fiche id={cible.param} apercu={true} />
         {:else if cible.page === "modele"}<Modele type={cible.param} apercu={true} />
-        {:else if cible.page === "tag"}<Tag id={cible.param} />
+        {:else if cible.page === "tag"}<Tag id={cible.param} apercu={true} />
         {:else if cible.page === "type"}<Liste type={cible.param} />{/if}
       {/key}
     </div>
