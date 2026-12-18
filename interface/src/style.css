@@ -693,3 +693,9 @@ ul.recentes .discret { display: block; font-size: .82em; }
 .ligne-fiches .ajout-lien input { padding: 2px 10px; border-radius: 12px; border-style: dashed; }
 .ligne-fiches .ajout-lien.a-remplir input { border-color: var(--attention); }
 .nouvelle-propriete .refus-nom { flex-basis: 100%; margin: 0; }
+/* Page Modèle : le haut du bloc Propriétés reste visible en faisant défiler (Kothor, 18/12) */
+.bloc-regle.proprietes-modele { overflow: visible; }
+.tete-proprietes { position: sticky; top: 53px;  /* sous la barre du haut */
+  z-index: 3; background: var(--panneau); margin: 0 -14px; padding: 6px 14px 0;
+  border-bottom: 1px solid var(--bord); }
+.tete-proprietes .ajout-propriete { margin: 4px 0 6px; }
