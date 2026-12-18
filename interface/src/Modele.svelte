@@ -463,11 +463,28 @@
            ondrop={(e) => { if (!glisse) return;
              e.preventDefault(); e.stopPropagation(); const de = rangDe(glisse);
              glisse = null; survol = false; cibleLigne = null; ranger(de, i); }}>
-        <span class="nom">{#if p.verrouillee}<span class="cadenas" title={`Règle fondamentale de la famille ${p.verrouillee}`}>🔒</span>{:else}<span class="poignee">⠿</span>{/if}<span class="nom-propriete">{#if p.vers?.length}<a href={"#/modele/" + encodeURIComponent(p.vers[0])} draggable="false" title={"Mène à : " + p.vers.map(nomType).join(", ")}>{p.libelle}</a>{:else}{p.libelle}{/if}</span>{#if p.precision}&nbsp;<span class="discret">({p.precision})</span>{/if}</span>
-        <span class="type-ligne" class:deduit={t.deduit}>
+        <span class="nom">{#if p.verrouillee}<span class="cadenas" title={`Règle fondamentale de la famille ${p.verrouillee}`}>🔒</span>{:else}<span class="poignee">⠿</span>{/if}<span class="nom-propriete">{p.libelle}</span>{#if p.precision}&nbsp;<span class="discret">({p.precision})</span>{/if}</span>
+        <span class="type-ligne">
           {#if p.nature === "lien" && !p.verrouillee && !p.nouvelle}
-            <button class="lien" disabled={envoi} onclick={() => (editeCibles = editeCibles === p.lien ? null : p.lien)}
-                    title={t.deduit ? "Aucun tag choisi : déduit des liens qui existent. Cliquer pour choisir le tag des fiches." : "Cliquer pour changer le tag des fiches"}>{t.texte}</button>
+            <!-- « fiches », puis les tags qu'elles doivent avoir, en pastilles, et « + tag » (Kothor, 18/12 : plus
+                 intuitif qu'un clic sur le type) ; retirer le dernier tag posé ici reprend celui du parent -->
+            <span class="type-fiches">
+              <span>fiches</span>
+              {#each (p.cibles?.tags ?? []) as x (x.id)}
+                <span class="tag-filtre" class:herite={!p.cibles?.propre}
+                      title={p.cibles?.propre ? "Seules les fiches qui ont ce tag (ou un autre de la ligne)" : `Hérité de ${p.cibles?.de ?? "parent"} : ici, on peut seulement resserrer (ajouter un tag plus précis)`}>{x.libelle}{#if p.cibles?.propre}<button class="x" disabled={envoi}
+                  title="Retirer ce tag" onclick={() => reglerCibles(p, p.cibles.tags.map((y) => y.id).filter((y) => y !== x.id))}>×</button>{/if}</span>
+              {/each}
+              {#if !p.cibles?.tags?.length && p.vers?.length}<span class="deduit" title="Aucun tag choisi : les modèles des fiches liées aujourd'hui">({p.vers.map(nomType).join(", ")})</span>{/if}
+              {#if editeCibles === p.lien}
+                <span class="choix-tag"><Recherche autofocus placeholder="Tag…" source={chercherTagFiltre(idsFiltre(p))}
+                  onchoisir={(x) => { reglerCibles(p, [...idsFiltre(p), x.cle]); editeCibles = null; }} /><button class="x" title="Fermer"
+                  onclick={() => (editeCibles = null)}>×</button></span>
+              {:else}
+                <button class="lien plus-tag" disabled={envoi} title="Seules les fiches qui ont ce tag pourront y être mises"
+                        onclick={() => (editeCibles = p.lien)}>+ tag</button>
+              {/if}
+            </span>
           {:else}<span title="Type de la propriété">{t.texte}</span>{/if}
         </span>
         <span class="nombre-choix" role="presentation" onpointerenter={() => (dansChamp = p.lien)} onpointerleave={() => (dansChamp = null)}>
@@ -504,16 +521,6 @@
             <button class="lien alerte" onclick={() => basculer(p)}>⚠ {nombre(p.defauts)} en défaut {ouverts[p.lien] ? "▾" : "▸"}</button>
           {/if}
         </span>
-        {#if editeCibles === p.lien}
-          <div class="fiches-defaut editeur-cibles">
-            <span class="discret">Fiches qui ont l'un de ces tags{p.cibles?.du_parent?.length ? ` (chez le parent : ${p.cibles.du_parent.map((x) => x.libelle).join(", ")} ; on peut seulement resserrer)` : ""} :</span>
-            {#each (p.cibles?.tags ?? []) as x (x.id)}<span class="tag-filtre" class:herite={!p.cibles?.propre}>{x.libelle}<button class="x" disabled={envoi}
-              title="Retirer ce tag du filtre" onclick={() => reglerCibles(p, p.cibles.tags.map((y) => y.id).filter((y) => y !== x.id))}>×</button></span>{/each}
-            {#if !p.cibles?.tags?.length}<span class="discret">aucun tag choisi{p.vers?.length ? ` (aujourd'hui : ${p.vers.join(", ")})` : ""}</span>{/if}
-            <Recherche placeholder="+ un tag…" source={chercherTagFiltre(idsFiltre(p))} onchoisir={(x) => reglerCibles(p, [...idsFiltre(p), x.cle])} />
-            {#if p.cibles?.propre}<button class="lien" disabled={envoi} onclick={() => reglerCibles(p, null)}>{p.cibles.du_parent?.length ? "Reprendre celui du parent" : "Ne plus filtrer"}</button>{/if}
-          </div>
-        {/if}
         {#if ouverts[p.lien]}
           <div class="fiches-defaut">
             {#if ouverts[p.lien] === "chargement"}<span class="discret">Chargement…</span>
