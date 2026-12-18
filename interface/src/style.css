@@ -675,7 +675,7 @@ ul.recentes .discret { display: block; font-size: .82em; }
 .tag-filtre { display: inline-flex; align-items: center; gap: 4px; padding: 1px 4px 1px 10px; border-radius: 12px;
   background: var(--fond); color: var(--texte); border: 1px solid var(--bord); }
 /* Kothor, 18/12 : pastilles de tag neutres (la couleur d'origine reste sur le nom de la propriété) */
-.tag-filtre.herite { color: var(--discret); }
+/* même couleur pour tous ; seul le × distingue un tag choisi ici (Kothor, 18/12 12 h 53) */
 .tag-filtre button.x { background: none; border: none; color: inherit; cursor: pointer; padding: 0 4px; }
 .filtre-nouvelle { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .proprietes-modele .exclues, .proprietes-modele .legende-couleurs { font-size: 0.85em; margin: 8px 0 0; }
