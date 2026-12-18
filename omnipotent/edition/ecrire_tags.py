@@ -21,6 +21,7 @@ class EcrireTags:
             if not sous:
                 if self.cx.execute("SELECT 1 FROM axe WHERE libelle = ? COLLATE NOCASE", (libelle,)).fetchone():
                     raise ErreurEdition(f"le tag racine « {libelle} » existe déjà")
+                self._verifier_nom_de_tag(libelle)
                 base = unicodedata.normalize("NFKD", libelle.casefold()).encode("ascii", "ignore").decode()
                 code = "-".join("".join(c if c.isalnum() else " " for c in base).split()) or "tag"
                 code_, n = code, 2
