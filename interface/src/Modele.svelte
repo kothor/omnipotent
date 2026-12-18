@@ -510,7 +510,7 @@
       <div class="ligne-propriete liste brouillon-propriete" title="Pas encore enregistrée : elle suit le formulaire ci-dessus">
         <span class="nom"><span class="poignee">⠿</span><span class="nom-propriete">{nomNouvelle || "Nouvelle propriété"}</span></span>
         <span class="type-ligne">
-          {#if nouvelle.type === "fiches"}
+          {#if estFiches(nouvelle.type)}
             <span class="type-fiches"><span>{nouvelle.type}</span>
               {#each nouvelle.tags as id (id)}<span class="tag-filtre">{nomsDeTags[id] ?? id}</span>{/each}
               {#if !nouvelle.tags.length}<span class="toutes">toutes</span>{/if}
@@ -518,7 +518,7 @@
           {:else}<span>{TYPES_VALEUR[nouvelle.type] ?? nouvelle.type}</span>{/if}
         </span>
         <span class="nombre-choix">{nouvelle.nombre ? NOMBRES[nouvelle.nombre] : "—"}</span>
-        <span class="origine">{nouvelle.type === "fiches" && (nouvelle.revers ?? "").trim()
+        <span class="origine">{estFiches(nouvelle.type) && (nouvelle.revers ?? "").trim()
           ? `lien double : « ${nouvelle.revers.trim()} » sur l'autre fiche` : "à enregistrer"}</span>
         <span class="nombre">0</span><span class="case-encart"></span><span class="x-ligne"></span><span></span>
       </div>
