@@ -1,1 +1,0 @@
-- Tous les tags ont un nom différent (demandé par Kothor) : créer ou renommer un tag avec un nom déjà pris par un autre tag (majuscules et accents ignorés, tags des modèles compris) est refusé, tout comme créer un modèle qui porte le nom d'un tag.
