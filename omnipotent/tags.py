@@ -58,7 +58,10 @@ def nom_pris(cx: sqlite3.Connection, libelle: str, sauf: str | None = None) -> s
     cle = cle_de_nom(libelle)
     for tid, lib in cx.execute(
             "SELECT t.id, t.libelle FROM terme t JOIN axe a ON a.id = t.axe_id WHERE a.code != ? COLLATE NOCASE "
-            "UNION ALL SELECT id, libelle FROM axe WHERE code != ? COLLATE NOCASE", (AXE_UNIVERS, AXE_UNIVERS)):
+            "UNION ALL SELECT id, libelle FROM axe WHERE code != ? COLLATE NOCASE "
+            # une racine devenue tag (``racines_en_tags``) n'est plus qu'un rangement : son nom est celui du tag
+            "AND NOT EXISTS (SELECT 1 FROM terme t WHERE t.id = 'terme:tags:' || axe.libelle)",
+            (AXE_UNIVERS, AXE_UNIVERS)):
         if tid != sauf and cle_de_nom(lib) == cle:
             return lib
     return None
