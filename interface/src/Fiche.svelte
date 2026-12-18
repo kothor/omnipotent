@@ -363,7 +363,7 @@
     || p.objets.filter((o) => !lienRetire({ type_relation: p.code }, o, sensDe(p))).length + ajoutes(p).length < 1);
   // les fiches proposées : celles qui ont l'un des tags du filtre ; sans filtre, les types que ce lien relie d'habitude
   const ciblesDe = (p) => (p.tags.length ? "" : typesCibles(saisissables, relationDe(p)));
-  const texteAjout = (p) => "+ une fiche" + (p.tags.length ? " · tag " + p.tags.map((t) => t.libelle).join(", ") : "") + "…";
+  const texteAjout = (p) => "+ une fiche" + (p.tags.length ? " de " + p.tags.map((t) => t.libelle).join(", ") : "") + "…";
   function lierPropriete(p, cible) {
     const relation = relationDe(p);
     if (dejaLie(relation, cible)) return;
@@ -513,7 +513,7 @@
       {/if}
       {#if p.calcule}<span class="discret">calculé (se lit, ne se saisit pas)</span>{/if}
     </span>
-    <span class="discret">{p.tags.length ? "fiches · tag " + p.tags.map((t) => t.libelle).join(", ") : "fiches"}</span>
+    <span class="discret">{p.tags.length ? "fiches de " + p.tags.map((t) => t.libelle).join(", ") : "fiches"}</span>
     <span></span>
   </div>
 {/snippet}
