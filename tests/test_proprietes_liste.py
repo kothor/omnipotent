@@ -221,10 +221,10 @@ def test_l_ecran_n_a_plus_qu_une_liste():
 
 
 def test_nom_pris_dit_des_la_frappe_et_types_au_meme_style():
-    """Kothor, 18/12 : le refus d'un nom déjà pris s'affiche dès qu'on l'a tapé (« Ajouter » grisé) ; tous les types
+    """Kothor, 18/12 : le refus d'un nom déjà pris s'affiche dès qu'on l'a tapé (« Enregistrer » grisé) ; tous les types
     ont la même mise en page (comme la colonne Origine)."""
     page = (SRC / "Modele.svelte").read_text(encoding="utf-8")
-    assert "nomPris(attente, vue.liens, nouvelle.nom)" in page and "disabled={!!refusNom}" in page
+    assert "nomPris(attente, vue.liens, nouvelle.nom)" in page and "(remplie && !!refusNouvelle)" in page
     assert 'class="erreur refus-nom"' in page
     css = (SRC / "style.css").read_text(encoding="utf-8")
     assert ".type-ligne.deduit button.lien" not in css  # plus de gris italique pour un type déduit
