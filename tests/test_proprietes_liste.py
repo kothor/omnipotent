@@ -246,3 +246,12 @@ def test_haut_du_bloc_proprietes_suit_le_defilement():
     assert page.count("{@render ajoutPropriete()}") == 1
     css = (SRC / "style.css").read_text(encoding="utf-8")
     assert ".tete-proprietes { position: sticky;" in css and ".bloc-regle.proprietes-modele { overflow: visible; }" in css
+
+
+def test_tag_ajoute_dans_la_colonne_type_et_nom_sans_lien():
+    """Kothor, 18/12 10 h 52 : ajouter un tag doit être plus intuitif (bouton « + tag » dans la colonne Type,
+    pastilles retirables) ; pas de lien sur le nom de la propriété."""
+    page = (SRC / "Modele.svelte").read_text(encoding="utf-8")
+    assert '<span class="type-fiches">' in page and "plus-tag" in page and "+ tag" in page
+    assert "editeur-cibles" not in page
+    assert '<span class="nom-propriete">{p.libelle}</span>' in page
