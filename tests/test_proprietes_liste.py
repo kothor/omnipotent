@@ -235,3 +235,14 @@ def test_nom_pris_dit_des_la_frappe_et_types_au_meme_style():
           console.log(nomPris({}, liens, " type ") + "|" + nomPris({}, liens, "Surnom") + "|" + nomPris({}, liens, ""));
         """], cwd=SRC, capture_output=True, text=True, check=True).stdout.strip()
         assert sortie == "Le modèle a déjà une propriété « type » : choisir un autre nom.||"
+
+
+def test_haut_du_bloc_proprietes_suit_le_defilement():
+    """Kothor, 18/12 : le haut du bloc (titre, « + Ajouter une propriété », colonnes) reste visible en faisant
+    défiler ; l'ajout est en haut, plus sous la liste."""
+    page = (SRC / "Modele.svelte").read_text(encoding="utf-8")
+    tete = page[page.index('<div class="tete-proprietes">'):]
+    assert tete.index("{@render ajoutPropriete()}") < tete.index('ligne-propriete liste entete')
+    assert page.count("{@render ajoutPropriete()}") == 1
+    css = (SRC / "style.css").read_text(encoding="utf-8")
+    assert ".tete-proprietes { position: sticky;" in css and ".bloc-regle.proprietes-modele { overflow: visible; }" in css
