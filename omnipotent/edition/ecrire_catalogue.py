@@ -1,6 +1,6 @@
 """Écritures dans les catalogues : types de lien, champs, termes, lignes temporelles, calendriers."""
 
-from omnipotent import calendriers
+from omnipotent import calendriers, tags
 from omnipotent.edition.commun import (
     INVERSE,
     NATURES_CHAMP,
@@ -154,9 +154,11 @@ class EcrireCatalogue:
         return self._transaction(faire)
 
     def creer_terme(self, axe: str, libelle: str, parent: str | None = None, definition: str | None = None,
-                    nouvel_axe: str | None = None) -> str:
+                    nouvel_axe: str | None = None, nom_unique: bool = True) -> str:
         """Nouveau terme de classement, rangé dans le catalogue (catalogues/terme.jsonl). ``axe`` : code de l'axe ;
-        s'il n'existe pas, ``nouvel_axe`` (son libellé) le crée. ``parent`` : terme du même axe qui le regroupe."""
+        s'il n'existe pas, ``nouvel_axe`` (son libellé) le crée. ``parent`` : terme du même axe qui le regroupe.
+        Un tag (tout terme sauf un univers) prend un nom qu'aucun autre tag ne porte (``tags.nom_pris``) ;
+        ``nom_unique`` = False seulement pour ``modele --fondre`` (le terme de Sorte au nom de l'ancien modèle)."""
         def faire() -> str:
             code, libelle_ = axe.strip(), libelle.strip()
             if not code or not libelle_:
@@ -170,6 +172,8 @@ class EcrireCatalogue:
                 if self.cx.execute("SELECT 1 FROM axe WHERE libelle = ? COLLATE NOCASE",
                                    (nouvel_axe.strip(),)).fetchone():
                     raise ErreurEdition(f"« {nouvel_axe.strip()} » nomme déjà un autre axe")
+                if nom_unique and code.casefold() != AXE_UNIVERS:
+                    self._verifier_nom_de_tag(nouvel_axe.strip())
                 axe_id = f"axe:{code}"
                 self.cx.execute("INSERT INTO axe (id, code, libelle) VALUES (?,?,?)", (axe_id, code, nouvel_axe.strip()))
             else:
@@ -177,6 +181,8 @@ class EcrireCatalogue:
             if any(r[0].casefold() == libelle_.casefold() for r in self.cx.execute(
                     "SELECT libelle FROM terme WHERE axe_id = ?", (axe_id,))):  # NOCASE ignore les accents : « É »
                 raise ErreurEdition(f"le terme « {libelle_} » existe déjà dans l'axe « {code} »")
+            if nom_unique and code.casefold() != AXE_UNIVERS:
+                self._verifier_nom_de_tag(libelle_)
             parent_id = None
             if parent:
                 p = self.cx.execute("SELECT id FROM terme WHERE axe_id = ? AND libelle = ? COLLATE NOCASE",
@@ -189,6 +195,12 @@ class EcrireCatalogue:
                             (tid, axe_id, parent_id, libelle_, (definition or "").strip() or None))
             return tid
         return self._transaction(faire)
+
+    def _verifier_nom_de_tag(self, libelle: str, sauf: str | None = None) -> None:
+        pris = tags.nom_pris(self.cx, libelle, sauf)
+        if pris:
+            raise ErreurEdition(f"le tag « {pris} » existe déjà : tous les tags ont un nom différent (majuscules et "
+                                "accents ignorés)")
 
     def _terme_de_l_axe(self, axe: str, libelle: str) -> tuple[str, str]:
         """(id du terme, id de l'axe) ; ErreurEdition si l'axe ou le terme n'existe pas."""
@@ -215,6 +227,8 @@ class EcrireCatalogue:
                 if any(r[0] != tid and r[1].casefold() == nouveau.casefold() for r in self.cx.execute(
                         "SELECT id, libelle FROM terme WHERE axe_id = ?", (axe_id,))):
                     raise ErreurEdition(f"le terme « {nouveau} » existe déjà dans l'axe « {axe.strip()} »")
+                if axe_id != f"axe:{AXE_UNIVERS}":
+                    self._verifier_nom_de_tag(nouveau, tid)
                 self.cx.execute("UPDATE terme SET libelle = ? WHERE id = ?", (nouveau, tid))
             if parent is not None:
                 if parent.strip().casefold() == "racine":

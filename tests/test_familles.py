@@ -99,14 +99,14 @@ def test_deplacer_garde_champs_regles_et_encart(cx):
     assert not modeles.regles_propres(cx, prolonge).get("champ:début")
     assert "champ:début" in {d["propriete"] for d in modeles.defauts_fiche(cx, g)}
     # rangé sous un parent qui a déjà le champ : la valeur passe au champ du parent
-    e.creer_modele("Guerre", "Événement")
-    guerre = e.creer("Guerre", "Guerre du Pacifique test")
+    e.creer_modele("Conflit armé", "Événement")
+    guerre = e.creer("Conflit armé", "Guerre du Pacifique test")
     e.modifier(guerre, champs={"en cours": "oui"})
-    e.deplacer_modele("Guerre", "Mouvement", famille="Entité")
+    e.deplacer_modele("Conflit armé", "Mouvement", famille="Entité")
     assert cx.execute("SELECT c.type_id FROM valeur v JOIN champ c ON c.id = v.champ_id WHERE v.objet_id = ? "
                       "AND c.code = 'en cours'", (guerre,)).fetchone()[0] == prolonge
-    assert "en cours" not in {c["code"] for c in ed.lister_champs(cx, "Guerre")
-                              if c["type"] == "Guerre"}  # pas de champ en double
+    assert "en cours" not in {c["code"] for c in ed.lister_champs(cx, "Conflit armé")
+                              if c["type"] == "Conflit armé"}  # pas de champ en double
 
 
 def test_forme_selon_la_famille(cx):

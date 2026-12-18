@@ -11,14 +11,15 @@
   import { api } from "./api.js";
   import { TYPES_VALEUR, aAjouter, dansEncart, basculerEncart, deplacerEncart, attenteVide,
     appliquerAttente, noterEncart, nombreEnAttente, resumeAttente, corpsEnregistrement, noterOrdre, noterTag,
-    noterNouvelle, nomPris, noterRetrait, chainesTags, ancienAxe, basculerDetail, detailsOrdonnes, entreeEncart, sortieEncart,
+    noterNouveauTag, noterNouvelle, nomPris, noterRetrait, chainesTags, ancienAxe, basculerDetail, detailsOrdonnes, entreeEncart, sortieEncart,
     NOMBRES, choixNombre, nombreDe, nombreImpossible, noterNombre, noterRetraitLien, noterCibles, typeLigne, liste,
     montreeListe, exclueParFamille, reordonnerListe, couleur, origineListe } from "./modeles.js";
   import Recherche from "./Recherche.svelte";
   import ChaineTags from "./ChaineTags.svelte";
   import { garder } from "./route.svelte.js";
-  import { garderApercu } from "./apercu.svelte.js";
+  import { garderApercu, basculerVers } from "./apercu.svelte.js";
   import { signalerEdition } from "./editions.js";
+  import { annoncerChangement, suivreChangements } from "./changements.js";
 
   let { type, apercu = false } = $props();  // apercu : montré dans le panneau de droite
   let m = $state(null);           // le modèle tel qu'enregistré
@@ -61,16 +62,23 @@
   // ses tags (seulement obligatoires) : posés ici (retirables), hérités d'un parent ou entraînés par un autre tag
   let nomsTags = $state({});  // id → nom, pour les tags ajoutés pas encore enregistrés
   // la liste des tags sert à « + Ajouter un tag » et aux filtres « fiches · tag X »
-  api.tags().then((tg) => (tousTags = tg.filter((x) => !x.axe))).catch(() => {});
+  const chargerTags = () => api.tags().then((tg) => (tousTags = tg.filter((x) => !x.axe))).catch(() => {});
+  chargerTags();
   // par chaînes : un tag, puis ceux qu'il entraîne de proche en proche, collés (Kothor, 16/12)
   // qui entraîne quoi : les chaînes se recalculent avant d'enregistrer (ce qu'un changement entraînera, en pâle)
   let graphe = $state(null);
-  api.entrainements().then((g) => (graphe = g)).catch(() => {});
+  const chargerGraphe = () => api.entrainements().then((g) => (graphe = g)).catch(() => {});
+  chargerGraphe();
+  // un enregistrement ailleurs (aperçu, page, fiche…) : le modèle se recharge sur place ; les changements pas
+  // encore enregistrés (attente) sont gardés et s'appliquent au modèle rechargé (Kothor, 18/12)
+  const moi = {};
+  $effect(() => suivreChangements(moi, () => { charger(); chargerTags(); chargerGraphe(); }));
   const chaines = $derived(m ? chainesTags(m.tags, attente, nomsTags, graphe) : []);
   const lignesTags = $derived(chaines.flat());
   function origineTag(x, attache) {
     if (x.apercu) return `sera entraîné par « ${x.entraine_par} »`;
     if (x.modele) return "🔒";  // Kothor, 18/12 : plus de « tag du modèle » (inutile)
+    if (String(x.id).startsWith("nouveau:")) return "nouveau tag, créé à l'enregistrement";
     if (!attache) {
       if (x.enAttente) return x.propre ? "ajouté, à enregistrer" : "retiré, à enregistrer";
       if (x.herite_de) return `🔒 hérité de ${nomType(x.herite_de)}`;
@@ -89,8 +97,26 @@
   function chercherTag(texte) {
     const q = texte.toLocaleLowerCase("fr");
     const deja = new Set(lignesTags.map((x) => x.id));
-    return tousTags.filter((x) => !x.modele && !deja.has(x.id) && x.libelle.toLocaleLowerCase("fr").includes(q))
+    const trouves = tousTags.filter((x) => !x.modele && !deja.has(x.id) && x.libelle.toLocaleLowerCase("fr").includes(q))
       .slice(0, 12).map((x) => ({ cle: x.id, nom: x.libelle, quoi: "" }));
+    const nom = texte.split(/\s+/).filter(Boolean).join(" ");
+    const existe = tousTags.some((x) => memeNom(x.libelle, nom)) || Object.values(nomsTags).some((n) => memeNom(n, nom));
+    return existe ? trouves : [...trouves, { cle: "nouveau:" + nom, nom: `+ Créer le tag « ${nom} »`, quoi: "nouveau", nomTag: nom }];
+  }
+  const memeNom = (a, b) => a.localeCompare(b, "fr", { sensitivity: "base" }) === 0;
+  // un nom qui n'est pas dans la liste : le tag sera créé à « Enregistrer », puis posé sur le modèle
+  function choisirTag(c) {
+    if (!String(c.cle).startsWith("nouveau:")) return reglerTag(c.cle, "obligatoire", c.nomTag ?? c.nom);
+    attente = noterNouveauTag(attente, c.nomTag);
+    nomsTags = { ...nomsTags, [c.cle]: c.nomTag };
+    message = "";
+  }
+  function validerTag(texte) {
+    const r = chercherTag(texte);
+    const exact = r.find((x) => memeNom(x.nomTag ?? x.nom, texte.trim()));
+    if (!exact) return false;
+    choisirTag(exact);
+    return true;
   }
   // début et fin sont montrés par la ligne calculée « Dates » quand elle est dans l'encart (comme sur la fiche)
   // et un lien calculé (« Lieu de naissance ») par la ligne qui le montre déjà (« Naissance » : date et lieu)
@@ -172,7 +198,7 @@
       ajoutees = [];
       ouverts = {}; deplie = null; editeCibles = null;
       message = "Modèle enregistré.";
-      window.dispatchEvent(new Event("omnipotent:change"));
+      annoncerChangement(moi);
     } catch (e) { erreur = e.message; }
     envoi = false;
   }
@@ -318,7 +344,11 @@
   <!-- les modèles parents : un clic ouvre l'aperçu à droite -->
   {@const codes = [...m.ascendance].reverse()}
   <p class="chemin discret">{#each chemin as c, i}{i ? " › " : ""}{#if i < chemin.length - 1}<a href={"#/modele/" + encodeURIComponent(codes[i])}>{c}</a>{:else}{c}{/if}{/each}</p>
-  <h2 class="titre-modele">{m.libelle ?? m.type}</h2>
+  <div class="titre-bascule">
+    <h2 class="titre-modele">{m.libelle ?? m.type}</h2>
+    {#if m.tag_du_modele}<button class="bascule" onclick={() => basculerVers("tag", m.tag_du_modele, apercu)}
+      title="Ouvrir le tag du même nom (posé d'office sur ce modèle, ses sous-modèles et leurs fiches)">Passer au tag correspondant</button>{/if}
+  </div>
   <p class="discret">
     <a href={"#/type/" + encodeURIComponent(m.type)}>{nombre(m.fiches)} fiche{m.fiches > 1 ? "s" : ""}</a>
     {#if m.parent} · ce qui est en orange vient de « {nomType(m.parent)} » : ici, on peut seulement le durcir{m.sous_types.length ? " (et cela vaut pour ses sous-modèles)" : ""}.{/if}
@@ -416,7 +446,7 @@
   <section class="tags-modele">
     <h3>Tags <span class="discret">Toutes les fiches du modèle et de ses sous-modèles les ont d'office.</span></h3>
     <div class="ajout-tag">
-      <Recherche placeholder="+ Ajouter un tag…" source={chercherTag} onchoisir={(c) => reglerTag(c.cle, "obligatoire", c.nom)} />
+      <Recherche placeholder="+ Ajouter ou créer un tag…" source={chercherTag} onchoisir={choisirTag} onvalider={validerTag} />
     </div>
     {#if chaines.length}
       <ul>
