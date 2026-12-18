@@ -326,41 +326,10 @@
 </script>
 
 {#snippet ajoutPropriete()}
-  <!-- « + Ajouter une propriété » : nom, type, nombre, et pour « fiches » le tag qu'elles doivent avoir -->
+  <!-- « + Ajouter une propriété » : une ligne à remplir s'ouvre en tête du tableau (Kothor, 18/12) -->
   <div class="ajout-propriete">
-    {#if nouvelle}
-      <form class="nouvelle-propriete" onsubmit={(e) => e.preventDefault()}>
-        <!-- svelte-ignore a11y_autofocus -->
-        <label>Nom <input bind:value={nouvelle.nom} autofocus list="liens-existants"
-                          onkeydown={(e) => { if (e.key === "Escape") { nouvelle = null; erreur = ""; } }} /></label>
-        <datalist id="liens-existants">{#each existants as p (p.lien)}<option value={p.libelle}></option>{/each}</datalist>
-        <label>Type <select value={nouvelle.type} onchange={(e) => changerType(e.currentTarget.value)}>
-          {#each Object.entries(TYPES_VALEUR) as [v, t] (v)}<option value={v}>{t}</option>{/each}
-          <option value="fiches">fiches</option>
-        </select></label>
-        {#if nouvelle.type === "fiches"}
-          <div class="filtre-nouvelle"><span>avec le tag</span>
-            {#each nouvelle.tags as id (id)}<span class="tag-filtre">{nomsDeTags[id] ?? id}<button type="button" class="x"
-              title="Retirer ce tag" onclick={() => (nouvelle.tags = nouvelle.tags.filter((x) => x !== id))}>×</button></span>{/each}
-            <Recherche placeholder="+ un tag…" source={chercherTagFiltre(nouvelle.tags)} onchoisir={(c) => (nouvelle.tags = [...nouvelle.tags, c.cle])} />
-          </div>
-        {/if}
-        {#if nouvelle.type === "fiches" && !existants.some((p) => p.libelle.toLocaleLowerCase("fr") === (nouvelle.nom ?? "").trim().toLocaleLowerCase("fr"))}
-          <!-- lien double (comme Notion) : son nom sur l'autre fiche ; vide, lien simple -->
-          <label title="Facultatif : la propriété apparaît aussi sur les fiches d'en face, sous ce nom (lien double). Le même nom des deux côtés (Alliés) : un seul lien, symétrique. Vide : lien simple ; elles le voient quand même dans « Pointent ici ».">Nom sur l'autre fiche
-            <input bind:value={nouvelle.revers} placeholder="(facultatif)" /></label>
-        {/if}
-        {#if nouvelle.type !== "booléen"}
-          <label>Nombre <select bind:value={nouvelle.nombre}>
-            {#each nouvelle.type === "fiches" ? Object.keys(NOMBRES) : ["0-1", "1"] as v (v)}<option value={v}>{NOMBRES[v]}</option>{/each}
-          </select></label>
-        {/if}
-        <button type="button" class="lien" title="Ne pas ajouter cette propriété" onclick={() => { nouvelle = null; erreur = ""; }}>Abandonner</button>
-        {#if refusNouvelle}<p class="erreur refus-nom">{refusNouvelle}</p>
-        {:else if remplie}<p class="discret">Écrite à « Enregistrer », avec les autres changements.</p>{/if}
-      </form>
-    {/if}
     <button onclick={ajouterUneAutre} disabled={remplie && !!refusNouvelle}>+ Ajouter une propriété</button>
+    <datalist id="liens-existants">{#each existants as p (p.lien)}<option value={p.libelle}></option>{/each}</datalist>
   </div>
 {/snippet}
 
@@ -501,24 +470,48 @@
     </div>
     {#if !lignes.length && !nouvelle}<p class="discret vide">Aucune propriété.</p>{/if}
     {#if nouvelle}
-      <!-- la propriété en cours d'ajout, en grisé en première ligne : suit ce qu'on tape, jusqu'à « Enregistrer »
-           (Kothor, 18/12) -->
-      {@const nomNouvelle = (nouvelle.nom ?? "").trim()}
-      <div class="ligne-propriete liste brouillon-propriete" title="Pas encore enregistrée : elle suit le formulaire ci-dessus">
-        <span class="nom"><span class="poignee">⠿</span><span class="nom-propriete">{nomNouvelle || "Nouvelle propriété"}</span></span>
+      <!-- la propriété en cours d'ajout : une ligne en grisé en tête du tableau, qu'on remplit sur place ; écrite à
+           « Enregistrer » avec le reste (Kothor, 18/12) -->
+      {@const doubleOk = nouvelle.type === "fiches" && !existants.some((p) => p.libelle.toLocaleLowerCase("fr") === (nouvelle.nom ?? "").trim().toLocaleLowerCase("fr"))}
+      <div class="ligne-propriete liste brouillon-propriete" title="Pas encore enregistrée : écrite à « Enregistrer », avec les autres changements">
+        <span class="nom"><span class="poignee">⠿</span>
+          <!-- svelte-ignore a11y_autofocus -->
+          <input class="nom-nouvelle" bind:value={nouvelle.nom} autofocus list="liens-existants" placeholder="Nom de la propriété"
+                 aria-label="Nom de la nouvelle propriété"
+                 onkeydown={(e) => { if (e.key === "Escape") { nouvelle = null; erreur = ""; } }} /></span>
         <span class="type-ligne">
-          {#if nouvelle.type === "fiches"}
-            <span class="type-fiches"><span>{nouvelle.type}</span>
-              {#each nouvelle.tags as id (id)}<span class="tag-filtre">{nomsDeTags[id] ?? id}</span>{/each}
-              {#if !nouvelle.tags.length}<span class="toutes">toutes</span>{/if}
-            </span>
-          {:else}<span>{TYPES_VALEUR[nouvelle.type] ?? nouvelle.type}</span>{/if}
+          <span class="type-fiches">
+            <select value={nouvelle.type} aria-label="Type de la nouvelle propriété" onchange={(e) => changerType(e.currentTarget.value)}>
+              {#each Object.entries(TYPES_VALEUR) as [v, t] (v)}<option value={v}>{t}</option>{/each}
+              <option value="fiches">fiches</option>
+            </select>
+            {#if nouvelle.type === "fiches"}
+              {#each nouvelle.tags as id (id)}<span class="tag-filtre">{nomsDeTags[id] ?? id}<button type="button" class="x"
+                title="Retirer ce tag" onclick={() => (nouvelle.tags = nouvelle.tags.filter((x) => x !== id))}>×</button></span>{/each}
+              <span class="choix-tag"><Recherche placeholder="+ tag…" source={chercherTagFiltre(nouvelle.tags)} onchoisir={(c) => (nouvelle.tags = [...nouvelle.tags, c.cle])} /></span>
+            {/if}
+          </span>
         </span>
-        <span class="nombre-choix">{nouvelle.nombre ? NOMBRES[nouvelle.nombre] : "—"}</span>
-        <span class="origine">{nouvelle.type === "fiches" && (nouvelle.revers ?? "").trim()
-          ? `lien double : « ${nouvelle.revers.trim()} » sur l'autre fiche` : "à enregistrer"}</span>
-        <span class="nombre">0</span><span class="case-encart"></span><span class="x-ligne"></span><span></span>
+        <span class="nombre-choix">
+          {#if nouvelle.type !== "booléen"}
+            <select bind:value={nouvelle.nombre} aria-label="Nombre de la nouvelle propriété">
+              {#each nouvelle.type === "fiches" ? Object.keys(NOMBRES) : ["0-1", "1"] as v (v)}<option value={v}>{NOMBRES[v]}</option>{/each}
+            </select>
+          {:else}<span class="discret">—</span>{/if}
+        </span>
+        <span class="origine">
+          {#if doubleOk}
+            <!-- lien double (comme Notion) : son nom sur l'autre fiche ; vide, lien simple -->
+            <input class="revers-nouvelle" bind:value={nouvelle.revers} placeholder="Nom sur l'autre fiche (facultatif)"
+                   aria-label="Nom sur l'autre fiche"
+                   title="Facultatif : la propriété apparaît aussi sur les fiches d'en face, sous ce nom (lien double). Le même nom des deux côtés (Alliés) : un seul lien, symétrique. Vide : lien simple ; elles le voient quand même dans « Pointent ici »." />
+          {:else}à enregistrer{/if}
+        </span>
+        <span class="nombre">0</span><span class="case-encart"></span>
+        <span class="x-ligne"><button class="lien retirer-propriete" title="Ne pas ajouter cette propriété"
+          onclick={() => { nouvelle = null; erreur = ""; }}>×</button></span><span></span>
       </div>
+      {#if refusNouvelle}<p class="erreur refus-nom">{refusNouvelle}</p>{/if}
     {/if}
     {#each lignes as p, i (p.lien)}
       {@const c = couleur(p, !!m.parent)}
