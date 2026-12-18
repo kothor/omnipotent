@@ -491,10 +491,12 @@ export function choixNombre(p) {
 export const nonDeclaree = (p) => p.nature !== "champ" && !p.nouvelle && !p.verrouillee && !p.propre && !p.herite_de
   && p.regle === "facultatif" && p.maximum == null && !p.cibles?.tags?.length;
 
-// Le nombre d'une ligne (clé de ``NOMBRES``), "" : pas déclarée (ou ancienne interdiction), null : case à cocher.
+// Le nombre d'une ligne (clé de ``NOMBRES``), "" : ancienne interdiction, null : case à cocher. Un lien que des
+// fiches ont sans que le modèle l'écrive vaut « 0 ou plus » d'office (Kothor, 18/12 : « pas déclarée » ne sert à rien).
 export function nombreDe(p) {
   if (p.nature === "champ") return p.valeur === "booléen" ? null : p.regle === "obligatoire" ? "1" : "0-1";
-  if (p.regle === "interdit" || nonDeclaree(p)) return "";
+  if (p.regle === "interdit") return "";
+  if (nonDeclaree(p)) return "0+";
   const un = p.maximum === 1;
   return p.regle === "obligatoire" ? (un ? "1" : "1+") : (un ? "0-1" : "0+");
 }
@@ -607,7 +609,7 @@ export function couleur(p, aParent) {
     return { classe: "heritee", durcie: !!p.propre };
   }
   if (p.regle === "interdit") return { classe: "neutre" };
-  if (nonDeclaree(p)) return { classe: p.sens === "entrant" ? "revers" : "neutre" };
+  if (nonDeclaree(p)) return { classe: p.sens === "entrant" ? "revers" : "deduite" };
   if (p.sens === "entrant" && p.propre && !p.heritee_de) return { classe: "revers" };  // revers d'un lien double
   const duParent = aParent && (!!p.heritee_de || p.maximum_impose != null || !!p.cibles?.du_parent?.length);
   const ici = !!p.propre || p.maximum_propre != null || !!p.cibles?.propre;
@@ -623,7 +625,7 @@ export function origineListe(p, m, nom = (x) => x) {
   if (p.regle === "interdit") return `ancienne interdiction : ${p.fiches} fiche${p.fiches > 1 ? "s l'ont" : " l'a"}`;
   const c = couleur(p, !!m.parent);
   if (c.classe === "revers") return nonDeclaree(p) ? "revers d'un lien déclaré ailleurs" : "lien double : nom sur cette fiche" + (p.enAttente ? " · à enregistrer" : "");
-  if (c.classe === "neutre") return "pas déclarée (des fiches l'ont)";
+  if (c.classe === "deduite") return "déduite des fiches";
   const attente = p.enAttente ? " · à enregistrer" : "";
   if (c.classe === "propre") return "déclarée ici" + attente;
   const de = p.nature === "champ" ? p.herite_de ?? m.parent : p.heritee_de ?? p.maximum_impose_de ?? p.cibles?.de ?? m.parent;

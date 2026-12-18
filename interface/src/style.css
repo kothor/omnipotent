@@ -403,6 +403,9 @@ ul.arbre-modeles { list-style: none; padding: 0; line-height: 1.7; }
 .ligne-propriete.racine .nom-propriete { background: var(--tag-modele-fond); color: var(--tag-modele-texte); }
 .ligne-propriete.famille .nom-propriete { background: var(--tag-modele-fond); color: var(--tag-modele-texte); }
 .ligne-propriete.neutre .nom-propriete { background: var(--bord); color: var(--texte); }  /* aucune information */
+/* déduite des fiches (des fiches l'ont, le modèle ne l'écrit pas encore : « 0 ou plus » d'office, Kothor 18/12) :
+   sans couleur, juste un contour */
+.ligne-propriete.deduite .nom-propriete { border: 1px solid var(--bord); color: var(--texte); }
 .ligne-propriete .poignee { color: var(--bord); margin-right: 6px; }
 .ligne-propriete:hover .poignee { color: var(--discret); }
 .ligne-propriete.cible-avant { box-shadow: inset 0 2px 0 var(--accent); }
