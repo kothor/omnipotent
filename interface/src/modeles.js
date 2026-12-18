@@ -548,7 +548,7 @@ export function noterCibles(attente, p, ids) {
 export function typeLigne(p, nomTag = (id) => id) {
   if (p.nature === "champ") return { texte: TYPES_VALEUR[p.valeur] ?? p.valeur ?? "" };
   if (p.nature === "classement") return { texte: "classement" };
-  if (p.cibles?.tags?.length) return { texte: "fiches · tag " + p.cibles.tags.map((t) => t.libelle ?? nomTag(t.id)).join(", ") };
+  if (p.cibles?.tags?.length) return { texte: "fiches de " + p.cibles.tags.map((t) => t.libelle ?? nomTag(t.id)).join(", ") };
   return { texte: "fiches" + (p.vers?.length ? " · " + p.vers.join(", ") : ""), deduit: true };
 }
 
@@ -592,8 +592,9 @@ export function reordonnerListe(lignes, de, vers, ordre = []) {
 }
 
 // Couleur d'une ligne (Kothor, 18/12) : vert déclarée ici, orange héritée (``durcie`` : son nombre ou son filtre est
-// réglé ici), bleu le revers d'un lien déclaré sur un autre modèle, gris un lien que rien ne déclare, rouge 🔒 une
-// propriété de la famille sur sa racine.
+// réglé ici), gris un lien que rien ne déclare, rouge 🔒 une propriété de la famille sur sa racine. La couleur dit
+// seulement où c'est déclaré : le retour d'un lien double est déclaré sur son modèle, donc vert (plus de bleu) ;
+// la colonne Origine dit que c'est un lien double.
 export function couleur(p, aParent) {
   if (p.verrouillee) return { classe: aParent ? "heritee" : "famille" };
   if (p.nouvelle) return { classe: "propre" };
@@ -602,8 +603,7 @@ export function couleur(p, aParent) {
     return { classe: "heritee", durcie: !!p.propre };
   }
   if (p.regle === "interdit") return { classe: "neutre" };
-  if (nonDeclaree(p)) return { classe: p.sens === "entrant" ? "revers" : "deduite" };
-  if (p.sens === "entrant" && p.propre && !p.heritee_de) return { classe: "revers" };  // revers d'un lien double
+  if (nonDeclaree(p)) return { classe: "deduite" };
   const duParent = aParent && (!!p.heritee_de || p.maximum_impose != null || !!p.cibles?.du_parent?.length);
   const ici = !!p.propre || p.maximum_propre != null || !!p.cibles?.propre;
   if (duParent) return { classe: "heritee", durcie: ici };
@@ -617,10 +617,16 @@ export function origineListe(p, m, nom = (x) => x) {
   if (p.verrouillee) return m.parent ? `hérité de ${nom(racine)}` : "";
   if (p.regle === "interdit") return `ancienne interdiction : ${p.fiches} fiche${p.fiches > 1 ? "s l'ont" : " l'a"}`;
   const c = couleur(p, !!m.parent);
-  if (c.classe === "revers") return nonDeclaree(p) ? "revers d'un lien déclaré ailleurs" : "lien double : nom sur cette fiche" + (p.enAttente ? " · à enregistrer" : "");
-  if (c.classe === "deduite") return "déduite des fiches";
+  // lien double (Kothor, 18/12) : on dit son nom et son modèle de l'autre côté
+  const d = p.double;
+  const ailleurs = d ? d.modeles.join(", ") : "";
   const attente = p.enAttente ? " · à enregistrer" : "";
-  if (c.classe === "propre") return "déclarée ici" + attente;
+  const double = !d ? "" : !d.modeles.length
+    // l'autre côté n'est déclaré nulle part (liens venus de Notion) : son nom, et d'où viennent les fiches
+    ? (p.sens === "entrant" ? ` · revers de « ${d.nom} »` + (p.vers?.length ? `, depuis ${p.vers.map(nom).join(", ")}` : "") : "")
+    : d.symetrique ? ` · lien symétrique, aussi sur ${ailleurs}` : ` · lien double : « ${d.nom} » sur ${ailleurs}`;
+  if (c.classe === "deduite") return "déduite des fiches" + double;
+  if (c.classe === "propre") return "déclarée ici" + double + attente;
   const de = p.nature === "champ" ? p.herite_de ?? m.parent : p.heritee_de ?? p.maximum_impose_de ?? p.cibles?.de ?? m.parent;
-  return `hérité de ${nom(de)}` + (c.durcie ? " · durci ici" : "") + attente;
+  return `hérité de ${nom(de)}` + (c.durcie ? " · durci ici" : "") + double + attente;
 }

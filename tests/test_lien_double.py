@@ -109,7 +109,8 @@ def test_noter_le_revers_et_sa_couleur():
                             check=True).stdout.splitlines()
     assert sortie[0] == '"Lieu de vie"'
     assert "tag" in sortie[1] and sortie[2] == '"Alliés"'  # même nom : lien symétrique, accepté
-    assert sortie[3] == "revers | lien double : nom sur cette fiche"
+    # le retour d'un lien double est déclaré sur son modèle : vert, comme le reste (Kothor, 18/12)
+    assert sortie[3] == "propre | déclarée ici"
 
 
 def test_refus_du_revers_dit_pendant_la_frappe(cx):
@@ -151,3 +152,38 @@ def test_ligne_en_cours_en_grise_en_tete():
     assert "nouvelle-propriete" not in modele  # plus de formulaire au-dessus du tableau
     css = (SRC / "style.css").read_text(encoding="utf-8")
     assert ".ligne-propriete.brouillon-propriete { background:" in css
+
+
+def test_une_propriete_fiches_vise_des_modeles(cx):
+    """Kothor, 18/12 : comme Notion, une propriété « fiches » vise des modèles (un ou plusieurs, sous-modèles
+    compris) : un tag qui n'est pas celui d'un modèle est refusé ; le choix à l'écran ne propose que des modèles."""
+    e = ed.Edition(cx, "Kothor")
+    autre = cx.execute("SELECT id FROM terme WHERE modele_id IS NULL AND axe_id != 'axe:univers' LIMIT 1").fetchone()[0]
+    with pytest.raises(ed.ErreurEdition, match="n'est pas un modèle"):
+        e.enregistrer_modele("Lieu", proprietes=[{"nom": "Habitants", "type": "fiches", "tags": [autre]}])
+    e.enregistrer_modele("Lieu", proprietes=[{"nom": "Habitants", "type": "fiches",
+                                             "tags": ["modele:Personnage", "modele:Faction"]}])
+    modele = (SRC / "Modele.svelte").read_text(encoding="utf-8")
+    assert "tousTags.filter((x) => x.modele && !deja.includes(x.id)" in modele and ">+ modèle</button>" in modele
+
+
+def test_origine_dit_le_lien_double_des_deux_cotes(cx):
+    """Kothor, 18/12 : la colonne Origine dit le nom et le modèle de l'autre côté d'un lien double."""
+    from omnipotent import cibles
+    ed.Edition(cx, "Kothor").enregistrer_modele(
+        "Lieu", proprietes=[{"nom": "Habitants", "type": "fiches", "tags": ["modele:Personnage"], "revers": "Lieu de vie"}])
+    ici = cibles.doubles(cx, "type:Lieu", ["Habitants"])["Habitants"]
+    assert (ici["nom"], ici["modeles"]) == ("Lieu de vie", ["Personnage"])
+    en_face = cibles.doubles(cx, "type:Personnage", ["~Habitants"])["~Habitants"]
+    assert (en_face["nom"], en_face["modeles"]) == ("Habitants", ["Lieu"])
+    if shutil.which("node"):
+        sortie = subprocess.run(["node", "--input-type=module", "-e", """
+          import { origineListe } from "./modeles.js";
+          const m = { type: "Lieu", ascendance: ["Lieu"] };
+          const d = { nom: "Lieu de vie", modeles: ["Personnage"], symetrique: false };
+          console.log(origineListe({ nature: "lien", sens: "sortant", regle: "facultatif", propre: "facultatif", double: d }, m));
+          const r = { nom: "Habitants", modeles: ["Lieu"], symetrique: false };
+          console.log(origineListe({ nature: "lien", sens: "entrant", regle: "facultatif", propre: "facultatif", double: r }, m));
+        """], cwd=SRC, capture_output=True, text=True, check=True).stdout.strip().splitlines()
+        assert sortie == ["déclarée ici · lien double : « Lieu de vie » sur Personnage",
+                          "déclarée ici · lien double : « Habitants » sur Lieu"]

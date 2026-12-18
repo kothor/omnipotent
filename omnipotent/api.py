@@ -626,10 +626,15 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
         lies = objets.modeles_lies(c)  # vers quel modèle mène chaque ligne « lien » (lien vers l'aperçu)
         from omnipotent import cibles
         filtres = cibles.lignes(c, modeles._type_id(c, m["type"]))  # « fiches · tag X » posé ici ou hérité
+        tid = modeles._type_id(c, m["type"])
+        doubles = cibles.doubles(c, tid, [p["lien"] for p in m["liens"] if p.get("nature") == "lien"])
         for p in m["liens"]:
             if p.get("nature") == "lien":
                 p["vers"] = lies.get(p["lien"], [])
                 p["cibles"] = filtres.get(p["lien"])
+                if p["lien"] in doubles:  # lien double : son nom et ses modèles de l'autre côté (colonne Origine)
+                    d = doubles[p["lien"]]
+                    p["double"] = {**d, "modeles": [libelles.get(x, x) for x in d["modeles"]]}
         return m
 
     @app.get("/api/modeles/{code}/defauts")
