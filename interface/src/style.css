@@ -658,7 +658,10 @@ ul.recentes .discret { display: block; font-size: .82em; }
 .edition input.date-impossible { border-color: var(--erreur); box-shadow: inset 3px 0 0 var(--erreur); }
 .proprietes-saisie p.discret { margin: 0; }
 /* Page Modèle : une seule liste « Propriétés » (Kothor, 18/12) */
-.ligne-propriete.liste { grid-template-columns: minmax(150px, 1fr) minmax(140px, 1.1fr) 128px minmax(120px, 1fr) 56px 48px 22px 104px; }
+/* le nom garde sa poignée sur la même ligne, même long (« Relations entre personnages » passe à la ligne dans sa pastille) */
+.ligne-propriete.liste .nom { display: flex; align-items: center; min-width: 0; }
+.ligne-propriete.liste .nom .nom-propriete { min-width: 0; overflow-wrap: anywhere; }
+.ligne-propriete.liste { grid-template-columns: minmax(200px, 1.4fr) minmax(140px, 1fr) 128px minmax(120px, 1fr) 56px 48px 22px 104px; }
 .ligne-propriete.liste .alerte { white-space: nowrap; }
 .ligne-propriete.revers .nom-propriete { background: var(--tag-entraine-fond); color: var(--tag-entraine-texte); }
 .ligne-propriete.durcie .nom-propriete { outline: 2px solid var(--voyant-orange); outline-offset: 1px; }
