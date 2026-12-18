@@ -1,0 +1,140 @@
+"""Changer le nom sur l'autre fiche d'une propriété « fiches » déjà déclarée (Kothor, 18/12), depuis la colonne
+Origine : un autre nom (lien double), le même (lien symétrique), aucun (lien simple : le retour n'est plus déclaré en
+face, les liens des fiches restent). Retirer un côté d'un lien double laisse l'autre en lien simple."""
+
+import pytest
+
+from omnipotent import cibles, modeles
+from omnipotent import edition as ed
+from omnipotent.base import ouvrir
+from omnipotent.notion.export import Export
+from omnipotent.notion.importer import importer
+from tests.test_lien_double import ICI
+
+
+@pytest.fixture
+def cx():
+    c = ouvrir(":memory:")
+    importer(c, Export(ICI / "echantillon"))
+    ed.Edition(c, "Claude").creer_tags_de_modeles()
+    return c
+
+
+def _type(cx, code):
+    return cx.execute("SELECT libelle, libelle_inverse, symetrique FROM type_relation WHERE code = ?",
+                      (code,)).fetchone()
+
+
+def _propre(cx, modele, cle):
+    return next((x["propre"] for x in modeles.modele(cx, modele)["liens"] if x["lien"] == cle), None)
+
+
+def _habitants(e):
+    e.enregistrer_modele("Lieu", proprietes=[{"nom": "Habitants", "type": "fiches", "tags": ["modele:Personnage"],
+                                             "revers": "Lieu de vie"}])
+
+
+def test_renommer_l_autre_cote(cx):
+    e = ed.Edition(cx, "Kothor")
+    _habitants(e)
+    e.enregistrer_modele("Lieu", revers={"Habitants": "Résidence"})
+    assert tuple(_type(cx, "Habitants")) == ("Habitants", "Résidence", 0)
+    assert _propre(cx, "Personnage", "~Habitants") == "facultatif"
+    assert cibles.doubles(cx, "type:Personnage", ["~Habitants"])["~Habitants"]["modeles"] == ["Lieu"]
+    # depuis l'autre côté aussi
+    e.enregistrer_modele("Personnage", revers={"~Habitants": "Résidents"})
+    assert tuple(_type(cx, "Habitants")) == ("Résidents", "Résidence", 0)
+
+
+def test_vider_le_nom_donne_un_lien_simple(cx):
+    e = ed.Edition(cx, "Kothor")
+    _habitants(e)
+    e.enregistrer_modele("Lieu", revers={"Habitants": ""})
+    assert tuple(_type(cx, "Habitants")) == ("Habitants", None, 0)
+    assert _propre(cx, "Personnage", "~Habitants") is None
+    assert _propre(cx, "Lieu", "Habitants") == "facultatif"
+    assert not cibles.doubles(cx, "type:Lieu", ["Habitants"])
+
+
+def test_redonner_un_nom_a_un_lien_simple(cx):
+    e = ed.Edition(cx, "Kothor")
+    e.enregistrer_modele("Lieu", proprietes=[{"nom": "Habitants", "type": "fiches", "tags": ["modele:Personnage"]}])
+    e.enregistrer_modele("Lieu", revers={"Habitants": "Lieu de vie"})
+    assert _type(cx, "Habitants")[1] == "Lieu de vie"
+    assert _propre(cx, "Personnage", "~Habitants") == "facultatif"
+
+
+def test_rendre_symetrique_puis_double(cx):
+    e = ed.Edition(cx, "Kothor")
+    e.enregistrer_modele("Faction", proprietes=[{"nom": "Partenaires", "type": "fiches", "tags": ["modele:Faction"],
+                                                "revers": "Partenaire de"}])
+    e.enregistrer_modele("Faction", revers={"Partenaires": "partenaires"})
+    assert tuple(_type(cx, "Partenaires")) == ("Partenaires", None, 1)
+    assert _propre(cx, "Faction", "~Partenaires") is None  # un seul sens
+    e.enregistrer_modele("Faction", revers={"Partenaires": "Partenaire de"})
+    assert tuple(_type(cx, "Partenaires")) == ("Partenaires", "Partenaire de", 0)
+    assert _propre(cx, "Faction", "~Partenaires") == "facultatif"
+
+
+def test_refus_symetrique_si_des_fiches_se_lient_dans_les_deux_sens(cx):
+    e = ed.Edition(cx, "Kothor")
+    e.enregistrer_modele("Faction", proprietes=[{"nom": "Partenaires", "type": "fiches", "tags": ["modele:Faction"],
+                                                "revers": "Partenaire de"}])
+    a, b = [i for (i,) in cx.execute("SELECT id FROM objet WHERE type_id = 'type:Faction' LIMIT 2")]
+    e.lier(a, "Partenaires", b)
+    e.lier(b, "Partenaires", a)
+    with pytest.raises(ed.ErreurEdition, match="dans les deux sens .* ↔"):
+        e.enregistrer_modele("Faction", revers={"Partenaires": "Partenaires"})
+    with pytest.raises(ed.ErreurEdition, match="le côté qui le déclare"):
+        e.enregistrer_modele("Faction", revers={"~Partenaires": "Partenaire de"})
+    assert tuple(_type(cx, "Partenaires")) == ("Partenaires", "Partenaire de", 0)
+
+
+def test_refus_si_le_nom_est_pris_en_face_et_verification_sans_ecriture(cx):
+    e = ed.Edition(cx, "Kothor")
+    _habitants(e)
+    e.enregistrer_modele("Lieu", proprietes=[{"nom": "Visiteurs", "type": "fiches", "tags": ["modele:Personnage"],
+                                             "revers": "Lieux visités"}])
+    avant = cx.total_changes
+    assert "« Personnage »" in e.refus_changer_revers("Lieu", "Habitants", "Lieux visités")
+    assert e.refus_changer_revers("Lieu", "Habitants", "Lieu de vie") == ""  # inchangé
+    assert e.refus_changer_revers("Lieu", "Habitants", "Résidence") == ""
+    assert e.refus_changer_revers("Lieu", "Habitants", "") == ""
+    assert cx.total_changes == avant
+    with pytest.raises(ed.ErreurEdition, match="déjà une propriété « Lieux visités »"):
+        e.enregistrer_modele("Lieu", revers={"Habitants": "Lieux visités"})
+
+
+def test_retirer_un_cote_laisse_l_autre_en_lien_simple(cx):
+    e = ed.Edition(cx, "Kothor")
+    _habitants(e)
+    e.enregistrer_modele("Personnage", regles={"~Habitants": None})
+    assert _propre(cx, "Personnage", "~Habitants") is None
+    assert _propre(cx, "Lieu", "Habitants") == "facultatif"
+    assert cibles.doubles(cx, "type:Lieu", ["Habitants"])["Habitants"]["modeles"] == []
+
+
+def test_ecran_nom_sur_l_autre_fiche_dans_origine():
+    import shutil
+    import subprocess
+
+    from tests.test_lien_double import SRC
+    modele = (SRC / "Modele.svelte").read_text(encoding="utf-8")
+    assert 'class="revers-ligne"' in modele and "noterRevers(attente, p, e.currentTarget.value)" in modele
+    assert "api.refusRevers(type, { cle, revers: changes[cle] })" in modele and "|| !!refusLigne}" in modele
+    if not shutil.which("node"):
+        return
+    sortie = subprocess.run(["node", "--input-type=module", "-e", """
+      import { noterRevers, corpsEnregistrement, resumeAttente, attenteVide, reversActuel, origineListe } from "./modeles.js";
+      const p = { lien: "Dirigeants", libelle: "Dirigeants", nature: "lien", sens: "sortant", regle: "facultatif",
+                  propre: "facultatif", double: { nom: "Dirige", modeles: ["Personnage"], symetrique: false } };
+      console.log(reversActuel(p));
+      let a = noterRevers(attenteVide(), p, " dirige ");
+      console.log(JSON.stringify(a.revers));
+      a = noterRevers(a, p, "");
+      console.log(JSON.stringify(corpsEnregistrement(a).revers), resumeAttente(a).join());
+      // un côté resté seul (l'autre retiré) : lien simple, plus « revers de »
+      const e = { ...p, sens: "entrant", double: { nom: "Dirige", modeles: [], symetrique: false } };
+      console.log(origineListe(e, { type: "Faction", ascendance: ["Faction"] }));
+    """], cwd=SRC, capture_output=True, text=True, check=True).stdout.strip().splitlines()
+    assert sortie == ["Dirige", "{}", '{"Dirigeants":""} 1 nom sur l\'autre fiche', "déclarée ici"]
