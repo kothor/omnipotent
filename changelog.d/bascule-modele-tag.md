@@ -1,0 +1,1 @@
+- Passer d'un modèle à son tag (demandé par Kothor) : sur la page d'un modèle, un bouton « Passer au tag correspondant » ouvre le tag du même nom ; sur ce tag, « Passer au modèle correspondant » revient au modèle. Dans l'aperçu à droite, c'est l'aperçu qui bascule.

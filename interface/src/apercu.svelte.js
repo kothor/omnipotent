@@ -36,6 +36,13 @@ export function fermerApercu(sansDemander = false) {
   apercu.pile = [];
 }
 
+// « Passer au tag correspondant » / « … au modèle correspondant » (Kothor, 18/12) : dans l'aperçu, l'aperçu montre
+// l'autre ; sur la page, la page passe à l'autre (sans ouvrir l'aperçu).
+export function basculerVers(page, param, dansApercu) {
+  if (dansApercu) ouvrirApercu({ page, param });
+  else location.hash = "/" + page + "/" + encodeURIComponent(param);
+}
+
 // À poser sur un conteneur (clic) : un lien interne vers une page que l'aperçu sait montrer l'y ouvre.
 export function intercepter(e) {
   if (e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey) return;

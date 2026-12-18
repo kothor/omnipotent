@@ -608,6 +608,8 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
         m["ascendance_libelles"] = [libelles.get(t, t) for t in m["ascendance"]]
         from omnipotent import tags as tags_
         m["tags"] = tags_.lignes_modele(c, modeles._type_id(c, m["type"]))  # ses tags obligatoires (et d'où)
+        r = c.execute("SELECT id FROM terme WHERE modele_id = ?", (modeles._type_id(c, m["type"]),)).fetchone()
+        m["tag_du_modele"] = r[0] if r else None  # « Passer au tag correspondant » (Kothor, 18/12)
         from omnipotent.edition import objets
         lies = objets.modeles_lies(c)  # vers quel modèle mène chaque ligne « lien » (lien vers l'aperçu)
         for p in m["liens"]:

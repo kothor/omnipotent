@@ -64,7 +64,8 @@ def tag(cx: sqlite3.Connection, tid: str) -> dict:
                             "JOIN objet o ON o.id = c.objet_id WHERE t.axe_id = ? AND o.supprime_le IS NULL",
                             (tid,)).fetchone()[0]
         return {"id": tid, "libelle": a[0], "chemin": [], "definition": None, "fiches": fiches, "axe": True,
-                "sous_tags": _sous_tags(cx, tid), "regles": [], "modeles": [], "entraine": [], "retour": [], "entraine_par": [], "obligatoire_dans": []}
+                "sous_tags": _sous_tags(cx, tid), "regles": [], "modeles": [], "entraine": [], "retour": [], "entraine_par": [], "obligatoire_dans": [],
+                "modele": None}
     r = cx.execute("SELECT t.libelle, t.parent_id, a.libelle, a.code, t.definition, a.id FROM terme t "
                    "JOIN axe a ON a.id = t.axe_id WHERE t.id = ?", (tid,)).fetchone()
     if not r or r[3].casefold() == AXE_UNIVERS:
@@ -119,6 +120,7 @@ def tag(cx: sqlite3.Connection, tid: str) -> dict:
                 for t, regle in cx.execute("SELECT type_id, regle FROM tag_modele WHERE terme_id = ?", (tid,))
                 if t in types]
     return {"id": tid, "libelle": r[0], "chemin": chemin, "definition": r[4], "fiches": fiches,
+            "modele": tags.modele_du_tag(cx, tid),  # tag d'un modèle : « Passer au modèle correspondant »
             "sous_tags": _sous_tags(cx, tid), "imposes": imposes,
             "entraine": sorted(entraine, key=lambda x: x["libelle"].casefold()),
             "retour": sorted(retour), "entraine_par": entraine_par,

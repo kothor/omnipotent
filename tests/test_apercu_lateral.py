@@ -34,6 +34,6 @@ def test_a_cote_de_la_page_et_ferme_en_quittant():
 def test_meme_mise_en_page():
     apercu, fiche = lire("Apercu.svelte"), lire("Fiche.svelte")
     for composant in ("<Fiche id={cible.param} apercu={true} />", "<Modele type={cible.param} apercu={true} />",
-                      "<Tag id={cible.param} />"):
+                      "<Tag id={cible.param} apercu={true} />"):
         assert composant in apercu
     assert "if (!apercu) ficheOuverte.type" in fiche  # une fiche en aperçu ne change pas la barre de gauche

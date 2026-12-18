@@ -15,7 +15,7 @@
   import Recherche from "./Recherche.svelte";
   import ChaineTags from "./ChaineTags.svelte";
   import { garder } from "./route.svelte.js";
-  import { garderApercu } from "./apercu.svelte.js";
+  import { garderApercu, basculerVers } from "./apercu.svelte.js";
   import { signalerEdition } from "./editions.js";
 
   let { type, apercu = false } = $props();  // apercu : montré dans le panneau de droite
@@ -314,7 +314,11 @@
   <!-- les modèles parents : un clic ouvre l'aperçu à droite -->
   {@const codes = [...m.ascendance].reverse()}
   <p class="chemin discret">{#each chemin as c, i}{i ? " › " : ""}{#if i < chemin.length - 1}<a href={"#/modele/" + encodeURIComponent(codes[i])}>{c}</a>{:else}{c}{/if}{/each}</p>
-  <h2 class="titre-modele">{m.libelle ?? m.type}</h2>
+  <div class="titre-bascule">
+    <h2 class="titre-modele">{m.libelle ?? m.type}</h2>
+    {#if m.tag_du_modele}<button class="bascule" onclick={() => basculerVers("tag", m.tag_du_modele, apercu)}
+      title="Ouvrir le tag du même nom (posé d'office sur ce modèle, ses sous-modèles et leurs fiches)">Passer au tag correspondant</button>{/if}
+  </div>
   <p class="discret">
     <a href={"#/type/" + encodeURIComponent(m.type)}>{nombre(m.fiches)} fiche{m.fiches > 1 ? "s" : ""}</a>
     {#if m.parent} · ce qui est en gris vient de « {nomType(m.parent)} » : le changer ici ne vaut que pour ce modèle{m.sous_types.length ? " et ses sous-modèles" : ""}.{/if}

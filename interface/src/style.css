@@ -379,6 +379,9 @@ table.modele .nature.classement { background: var(--nature-classement-fond); col
 table.modele .nature.champ { background: var(--nature-champ-fond); color: var(--nature-champ-texte); }
 ul.arbre-modeles { list-style: none; padding: 0; line-height: 1.7; }
 .detail-modele .titre-modele { margin: 0 0 4px; font-size: 1.6em; }
+/* « Passer au tag / modèle correspondant » : à droite du titre (Kothor, 18/12) */
+.titre-bascule { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.titre-bascule .bascule { font-size: 13px; padding: 3px 10px; white-space: nowrap; }
 .detail-modele .chemin { margin: 0; }
 .bloc-regle { margin: 14px 0; padding: 8px 14px 10px; border: 1px solid var(--bord); border-left: 4px solid var(--bord);
   border-radius: 6px; background: var(--panneau); }
