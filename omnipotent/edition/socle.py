@@ -229,6 +229,8 @@ class Socle:
         self.cx.execute("DELETE FROM valeur WHERE objet_id=? AND champ_id=? AND debut_giga IS NULL "
                         "AND fin_giga IS NULL AND selon_id IS NULL", (o, champ["id"]))
         modeles.verifier_nombre(self.cx, o, ("#champ", champ["code"]))  # limite « au plus N » (valeurs datées…)
+        if champ["lien_id"]:  # double type : la valeur compte avec les fiches liées (« 0 ou 1 » : l'une ou l'autre)
+            modeles.verifier_nombre(self.cx, o, (champ["lien_id"], champ["lien_sens"]))
         if champ["nature"] == NATURE_BOOLEEN:  # case à cocher : « oui » ou rien
             try:
                 coche = formes.lire_booleen(valeur)

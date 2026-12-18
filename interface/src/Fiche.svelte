@@ -51,7 +51,9 @@
   // et liens (« fiches · tag X ») mêlés ; un lien que le modèle ne déclare pas reste à part (« Autres liens »)
   let proprietes = $derived(f?.proprietes ?? []);
   let liensDeclares = $derived(new Set(proprietes.filter((p) => p.nature === "lien").map((p) => p.cle)));
-  let champsDeclares = $derived(new Set(proprietes.filter((p) => p.nature === "champ").map((p) => p.code)));
+  // (la valeur d'un double type, « fiches ou date », fait partie de la ligne de son lien)
+  let champsDeclares = $derived(new Set([...proprietes.filter((p) => p.nature === "champ").map((p) => p.code),
+    ...proprietes.filter((p) => p.ou_valeur).map((p) => p.ou_valeur.code)]));
   // (un lien symétrique se lit dans les deux sens : déclaré une fois, il couvre aussi ceux qui arrivent ici)
   const declare = (g, sens) => liensDeclares.has(sens + g.type_relation)
     || (!!sens && proprietes.some((p) => p.nature === "lien" && p.symetrique && p.code === g.type_relation));
@@ -59,7 +61,7 @@
   // n'est pas répété
   let proprietesPage = $derived(proprietes.filter((p) => p.nature === "champ"
     ? !cache.champ.has(p.code) && (p.valeur || p.manque)
-    : !(p.sens === "entrant" ? cache.inverse : cache.lien).has(p.code) && (p.objets.length || p.manque)));
+    : !(p.sens === "entrant" ? cache.inverse : cache.lien).has(p.code) && (p.objets.length || p.ou_valeur?.valeur || p.manque)));
   // les champs que le modèle ne déclare pas (propriétés de la fiche, anciens champs) : à la suite, en lecture
   let autresChamps = $derived(champsPage.filter((c) => !champsDeclares.has(c.champ)));
   let sortantesPage = $derived(f ? Object.entries(f.relations).filter(([, g]) => !declare(g, "")
@@ -336,8 +338,11 @@
   const sensDe = (p) => (p.sens === "entrant" ? INVERSE : "");
   const ajoutes = (p) => (form.aLier ?? []).filter((x) => x.relation === relationDe(p));
   // « + une fiche » : seulement s'il en manque (« 0 ou 1 », « exactement 1 » : une seule) ; un lien calculé se lit
-  const peutAjouter = (p) => !p.calcule && (!["0-1", "1"].includes(p.nombre)
-    || p.objets.filter((o) => !lienRetire({ type_relation: p.code }, o, sensDe(p))).length + ajoutes(p).length < 1);
+  // double type (« fiches ou date ») : la valeur tapée compte comme une fiche liée
+  const valeurTapee = (p) => (p.ou_valeur ? (form.champs[p.ou_valeur.code] ?? "").trim() : "");
+  const nFiches = (p) => p.objets.filter((o) => !lienRetire({ type_relation: p.code }, o, sensDe(p))).length + ajoutes(p).length;
+  const peutAjouter = (p) => !p.calcule && (!["0-1", "1"].includes(p.nombre) || nFiches(p) + (valeurTapee(p) ? 1 : 0) < 1);
+  const peutTaper = (p) => !!p.ou_valeur && (!["0-1", "1"].includes(p.nombre) || !nFiches(p));
   // les fiches proposées : celles qui ont l'un des tags du filtre ; sans filtre, les types que ce lien relie d'habitude
   const ciblesDe = (p) => (p.tags.length ? "" : typesCibles(saisissables, relationDe(p)));
   const texteAjout = (p) => "+ une fiche" + (p.tags.length ? " · tag " + p.tags.map((t) => t.libelle).join(", ") : "") + "…";
@@ -439,10 +444,8 @@
   {:else if manque}<div class="aide-date manque-date">{manque}</div>{/if}
 {/snippet}
 
-<!-- une ligne de saisie d'une propriété : nom, saisie selon le type, type ; × pour une propriété de la fiche -->
-{#snippet saisiePropriete(code, nature, obligatoire, propre, libelle = code, nombre = null)}
-  <div class="ligne-saisie" data-propriete={"champ:" + code}>
-    <label for={"champ-" + code}>{libelle || code}{#if nombre}<span class="nombre-propriete">{NOMBRES[nombre]}</span>{/if}</label>
+<!-- la saisie d'une valeur selon son type (date dans un calendrier, case à cocher, nombre, texte) -->
+{#snippet champSaisi(code, nature, obligatoire)}
     {#if nature === "date"}
       <span class="saisie-date">
         <select value={form.calendriers[code]} onchange={(e) => changerCalendrier(code, e.target.value)}
@@ -462,6 +465,13 @@
       <input id={"champ-" + code} class:a-remplir={obligatoire && !(form.champs[code] ?? "").trim()} bind:value={form.champs[code]}
              inputmode={nature === "nombre" ? "decimal" : undefined} />
     {/if}
+{/snippet}
+
+<!-- une ligne de saisie d'une propriété : nom, saisie selon le type, type ; × pour une propriété de la fiche -->
+{#snippet saisiePropriete(code, nature, obligatoire, propre, libelle = code, nombre = null)}
+  <div class="ligne-saisie" data-propriete={"champ:" + code}>
+    <label for={"champ-" + code}>{libelle || code}{#if nombre}<span class="nombre-propriete">{NOMBRES[nombre]}</span>{/if}</label>
+    {@render champSaisi(code, nature, obligatoire)}
     <span class="discret">{TYPES_VALEUR[nature] ?? nature}</span>
     {#if propre}<button type="button" class="x" title="Retirer cette propriété de la fiche (à l'enregistrement)"
       onclick={() => retirerPropriete(code)}>×</button>{:else}<span></span>{/if}
@@ -483,6 +493,9 @@
         <span class="pastille-lien a-ajouter" title="À ajouter (à l'enregistrement)">{x.cible.nom}<button type="button" class="x" title="Ne pas ajouter" onclick={() => retirerLienAjoute(x)}>×</button></span>
       {/each}
       {#if p.total > p.objets.length}<span class="discret">… et {p.total - p.objets.length} autres</span>{/if}
+      <!-- double type (Kothor, 18/12) : une valeur tapée OU une fiche liée -->
+      {#if peutTaper(p)}<span class="ou-valeur">{@render champSaisi(p.ou_valeur.code, p.ou_valeur.type, false)}</span>{/if}
+      {#if peutTaper(p) && peutAjouter(p)}<span class="discret">ou</span>{/if}
       {#if peutAjouter(p)}
         <span class="ajout-lien" class:a-remplir={p.manque && !ajoutes(p).length}>
           <Recherche placeholder={texteAjout(p)} type={ciblesDe(p)} tags={p.tags.map((t) => t.id).join(",")} onchoisir={(r) => lierPropriete(p, r)} />
@@ -490,8 +503,9 @@
       {/if}
       {#if p.calcule}<span class="discret">calculé (se lit, ne se saisit pas)</span>{/if}
     </span>
-    <span class="discret">{p.tags.length ? "fiches · tag " + p.tags.map((t) => t.libelle).join(", ") : "fiches"}</span>
+    <span class="discret">{p.tags.length ? "fiches · tag " + p.tags.map((t) => t.libelle).join(", ") : "fiches"}{#if p.ou_valeur}{" ou " + (TYPES_VALEUR[p.ou_valeur.type] ?? p.ou_valeur.type).toLowerCase()}{/if}</span>
     <span></span>
+    {#if p.ou_valeur?.type === "date" && peutTaper(p)}{@render aideDate(form.champs[p.ou_valeur.code], calendrierNomme(form.calendriers[p.ou_valeur.code]), false)}{/if}
   </div>
 {/snippet}
 
@@ -699,7 +713,7 @@
         <dt class:a-remplir={p.manque}>{p.libelle}</dt>
         <dd>
           {#if p.nature === "champ"}{#if p.valeur}{@render valeurChamp(p.valeur)}{/if}
-          {:else}{@render liens({ type_relation: p.code, objets: p.objets }, false, sensDe(p))}{#if p.total > p.objets.length}<button class="lien" onclick={() => { tout = true; charger(); }}>… et {p.total - p.objets.length} autres</button>{/if}{/if}
+          {:else}{#if p.ou_valeur?.valeur}{@render valeurChamp(p.ou_valeur.valeur)}{/if}{@render liens({ type_relation: p.code, objets: p.objets }, false, sensDe(p))}{#if p.total > p.objets.length}<button class="lien" onclick={() => { tout = true; charger(); }}>… et {p.total - p.objets.length} autres</button>{/if}{/if}
           {#if p.manque}{@render aRemplir(manque(p))}{/if}
         </dd>
       {/each}

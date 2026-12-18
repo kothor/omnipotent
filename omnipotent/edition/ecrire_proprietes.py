@@ -131,8 +131,15 @@ class EcrireProprietes:
         (``NOMBRES``), tags (pour « fiches »), lien (clé d'un type de lien existant qu'on reprend), revers (nom de la
         propriété sur l'autre fiche : lien double, Kothor 18/12 ; déclaré « 0 ou plus » sur les modèles des tags)}."""
         from omnipotent import modeles
+        from omnipotent import doubles
         nom = " ".join(str(p.get("nom") or "").split())
         type_ = p.get("type") or "texte"
+        ou_valeur = p.get("ou_valeur")  # double type (Kothor, 18/12) : « fiches ou date », « fiches ou nombre »…
+        if type_.startswith("fiches ou "):
+            type_, ou_valeur = "fiches", type_[len("fiches ou "):]
+        if ou_valeur and (type_ != "fiches" or ou_valeur not in doubles.NATURES):
+            raise ErreurEdition(f"double type inconnu : « {type_} ou {ou_valeur} » (au choix : des fiches ou "
+                                f"{', '.join(doubles.NATURES)})")
         nombre = p.get("nombre")
         if nombre is not None and nombre not in NOMBRES:
             raise ErreurEdition(f"nombre inconnu : « {nombre} » (au choix : {', '.join(NOMBRES)})")
@@ -186,12 +193,37 @@ class EcrireProprietes:
         self.limiter(type_code, {cle: maxi})
         if p.get("tags"):
             self._poser_cibles(tid, cle, p["tags"])
+        if ou_valeur:
+            self._ajouter_valeur(type_code, tid, cle, ou_valeur)
         mon_tag = tags_de_modeles(self.cx).get(tid)
         revers_cle = cle if symetrique else modeles.INVERSE + cle  # un lien symétrique n'a qu'un sens
         for code in en_face:  # le revers devient une propriété des modèles d'en face (« 0 ou plus », tag d'ici)
             self.regler_liens(code, {revers_cle: "facultatif"})
             if mon_tag:
                 self._poser_cibles(resoudre_type(self.cx, code), revers_cle, [mon_tag])
+
+    def _ajouter_valeur(self, type_code: str, tid: str, cle: str, nature: str) -> None:
+        """Double type : la propriété de lien ``cle`` du modèle accepte aussi une valeur ``nature`` à la place d'une
+        fiche. Un champ du même nom, rattaché au lien (le nombre est celui du lien)."""
+        from omnipotent import doubles, modeles
+        tr, sens = modeles.lire_cle(self.cx, cle)
+        haut = modeles._ascendance(modeles._types(self.cx), tid)
+        if (tr, sens) in doubles.du_modele(self.cx, haut):
+            raise ErreurEdition(f"« {modeles.libelle_lien(self.cx, cle)} » accepte déjà une valeur")
+        libelle = modeles.libelle_lien(self.cx, cle)
+        cid = self.creer_champ(type_code, libelle, nature, libelle)
+        # pas de règle à lui : ni obligatoire ni compté à part (modeles._regles_propres l'écarte)
+        self.cx.execute("UPDATE champ SET lien_id = ?, lien_sens = ? WHERE id = ?", (tr, sens, cid))
+
+    def _nettoyer_doubles(self, tid: str) -> None:
+        """Un lien que le modèle ne déclare plus emporte la valeur de son double type (refusé si des fiches en ont
+        une : la retirer d'abord des fiches)."""
+        from omnipotent import modeles
+        declares = modeles._regles_propres(self.cx).get(tid, {})
+        for code, tr, sens in self.cx.execute("SELECT code, lien_id, lien_sens FROM champ WHERE type_id = ? "
+                                              "AND lien_id IS NOT NULL AND objet_id IS NULL", (tid,)).fetchall():
+            if declares.get((tr, sens)) in (None, "interdit"):
+                self._retirer_propriete(tid, code)
 
     def _lien_du_nom(self, tid: str, nom: str) -> str | None:
         """Le type de lien qui porte ce nom, vu depuis ce modèle (« CODE » ou « ~CODE ») ; plusieurs (anciennes bases

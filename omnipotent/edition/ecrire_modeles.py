@@ -239,6 +239,7 @@ class EcrireModeles:
                     self._historiser(tid, "modification", avant, self._etat(tid))
                 if regles:
                     tid = self.regler_liens(type_code, regles)
+                    self._nettoyer_doubles(tid)  # un lien retiré emporte sa valeur de double type
                 if limites or minimums:
                     tid = self.limiter(type_code, limites or {}, minimums or {})
                 if cibles:
