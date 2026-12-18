@@ -4,12 +4,13 @@
   // null : aucun) ; un terme choisi arrive avec « ref » et « terme ». « fiches » = false : termes seulement.
   // « source » : fonction texte → [{cle, nom, quoi, raison?}] qui remplace la recherche des fiches (page d'un tag :
   // tags et modèles) ; une suggestion avec « raison » est grisée (pas choisissable), la raison en infobulle.
+  // « tags » : ids de tags séparés par des virgules, seules les fiches qui ont l'un d'eux (propriété « fiches · tag X »).
   import { api } from "./api.js";
   import { fusionnerResultats } from "./liens.js";
   import { univers } from "./univers.svelte.js";
 
   let { onchoisir, onvalider = null, placeholder = "Chercher…", type = "", autofocus = false, parUnivers = false,
-    termes = null, fiches = true, source = null } = $props();
+    termes = null, fiches = true, source = null, tags = "" } = $props();
   let texte = $state("");
   let resultats = $state([]);
   let actif = $state(-1);
@@ -23,7 +24,7 @@
       try {
         const [t, f] = await Promise.all([
           termes === null ? [] : api.chercherTermes(texte, termes),
-          fiches ? api.chercher(texte, type, parUnivers ? univers.choix : "") : [],
+          fiches ? api.chercher(texte, type, parUnivers ? univers.choix : "", tags) : [],
         ]);
         resultats = termes === null ? f.map((x) => ({ ...x, cle: x.id, quoi: x.type })) : fusionnerResultats(t, f);
         actif = -1;

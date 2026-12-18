@@ -23,7 +23,7 @@ from omnipotent.edition.univers import (
 
 
 def chercher(cx: sqlite3.Connection, texte: str, type_code: str | None = None, limite: int = 20,
-             univers: str | None = None) -> list[dict]:
+             univers: str | None = None, tags_: list[str] | None = None) -> list[dict]:
     """Recherche plein texte (noms d'abord, puis notes), accents et casse ignorés.
 
     Chaque mot vaut aussi pour les mots qui commencent par lui : « révolution bolch » trouve
@@ -45,6 +45,11 @@ def chercher(cx: sqlite3.Connection, texte: str, type_code: str | None = None, l
         types = sorted({t for c in codes if c.strip() for t in _sous_types(cx, resoudre_type(cx, c))})
         sql += f" AND o.type_id IN ({','.join('?' * len(types))})"
         params += types
+    if tags_:  # fiches qui ont l'un de ces tags (filtre d'une propriété « fiches · tag X », Kothor 18/12)
+        from omnipotent import tags as tags_mod
+        conds = [tags_mod.sql_a_le_tag(cx, "o", t) for t in tags_]
+        sql += " AND (" + " OR ".join(c for c, _ in conds) + ")"
+        params += [x for _, p_ in conds for x in p_]
     cond, p = condition_univers(cx, univers)
     sql += " AND " + cond
     params += p
