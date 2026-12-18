@@ -52,4 +52,14 @@ def test_boutons_sur_les_deux_pages_et_dans_l_apercu():
     assert "<Tag id={cible.param} apercu={true} />" in apercu  # le tag sait qu'il est dans l'aperçu
     # dans l'aperçu : l'aperçu montre l'autre ; sur la page : la page passe à l'autre
     corps = js.split("export function basculerVers")[1].split("\n}")[0]
-    assert "if (dansApercu) ouvrirApercu({ page, param });" in corps and "location.hash" in corps
+    assert "if (dansApercu) { ouvrirApercu({ page, param }); return; }" in corps and "location.hash" in corps
+
+
+def test_basculer_la_page_garde_l_apercu_ouvert():
+    """Kothor, 18/12 : l'aperçu ouvert reste quand la page bascule ; tout autre changement de page le ferme."""
+    app, js = lire("App.svelte"), lire("apercu.svelte.js")
+    assert "untrack(() => pageChangee())" in app
+    corps = js.split("export function basculerVers")[1].split("\n}")[0]
+    assert "garderPour = apercu.pile.length ? adresse : null;" in corps
+    change = js.split("export function pageChangee")[1].split("\n}")[0]
+    assert "location.hash === garderPour" in change and "if (!garder) fermerApercu(true);" in change
