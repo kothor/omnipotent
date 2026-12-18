@@ -71,19 +71,19 @@ def test_fiches_qui_depassent_deja_en_defaut(cx):
 
 def test_un_sous_modele_peut_seulement_baisser_la_limite(cx):
     e = ed.Edition(cx, "Kothor")
-    e.creer_modele("Naissance", "Événement")
+    e.creer_modele("Venue au monde", "Événement")
     e.limiter("Événement", {"axe:sorte": 2})
-    m = _prop(modeles.modele(cx, "Naissance"), "axe:sorte")
+    m = _prop(modeles.modele(cx, "Venue au monde"), "axe:sorte")
     assert (m["maximum"], m["maximum_propre"], m["maximum_de"], m["maximum_impose"]) == (2, None, "Événement", 2)
     with pytest.raises(ed.ErreurEdition, match="peut seulement baisser"):
-        e.limiter("Naissance", {"axe:sorte": 3})
-    e.limiter("Naissance", {"axe:sorte": 2})  # égale : inutile, retirée aussitôt
-    assert _prop(modeles.modele(cx, "Naissance"), "axe:sorte")["maximum_propre"] is None
-    e.limiter("Naissance", {"axe:sorte": 1})
-    assert _prop(modeles.modele(cx, "Naissance"), "axe:sorte")["maximum"] == 1
+        e.limiter("Venue au monde", {"axe:sorte": 3})
+    e.limiter("Venue au monde", {"axe:sorte": 2})  # égale : inutile, retirée aussitôt
+    assert _prop(modeles.modele(cx, "Venue au monde"), "axe:sorte")["maximum_propre"] is None
+    e.limiter("Venue au monde", {"axe:sorte": 1})
+    assert _prop(modeles.modele(cx, "Venue au monde"), "axe:sorte")["maximum"] == 1
     e.limiter("Événement", {"axe:sorte": 1})  # le parent rejoint le sous-modèle : sa limite devient inutile
-    assert _prop(modeles.modele(cx, "Naissance"), "axe:sorte")["maximum_propre"] is None
-    assert "plus de limite propre" in ed.historique(cx, "type:Naissance")[0]["resume"]
+    assert _prop(modeles.modele(cx, "Venue au monde"), "axe:sorte")["maximum_propre"] is None
+    assert "plus de limite propre" in ed.historique(cx, "type:Venue au monde")[0]["resume"]
     with pytest.raises(ed.ErreurEdition, match="1 ou plus"):
         e.limiter("Événement", {"axe:sorte": 0})
 
@@ -149,18 +149,18 @@ def test_au_moins_suit_la_regle_et_compte_les_fiches_en_defaut(cx):
 
 def test_un_sous_modele_peut_seulement_monter_le_minimum(cx):
     e = ed.Edition(cx, "Kothor")
-    e.creer_modele("Naissance", "Événement")
+    e.creer_modele("Venue au monde", "Événement")
     e.limiter("Événement", minimums={"axe:sorte": 2})
-    p = _prop(modeles.modele(cx, "Naissance"), "axe:sorte")
+    p = _prop(modeles.modele(cx, "Venue au monde"), "axe:sorte")
     assert (p["regle"], p["minimum"], p["minimum_impose"], p["minimum_de"]) == ("obligatoire", 2, 2, "Événement")
     with pytest.raises(ed.ErreurEdition, match="peut seulement"):
-        e.limiter("Naissance", minimums={"axe:sorte": 0})
+        e.limiter("Venue au monde", minimums={"axe:sorte": 0})
     with pytest.raises(ed.ErreurEdition, match="seulement monter"):
-        e.limiter("Naissance", minimums={"axe:sorte": 1})
-    e.limiter("Naissance", minimums={"axe:sorte": 3})
-    assert _prop(modeles.modele(cx, "Naissance"), "axe:sorte")["minimum"] == 3
+        e.limiter("Venue au monde", minimums={"axe:sorte": 1})
+    e.limiter("Venue au monde", minimums={"axe:sorte": 3})
+    assert _prop(modeles.modele(cx, "Venue au monde"), "axe:sorte")["minimum"] == 3
     e.limiter("Événement", minimums={"axe:sorte": 3})  # le parent rejoint : le minimum du sous-modèle est retiré
-    assert _prop(modeles.modele(cx, "Naissance"), "axe:sorte")["minimum_propre"] is None
+    assert _prop(modeles.modele(cx, "Venue au monde"), "axe:sorte")["minimum_propre"] is None
 
 
 @pytest.mark.skipif(not shutil.which("node"), reason="node absent")

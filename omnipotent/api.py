@@ -87,6 +87,7 @@ class EnregistrementModele(BaseModel):
     proprietes: list[dict[str, str | list[str] | None]] = []
     retirer: list[str] = []  # propriétés que le modèle ne déclare plus : [« champ:code »]
     cibles: dict[str, list[str] | None] = {}  # filtre « fiches · tag X » des propriétés de lien
+    nouveaux_tags: list[dict[str, str]] = []  # tags à créer : [{« nom »}] (posés : « nouveau:Nom »)
 
 
 class EnregistrementTag(BaseModel):
@@ -612,6 +613,8 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
         m["ascendance_libelles"] = [libelles.get(t, t) for t in m["ascendance"]]
         from omnipotent import tags as tags_
         m["tags"] = tags_.lignes_modele(c, modeles._type_id(c, m["type"]))  # ses tags obligatoires (et d'où)
+        r = c.execute("SELECT id FROM terme WHERE modele_id = ?", (modeles._type_id(c, m["type"]),)).fetchone()
+        m["tag_du_modele"] = r[0] if r else None  # « Passer au tag correspondant » (Kothor, 18/12)
         from omnipotent.edition import objets
         lies = objets.modeles_lies(c)  # vers quel modèle mène chaque ligne « lien » (lien vers l'aperçu)
         from omnipotent import cibles
@@ -654,7 +657,7 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
         encart = d.encart if "encart" in d.model_fields_set else ed.INCHANGE
         ordre = d.ordre if "ordre" in d.model_fields_set else ed.INCHANGE
         ecrire(lambda e: e.enregistrer_modele(code, d.regles, encart, d.limites, d.minimums, ordre, d.tags,
-                                              d.proprietes, d.retirer, d.cibles))
+                                              d.proprietes, d.retirer, d.cibles, nouveaux_tags=d.nouveaux_tags))
         return modele(code)
 
     @app.post("/api/modeles")

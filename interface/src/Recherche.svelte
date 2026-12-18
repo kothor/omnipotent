@@ -45,7 +45,7 @@
     else if (e.key === "Escape") { resultats = []; }
     else if (e.key === "Enter") {
       if (actif >= 0 && resultats[actif]) choisir(resultats[actif]);
-      else if (onvalider && texte.trim()) { onvalider(texte.trim()); resultats = []; }
+      else if (onvalider && texte.trim()) { if (onvalider(texte.trim()) === true) texte = ""; resultats = []; }
       e.preventDefault();
     }
   }
