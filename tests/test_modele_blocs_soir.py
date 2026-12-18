@@ -34,7 +34,9 @@ def test_ajouter_une_propriete_sous_le_titre_de_chaque_bloc():
 
 
 def test_barre_enregistrer_au_dessus_de_la_frise():
-    assert re.search(r"\.barre-edition \{ position: sticky; bottom: var\(--frise-hauteur, 0px\);", CSS)
+    # la frise est sous toute la page (18/12) : la barre se colle en bas de ce qui défile, juste au-dessus d'elle
+    assert re.search(r"\.barre-edition \{ position: sticky; bottom: 0;", CSS)
+    assert ".bord-largeur { position: absolute; top: 0; bottom: var(--frise-hauteur, 0px);" in CSS
     frise = (SRC / "Frise.svelte").read_text(encoding="utf-8")
     assert "bind:offsetHeight={hauteurDock}" in frise and '"--frise-hauteur"' in frise
 
