@@ -29,6 +29,7 @@
   import { onglets } from "./onglets.svelte.js";
   import { univers, choisirUnivers } from "./univers.svelte.js";
   import { calendrier, chargerCalendriers, choisirCalendrier } from "./calendrier.svelte.js";
+  import { annoncerChangement } from "./changements.js";
 
   let etat = $state(null);
   let types = $state([]);
@@ -169,7 +170,7 @@
       avisModeles = { erreur: "", ok: cible ? `« ${nomDe(code)} » est maintenant sous « ${nomDe(cible)} ».`
         : `« ${nomDe(code)} » est maintenant un modèle racine.` };
       if (cible) ouverts[cible] = true;
-      window.dispatchEvent(new Event("omnipotent:change"));
+      annoncerChangement();
     } catch (e) { avisModeles = { ok: "", erreur: e.message }; }
   }
   $effect(() => { route.page; route.param; untrack(() => pageChangee()); });  // quitter la page principale ferme l'aperçu (sauf « Passer au … correspondant »)

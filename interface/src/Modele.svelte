@@ -17,6 +17,7 @@
   import { garder } from "./route.svelte.js";
   import { garderApercu, basculerVers } from "./apercu.svelte.js";
   import { signalerEdition } from "./editions.js";
+  import { annoncerChangement, suivreChangements } from "./changements.js";
 
   let { type, apercu = false } = $props();  // apercu : montré dans le panneau de droite
   let m = $state(null);           // le modèle tel qu'enregistré
@@ -65,11 +66,17 @@
   let nomsTags = $state({});  // id → nom, pour les tags ajoutés pas encore enregistrés
   let tousTags = $state([]);
   // la liste des tags sert à « + Ajouter un tag »
-  api.tags().then((tg) => (tousTags = tg.filter((x) => !x.axe))).catch(() => {});
+  const chargerTags = () => api.tags().then((tg) => (tousTags = tg.filter((x) => !x.axe))).catch(() => {});
+  chargerTags();
   // par chaînes : un tag, puis ceux qu'il entraîne de proche en proche, collés (Kothor, 16/12)
   // qui entraîne quoi : les chaînes se recalculent avant d'enregistrer (ce qu'un changement entraînera, en pâle)
   let graphe = $state(null);
-  api.entrainements().then((g) => (graphe = g)).catch(() => {});
+  const chargerGraphe = () => api.entrainements().then((g) => (graphe = g)).catch(() => {});
+  chargerGraphe();
+  // un enregistrement ailleurs (aperçu, page, fiche…) : le modèle se recharge sur place ; les changements pas
+  // encore enregistrés (attente) sont gardés et s'appliquent au modèle rechargé (Kothor, 18/12)
+  const moi = {};
+  $effect(() => suivreChangements(moi, () => { charger(); chargerTags(); chargerGraphe(); }));
   const chaines = $derived(m ? chainesTags(m.tags, attente, nomsTags, graphe) : []);
   const lignesTags = $derived(chaines.flat());
   function origineTag(x, attache) {
@@ -167,7 +174,7 @@
       ajoutees = garderAjoutees(m.liens, ajoutees);
       ouverts = {}; deplie = null;
       message = "Modèle enregistré.";
-      window.dispatchEvent(new Event("omnipotent:change"));
+      annoncerChangement(moi);
     } catch (e) { erreur = e.message; }
     envoi = false;
   }

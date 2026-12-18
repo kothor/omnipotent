@@ -7,6 +7,7 @@
   import Recherche from "./Recherche.svelte";
   import ChaineTags from "./ChaineTags.svelte";
   import { chainesDepuis } from "./modeles.js";
+  import { annoncerChangement, suivreChangements } from "./changements.js";
   import { basculerVers } from "./apercu.svelte.js";
   let { id, apercu = false } = $props();  // apercu : montré dans le panneau de droite
   let t = $state(null);
@@ -16,8 +17,10 @@
   let attente = $state({});    // id du tag entraîné → "obligatoire" (ajouté) ou null (retiré)
   let noms = $state({});       // id → nom, pour les tags ajoutés
   let tousTags = $state([]);
-  api.tag(id).then((x) => (t = x)).catch((e) => (erreur = e.message));
-  api.tags().then((tg) => (tousTags = tg.filter((x) => !x.axe))).catch(() => {});  // pour l'ajout seulement
+  const chargerTag = () => api.tag(id).then((x) => { t = x; erreur = ""; }).catch((e) => (erreur = e.message));
+  const chargerTags = () => api.tags().then((tg) => (tousTags = tg.filter((x) => !x.axe))).catch(() => {});  // pour l'ajout seulement
+  chargerTag();
+  chargerTags();
   const n = (x) => x.toLocaleString("fr");
   const lien = (tid) => "#/tag/" + encodeURIComponent(tid);
 
@@ -28,6 +31,10 @@
   let graphe = $state(null);
   const chargerGraphe = () => api.entrainements().then((g) => (graphe = g)).catch(() => {});
   chargerGraphe();
+  // un enregistrement ailleurs (aperçu, page, modèle…) : le tag se recharge sur place ; les ajouts et retraits pas
+  // encore enregistrés (attente) sont gardés (Kothor, 18/12)
+  const moi = {};
+  $effect(() => suivreChangements(moi, () => { chargerTag(); chargerTags(); chargerGraphe(); }));
   const lignes = $derived((t?.entraine ?? []).flatMap((e) => [
     { id: e.id, libelle: e.libelle, niveau: 0, propre: true },
     ...(e.suite ?? []).map((x) => ({ id: x.id, libelle: x.libelle, niveau: x.niveau, propre: x.direct, entraine_par: x.par })),
@@ -85,6 +92,7 @@
       t = await api.enregistrerTag(id, { tags: { ...attente } });
       attente = {}; message = "Enregistré.";
       chargerGraphe();
+      annoncerChangement(moi);  // la page ou l'aperçu de l'autre côté se met à jour
     } catch (e) { erreur = e.message; }
     envoi = false;
   }
