@@ -48,6 +48,5 @@ def test_lignes_lien_menent_au_modele_lie(tmp_path):
     assert lignes["Histoire:Factions (événements)"]["vers"] == ["Faction"]
     assert "vers" not in next(p for p in m["liens"] if p["nature"] != "lien")
     modele = lire("Modele.svelte")
-    # le nom de la ligne est lui-même le lien (orange), vers le modèle lié
-    assert '{#if p.vers?.length}<a href={"#/modele/" + encodeURIComponent(p.vers[0])}' in modele
-    assert "→" not in modele[modele.index("{#if p.vers?.length}<a"):][:300]
+    # Kothor, 18/12 : plus de lien sur le nom de la propriété (le modèle visé reste lisible dans la colonne Type)
+    assert '{#if p.vers?.length}<a href=' not in modele
