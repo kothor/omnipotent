@@ -455,7 +455,7 @@
           {#if p.nature === "lien" && !p.verrouillee && !p.nouvelle}
             <button class="lien" disabled={envoi} onclick={() => (editeCibles = editeCibles === p.lien ? null : p.lien)}
                     title={t.deduit ? "Aucun tag choisi : déduit des liens qui existent. Cliquer pour choisir le tag des fiches." : "Cliquer pour changer le tag des fiches"}>{t.texte}</button>
-          {:else if p.nature === "lien"}{t.texte}{:else}<span class="type-valeur" title="Type de la propriété">{t.texte}</span>{/if}
+          {:else}{t.texte}{/if}
         </span>
         <span class="nombre-choix" role="presentation" onpointerenter={() => (dansChamp = p.lien)} onpointerleave={() => (dansChamp = null)}>
           {#if choix.length}
