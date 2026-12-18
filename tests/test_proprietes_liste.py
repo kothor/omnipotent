@@ -288,3 +288,18 @@ def test_pastilles_de_tag_toutes_de_la_meme_couleur():
     """Kothor, 18/12 12 h 53 : un tag choisi n'est pas plus clair que les autres."""
     css = (SRC / "style.css").read_text(encoding="utf-8")
     assert ".tag-filtre.herite {" not in css
+
+
+def test_sans_tag_ni_deduit_ecrit_toutes():
+    """Kothor, 18/12 12 h 59 : une propriété « fiches » sans tag et sans fiche liée affiche « toutes »."""
+    page = (SRC / "Modele.svelte").read_text(encoding="utf-8")
+    assert '<span class="toutes" title="Aucun tag : n\'importe quelle fiche">toutes</span>' in page
+    css = (SRC / "style.css").read_text(encoding="utf-8")
+    assert ".type-fiches .toutes { color: var(--voyant-orange); }" in css
+
+
+def test_clic_sur_un_tag_du_type_ouvre_l_apercu():
+    """Kothor, 18/12 13 h : un clic sur un tag (pastille de la colonne Type) l'ouvre dans l'aperçu latéral."""
+    page = (SRC / "Modele.svelte").read_text(encoding="utf-8")
+    assert '<a class="lien-tag" href={"#/tag/" + encodeURIComponent(x.id)}>{x.libelle}</a>' in page
+    assert 'encodeURIComponent("terme:modele:" + v)' in page
