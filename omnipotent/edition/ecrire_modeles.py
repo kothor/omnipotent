@@ -37,7 +37,7 @@ class EcrireModeles:
             types, propres = modeles._types(self.cx), modeles._regles_propres(self.cx)
             for lien, regle in regles.items():
                 self._verifier_verrou(tid, lien, regle)
-                self._toujours_obligatoire(lien, regle)
+                self._jamais_interdite(lien, regle)
                 imp = modeles.imposee(types, propres, tid, modeles.lire_cle(self.cx, lien))
                 if regle is not None and imp and regle != imp[0]:
                     raise ErreurEdition(
@@ -53,11 +53,11 @@ class EcrireModeles:
             return tid
         return self._transaction(faire)
 
-    def _toujours_obligatoire(self, cle: str, regle: str | None) -> None:
-        """Une propriété (champ) est toujours obligatoire, sur le modèle qui la déclare et ses sous-modèles
-        (Kothor, 17/12) : ni facultative ni interdite. Pour l'enlever : ``retirer_propriete``."""
-        if regle not in (None, "obligatoire") and modeles.lire_cle(self.cx, cle)[0] == "#champ":
-            raise ErreurEdition(f"« {modeles.libelle_lien(self.cx, cle)} » est une propriété : toujours obligatoire "
+    def _jamais_interdite(self, cle: str, regle: str | None) -> None:
+        """Une propriété (champ) déclarée est « exactement 1 » (obligatoire) ou « 0 ou 1 » (facultative, Kothor
+        18/12), jamais interdite. Pour l'enlever : ``retirer_propriete``."""
+        if regle == "interdit" and modeles.lire_cle(self.cx, cle)[0] == "#champ":
+            raise ErreurEdition(f"« {modeles.libelle_lien(self.cx, cle)} » est une propriété : jamais interdite "
                                 "(pour l'enlever, la retirer du modèle qui la déclare)")
 
     def _verifier_verrou(self, tid: str, cle: str, regle: str | None) -> None:
@@ -102,7 +102,7 @@ class EcrireModeles:
                     actuelle = modeles._effective(types, propres, tid, k)[0]
                     if not (n == 0 and actuelle == "interdit"):
                         self._verifier_verrou(tid, cle, voulue)
-                    self._toujours_obligatoire(cle, voulue)
+                    self._jamais_interdite(cle, voulue)
                     imp = modeles.imposee(types, propres, tid, k)
                     if n == 0 and actuelle == "interdit":
                         voulue = "interdit"  # au moins 0 : rien ne change pour une propriété interdite
@@ -210,18 +210,19 @@ class EcrireModeles:
                            encart: list | None | object = INCHANGE, limites: dict[str, int | None] | None = None,
                            minimums: dict[str, int | None] | None = None, ordre: list | None | object = INCHANGE,
                            tags_: dict[str, str | None] | None = None, proprietes: list[dict] | None = None,
-                           retirer: list[str] | None = None) -> str:
+                           retirer: list[str] | None = None, cibles: dict[str, list[str] | None] | None = None) -> str:
         """Tout ce qu'un « Enregistrer » de l'écran des modèles envoie, appliqué d'un bloc : les règles d'abord
         (une propriété qu'on autorise peut alors entrer dans l'encart), puis les bornes « au plus » / « au moins »
         (voir ``limiter``), les tags ({id ou « axe:terme »: « obligatoire » | None}, ``regler_tags_modele``),
         puis l'encart (None : reprendre celui du
         parent ; ``INCHANGE`` : ne pas y toucher). Avant tout : les propriétés nouvelles (``proprietes`` :
         [{« nom », « type »}], déclarées sur ce modèle) et celles qu'il ne déclare plus (``retirer`` :
-        [« champ:code »]). Si une partie échoue, rien n'est gardé. Une seule ligne d'historique sur la fiche du
+        [« champ:code »]), puis le filtre des propriétés de lien (``cibles``, voir ``regler_cibles``). Si une partie
+        échoue, rien n'est gardé. Une seule ligne d'historique sur la fiche du
         modèle."""
         def faire() -> str:
             if not regles and not limites and not minimums and not tags_ and encart is INCHANGE and ordre is INCHANGE \
-                    and not proprietes and not retirer:
+                    and not proprietes and not retirer and not cibles:
                 raise ErreurEdition("rien à enregistrer")
             self._regroupees = {}
             try:
@@ -230,8 +231,7 @@ class EcrireModeles:
                     tid = resoudre_type(self.cx, type_code)
                     avant = self._etat(tid)
                     for p in proprietes or []:
-                        nom = str(p.get("nom") or "").strip()
-                        self.creer_champ(type_code, nom, p.get("type") or "texte", nom)
+                        self._declarer_propriete(type_code, tid, p)
                     for cle in retirer or []:
                         if not cle.startswith(modeles.CHAMP):
                             raise ErreurEdition(f"seule une propriété se retire du modèle (« {cle} » refusé)")
@@ -241,6 +241,8 @@ class EcrireModeles:
                     tid = self.regler_liens(type_code, regles)
                 if limites or minimums:
                     tid = self.limiter(type_code, limites or {}, minimums or {})
+                if cibles:
+                    tid = self.regler_cibles(type_code, cibles)
                 if tags_:
                     tid = self.regler_tags_modele(type_code, tags_)
                 if encart is not INCHANGE:
@@ -253,14 +255,19 @@ class EcrireModeles:
         return self._transaction(faire)
 
     def _ecrire_regle(self, tid: str, k: tuple, regle: str | None) -> None:
-        # « facultatif » n'apprend rien (c'est la règle par défaut, et un sous-modèle ne peut pas assouplir celle
-        # de son parent) : on ne l'enregistre pas, la ligne reprend simplement la règle héritée (Kothor, 17/12).
-        if regle == modeles.PAR_DEFAUT:
-            regle = None
         tr, sens = k
-        if tr == "#champ":  # une propriété : obligatoire dès qu'elle est déclarée, rien à écrire (Kothor, 17/12)
+        if tr == "#champ":  # une propriété : obligatoire dès qu'elle est déclarée ; « 0 ou 1 » s'écrit (Kothor, 18/12)
             self.cx.execute("DELETE FROM regle_propriete WHERE type_id=? AND nature='champ' AND code=?", (tid, sens))
+            declaree = self.cx.execute("SELECT 1 FROM champ WHERE type_id=? AND code=? AND objet_id IS NULL",
+                                       (tid, sens)).fetchone()
+            if regle == "facultatif" or (regle == "obligatoire" and not declaree):
+                self.cx.execute("INSERT INTO regle_propriete (type_id, nature, code, regle) VALUES (?,?,?,?)",
+                                (tid, "champ", sens, regle))
             return
+        # Un lien « 0 ou plus » (facultatif) s'écrit : c'est le déclarer sur ce modèle (Kothor, 18/12 : ce qui n'est
+        # pas déclaré n'est pas prévu). Un classement facultatif n'apprend rien : il ne s'écrit pas.
+        if regle == modeles.PAR_DEFAUT and tr.startswith("#"):
+            regle = None
         if tr.startswith("#"):  # classement (« #axe », code)
             self.cx.execute("DELETE FROM regle_propriete WHERE type_id=? AND nature=? AND code=?", (tid, tr[1:], sens))
             if regle is not None:

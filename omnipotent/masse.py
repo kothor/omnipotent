@@ -847,7 +847,7 @@ def fondre_modeles(e: Edition, anciens: list[str], cible: str, parent: str | Non
                        "SELECT type_relation_id, cote, ? FROM type_relation_admis WHERE type_id=?", (cible_id, t))
             cx.execute("INSERT OR IGNORE INTO axe_type (axe_id, type_id, obligatoire) "
                        "SELECT axe_id, ?, obligatoire FROM axe_type WHERE type_id=?", (cible_id, t))
-            for table in ("type_relation_admis", "axe_type", "regle_lien", "regle_propriete", "limite_propriete"):
+            for table in ("type_relation_admis", "axe_type", "regle_lien", "regle_propriete", "limite_propriete", "cible_lien"):
                 cx.execute(f"DELETE FROM {table} WHERE type_id=?", (t,))
             apres = e._etat(t)
             if apres != avant:

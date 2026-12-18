@@ -56,10 +56,10 @@ def test_ligne_verrouillee_et_type_de_valeur_dans_l_ecran():
     page = (SRC / "Modele.svelte").read_text(encoding="utf-8")
     assert 'class="cadenas"' in page and "class:verrouillee" in page
     # une règle de famille se glisse (vers l'encart) mais ne change pas de bloc (deposable, plus bas)
-    assert "draggable={!envoi && saisie !== p.lien" in page and "!p.verrouillee && saisie" not in page
-    assert "disabled={envoi || !!p.verrouillee}" in page  # ni ses bornes
-    assert 'class="type-valeur"' in page and "typeValeur(p.valeur)" in page
-    assert "origineLigne(p, m, nomType, ajoutees)" in page  # origine : « hérité de X » (test_origines_heritage)
+    assert "draggable={!envoi && dansChamp !== p.lien}" in page  # une règle de famille se glisse aussi (ordre, encart)
+    assert "disabled={envoi || !!p.verrouillee}" in page  # ni son nombre
+    assert 'class="type-valeur"' in page and "typeLigne(p," in page
+    assert "origineListe(p, m, nomType)" in page  # origine : « hérité de X »
 
 
 @pytest.mark.skipif(not shutil.which("node"), reason="node absent")

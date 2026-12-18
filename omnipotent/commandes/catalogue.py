@@ -91,6 +91,10 @@ def ajouter_commandes(sous) -> None:
     c.add_argument("--retirer-propriete", action="append", default=[], metavar="CODE",
                    help="le modèle ne déclare plus cette propriété (déclarée sur lui) ; refusé si une fiche y a une "
                         "valeur ; répétable")
+    c.add_argument("--fiches-tag", action="append", default=[], metavar="LIEN=AXE:TERME,…",
+                   help="propriété de lien : les fiches liées doivent avoir l'un de ces tags (le tag d'un modèle couvre "
+                        "ses sous-modèles) ; un sous-modèle peut seulement resserrer ; « herite » : celui du parent ; "
+                        "répétable")
     c.add_argument("--regroupe", choices=["oui", "non"],
                    help="oui : le modèle racine ne fait que regrouper (Entité au-dessus de Faction, Personnage…) ; "
                         "aucune fiche à lui, et ce qu'est une fiche (nom affiché, recherche, liens proposés) suit sa "
@@ -286,6 +290,15 @@ def _modele(cx, a) -> tuple[object, str]:
 
     if a.au_plus or a.au_moins:
         ed.Edition(cx, a.auteur).limiter(a.type, bornes(a.au_plus, "--au-plus"), bornes(a.au_moins, "--au-moins"))
+    if a.fiches_tag:
+        filtres = {}
+        for x in a.fiches_tag:
+            lien, egal, refs = x.partition("=")
+            if not egal or not lien.strip():
+                raise ed.ErreurEdition(f"--fiches-tag attend LIEN=AXE:TERME,…, reçu « {x} »")
+            herite = refs.strip().casefold() in ("herite", "hérité", "hérite")
+            filtres[lien.strip()] = None if herite else [y.strip() for y in refs.split(",") if y.strip()]
+        ed.Edition(cx, a.auteur).regler_cibles(a.type, filtres)
     if a.encart is not None:
         herite = a.encart.strip() in ("herite", "hérité", "hérite")
         cles = None if herite else [x.strip() for x in a.encart.split(",") if x.strip()]

@@ -43,21 +43,21 @@ def test_une_propriete_declaree_est_obligatoire_et_heritee(cx):
     assert any(d["propriete"] == "champ:Type" and d["regle"] == "obligatoire" for d in modeles.defauts_fiche(cx, o))
 
 
-def test_une_ancienne_regle_facultative_ne_compte_plus(cx):
+def test_une_ancienne_regle_interdite_ne_compte_plus(cx):
     cx.execute("INSERT INTO regle_propriete (type_id, nature, code, regle) VALUES ('type:Lieu', 'champ', 'Type', "
-               "'facultatif')")
+               "'interdit')")
     assert modeles.regle(cx, "Lieu", "champ:Type") == "obligatoire"
 
 
-def test_ni_facultative_ni_interdite(cx):
+def test_jamais_interdite(cx):
+    """Une propriété est « exactement 1 » ou « 0 ou 1 » (Kothor, 18/12), jamais interdite."""
     e = ed.Edition(cx, "Kothor")
-    for regle in ("facultatif", "interdit"):
-        with pytest.raises(ed.ErreurEdition, match="toujours obligatoire"):
-            e.regler_liens("Lieu", {"champ:Type": regle})
-    with pytest.raises(ed.ErreurEdition, match="toujours obligatoire"):
-        e.limiter("Lieu", minimums={"champ:Type": 0})
+    with pytest.raises(ed.ErreurEdition, match="jamais interdite"):
+        e.regler_liens("Lieu", {"champ:Type": "interdit"})
     e.regler_liens("Lieu", {"champ:Type": "obligatoire"})  # rien ne change
     assert modeles.regle(cx, "Lieu", "champ:Type") == "obligatoire"
+    e.limiter("Lieu", minimums={"champ:Type": 0})  # « 0 ou 1 »
+    assert modeles.regle(cx, "Lieu", "champ:Type") == "facultatif"
 
 
 def test_une_case_a_cocher_vide_n_est_jamais_en_defaut(cx):
@@ -166,6 +166,7 @@ def test_ecran_nouvelle_propriete_et_retrait_en_attente():
 
 def test_ecran_deux_boutons_et_plus_de_retour_sur_une_ligne():
     page = (SRC / "Modele.svelte").read_text(encoding="utf-8")
-    assert "+ Ajouter une propriété</button>" in page and "+ Ajouter un modèle lié</button>" in page
-    assert '{#if regle === "obligatoire"}\n        <button onclick={() => { nouvelle' in page  # propriété : Obligatoires seul
+    # une seule liste (Kothor, 18/12) : un seul bouton, le type « fiches » remplace « + Ajouter un modèle lié »
+    assert "+ Ajouter une propriété</button>" in page and "+ Ajouter un modèle lié</button>" not in page
+    assert '<option value="fiches">fiches</option>' in page
     assert "Annuler ce changement (garder la règle enregistrée)" not in page and "Revenir à la règle de" not in page

@@ -152,6 +152,11 @@ def resumer_changement(cx: sqlite3.Connection, action: str, avant: str | dict | 
             res.append(f"« {modeles.libelle_lien(cx, cle)} » : "
                        + (f"au moins {min_b[cle]}" if cle in min_b else "plus de minimum propre")
                        + (f" (avant : au moins {min_a[cle]})" if cle in min_a else ""))
+    cib_a, cib_b = a.get("cibles", {}), b.get("cibles", {})
+    for cle in sorted(set(cib_a) | set(cib_b)):
+        if cib_a.get(cle) != cib_b.get(cle):
+            res.append(f"« {modeles.libelle_lien(cx, cle)} » : "
+                       + (f"fiches · tag {', '.join(cib_b[cle])}" if cle in cib_b else "filtre hérité ou déduit"))
     if a.get("encart") != b.get("encart"):
         res.append("encart : " + (", ".join(lib or cle for cle, lib in b["encart"]) or "vide")
                    if "encart" in b else "encart : celui du modèle parent")

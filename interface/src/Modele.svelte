@@ -1,17 +1,19 @@
 <script>
-  // Un modèle : ce qu'il demande à ses fiches, en trois blocs (obligatoire, facultatif, interdit). Une propriété
-  // est un classement (Univers…), un champ (début…) ou un lien. Ce qui vient du modèle parent est en gris ;
-  // glisser une ligne dans un autre bloc change sa règle pour ce modèle (et ses sous-modèles). Comme pour les
-  // fiches, chaque changement (règles, encart) reste EN ATTENTE, marqué, jusqu'à « Enregistrer » dans la barre du
-  // bas, qui envoie tout d'un bloc (une ligne d'historique) ; « Annuler » oublie tout. Seules les propriétés
-  // que des fiches ont, ou qui ont une règle, sont montrées ; « + Ajouter une propriété » cherche les autres.
-  // La colonne « Encart » range une propriété dans l'encart des fiches (à droite, dans l'ordre choisi en glissant
-  // les lignes) ; ce qui n'y est pas va dans le corps de la page. Un sous-modèle prend l'encart de son parent
-  // tant qu'on ne change pas le sien.
+  // Un modèle : ses propriétés, en UNE liste (Kothor, 18/12 : plus de blocs Obligatoires / Facultatives /
+  // Interdites). Chaque propriété a un type (texte, nombre, date, oui / non, « fiches · tag X ») et un nombre
+  // (0 ou 1, exactement 1, 0 ou plus, 1 ou plus) ; ce qui n'est pas déclaré n'est pas prévu. Vert : déclarée ici ;
+  // orange : héritée (un sous-modèle peut seulement la durcir) ; bleu : revers d'un lien déclaré ailleurs ; gris :
+  // pas déclarée, mais des fiches l'ont. Comme pour les fiches, chaque changement reste EN ATTENTE, marqué, jusqu'à
+  // « Enregistrer » dans la barre du bas, qui envoie tout d'un bloc (une ligne d'historique) ; « Annuler » oublie
+  // tout. L'ordre de la liste (glisser une ligne) est celui de la fiche. La colonne « Encart » range une propriété
+  // dans l'encart des fiches (à droite, dans l'ordre choisi en glissant les lignes). Un sous-modèle prend l'encart
+  // de son parent tant qu'on ne change pas le sien.
   import { api } from "./api.js";
-  import { CHOIX, TYPES_VALEUR, provenance, blocs, aAjouter, deposable, dansEncart, basculerEncart, deplacerEncart, attenteVide,
-    appliquerAttente, noterRegle, noterEncart, noterLimite, noterMinimum, nombreEnAttente, resumeAttente,
-    corpsEnregistrement, garderAjoutees, sansInformation, origineLigne, noterOrdre, noterTag, noterNouvelle, noterRetrait, chainesTags, ancienAxe, reordonner, basculerDetail, detailsOrdonnes, entreeEncart, sortieEncart, lireLimite, lireMinimum, limiteGrise } from "./modeles.js";
+  import { TYPES_VALEUR, aAjouter, dansEncart, basculerEncart, deplacerEncart, attenteVide,
+    appliquerAttente, noterEncart, nombreEnAttente, resumeAttente, corpsEnregistrement, noterOrdre, noterTag,
+    noterNouvelle, noterRetrait, chainesTags, ancienAxe, basculerDetail, detailsOrdonnes, entreeEncart, sortieEncart,
+    NOMBRES, choixNombre, nombreDe, nombreImpossible, noterNombre, noterRetraitLien, noterCibles, typeLigne, liste,
+    montreeListe, exclueParFamille, reordonnerListe, couleur, origineListe } from "./modeles.js";
   import Recherche from "./Recherche.svelte";
   import ChaineTags from "./ChaineTags.svelte";
   import { garder } from "./route.svelte.js";
@@ -24,20 +26,18 @@
   let message = $state("");
   let erreur = $state("");
   let envoi = $state(false);
-  let ajout = $state(null);      // « Ajouter un modèle lié » ouvert : {regle (le bloc où on l'a ouvert), texte}
-  let nouvelle = $state(null);   // « Ajouter une propriété » ouvert (bloc Obligatoires) : {nom, type}
+  let nouvelle = $state(null);   // « + Ajouter une propriété » ouvert : {nom, type, nombre, tags (pour « fiches »)}
+  let editeCibles = $state(null); // ligne de lien dont on règle le filtre « fiches · tag X »
   let ajoutees = $state([]);     // propriétés ajoutées pendant la visite (montrées même sans fiche)
   let ouverts = $state({});      // {propriété: {total, fiches} | "chargement"} : fiches en défaut dépliées
-  let glisse = $state(null);     // propriété qu'on fait glisser d'un bloc à l'autre
-  let survol = $state(null);     // bloc survolé pendant le glisser
-  let cibleLigne = $state(null); // ligne du même bloc sur laquelle on lâcherait la ligne glissée (changer l'ordre)
-  let depliees = $state({});     // {règle: true} : propriétés sans fiche montrées
+  let glisse = $state(null);     // propriété qu'on fait glisser (changer l'ordre, ou la mettre dans l'encart)
+  let survol = $state(false);    // la liste survolée par une ligne de l'encart (l'en sortir)
+  let cibleLigne = $state(null); // ligne sur laquelle on lâcherait la ligne glissée (changer l'ordre)
   let glisseEncart = $state(-1); // ligne de l'encart qu'on fait glisser (son rang)
   let cibleEncart = $state(-1);  // rang où elle irait
   let survolEncart = $state(false); // une ligne de propriété survole l'encart (glisser pour l'y mettre)
   let renomme = $state(-1);      // ligne de l'encart dont on change le libellé
-  let dansChamp = $state(null);  // propriété dont la souris est sur une case « Au moins » / « Au plus »
-  let saisie = $state(null);     // propriété dont on tape la limite « au plus » (sa ligne ne se glisse plus)
+  let dansChamp = $state(null);  // propriété dont la souris est sur sa liste « Nombre » (sa ligne ne se glisse plus)
   let deplie = $state(null);     // ligne de lien de l'encart dépliée : {cle, modele, proprietes, choisis} ou "chargement"
 
   async function charger() {
@@ -46,25 +46,21 @@
   }
   charger();
 
-  const TITRES = { obligatoire: "Obligatoires", facultatif: "Facultatives", interdit: "Interdites" };
-  const AIDES = {
-    obligatoire: "Chaque fiche doit l'avoir.",
-    facultatif: "Une fiche peut l'avoir.",
-    interdit: "Aucune fiche ne doit l'avoir : refusé à l'enregistrement.",
-  };
-  const AUTRES = { obligatoire: "obligatoires", facultatif: "facultatives", interdit: "interdites" };
-  const vue = $derived(appliquerAttente(m, attente));  // ce que l'écran montre : l'enregistré + l'attente
+  let tousTags = $state([]);
+  // id → nom de chaque tag (filtres « fiches · tag X » pas encore enregistrés)
+  const nomsDeTags = $derived(Object.fromEntries(tousTags.map((x) => [x.id, x.libelle])));
+  const vue = $derived(appliquerAttente(m, attente, nomsDeTags));  // ce que l'écran montre : l'enregistré + l'attente
   const nAttente = $derived(nombreEnAttente(attente));
   // changements pas enregistrés : notés pour l'avertissement de la mise à jour d'omnipotent
   $effect(() => { if (nAttente) return signalerEdition(`le modèle « ${m?.libelle ?? type} » a des changements pas enregistrés`); });
   const encart = $derived(vue?.encart?.lignes ?? []);
   // les anciennes lignes « classement » par axe sans règle ne sont plus montrées : ce sont des tags (bande « Tags »)
   const proprietes = $derived(vue ? vue.liens.filter((p) => !ancienAxe(p)) : []);
-  const groupes = $derived(vue ? blocs(proprietes, [...ajoutees, ...encart.map((l) => l.cle)], vue.ordre.cles) : null);
+  const lignes = $derived(vue ? liste(proprietes, [...ajoutees, ...encart.map((l) => l.cle)], vue.ordre.cles) : []);
+  const exclues = $derived(vue ? exclueParFamille(proprietes) : []);
   // ses tags (seulement obligatoires) : posés ici (retirables), hérités d'un parent ou entraînés par un autre tag
   let nomsTags = $state({});  // id → nom, pour les tags ajoutés pas encore enregistrés
-  let tousTags = $state([]);
-  // la liste des tags sert à « + Ajouter un tag »
+  // la liste des tags sert à « + Ajouter un tag » et aux filtres « fiches · tag X »
   api.tags().then((tg) => (tousTags = tg.filter((x) => !x.axe))).catch(() => {});
   // par chaînes : un tag, puis ceux qu'il entraîne de proche en proche, collés (Kothor, 16/12)
   // qui entraîne quoi : les chaînes se recalculent avant d'enregistrer (ce qu'un changement entraînera, en pâle)
@@ -103,34 +99,62 @@
   const couvert = (p) => !!couvreur(p);
   // une ligne de propriété qu'on glisse peut entrer dans l'encart : pas déjà dedans, ni montrée par une autre,
   // ni interdite (comme la case « Encart »)
-  const peutEntrer = (p) => !!p && dansEncart(encart, p.lien) < 0 && !couvert(p) && p.regle !== "interdit";
+  const peutEntrer = (p) => !!p && !p.nouvelle && dansEncart(encart, p.lien) < 0 && !couvert(p) && p.regle !== "interdit";
   function deposerDansEncart(e) {
     e.preventDefault();
     const p = glisse, rang = cibleEncart;
-    glisse = null; survol = null; survolEncart = false; cibleEncart = -1;
+    glisse = null; survol = false; survolEncart = false; cibleEncart = -1;
     if (peutEntrer(p)) reglerEncart(entreeEncart(encart, p, rang));
   }
-  const rangDe = (regle, p) => (p ? (groupes?.[regle] ?? []).findIndex((x) => x.lien === p.lien) : -1);
+  const rangDe = (p) => (p ? lignes.findIndex((x) => x.lien === p.lien) : -1);
   const calculees = $derived((vue?.encart?.calculees ?? []).filter((c) => dansEncart(encart, c.cle) < 0));
-  // dans un bloc, seulement ce qui peut y aller (le parent peut l'imposer ailleurs)
-  const candidates = $derived(vue && ajout !== null ? aAjouter(proprietes, ajoutees, ajout.texte, ajout.regle) : []);
+  // « + Ajouter une propriété », type « fiches » : les liens qui existent déjà ailleurs, proposés par leur nom (en
+  // choisir un le reprend ici au lieu d'en créer un nouveau)
+  const existants = $derived(vue && nouvelle?.type === "fiches" ? aAjouter(proprietes, ajoutees, nouvelle.nom) : []);
   const nombre = (n) => n.toLocaleString("fr");
   const chemin = $derived(m ? [...(m.ascendance_libelles ?? m.ascendance)].reverse() : []);
 
-  // Changer une règle ou l'encart : noté en attente, rien n'est envoyé (aucune attente, aucun recalcul).
-  function regler(p, regle) {
-    attente = noterRegle(attente, p, regle);
-    // une propriété interdite ne peut pas rester dans l'encart : elle en sort aussi (en attente)
-    if (regle === "interdit" && dansEncart(encart, p.lien) >= 0) reglerEncart(encart.filter((l) => l.cle !== p.lien));
+  // Changer le nombre d'une propriété : noté en attente, rien n'est envoyé.
+  function choisirNombre(p, champ) {
+    if (!champ.value) return;
+    attente = noterNombre(attente, p, champ.value, !!m.parent);
     delete ouverts[p.lien];
     message = "";
   }
 
-  // Lâcher une ligne sur une autre du même bloc : elle prend sa place (en attente, comme le reste). Une ligne
-  // verrouillée par la famille aussi : elle ne change pas de bloc, mais elle change de place.
-  function ranger(regle, de, vers) {
-    const cles = reordonner(groupes, regle, de, vers, vue.ordre.cles);
+  // Lâcher une ligne sur une autre : elle prend sa place (en attente, comme le reste). Une ligne verrouillée par la
+  // famille aussi.
+  function ranger(de, vers) {
+    const cles = reordonnerListe(lignes, de, vers, vue.ordre.cles);
     if (cles) { attente = noterOrdre(attente, m.ordre, cles); message = ""; }
+  }
+
+  // Filtre « fiches · tag X » d'une ligne : ses tags propres (hérités ou déduits : on repart de rien pour resserrer)
+  const idsFiltre = (p) => (p.cibles?.propre ? p.cibles.tags.map((t) => t.id) : []);
+  function reglerCibles(p, ids) { attente = noterCibles(attente, p, ids); message = ""; }
+  function chercherTagFiltre(deja) {
+    return (texte) => {
+      const q = texte.toLocaleLowerCase("fr");
+      // le nom exact d'abord, puis ceux qui commencent ainsi, puis les tags de modèle (« Faction » avant « Administration
+      // autonome (faction) »)
+      const rang = (x) => { const l = x.libelle.toLocaleLowerCase("fr"); return (l === q ? 0 : l.startsWith(q) ? 2 : 4) + (x.modele ? 0 : 1); };
+      return tousTags.filter((x) => !deja.includes(x.id) && x.libelle.toLocaleLowerCase("fr").includes(q))
+        .sort((a, b) => rang(a) - rang(b) || a.libelle.localeCompare(b.libelle, "fr"))
+        .slice(0, 12).map((x) => ({ cle: x.id, nom: x.libelle, quoi: x.modele ? "tag du modèle" : "" }));
+    };
+  }
+
+  // × : une propriété déclarée ici (un champ) ou un lien déclaré ici, ou une ajoutée pas encore enregistrée
+  function retirable(p) {
+    if (p.verrouillee) return false;
+    if (p.nouvelle) return true;
+    if (p.nature === "champ") return !!p.declaree;
+    return p.nature === "lien" && couleur(p, !!m.parent).classe === "propre"
+      && (p.propre_enregistree != null || p.maximum_propre_enregistre != null || !!p.cibles_enregistrees?.propre);
+  }
+  function retirer(p) {
+    attente = p.nature === "lien" && !p.nouvelle ? noterRetraitLien(attente, p) : noterRetrait(attente, p);
+    message = "";
   }
 
   function reglerEncart(lignes) {
@@ -145,8 +169,8 @@
     try {
       m = await api.enregistrerModele(type, corpsEnregistrement(attente));
       attente = attenteVide();
-      ajoutees = garderAjoutees(m.liens, ajoutees);
-      ouverts = {}; deplie = null;
+      ajoutees = [];
+      ouverts = {}; deplie = null; editeCibles = null;
       message = "Modèle enregistré.";
       window.dispatchEvent(new Event("omnipotent:change"));
     } catch (e) { erreur = e.message; }
@@ -155,40 +179,7 @@
 
   function annuler() {
     attente = attenteVide();
-    ajoutees = []; renomme = -1; deplie = null; erreur = ""; message = ""; nomsTags = {}; nouvelle = null;
-  }
-
-  // Colonne « Au plus » : combien de fois une fiche peut avoir la propriété (vide : pas de limite propre).
-  // Sous le minimum (-1 pour une facultative), ou vide : infini. En attente, comme le reste.
-  function limiter(p, champ) {
-    const lu = lireLimite(champ.value, p.maximum_impose, p.minimum ?? 0);
-    if (lu.erreur) { erreur = `« ${p.libelle} » : ${lu.erreur}`; champ.value = p.maximum_propre ?? ""; return; }
-    erreur = "";
-    champ.value = lu.limite ?? "";
-    if (lu.limite === (p.maximum_propre ?? null)) return;
-    attente = noterLimite(attente, p, lu.limite);
-    message = "";
-  }
-  // Colonne « Au moins » : 0 rend la propriété facultative, 1 obligatoire, 2 ou plus obligatoire « au moins N ».
-  function minimiser(p, champ) {
-    const lu = lireMinimum(champ.value, p.minimum_impose ?? 0);
-    if (lu.erreur) { erreur = `« ${p.libelle} » : ${lu.erreur}`; champ.value = p.minimum ?? 0; return; }
-    erreur = "";
-    if (lu.minimum === null ? !p.minimum_propre : lu.minimum === p.minimum) { champ.value = p.minimum ?? 0; return; }
-    attente = noterMinimum(attente, p, lu.minimum);
-    message = "";
-  }
-  function titreMinimum(p) {
-    const base = "Au moins combien de fois chaque fiche doit l'avoir : 0 = facultative, 1 = obligatoire, 2 ou plus.";
-    if (p.minimum_impose) return `Au moins ${p.minimum_impose} imposé par « ${nomType(p.minimum_impose_de)} » : on peut seulement monter. ${base}`;
-    if (p.minimum_de && p.minimum > 1) return `Au moins ${p.minimum} : vient de « ${nomType(p.minimum_de)} ». ${base}`;
-    return base;
-  }
-  function titreLimite(p) {
-    const base = "Au plus combien de fois une fiche peut l'avoir. Vide, ou sous le minimum (-1…) : infini. Refusé à l'enregistrement au-delà.";
-    if (p.maximum_impose) return `Au plus ${p.maximum_impose} imposé par « ${nomType(p.maximum_impose_de)} » : on peut seulement baisser. ${base}`;
-    if (p.maximum_de) return `Au plus ${p.maximum} : vient de « ${nomType(p.maximum_de)} ». ${base}`;
-    return base;
+    ajoutees = []; renomme = -1; deplie = null; erreur = ""; message = ""; nomsTags = {}; nouvelle = null; editeCibles = null;
   }
 
   // Quitter le modèle (autre modèle, autre page, fermer l'onglet) avec des changements pas enregistrés : on
@@ -242,25 +233,29 @@
     reglerEncart(encart.map((l, j) => (j === i ? { ...l, libelle } : l)));
   }
 
-  // « + Ajouter une propriété » : une propriété du modèle (nom et type), toujours obligatoire, déclarée ici à
-  // « Enregistrer » (Kothor, 17/12).
+  // « + Ajouter une propriété » : nom, type, nombre (et le tag des fiches) ; déclarée ici à « Enregistrer ». Un lien
+  // qui existe déjà sous ce nom (pas encore sur ce modèle) est repris (Kothor, 18/12).
+  function nouvelleVide() { return { nom: "", type: "texte", nombre: "1", tags: [] }; }
+  function changerType(type) {
+    nouvelle = { ...nouvelle, type, nombre: type === "fiches" ? "0+" : type === "booléen" ? null : "1" };
+  }
   function creerPropriete() {
-    const r = noterNouvelle(attente, vue.liens, nouvelle.nom, nouvelle.type);
-    if (r.erreur) { erreur = r.erreur; return; }
-    attente = r.attente; nouvelle = null; erreur = ""; message = "";
+    const nom = (nouvelle.nom ?? "").trim();
+    const existant = nouvelle.type === "fiches"
+      && vue.liens.find((p) => p.nature === "lien" && !montreeListe(p, ajoutees) && p.libelle.toLocaleLowerCase("fr") === nom.toLocaleLowerCase("fr"));
+    if (existant) {
+      attente = noterNombre(attente, existant, nouvelle.nombre ?? "0+", !!m.parent);
+      if (nouvelle.tags.length) attente = noterCibles(attente, existant, nouvelle.tags);
+      ajoutees = [...ajoutees, existant.lien];
+    } else {
+      const r = noterNouvelle(attente, vue.liens, nom, nouvelle.type, nouvelle.nombre, nouvelle.tags);
+      if (r.erreur) { erreur = r.erreur; return; }
+      attente = r.attente;
+    }
+    nouvelle = null; erreur = ""; message = "";
   }
 
-  // Ajoutée depuis un bloc : elle y va (si le parent le permet).
-  function ajouter(p) {
-    const regle = ajout?.regle;
-    ajoutees = [...garderAjoutees(vue.liens, ajoutees), p.lien];
-    ajout = null;
-    if (deposable(p, regle)) regler(p, regle);
-  }
-
-  // Sur un modèle racine, rien n'est hérité : pas d'origine à montrer. Sur un sous-modèle : réglé ici, ou
-  // hérité du parent (en gris), ou imposé par lui (🔒).
-  const origine = (p) => origineLigne(p, m, nomType, ajoutees);
+  const origine = (p) => origineListe(p, m, nomType);
   const typeValeur = (nature) => TYPES_VALEUR[nature] ?? nature ?? "";
   const nomType = (code) => {
     const i = m.ascendance.indexOf(code);
@@ -274,37 +269,36 @@
   }
 </script>
 
-{#snippet ajoutPropriete(regle)}
-  <!-- sous le titre de chaque bloc : « + Ajouter un modèle lié », et dans Obligatoires seulement « + Ajouter une
-       propriété » (une propriété est toujours obligatoire, Kothor 17/12) -->
+{#snippet ajoutPropriete()}
+  <!-- « + Ajouter une propriété » : nom, type, nombre, et pour « fiches » le tag qu'elles doivent avoir -->
   <div class="ajout-propriete">
-    {#if nouvelle && regle === "obligatoire"}
+    {#if nouvelle}
       <form class="nouvelle-propriete" onsubmit={(e) => { e.preventDefault(); creerPropriete(); }}>
         <!-- svelte-ignore a11y_autofocus -->
-        <label>Nom <input bind:value={nouvelle.nom} autofocus onkeydown={(e) => { if (e.key === "Escape") nouvelle = null; }} /></label>
-        <label>Type <select bind:value={nouvelle.type}>
+        <label>Nom <input bind:value={nouvelle.nom} autofocus list="liens-existants"
+                          onkeydown={(e) => { if (e.key === "Escape") { nouvelle = null; erreur = ""; } }} /></label>
+        <datalist id="liens-existants">{#each existants as p (p.lien)}<option value={p.libelle}></option>{/each}</datalist>
+        <label>Type <select value={nouvelle.type} onchange={(e) => changerType(e.currentTarget.value)}>
           {#each Object.entries(TYPES_VALEUR) as [v, t] (v)}<option value={v}>{t}</option>{/each}
+          <option value="fiches">fiches</option>
         </select></label>
+        {#if nouvelle.type === "fiches"}
+          <div class="filtre-nouvelle"><span>avec le tag</span>
+            {#each nouvelle.tags as id (id)}<span class="tag-filtre">{nomsDeTags[id] ?? id}<button type="button" class="x"
+              title="Retirer ce tag" onclick={() => (nouvelle.tags = nouvelle.tags.filter((x) => x !== id))}>×</button></span>{/each}
+            <Recherche placeholder="+ un tag…" source={chercherTagFiltre(nouvelle.tags)} onchoisir={(c) => (nouvelle.tags = [...nouvelle.tags, c.cle])} />
+          </div>
+        {/if}
+        {#if nouvelle.type !== "booléen"}
+          <label>Nombre <select bind:value={nouvelle.nombre}>
+            {#each nouvelle.type === "fiches" ? Object.keys(NOMBRES) : ["0-1", "1"] as v (v)}<option value={v}>{NOMBRES[v]}</option>{/each}
+          </select></label>
+        {/if}
         <button type="submit" class="principal">Ajouter</button>
-        <button type="button" class="lien" onclick={() => (nouvelle = null)}>Fermer</button>
+        <button type="button" class="lien" onclick={() => { nouvelle = null; erreur = ""; }}>Fermer</button>
       </form>
-    {:else if ajout === null || ajout.regle !== regle}
-      {#if regle === "obligatoire"}
-        <button onclick={() => { nouvelle = { nom: "", type: "texte" }; ajout = null; }}>+ Ajouter une propriété</button>
-      {/if}
-      <button onclick={() => { ajout = { regle, texte: "" }; nouvelle = null; ajoutees = garderAjoutees(vue.liens, ajoutees); }}>+ Ajouter un modèle lié</button>
     {:else}
-      <!-- svelte-ignore a11y_autofocus -->
-      <input placeholder="Chercher un modèle lié…" bind:value={ajout.texte} autofocus
-             onkeydown={(e) => { if (e.key === "Escape") ajout = null; }} />
-      <button class="lien" onclick={() => (ajout = null)}>Fermer</button>
-      <ul class="resultats">
-        {#each candidates as p (p.lien)}
-          <li><button class="lien" onclick={() => ajouter(p)}>{p.libelle}</button>
-            <span class="discret">{p.nature === "lien" ? p.code : p.nature}{p.regle === "interdit" && regle !== "interdit" ? " · interdite pour l'instant" : ""}</span></li>
-        {/each}
-        {#if !candidates.length}<li class="discret">Rien à ajouter.</li>{/if}
-      </ul>
+      <button onclick={() => (nouvelle = nouvelleVide())}>+ Ajouter une propriété</button>
     {/if}
   </div>
 {/snippet}
@@ -317,7 +311,7 @@
   <h2 class="titre-modele">{m.libelle ?? m.type}</h2>
   <p class="discret">
     <a href={"#/type/" + encodeURIComponent(m.type)}>{nombre(m.fiches)} fiche{m.fiches > 1 ? "s" : ""}</a>
-    {#if m.parent} · ce qui est en gris vient de « {nomType(m.parent)} » : le changer ici ne vaut que pour ce modèle{m.sous_types.length ? " et ses sous-modèles" : ""}.{/if}
+    {#if m.parent} · ce qui est en orange vient de « {nomType(m.parent)} » : ici, on peut seulement le durcir{m.sous_types.length ? " (et cela vaut pour ses sous-modèles)" : ""}.{/if}
   </p>
   {#if m.regles_en_defaut}
     <p class="erreur alerte-modele">⚠ {nombre(m.defauts)} fiche{m.defauts > 1 ? "s" : ""} en défaut : voir les lignes marquées ⚠.</p>
@@ -404,7 +398,7 @@
         {#each calculees as c (c.cle)}<button class="lien" disabled={envoi} onclick={() => reglerEncart([...encart, { cle: c.cle, libelle: c.libelle }])}>+ {c.libelle}</button>{/each}
       </p>
     {/if}
-    <p class="discret aide-encart">Glisser une ligne pour la déplacer ; cliquer sur son nom pour le changer. On peut aussi y glisser une ligne des blocs, ou l'en sortir en la glissant vers un bloc.</p>
+    <p class="discret aide-encart">Glisser une ligne pour la déplacer ; cliquer sur son nom pour le changer. On peut aussi y glisser une ligne des propriétés, ou l'en sortir en la glissant vers la liste.</p>
   </aside>
 
   <div class="blocs-modele">
@@ -425,108 +419,111 @@
       </ul>
     {:else}<p class="discret vide">Aucun tag.</p>{/if}
   </section>
-  <p class="discret aide-glisser">Glisser une ligne d'un bloc à l'autre pour changer sa règle, ou sur une ligne du même bloc pour changer l'ordre. Pour la mettre dans l'encart : la glisser dedans, ou cocher « Encart ».</p>
-  {#each CHOIX as regle (regle)}
-    {@const visibles = depliees[regle] ? [...groupes[regle], ...groupes.masquees[regle]] : groupes[regle]}
-    <section class={"bloc-regle " + regle} class:survol={survol === regle}
-             ondragover={(e) => { if (deposable(glisse, regle) || glisseEncart >= 0) { e.preventDefault(); survol = regle; } }}
-             ondragleave={(e) => { if (!e.currentTarget.contains(e.relatedTarget) && survol === regle) survol = null; }}
-             ondrop={(e) => { e.preventDefault(); const p = glisse, de = glisseEncart; glisse = null; survol = null; glisseEncart = -1; cibleEncart = -1;
-               if (de >= 0) reglerEncart(sortieEncart(encart, de));  /* une ligne de l'encart lâchée ici : elle en sort */
-               else if (deposable(p, regle)) regler(p, regle); }}
-             role="list">
-      <h3>{TITRES[regle]} <span class="discret">{AIDES[regle]}</span></h3>
-      {@render ajoutPropriete(regle)}
-      {#if visibles.length}
-        <div class="ligne-propriete entete discret"><span>Propriété</span><span>{m.parent ? "Origine" : ""}</span><span class="nombre">Fiches</span><span class="au-plus" title="Au moins combien de fois chaque fiche doit avoir la propriété">{regle === "obligatoire" ? "Au moins" : ""}</span><span class="au-plus" title="Au plus combien de fois une fiche peut avoir la propriété">{regle === "interdit" ? "" : "Au plus"}</span><span class="case-encart" title="Cocher pour mettre la propriété dans l'encart des fiches">Encart</span><span></span></div>
-      {:else if !groupes.caches[regle]}
-        <p class="discret vide">Aucune. Glisser une ligne ici.</p>
-      {/if}
-      {#each visibles as p, i (p.lien)}
-        <div class={"ligne-propriete " + provenance(p, !!m.parent)} class:glissee={glisse?.lien === p.lien}
-             class:en-attente={p.enAttente}
-             class:verrouillee={!!p.verrouillee}
-             draggable={!envoi && saisie !== p.lien && dansChamp !== p.lien} role="listitem"
-             title={p.verrouillee ? `Règle fondamentale de la famille ${p.verrouillee} (change de place dans son bloc ou va dans l'encart, mais ne change pas de bloc)`
-               : p.nature === "champ" ? "Une propriété est toujours obligatoire : glisser sur une ligne de ce bloc pour changer l'ordre"
-               : p.imposee ? `Imposé par « ${nomType(p.heritee_de)} » : ne peut aller que vers un bloc plus strict` : "Glisser vers un autre bloc, ou sur une ligne de ce bloc pour changer l'ordre"}
-             class:cible-avant={cibleLigne === p.lien && rangDe(regle, glisse) > i}
-             class:cible-apres={cibleLigne === p.lien && rangDe(regle, glisse) < i && rangDe(regle, glisse) >= 0}
-             ondragstart={(e) => { glisse = p; e.dataTransfer.effectAllowed = "move"; }}
-             ondragend={() => { glisse = null; survol = null; cibleLigne = null; }}
-             ondragover={(e) => { if (glisse && glisse.regle === regle && glisse.lien !== p.lien) { e.preventDefault(); e.stopPropagation(); cibleLigne = p.lien; } }}
-             ondragleave={() => { if (cibleLigne === p.lien) cibleLigne = null; }}
-             ondrop={(e) => { if (!glisse || glisse.regle !== regle) return;  /* autre bloc : le bloc s'en occupe */
-               e.preventDefault(); e.stopPropagation(); const de = rangDe(regle, glisse);
-               glisse = null; survol = null; cibleLigne = null; ranger(regle, de, i); }}>
-          <span class="nom">{#if p.verrouillee}<span class="cadenas" title={`Règle fondamentale de la famille ${p.verrouillee}`}>🔒</span>{:else}<span class="poignee">⠿</span>{/if}<span class="nom-propriete">{#if p.vers?.length}<a href={"#/modele/" + encodeURIComponent(p.vers[0])} draggable="false" title={"Mène à : " + p.vers.map(nomType).join(", ")}>{p.libelle}</a>{:else}{p.libelle}{/if}</span>{#if p.nature === "champ"}<span class="type-valeur" title="Type de la propriété">{typeValeur(p.valeur)}</span>{:else if p.precision}&nbsp;<span class="discret">({p.precision})</span>{/if}</span>
-          <span class="origine">{origine(p)}
-            <!-- ni ↶ ni ↺ sur une ligne (Kothor, 17/12 : bizarres) : glisser la ligne, × pour une propriété
-                 déclarée ici, ou « Annuler » en bas pour tout ce qui n'est pas enregistré -->
-            {#if p.nature === "champ" && (p.nouvelle || p.propre) && !p.verrouillee}
-              <button class="lien retirer-propriete" disabled={envoi || (!p.nouvelle && p.fiches > 0)}
-                      onclick={() => { attente = noterRetrait(attente, p); message = ""; }}
-                      title={!p.nouvelle && p.fiches > 0 ? `${nombre(p.fiches)} fiche${p.fiches > 1 ? "s ont" : " a"} une valeur : la retirer d'abord des fiches`
-                        : "Retirer cette propriété du modèle"}>×</button>
-            {/if}
-          </span>
-          <span class="nombre">{nombre(p.fiches)}</span>
-          <span class="au-plus" role="presentation" onpointerenter={() => (dansChamp = p.lien)} onpointerleave={() => (dansChamp = null)}>
-            {#if regle === "obligatoire" && p.nature !== "champ"}
-              <input type="text" inputmode="numeric" autocomplete="off"
-                     class:propre={!!p.minimum_propre || (p.minimum > 0 && !!p.propre)} value={p.minimum ?? 0}
-                     disabled={envoi || !!p.verrouillee} title={titreMinimum(p)} aria-label={`Au moins, pour ${p.libelle}`}
-                     onfocus={(e) => { saisie = p.lien; e.currentTarget.select(); }} onblur={() => (saisie = null)}
-                     onkeydown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") { e.currentTarget.value = p.minimum ?? 0; e.currentTarget.blur(); } }}
-                     onchange={(e) => minimiser(p, e.currentTarget)} />
-            {/if}
-          </span>
-          <span class="au-plus" role="presentation" onpointerenter={() => (dansChamp = p.lien)} onpointerleave={() => (dansChamp = null)}>
-            {#if regle !== "interdit" && p.nature !== "champ"}
-              <input type="text" inputmode="numeric" autocomplete="off"
-                     class:propre={!!p.maximum_propre} value={p.maximum_propre ?? ""} placeholder={limiteGrise(p)}
-                     disabled={envoi || !!p.verrouillee} title={titreLimite(p)} aria-label={`Au plus, pour ${p.libelle}`}
-                     onfocus={(e) => { saisie = p.lien; e.currentTarget.select(); }} onblur={() => (saisie = null)}
-                     onkeydown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") { e.currentTarget.value = p.maximum_propre ?? ""; e.currentTarget.blur(); } }}
-                     onchange={(e) => limiter(p, e.currentTarget)} />
-            {/if}
-          </span>
-          <span class="case-encart">
-            <input type="checkbox" checked={dansEncart(encart, p.lien) >= 0 || couvert(p)}
-                   disabled={envoi || couvert(p) || (p.regle === "interdit" && dansEncart(encart, p.lien) < 0)}
-                   title={couvert(p) ? `Déjà montré par la ligne « ${couvreur(p)} » de l'encart` : p.regle === "interdit" ? "Interdite : ne peut pas aller dans l'encart" : dansEncart(encart, p.lien) >= 0 ? "Dans l'encart : décocher pour la mettre dans le corps de la page" : "Mettre dans l'encart"}
-                   onchange={() => reglerEncart(basculerEncart(encart, p))} />
-          </span>
-          <span>
-            {#if p.defauts && p.estime}
-              <span class="alerte discret" title="Estimation : la liste et le compte exact viennent après « Enregistrer »">⚠ ~{nombre(p.defauts)} en défaut</span>
-            {:else if p.defauts}
-              <button class="lien alerte" onclick={() => basculer(p)}>⚠ {nombre(p.defauts)} en défaut {ouverts[p.lien] ? "▾" : "▸"}</button>
-            {/if}
-          </span>
-          {#if ouverts[p.lien]}
-            <div class="fiches-defaut">
-              {#if ouverts[p.lien] === "chargement"}<span class="discret">Chargement…</span>
-              {:else}
-                <ul class="resultats">
-                  {#each ouverts[p.lien].fiches as f (f.id)}
-                    <li><a href={"#/objet/" + f.id}>{f.nom}</a> <span class="discret">{f.regle === "trop" ? `en a ${f.nombre} (au plus ${f.maximum})` : f.regle === "trop_peu" ? `en a ${f.nombre} (au moins ${f.minimum})` : f.regle === "interdit" ? "l'a" : "ne l'a pas"}</span></li>
-                  {/each}
-                </ul>
-                {#if ouverts[p.lien].total > ouverts[p.lien].fiches.length}
-                  <p class="discret">… et {nombre(ouverts[p.lien].total - ouverts[p.lien].fiches.length)} autres.</p>
-                {/if}
-              {/if}
-            </div>
+  <p class="discret aide-glisser">Glisser une ligne pour changer l'ordre (c'est celui de la fiche). Pour la mettre dans l'encart : la glisser dedans, ou cocher « Encart ».</p>
+  <section class="bloc-regle proprietes-modele" class:survol={survol}
+           ondragover={(e) => { if (glisseEncart >= 0) { e.preventDefault(); survol = true; } }}
+           ondragleave={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) survol = false; }}
+           ondrop={(e) => { e.preventDefault(); const de = glisseEncart; glisse = null; survol = false; glisseEncart = -1; cibleEncart = -1;
+             if (de >= 0) reglerEncart(sortieEncart(encart, de)); /* une ligne de l'encart lâchée ici : elle en sort */ }}
+           role="list">
+    <h3>Propriétés <span class="discret">Ce que chaque fiche du modèle a. Une fiche peut en ajouter pour elle seule.</span></h3>
+    {#if lignes.length}
+      <div class="ligne-propriete liste entete discret"><span>Propriété</span><span>Type</span><span title="Combien de fois chaque fiche l'a">Nombre</span><span>{m.parent ? "Origine" : ""}</span><span class="nombre">Fiches</span><span class="case-encart" title="Cocher pour mettre la propriété dans l'encart des fiches">Encart</span><span></span><span></span></div>
+    {:else}
+      <p class="discret vide">Aucune propriété.</p>
+    {/if}
+    {#each lignes as p, i (p.lien)}
+      {@const c = couleur(p, !!m.parent)}
+      {@const t = typeLigne(p, (id) => nomsDeTags[id] ?? id)}
+      {@const choix = choixNombre(p)}
+      <div class={"ligne-propriete liste " + c.classe} class:durcie={c.durcie} class:glissee={glisse?.lien === p.lien}
+           class:en-attente={p.enAttente} class:verrouillee={!!p.verrouillee}
+           draggable={!envoi && dansChamp !== p.lien} role="listitem"
+           title={p.verrouillee ? `Règle fondamentale de la famille ${p.verrouillee} : son nombre ne change pas (elle change de place ou va dans l'encart)`
+             : "Glisser sur une autre ligne pour changer l'ordre, ou dans l'encart"}
+           class:cible-avant={cibleLigne === p.lien && rangDe(glisse) > i}
+           class:cible-apres={cibleLigne === p.lien && rangDe(glisse) < i && rangDe(glisse) >= 0}
+           ondragstart={(e) => { glisse = p; e.dataTransfer.effectAllowed = "move"; }}
+           ondragend={() => { glisse = null; survol = false; cibleLigne = null; }}
+           ondragover={(e) => { if (glisse && glisse.lien !== p.lien) { e.preventDefault(); e.stopPropagation(); cibleLigne = p.lien; } }}
+           ondragleave={() => { if (cibleLigne === p.lien) cibleLigne = null; }}
+           ondrop={(e) => { if (!glisse) return;
+             e.preventDefault(); e.stopPropagation(); const de = rangDe(glisse);
+             glisse = null; survol = false; cibleLigne = null; ranger(de, i); }}>
+        <span class="nom">{#if p.verrouillee}<span class="cadenas" title={`Règle fondamentale de la famille ${p.verrouillee}`}>🔒</span>{:else}<span class="poignee">⠿</span>{/if}<span class="nom-propriete">{#if p.vers?.length}<a href={"#/modele/" + encodeURIComponent(p.vers[0])} draggable="false" title={"Mène à : " + p.vers.map(nomType).join(", ")}>{p.libelle}</a>{:else}{p.libelle}{/if}</span>{#if p.precision}&nbsp;<span class="discret">({p.precision})</span>{/if}</span>
+        <span class="type-ligne" class:deduit={t.deduit}>
+          {#if p.nature === "lien" && !p.verrouillee && !p.nouvelle}
+            <button class="lien" disabled={envoi} onclick={() => (editeCibles = editeCibles === p.lien ? null : p.lien)}
+                    title={t.deduit ? "Aucun tag choisi : déduit des liens qui existent. Cliquer pour choisir le tag des fiches." : "Cliquer pour changer le tag des fiches"}>{t.texte}</button>
+          {:else if p.nature === "lien"}{t.texte}{:else}<span class="type-valeur" title="Type de la propriété">{t.texte}</span>{/if}
+        </span>
+        <span class="nombre-choix" role="presentation" onpointerenter={() => (dansChamp = p.lien)} onpointerleave={() => (dansChamp = null)}>
+          {#if choix.length}
+            {@const actuel = nombreDe(p)}
+            <select value={actuel} disabled={envoi || !!p.verrouillee} aria-label={`Nombre, pour ${p.libelle}`}
+                    title={p.verrouillee ? `Règle fondamentale de la famille ${p.verrouillee}` : "Combien de fois chaque fiche l'a (un sous-modèle peut seulement durcir)"}
+                    onchange={(e) => choisirNombre(p, e.currentTarget)}>
+              {#if actuel === ""}<option value="" disabled>{p.regle === "interdit" ? "— interdite" : "— pas déclarée"}</option>{/if}
+              {#each choix as v (v)}<option value={v} disabled={!!nombreImpossible(p, v)}>{NOMBRES[v]}{nombreImpossible(p, v) ? ` (${nombreImpossible(p, v)})` : ""}</option>{/each}
+            </select>
+          {:else}<span class="discret" title="Une case vide veut dire « non » : jamais en défaut">—</span>{/if}
+        </span>
+        <span class="origine">{origine(p)}</span>
+        <span class="nombre">{nombre(p.fiches)}</span>
+        <span class="case-encart">
+          <input type="checkbox" checked={dansEncart(encart, p.lien) >= 0 || couvert(p)}
+                 disabled={envoi || couvert(p) || !!p.nouvelle || (p.regle === "interdit" && dansEncart(encart, p.lien) < 0)}
+                 title={couvert(p) ? `Déjà montré par la ligne « ${couvreur(p)} » de l'encart` : p.nouvelle ? "À enregistrer d'abord" : dansEncart(encart, p.lien) >= 0 ? "Dans l'encart : décocher pour la mettre dans le corps de la page" : "Mettre dans l'encart"}
+                 onchange={() => reglerEncart(basculerEncart(encart, p))} />
+        </span>
+        <span class="x-ligne">
+          {#if retirable(p)}
+            <button class="lien retirer-propriete" disabled={envoi || (p.nature === "champ" && !p.nouvelle && p.fiches > 0)}
+                    onclick={() => retirer(p)}
+                    title={p.nature === "champ" && !p.nouvelle && p.fiches > 0 ? `${nombre(p.fiches)} fiche${p.fiches > 1 ? "s ont" : " a"} une valeur : la retirer d'abord des fiches`
+                      : p.nature === "lien" ? "Ne plus déclarer ce lien sur ce modèle (les liens des fiches restent)" : "Retirer cette propriété du modèle"}>×</button>
           {/if}
-        </div>
-      {/each}
-      {#if groupes.caches[regle]}
-        <button class="lien replier" onclick={() => (depliees[regle] = !depliees[regle])}>
-          {depliees[regle] ? "▾ Cacher" : "▸ Voir"} les {groupes.caches[regle]} autres {AUTRES[regle]} (aucune fiche ne les a)</button>
-      {/if}
-    </section>
-  {/each}
+        </span>
+        <span>
+          {#if p.defauts && p.estime}
+            <span class="alerte discret" title="Estimation : la liste et le compte exact viennent après « Enregistrer »">⚠ ~{nombre(p.defauts)} en défaut</span>
+          {:else if p.defauts}
+            <button class="lien alerte" onclick={() => basculer(p)}>⚠ {nombre(p.defauts)} en défaut {ouverts[p.lien] ? "▾" : "▸"}</button>
+          {/if}
+        </span>
+        {#if editeCibles === p.lien}
+          <div class="fiches-defaut editeur-cibles">
+            <span class="discret">Fiches qui ont l'un de ces tags{p.cibles?.du_parent?.length ? ` (chez le parent : ${p.cibles.du_parent.map((x) => x.libelle).join(", ")} ; on peut seulement resserrer)` : ""} :</span>
+            {#each (p.cibles?.tags ?? []) as x (x.id)}<span class="tag-filtre" class:herite={!p.cibles?.propre}>{x.libelle}<button class="x" disabled={envoi}
+              title="Retirer ce tag du filtre" onclick={() => reglerCibles(p, p.cibles.tags.map((y) => y.id).filter((y) => y !== x.id))}>×</button></span>{/each}
+            {#if !p.cibles?.tags?.length}<span class="discret">aucun tag choisi{p.vers?.length ? ` (aujourd'hui : ${p.vers.join(", ")})` : ""}</span>{/if}
+            <Recherche placeholder="+ un tag…" source={chercherTagFiltre(idsFiltre(p))} onchoisir={(x) => reglerCibles(p, [...idsFiltre(p), x.cle])} />
+            {#if p.cibles?.propre}<button class="lien" disabled={envoi} onclick={() => reglerCibles(p, null)}>{p.cibles.du_parent?.length ? "Reprendre celui du parent" : "Ne plus filtrer"}</button>{/if}
+          </div>
+        {/if}
+        {#if ouverts[p.lien]}
+          <div class="fiches-defaut">
+            {#if ouverts[p.lien] === "chargement"}<span class="discret">Chargement…</span>
+            {:else}
+              <ul class="resultats">
+                {#each ouverts[p.lien].fiches as f (f.id)}
+                  <li><a href={"#/objet/" + f.id}>{f.nom}</a> <span class="discret">{f.regle === "trop" ? `en a ${f.nombre} (au plus ${f.maximum})` : f.regle === "trop_peu" ? `en a ${f.nombre} (au moins ${f.minimum})` : f.regle === "interdit" ? "l'a" : "ne l'a pas"}</span></li>
+                {/each}
+              </ul>
+              {#if ouverts[p.lien].total > ouverts[p.lien].fiches.length}
+                <p class="discret">… et {nombre(ouverts[p.lien].total - ouverts[p.lien].fiches.length)} autres.</p>
+              {/if}
+            {/if}
+          </div>
+        {/if}
+      </div>
+    {/each}
+    {#if exclues.length}
+      <p class="discret exclues">🔒 Pas prévu par la famille {exclues[0].verrouillee} : {exclues.map((p) => p.libelle).join(", ")}.</p>
+    {/if}
+    {@render ajoutPropriete()}
+    <p class="discret legende-couleurs">Vert : déclarée ici · orange : héritée (contour : durcie ici) · bleu : revers d'un lien déclaré sur un autre modèle · gris : pas déclarée, mais des fiches l'ont.</p>
+  </section>
 
   </div>
   </div>

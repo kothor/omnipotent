@@ -126,7 +126,7 @@ def test_l_ecran_montre_l_attente_sans_appel():
       r.push(att.encart === undefined);
       r.push(M.liens[0].regle);                                       // le modèle reçu n'est pas touché
       console.log(JSON.stringify(r));""")
-    assert r == [["interdit", True, 3], ["facultatif", None], ["2 règles"], ["b"],
+    assert r == [["interdit", True, 3], ["facultatif", None], ["2 propriétés changées"], ["b"],
                  [["b"], "Événement", 2], {"regles": {"b": None}, "encart": None}, True, "facultatif"]
 
 
@@ -213,7 +213,7 @@ def test_bornes_en_attente_dans_l_ecran():
       att = m.noterLimite(att, p(att), null);                 // retour à l'enregistré
       r.push(m.corpsEnregistrement(att));
       console.log(JSON.stringify(r));""")
-    assert r == [[2, True, ["1 borne (au moins / au plus)"]], ["obligatoire", 1, 7, 1],
+    assert r == [[2, True, ["1 propriété changée"]], ["obligatoire", 1, 7, 1],
                  ["interdit", []], {"regles": {"a": "interdit"}}]
     page = (SRC / "Modele.svelte").read_text(encoding="utf-8")
     assert "limiterModele(" not in page  # « Au plus » / « Au moins » : plus d'envoi à la touche Entrée

@@ -210,17 +210,23 @@ export function detailsOrdonnes(proprietes, choisis) {
 // touché) | null (reprendre celui du parent) | [lignes] }. Le modèle reçu du serveur reste tel quel ; l'écran
 // montre ``appliquerAttente(m, attente)`` : chaque glisser ou case cochée est donc immédiat, sans appel.
 export const attenteVide = () => ({ regles: {}, encart: undefined, limites: {}, minimums: {}, ordre: undefined, tags: {},
-  proprietes: [], retraits: [] });
+  proprietes: [], retraits: [], cibles: {} });
 
 // Propriétés du modèle : en créer une (nom et type, déclarée ici à « Enregistrer ») ou retirer une propriété
 // déclarée ici (une nouvelle pas encore enregistrée est simplement oubliée). Refus : { erreur }.
-export function noterNouvelle(attente, liens, nom, type) {
-  const n = String(nom ?? "").trim();
+// Jamais deux propriétés de même nom dans un modèle (Kothor, 18/12) : champs, liens montrés (déclarés ou utilisés,
+// revers compris) et propriétés ajoutées pas encore enregistrées. ``nombre`` et ``tags`` (pour « fiches ») : facultatifs.
+export function noterNouvelle(attente, liens, nom, type, nombre = null, tags = []) {
+  const n = String(nom ?? "").trim().split(/\s+/).join(" ");
   if (!n) return { erreur: "Donner un nom à la propriété." };
   const pris = (x) => simple(x) === simple(n);
-  if (liens.some((p) => p.nature === "champ" && (pris(p.code) || pris(p.libelle))) || (attente.proprietes ?? []).some((x) => pris(x.nom)))
+  if (liens.some((p) => (p.nature === "champ" || montreeListe(p)) && (pris(p.code) || pris(p.libelle)))
+    || (attente.proprietes ?? []).some((x) => pris(x.nom)))
     return { erreur: `Le modèle a déjà une propriété « ${n} ».` };
-  return { attente: { ...attente, proprietes: [...(attente.proprietes ?? []), { nom: n, type }] } };
+  const x = { nom: n, type };
+  if (nombre) x.nombre = nombre;
+  if (type === "fiches" && tags.length) x.tags = tags;
+  return { attente: { ...attente, proprietes: [...(attente.proprietes ?? []), x] } };
 }
 export function noterRetrait(attente, p) {
   if (p.nouvelle) return { ...attente, proprietes: (attente.proprietes ?? []).filter((x) => x.nom !== p.code) };
@@ -302,11 +308,18 @@ export function defautsEstimes(p, regle) {
 const memesLignes = (a, b) => a.length === b.length
   && a.every((l, i) => l.cle === b[i].cle && l.libelle === b[i].libelle && JSON.stringify(l.details ?? null) === JSON.stringify(b[i].details ?? null));
 
-export function appliquerAttente(m, attente) {
+export function appliquerAttente(m, attente, noms = {}) {
   if (!m) return m;
+  const tagsDe = (ids) => ids.map((id) => ({ id, libelle: noms[id] ?? id }));
   const liens = m.liens.map((p) => {
     let q = { ...p, propre_enregistree: p.propre ?? null, minimum_propre_enregistre: p.minimum_propre ?? null,
-      maximum_propre_enregistre: p.maximum_propre ?? null };
+      maximum_propre_enregistre: p.maximum_propre ?? null, cibles_enregistrees: p.cibles ?? null };
+    if (p.lien in (attente.cibles ?? {})) {  // filtre « fiches · tag X » changé ici (null : celui du parent)
+      const ids = attente.cibles[p.lien], parent = p.cibles?.du_parent ?? [];
+      const cibles = ids ? { tags: tagsDe(ids), propre: true, du_parent: parent, de: m.type }
+        : parent.length ? { tags: parent, propre: false, du_parent: parent, de: p.cibles?.de_parent ?? m.parent } : null;
+      q = { ...q, cibles, enAttente: true };
+    }
     const bornes = attente.limites ?? {}, minis = attente.minimums ?? {};
     if (p.lien in attente.regles) {
       const propre = attente.regles[p.lien];
@@ -335,9 +348,14 @@ export function appliquerAttente(m, attente) {
   const ordre = attente.ordre !== undefined ? { cles: attente.ordre, propre: true, herite_de: null, enAttente: true }
     : m.ordre ?? { cles: [], propre: false, herite_de: null };
   const retraits = new Set(attente.retraits ?? []);
-  const nouvelles = (attente.proprietes ?? []).map((x) => ({ lien: "champ:" + x.nom, nature: "champ", code: x.nom,
-    sens: null, libelle: x.nom, valeur: x.type, regle: "obligatoire", propre: "obligatoire", nouvelle: true,
-    enAttente: true, fiches: 0, defauts: m.fiches ?? 0, estime: true, minimum: 1, maximum: null }));
+  const nouvelles = (attente.proprietes ?? []).map((x) => {
+    const regle = (x.nombre ?? (x.type === "fiches" ? "0+" : "1")).startsWith("1") && x.type !== "booléen" ? "obligatoire" : "facultatif";
+    const commun = { code: x.nom, libelle: x.nom, regle, propre: regle, nouvelle: true, enAttente: true, fiches: 0,
+      defauts: regle === "obligatoire" ? m.fiches ?? 0 : 0, estime: true, minimum: regle === "obligatoire" ? 1 : 0 };
+    if (x.type === "fiches") return { ...commun, lien: "nouveau:" + x.nom, nature: "lien", sens: "sortant",
+      maximum: ["0-1", "1"].includes(x.nombre) ? 1 : null, cibles: x.tags?.length ? { tags: tagsDe(x.tags), propre: true } : null };
+    return { ...commun, lien: "champ:" + x.nom, nature: "champ", sens: null, valeur: x.type, maximum: null };
+  });
   return { ...m, liens: [...liens.filter((p) => !retraits.has(p.lien)), ...nouvelles], encart, ordre };
 }
 
@@ -387,18 +405,19 @@ export function noterEncart(attente, encartEnregistre, lignes) {
   return { ...attente, encart: pareil ? undefined : lignes };
 }
 
+const ciblesEnAttente = (attente) => Object.keys(attente.cibles ?? {}).length;
 const bornesEnAttente = (attente) => new Set([...Object.keys(attente.limites ?? {}), ...Object.keys(attente.minimums ?? {})]).size;
 export const nombreEnAttente = (attente) => Object.keys(attente.regles).length + bornesEnAttente(attente)
   + (attente.encart !== undefined ? 1 : 0) + (attente.ordre !== undefined ? 1 : 0) + Object.keys(attente.tags ?? {}).length
-  + (attente.proprietes ?? []).length + (attente.retraits ?? []).length;
+  + (attente.proprietes ?? []).length + (attente.retraits ?? []).length + ciblesEnAttente(attente);
 
 // Ce qui attend « Enregistrer », en clair (barre du bas) : « 2 règles, l'encart ».
 export function resumeAttente(attente) {
   const r = [];
-  const n = Object.keys(attente.regles).length;
-  if (n) r.push(`${n} règle${n > 1 ? "s" : ""}`);
-  const b = bornesEnAttente(attente);
-  if (b) r.push(`${b} borne${b > 1 ? "s" : ""} (au moins / au plus)`);
+  // une propriété dont le nombre (règle, au plus, au moins) ou le filtre a changé compte une fois
+  const n = new Set([...Object.keys(attente.regles), ...Object.keys(attente.limites ?? {}), ...Object.keys(attente.minimums ?? {}),
+    ...Object.keys(attente.cibles ?? {})]).size;
+  if (n) r.push(`${n} propriété${n > 1 ? "s" : ""} changée${n > 1 ? "s" : ""}`);
   if (attente.encart !== undefined) r.push("l'encart");
   if (attente.ordre !== undefined) r.push("l'ordre des lignes");
   const t = Object.keys(attente.tags ?? {}).length;
@@ -419,5 +438,159 @@ export function corpsEnregistrement(attente) {
   if (Object.keys(attente.tags ?? {}).length) corps.tags = attente.tags;
   if ((attente.proprietes ?? []).length) corps.proprietes = attente.proprietes;
   if ((attente.retraits ?? []).length) corps.retirer = attente.retraits;
+  if (ciblesEnAttente(attente)) corps.cibles = attente.cibles;
   return corps;
+}
+
+// --- Une seule liste « Propriétés » (Kothor, 18/12) ----------------------------------------------------------
+// Plus de blocs Obligatoires / Facultatives / Interdites : chaque propriété a un NOMBRE, à 4 choix. Une valeur
+// (texte, nombre, date) : « 0 ou 1 » ou « exactement 1 » ; une case à cocher : rien (vide veut dire « non ») ; un
+// lien (fiches) : les 4. Ce qui n'est pas déclaré n'est pas prévu (« interdit » n'a plus de sens).
+export const NOMBRES = { "0-1": "0 ou 1", "1": "exactement 1", "0+": "0 ou plus", "1+": "1 ou plus" };
+
+export function choixNombre(p) {
+  if (p.nature === "champ") return p.valeur === "booléen" ? [] : ["0-1", "1"];
+  return ["0-1", "1", "0+", "1+"];
+}
+
+// Une ligne de lien que rien ne déclare (ni ici ni chez un parent) : montrée parce que des fiches l'ont.
+export const nonDeclaree = (p) => p.nature !== "champ" && !p.nouvelle && !p.verrouillee && !p.propre && !p.herite_de
+  && p.regle === "facultatif" && p.maximum == null && !p.cibles?.tags?.length;
+
+// Le nombre d'une ligne (clé de ``NOMBRES``), "" : pas déclarée (ou ancienne interdiction), null : case à cocher.
+export function nombreDe(p) {
+  if (p.nature === "champ") return p.valeur === "booléen" ? null : p.regle === "obligatoire" ? "1" : "0-1";
+  if (p.regle === "interdit" || nonDeclaree(p)) return "";
+  const un = p.maximum === 1;
+  return p.regle === "obligatoire" ? (un ? "1" : "1+") : (un ? "0-1" : "0+");
+}
+
+// Un sous-modèle peut seulement durcir (Kothor, 18/12) : un choix plus souple que celui du parent est impossible
+// (la raison, en clair), sinon null.
+export function nombreImpossible(p, v) {
+  if (p.verrouillee) return `règle fondamentale de la famille ${p.verrouillee}`;
+  if (p.imposee === "obligatoire" && v.startsWith("0")) return "le modèle parent en demande au moins 1";
+  if (p.maximum_impose === 1 && v.endsWith("+")) return "le modèle parent en permet au plus 1";
+  return null;
+}
+
+// Choisir un nombre : la règle (obligatoire dès « 1 ») et la limite « au plus 1 », en attente comme le reste. Ce que
+// le parent dit déjà ne s'écrit pas ici ; « 0 ou plus » sur une ligne pas déclarée la déclare.
+export function noterNombre(attente, p, v, aParent = false) {
+  const regle = v.startsWith("1") ? "obligatoire" : "facultatif";
+  const regles = { ...attente.regles }, limites = { ...(attente.limites ?? {}) }, minimums = { ...(attente.minimums ?? {}) };
+  delete minimums[p.lien];
+  let propre = regle;
+  if (p.nature === "champ" ? !p.declaree && !p.nouvelle && p.heritee === regle
+    : aParent && p.heritee === regle && !!p.heritee_de) propre = null;  // hérité tel quel
+  if (p.nouvelle) {  // pas encore enregistrée : son nombre part avec elle
+    const proprietes = (attente.proprietes ?? []).map((x) => (x.nom === p.code ? { ...x, nombre: v } : x));
+    return { ...attente, proprietes };
+  }
+  if (propre === (p.propre_enregistree ?? null)) delete regles[p.lien]; else regles[p.lien] = propre;
+  if (p.nature !== "champ") {
+    const voulu = v === "0-1" || v === "1" ? 1 : null;
+    const maxi = voulu === (p.maximum_impose ?? null) ? null : voulu;
+    if (maxi === (p.maximum_propre_enregistre ?? null)) delete limites[p.lien]; else limites[p.lien] = maxi;
+  }
+  return { ...attente, regles, limites, minimums };
+}
+
+// × sur un lien déclaré ici : il ne l'est plus (règle, limite et filtre posés ici retirés).
+export function noterRetraitLien(attente, p) {
+  const regles = { ...attente.regles }, limites = { ...(attente.limites ?? {}) }, cibles = { ...(attente.cibles ?? {}) };
+  if (p.propre_enregistree != null) regles[p.lien] = null; else delete regles[p.lien];
+  if (p.maximum_propre_enregistre != null) limites[p.lien] = null; else delete limites[p.lien];
+  if (p.cibles_enregistrees?.propre) cibles[p.lien] = null; else delete cibles[p.lien];
+  return { ...attente, regles, limites, cibles };
+}
+
+// Filtre « fiches · tag X » d'une ligne de lien : [ids], ou null pour reprendre celui du parent (ou le déduit).
+export function noterCibles(attente, p, ids) {
+  const cibles = { ...(attente.cibles ?? {}) };
+  const avant = p.cibles_enregistrees?.propre ? p.cibles_enregistrees.tags.map((t) => t.id) : null;
+  const apres = ids && ids.length ? ids : null;
+  if (JSON.stringify(apres) === JSON.stringify(avant)) delete cibles[p.lien]; else cibles[p.lien] = apres;
+  return { ...attente, cibles };
+}
+
+// Ce que dit la colonne « Type » d'une ligne : « texte », « fiches · tag Événement, Faction » (« déduit » : aucun
+// filtre posé, pris des liens qui existent).
+export function typeLigne(p, nomTag = (id) => id) {
+  if (p.nature === "champ") return { texte: TYPES_VALEUR[p.valeur] ?? p.valeur ?? "" };
+  if (p.nature === "classement") return { texte: "classement" };
+  if (p.cibles?.tags?.length) return { texte: "fiches · tag " + p.cibles.tags.map((t) => t.libelle ?? nomTag(t.id)).join(", ") };
+  return { texte: "fiches" + (p.vers?.length ? " · " + p.vers.join(", ") : ""), deduit: true };
+}
+
+// Une ligne est montrée si c'est une propriété (champ), si elle est déclarée (ici ou chez un parent), si des fiches
+// l'ont (même pas déclarée : elle reste visible, en gris), ou si on vient de l'ajouter. Une ancienne interdiction ne
+// l'est que si des fiches l'ont (elles sont en défaut).
+export function montreeListe(p, ajoutees = []) {
+  if (p.nouvelle || ajoutees.includes(p.lien)) return true;
+  if (p.regle === "interdit") return p.fiches > 0;
+  if (p.nature === "champ") return true;
+  return p.fiches > 0 || p.defauts > 0 || p.regle === "obligatoire" || !!p.propre || !!p.herite_de
+    || p.maximum != null || !!p.cibles?.tags?.length || !!p.enAttente;
+}
+
+// La liste unique, dans l'ordre choisi en glissant (type.ordre), puis le reste : en défaut, déclarées, les plus
+// utilisées. Deux lignes de même nom reçoivent ``precision`` (anciens doublons, réglés plus tard).
+export function liste(liens, ajoutees = [], ordre = []) {
+  const rang = new Map(ordre.map((cle, i) => [cle, i]));
+  const lignes = liens.filter((p) => montreeListe(p, ajoutees)).map((p) => ({ ...p }));
+  const vus = {};
+  for (const p of lignes) vus[simple(p.libelle)] = (vus[simple(p.libelle)] ?? 0) + 1;
+  for (const p of lignes) {
+    if (vus[simple(p.libelle)] > 1) p.precision = p.nature === "champ" ? "champ" : p.base ? `lien ${p.base}` : "lien";
+  }
+  const declaree = (p) => (nonDeclaree(p) || p.regle === "interdit" ? 0 : 1);
+  lignes.sort((a, b) => (rang.get(a.lien) ?? Infinity) - (rang.get(b.lien) ?? Infinity) || declaree(b) - declaree(a)
+    || (b.regle === "obligatoire") - (a.regle === "obligatoire") || b.fiches - a.fiches
+    || a.libelle.localeCompare(b.libelle, "fr"));
+  return lignes;
+}
+
+// Les règles de la famille qui interdisent une propriété sans qu'aucune fiche ne l'ait : pas dans la liste,
+// seulement nommées sous elle (🔒).
+export const exclueParFamille = (liens) => liens.filter((p) => p.verrouillee && p.regle === "interdit" && !p.fiches);
+
+// Glisser la ligne n° de à la place de la ligne n° vers : le nouvel ordre des propriétés.
+export function reordonnerListe(lignes, de, vers, ordre = []) {
+  if (de === vers || de < 0 || vers < 0 || de >= lignes.length || vers >= lignes.length) return null;
+  const cles = deplacerEncart(lignes, de, vers).map((p) => p.lien);
+  return [...cles, ...ordre.filter((c) => !cles.includes(c))];
+}
+
+// Couleur d'une ligne (Kothor, 18/12) : vert déclarée ici, orange héritée (``durcie`` : son nombre ou son filtre est
+// réglé ici), bleu le revers d'un lien déclaré sur un autre modèle, gris un lien que rien ne déclare, rouge 🔒 une
+// propriété de la famille sur sa racine.
+export function couleur(p, aParent) {
+  if (p.verrouillee) return { classe: aParent ? "heritee" : "famille" };
+  if (p.nouvelle) return { classe: "propre" };
+  if (p.nature === "champ") {
+    if (p.declaree) return { classe: "propre" };
+    return { classe: "heritee", durcie: !!p.propre };
+  }
+  if (p.regle === "interdit") return { classe: "neutre" };
+  if (nonDeclaree(p)) return { classe: p.sens === "entrant" ? "revers" : "neutre" };
+  const duParent = aParent && (!!p.heritee_de || p.maximum_impose != null || !!p.cibles?.du_parent?.length);
+  const ici = !!p.propre || p.maximum_propre != null || !!p.cibles?.propre;
+  if (duParent) return { classe: "heritee", durcie: ici };
+  return { classe: "propre" };
+}
+
+// Colonne « Origine » de la liste unique.
+export function origineListe(p, m, nom = (x) => x) {
+  if (p.nouvelle) return "ajoutée, à enregistrer";
+  const racine = m.ascendance?.at(-1) ?? m.parent;
+  if (p.verrouillee) return m.parent ? `hérité de ${nom(racine)}` : "";
+  if (p.regle === "interdit") return `ancienne interdiction : ${p.fiches} fiche${p.fiches > 1 ? "s l'ont" : " l'a"}`;
+  const c = couleur(p, !!m.parent);
+  if (c.classe === "revers") return "revers d'un lien déclaré ailleurs";
+  if (c.classe === "neutre") return "pas déclarée (des fiches l'ont)";
+  const attente = p.enAttente ? " · à enregistrer" : "";
+  if (c.classe === "propre") return "déclarée ici" + attente;
+  const de = p.nature === "champ" ? p.herite_de ?? m.parent : p.heritee_de ?? p.maximum_impose_de ?? p.cibles?.de ?? m.parent;
+  return `hérité de ${nom(de)}` + (c.durcie ? " · durci ici" : "") + attente;
 }

@@ -28,12 +28,14 @@ def _nombre(cx, table):
 
 
 def test_poser_facultatif_n_enregistre_rien(cx):
+    """Un classement facultatif ne s'écrit pas ; un lien « 0 ou plus » (facultatif) s'écrit depuis le 18/12 : c'est
+    le déclarer sur le modèle (Kothor : ce qui n'est pas déclaré n'est pas prévu)."""
     e = ed.Edition(cx, "Kothor")
     e.regler_liens("Lieu", {PARENT: "facultatif", "axe:sorte": "facultatif"})
-    assert _nombre(cx, "regle_lien") == 0 and _nombre(cx, "regle_propriete") == 0
+    assert _nombre(cx, "regle_lien") == 1 and _nombre(cx, "regle_propriete") == 0
     assert modeles.regle(cx, "Lieu", PARENT) == "facultatif"
     e.regler_lien("Lieu", PARENT, "interdit")
-    e.regler_lien("Lieu", PARENT, "facultatif")  # revenir à facultatif : la règle est retirée
+    e.regler_lien("Lieu", PARENT, None)  # plus déclaré : la règle est retirée
     assert not cx.execute("SELECT 1 FROM regle_lien").fetchone()
     assert modeles.regle(cx, "Région", PARENT) == "facultatif"
 

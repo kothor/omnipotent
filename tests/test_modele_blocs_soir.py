@@ -19,18 +19,16 @@ def test_plus_de_cadenas_dans_les_colonnes_au_moins_au_plus():
 
 def test_nom_des_proprietes_aux_couleurs_des_tags():
     assert 'class="nom-propriete"' in PAGE
-    assert '<div class={"ligne-propriete " + provenance(p, !!m.parent)}' in PAGE  # classe : voir provenance
+    assert '<div class={"ligne-propriete liste " + c.classe}' in PAGE  # classe : voir couleur (modeles.js)
     for classe, couleur in [("heritee", "herite"), ("propre", "propre"), ("racine", "modele")]:
         assert re.search(rf"\.ligne-propriete\.{classe} \.nom-propriete \{{ background: var\(--tag-{couleur}-fond\); "
                          rf"color: var\(--tag-{couleur}-texte\); \}}", CSS), classe
 
 
-def test_ajouter_une_propriete_sous_le_titre_de_chaque_bloc():
-    bloc = PAGE[PAGE.index('<section class={"bloc-regle " + regle}'):]
-    titre = bloc.index("<h3>{TITRES[regle]}")
-    assert bloc.index("{@render ajoutPropriete(regle)}") > titre
-    assert PAGE.count("{@render ajoutPropriete(") == 1  # plus de bouton en bas
-    assert "if (deposable(p, regle)) regler(p, regle);" in PAGE  # elle va dans le bloc où on l'a ajoutée
+def test_ajouter_une_propriete_sous_la_liste():
+    liste = PAGE[PAGE.index('<section class="bloc-regle proprietes-modele"'):]
+    assert liste.index("{@render ajoutPropriete()}") > liste.index("<h3>Propriétés")
+    assert PAGE.count("{@render ajoutPropriete(") == 1
 
 
 def test_barre_enregistrer_au_dessus_de_la_frise():
@@ -40,7 +38,7 @@ def test_barre_enregistrer_au_dessus_de_la_frise():
 
 
 def test_un_bloc_ne_propose_que_ce_qui_peut_y_aller():
-    assert "aAjouter(proprietes, ajoutees, ajout.texte, ajout.regle)" in PAGE
+    assert "aAjouter(proprietes, ajoutees, nouvelle.nom)" in PAGE  # les liens existants, proposés par leur nom
     liens = [{"lien": "a", "libelle": "A", "code": "a", "regle": "interdit", "imposee": "interdit", "fiches": 0},
              {"lien": "b", "libelle": "B", "code": "b", "regle": "interdit", "fiches": 0},
              {"lien": "c", "libelle": "C", "code": "c", "regle": "facultatif", "fiches": 0}]

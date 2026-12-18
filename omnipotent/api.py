@@ -83,8 +83,10 @@ class EnregistrementModele(BaseModel):
     minimums: dict[str, int | None] = {}  # « au moins N » (0 facultative, 1 obligatoire…)
     ordre: list[str] | None = None  # ordre des lignes dans les blocs (clés) ; absent : inchangé ; null : celui du parent
     tags: dict[str, str | None] = {}  # tags du modèle : {id du tag: « obligatoire » | None (retiré)}
-    proprietes: list[dict[str, str]] = []  # propriétés nouvelles déclarées ici : [{« nom », « type »}]
+    # propriétés nouvelles déclarées ici : [{« nom », « type », « nombre », « tags » (fiches), « lien » (repris)}]
+    proprietes: list[dict[str, str | list[str] | None]] = []
     retirer: list[str] = []  # propriétés que le modèle ne déclare plus : [« champ:code »]
+    cibles: dict[str, list[str] | None] = {}  # filtre « fiches · tag X » des propriétés de lien
 
 
 class EnregistrementTag(BaseModel):
@@ -610,9 +612,12 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
         m["tags"] = tags_.lignes_modele(c, modeles._type_id(c, m["type"]))  # ses tags obligatoires (et d'où)
         from omnipotent.edition import objets
         lies = objets.modeles_lies(c)  # vers quel modèle mène chaque ligne « lien » (lien vers l'aperçu)
+        from omnipotent import cibles
+        filtres = cibles.lignes(c, modeles._type_id(c, m["type"]))  # « fiches · tag X » posé ici ou hérité
         for p in m["liens"]:
             if p.get("nature") == "lien":
                 p["vers"] = lies.get(p["lien"], [])
+                p["cibles"] = filtres.get(p["lien"])
         return m
 
     @app.get("/api/modeles/{code}/defauts")
@@ -647,7 +652,7 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
         encart = d.encart if "encart" in d.model_fields_set else ed.INCHANGE
         ordre = d.ordre if "ordre" in d.model_fields_set else ed.INCHANGE
         ecrire(lambda e: e.enregistrer_modele(code, d.regles, encart, d.limites, d.minimums, ordre, d.tags,
-                                              d.proprietes, d.retirer))
+                                              d.proprietes, d.retirer, d.cibles))
         return modele(code)
 
     @app.post("/api/modeles")

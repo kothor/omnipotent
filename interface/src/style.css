@@ -657,3 +657,21 @@ ul.recentes .discret { display: block; font-size: .82em; }
 .proprietes-saisie .aide-date.manque-date { color: var(--attention); }
 .edition input.date-impossible { border-color: var(--erreur); box-shadow: inset 3px 0 0 var(--erreur); }
 .proprietes-saisie p.discret { margin: 0; }
+/* Page Modèle : une seule liste « Propriétés » (Kothor, 18/12) */
+.ligne-propriete.liste { grid-template-columns: minmax(150px, 1fr) minmax(140px, 1.1fr) 128px minmax(120px, 1fr) 56px 48px 22px 104px; }
+.ligne-propriete.liste .alerte { white-space: nowrap; }
+.ligne-propriete.revers .nom-propriete { background: var(--tag-entraine-fond); color: var(--tag-entraine-texte); }
+.ligne-propriete.durcie .nom-propriete { outline: 2px solid var(--voyant-orange); outline-offset: 1px; }
+.ligne-propriete .type-ligne { font-size: 0.9em; min-width: 0; }
+.ligne-propriete .type-ligne button.lien { text-align: left; }
+.ligne-propriete .type-ligne.deduit button.lien { color: var(--discret); font-style: italic; }
+.ligne-propriete .type-ligne .type-valeur { margin-left: 0; }
+.ligne-propriete .nombre-choix select { width: 100%; font-size: 0.9em; }
+.ligne-propriete .x-ligne { text-align: center; }
+.editeur-cibles { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+.tag-filtre { display: inline-flex; align-items: center; gap: 4px; padding: 1px 4px 1px 10px; border-radius: 12px;
+  background: var(--tag-propre-fond); color: var(--tag-propre-texte); }
+.tag-filtre.herite { background: var(--tag-herite-fond); color: var(--tag-herite-texte); }
+.tag-filtre button.x { background: none; border: none; color: inherit; cursor: pointer; padding: 0 4px; }
+.filtre-nouvelle { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.proprietes-modele .exclues, .proprietes-modele .legende-couleurs { font-size: 0.85em; margin: 8px 0 0; }

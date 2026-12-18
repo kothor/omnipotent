@@ -79,6 +79,10 @@ class Socle:
         minimums = modeles.limites_propres(self.cx, o, "minimum")  # et ses « au moins N » (2 ou plus)
         if minimums:
             etat["minimums"] = minimums
+        from omnipotent import cibles
+        filtres = cibles.propres_texte(self.cx, o)  # et le filtre « fiches · tag X » de ses propriétés de lien
+        if filtres:
+            etat["cibles"] = filtres
         parent = self.cx.execute("SELECT p.code FROM type t JOIN type p ON p.objet_id = t.parent_id "
                                  "WHERE t.objet_id = ?", (o,)).fetchone()
         if parent:  # fiche d'un sous-modèle : le modèle dont il hérite
