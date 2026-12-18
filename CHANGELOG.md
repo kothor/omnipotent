@@ -1,6 +1,7 @@
 # Journal des changements
 
 ## v0.0.2 (en cours)
+- Fiche : un bloc « Propriétés » dans l'ordre du modèle (demandé par Kothor) : champs et liens mêlés, chacun avec ce que la fiche doit en avoir (0 ou 1, exactement 1…) ; en modification, les fiches liées en pastilles (× pour retirer) et « + une fiche · tag X… » qui ne propose que les fiches de ce tag ; les liens que le modèle ne déclare pas restent à part, dans « Autres liens et classements ».
 - Une seule liste de propriétés sur la page Modèle (demandé par Kothor) : plus de blocs Obligatoires / Facultatives / Interdites. Chaque propriété a un type (texte, nombre, date, oui / non, « fiches · tag X ») et un nombre (0 ou 1, exactement 1, 0 ou plus, 1 ou plus) ; « + Ajouter une propriété » demande le nom, le type, le tag des fiches et le nombre ; deux propriétés d'un modèle ne peuvent plus avoir le même nom.
 - Plus de racines de tags (demandé par Kothor) : chaque racine devient un tag ordinaire du même nom, que ses tags entraînent (« Guerre » entraîne « Sorte ») ; Champ ne devient pas un tag ; les racines vides (Culture, Personnage…) et les tags qui ne classaient plus que la corbeille disparaissent. Commande : `modele --racines-en-tags --sans-tag Champ` (aperçu, puis `--appliquer`).
 - Longue chaîne de tags (demandé par Kothor) : quand un tag en entraîne beaucoup d'autres en chaîne, les cartes passent à la ligne au lieu de déborder de l'aperçu avec une barre de défilement.
