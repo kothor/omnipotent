@@ -59,6 +59,7 @@ class EcrireProprietes:
             avant = self._etat(tid)
             for cle, refs in cibles_.items():
                 self._poser_cibles(tid, cle, refs)
+                self._suivre_cibles(tid, cle)
             self._historiser(tid, "modification", avant, self._etat(tid))
             return tid
         return self._transaction(faire)
@@ -212,7 +213,10 @@ class EcrireProprietes:
         if not revers:
             return ""
         try:
-            self._en_face(resoudre_type(self.cx, type_code), " ".join(str(nom or "").split()), tags_, revers)
+            nom = " ".join(str(nom or "").split())
+            self._en_face(resoudre_type(self.cx, type_code), nom, tags_, revers)
+            if _simple(revers) != _simple(nom):
+                self._verifier_nom_de_lien(revers)
         except ErreurEdition as e:
             return str(e)
         return ""
@@ -273,10 +277,7 @@ class EcrireProprietes:
         def retirer_en_face(s: str) -> None:  # le retour n'est plus déclaré ailleurs (règles et filtres)
             for t in [t for (t,) in self.cx.execute("SELECT type_id FROM regle_lien WHERE type_relation_id = ? "
                                                     "AND sens = ?", (tr, s)) if t not in moi or s != sens]:
-                self.cx.execute("DELETE FROM regle_lien WHERE type_id = ? AND type_relation_id = ? AND sens = ?",
-                                (t, tr, s))
-                self.cx.execute("DELETE FROM cible_lien WHERE type_id = ? AND type_relation_id = ? AND sens = ?",
-                                (t, tr, s))
+                self._ne_plus_declarer(t, tr, s)
 
         if not nom:  # lien simple
             if essai:
@@ -305,6 +306,8 @@ class EcrireProprietes:
                     + ") : symétrique, ces liens seraient en double")
         deja = _simple(nom) == _simple((lib if sens == "entrant" else inv) or "") and not sym and not symetrique
         en_face = self._en_face(tid, ici, ids, nom) if not deja else self._modeles_des_tags(ids)
+        if not symetrique and not deja:
+            self._verifier_nom_de_lien(nom, tr)
         if essai:
             return
         if symetrique != bool(sym):
@@ -321,6 +324,62 @@ class EcrireProprietes:
             self.regler_liens(c, {autre_cle: "facultatif"})
             if mon_tag:
                 self._poser_cibles(resoudre_type(self.cx, c), autre_cle, [mon_tag])
+
+    def _verifier_nom_de_lien(self, nom: str, sauf: str | None = None) -> None:
+        """Deux liens de la base n'ont jamais le même nom (dans un sens ou dans l'autre), comme à leur création :
+        les commandes les retrouvent par leur nom. ``sauf`` : le lien qu'on renomme."""
+        if self.cx.execute("SELECT 1 FROM type_relation WHERE id != ?2 AND (code = ?1 COLLATE NOCASE OR libelle = ?1 "
+                           "COLLATE NOCASE OR libelle_inverse = ?1 COLLATE NOCASE)", (nom, sauf or "")).fetchone():
+            raise ErreurEdition(f"« {nom} » nomme déjà un autre lien de la base : choisir un autre nom sur l'autre fiche")
+
+    def _suivre_cibles(self, tid: str, cle: str) -> None:
+        """Les modèles visés d'un lien double déclaré ici ont changé : l'autre côté les suit (retiré des modèles qui
+        ne sont plus visés, déclaré « 0 ou plus » sur les nouveaux, avec refus si le nom y est pris). Un lien simple,
+        ou hérité : rien."""
+        from omnipotent import cibles, modeles
+        tr, sens = modeles.lire_cle(self.cx, cle)
+        if tr.startswith("#") or not self.cx.execute(
+                "SELECT 1 FROM regle_lien WHERE type_id = ? AND type_relation_id = ? AND sens = ? AND regle != 'interdit'",
+                (tid, tr, sens)).fetchone():
+            return
+        code, lib, inv, sym = self.cx.execute(
+            "SELECT code, libelle, libelle_inverse, symetrique FROM type_relation WHERE id = ?", (tr,)).fetchone()
+        autre = sens if sym else ("entrant" if sens == "sortant" else "sortant")
+        nom = lib if sym or sens == "entrant" else inv
+        types = modeles._types(self.cx)
+        moi = set(modeles._ascendance(types, tid))
+        avant = {t for (t,) in self.cx.execute("SELECT type_id FROM regle_lien WHERE type_relation_id = ? AND sens = ? "
+                                               "AND regle != 'interdit'", (tr, autre)) if not (sym and t in moi)}
+        if not nom or not (avant or sym):
+            return  # lien simple : l'autre côté n'est déclaré nulle part
+        ids = cibles.effectif(types, cibles.propres(self.cx), tid, (tr, sens))[0]
+        vises = {resoudre_type(self.cx, c) for c in self._modeles_des_tags(ids)}
+        if sym:
+            vises = {t for t in vises if tid not in modeles._ascendance(types, t)}
+        for t in avant:  # plus visé (ni lui ni un de ses parents) : l'autre côté n'y est plus déclaré
+            if not any(a in vises for a in modeles._ascendance(types, t)):
+                self._ne_plus_declarer(t, tr, autre)
+        mon_tag = tags_de_modeles(self.cx).get(tid)
+        autre_cle = cle if sym else modeles.code_lien(code, autre)
+        for t in vises - avant:
+            # un parent ou un sous-modèle le déclare déjà : ce nom est celui de ce lien, pas un autre
+            famille = set(modeles._ascendance(types, t)) | set(modeles._descendance(types, t))
+            try:
+                self._verifier_nom_libre(t, nom, sauf=nom if famille & avant else None)
+            except ErreurEdition:
+                raise ErreurEdition(f"le modèle « {types[t]['code']} » (les fiches d'en face) a déjà une propriété "
+                                    f"« {nom} » : choisir un autre nom sur l'autre fiche") from None
+            self.regler_liens(types[t]["code"], {autre_cle: "facultatif"})
+            if mon_tag:
+                self._poser_cibles(t, autre_cle, [mon_tag])
+
+    def _ne_plus_declarer(self, t: str, tr: str, sens: str) -> None:
+        """Le modèle ``t`` ne déclare plus ce côté du lien : règle, filtre et bornes ôtés (les liens des fiches
+        restent)."""
+        for table in ("regle_lien", "cible_lien"):
+            self.cx.execute(f"DELETE FROM {table} WHERE type_id = ? AND type_relation_id = ? AND sens = ?", (t, tr, sens))
+        self.cx.execute("DELETE FROM limite_propriete WHERE type_id = ? AND nature = 'lien' AND code = ? AND sens = ?",
+                        (t, tr, sens))
 
     def refus_changer_revers(self, type_code: str, cle: str, nom: str) -> str:
         """Lecture seule, pendant la frappe : pourquoi ce nom sur l'autre fiche serait refusé (vide : accepté)."""
