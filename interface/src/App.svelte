@@ -24,6 +24,8 @@
   import ATester from "./ATester.svelte";
   import Frise from "./Frise.svelte";
   import { editionsEnCours } from "./editions.js";
+  import { auHasard, modelesDesBranches } from "./hasard.js";
+  import { tagsDeLaBarre } from "./tags.js";
   import { onglets } from "./onglets.svelte.js";
   import { univers, choisirUnivers } from "./univers.svelte.js";
   import { calendrier, chargerCalendriers, choisirCalendrier } from "./calendrier.svelte.js";
@@ -236,15 +238,23 @@
     if (!demarrage) { chargerTypes(); api.etat().then((e) => { if (!suivi) etat = e; }).catch(() => {}); }
   });
 
-  // « Page aléatoire » : une fiche du monde tirée au hasard (dans l'univers choisi, s'il y en a un), parmi les
-  // modèles cochés (gardés dans le navigateur ; rien de coché : tous)
-  const CLE_HASARD = "omnipotent:au-hasard-modeles";
-  const memorise = localStorage.getItem(CLE_HASARD);
-  let hasard = $state(memorise ? JSON.parse(memorise) : null);  // null : jamais choisi = tout coché
-  $effect(() => { if (hasard === null && arbre.ordinaires.length) hasard = arbre.ordinaires.map((t) => t.code); });
+  // « Page aléatoire » suit le mode de la barre (Kothor, 18/12) : en mode « Fiches », une fiche du monde tirée au
+  // hasard (dans l'univers choisi, s'il y en a un) parmi les modèles cochés ; en mode « Modèles », un modèle des
+  // branches cochées ; en mode « Tags », un tag, sans choix (plus de hiérarchie des tags). Les cases cochées sont
+  // gardées dans le navigateur, à part pour chaque mode ; jamais choisi : tout coché.
+  const CLES_HASARD = { fiches: "omnipotent:au-hasard-modeles", modeles: "omnipotent:au-hasard-mode-modeles" };
+  const memorise = (cle) => { const m = localStorage.getItem(cle); return m ? JSON.parse(m) : null; };
+  let hasardParMode = $state({ fiches: memorise(CLES_HASARD.fiches), modeles: memorise(CLES_HASARD.modeles) });
+  // les cases : les modèles racines de la barre (en mode « Modèles », aussi les vides et les éléments spéciaux)
+  let racinesHasard = $derived(modeModeles ? [...arbre.ordinaires, ...arbre.speciaux] : arbre.ordinaires);
+  $effect(() => {
+    if (mode !== "tags" && hasardParMode[mode] === null && racinesHasard.length)
+      hasardParMode[mode] = racinesHasard.map((t) => t.code);
+  });
   let choixHasard = $state(false);
-  let hasardValide = $derived((hasard ?? []).filter((c) => arbre.ordinaires.some((t) => t.code === c)));  // modèle disparu : oublié
-  function majHasard(codes) { hasard = codes; localStorage.setItem(CLE_HASARD, JSON.stringify(codes)); }
+  $effect(() => { if (mode === "tags") choixHasard = false; });
+  let hasardValide = $derived((hasardParMode[mode] ?? []).filter((c) => racinesHasard.some((t) => t.code === c)));  // modèle disparu : oublié
+  function majHasard(codes) { hasardParMode[mode] = codes; localStorage.setItem(CLES_HASARD[mode], JSON.stringify(codes)); }
   const basculerHasard = (code) =>
     majHasard(hasardValide.includes(code) ? hasardValide.filter((c) => c !== code) : [...hasardValide, code]);
   // la molette sur la partie fixe (logo, bouton, menu des modèles) fait défiler la liste des modèles en dessous
@@ -257,9 +267,19 @@
     return () => tete.removeEventListener("wheel", defiler);
   });
   async function pageAleatoire() {
-    // rien de coché : tout se coche d'abord, pour que le tirage sur tous les modèles se voie
-    if (!hasardValide.length) majHasard(arbre.ordinaires.map((t) => t.code));
     try {
+      if (mode === "tags") {
+        const t = auHasard(tagsDeLaBarre(await api.tags()));
+        if (t) aller("tag", t.id); else synchro.erreur = "Aucun tag à tirer au hasard.";
+        return;
+      }
+      // rien de coché : tout se coche d'abord, pour que le tirage sur tous les modèles se voie
+      if (!hasardValide.length) majHasard(racinesHasard.map((t) => t.code));
+      if (modeModeles) {
+        const code = auHasard(modelesDesBranches(types, hasardValide));
+        if (code) aller("modele", code); else synchro.erreur = "Aucun modèle à tirer au hasard.";
+        return;
+      }
       const f = await api.auHasard(univers.choix, hasardValide.join(","));
       if (f) aller("objet", f.id); else synchro.erreur = "Aucune fiche à tirer au hasard.";
     } catch (e) { synchro.erreur = e.message; }
@@ -345,10 +365,14 @@
                 onchoisir={changerMode} />
     <div class="au-hasard">
       <button class="tirer" onclick={pageAleatoire}
-              title="Ouvrir une fiche tirée au hasard (hors corbeille, brouillons et éléments spéciaux)">Page aléatoire</button>
-      <!-- même dessin que « Page aléatoire », jamais orange (Kothor, 17/12) -->
+              title={mode === "tags" ? "Ouvrir un tag tiré au hasard"
+                : modeModeles ? "Ouvrir un modèle tiré au hasard (parmi les modèles cochés et leurs sous-modèles)"
+                : "Ouvrir une fiche tirée au hasard (hors corbeille, brouillons et éléments spéciaux)"}>Page aléatoire</button>
+      <!-- même dessin que « Page aléatoire », jamais orange (Kothor, 17/12) ; pas de choix en mode « Tags » -->
+      {#if mode !== "tags"}
       <button class="choisir" onclick={() => (choixHasard = !choixHasard)}
-              title="Choisir les modèles dont les fiches peuvent sortir">{choixHasard ? "▴" : "▾"}</button>
+              title={modeModeles ? "Choisir les modèles qui peuvent sortir" : "Choisir les modèles dont les fiches peuvent sortir"}>{choixHasard ? "▴" : "▾"}</button>
+      {/if}
     </div>
     <!-- tout déplier / tout replier les modèles de la barre (comme « Tout cocher » / « Tout décocher ») -->
     {#if mode !== "tags"}
@@ -359,15 +383,15 @@
     {/if}
     {#if choixHasard}
       <div class="choix-hasard">
-        <p class="discret">Fiches tirées parmi :</p>
-        {#each arbre.ordinaires as t (t.code)}
+        <p class="discret">{modeModeles ? "Modèles tirés parmi :" : "Fiches tirées parmi :"}</p>
+        {#each racinesHasard as t (t.code)}
           <label><input type="checkbox" checked={hasardValide.includes(t.code)} onchange={() => basculerHasard(t.code)} />
             {t.libelle ?? t.code}</label>
         {/each}
         <p class="discret">
           {#if hasardValide.length}<button class="lien" onclick={() => majHasard([])}>Tout décocher</button>{/if}
-          {#if hasardValide.length < arbre.ordinaires.length}<button class="lien"
-            onclick={() => majHasard(arbre.ordinaires.map((t) => t.code))}>Tout cocher</button>{/if}</p>
+          {#if hasardValide.length < racinesHasard.length}<button class="lien"
+            onclick={() => majHasard(racinesHasard.map((t) => t.code))}>Tout cocher</button>{/if}</p>
       </div>
     {/if}
     </div>

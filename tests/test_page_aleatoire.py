@@ -104,8 +104,8 @@ def test_api_au_hasard_parmi_des_modeles(tmp_path):
 
 def test_choix_des_modeles_dans_la_barre_de_gauche():
     app = (SRC / "App.svelte").read_text(encoding="utf-8")
-    assert "Fiches tirées parmi" in app and "omnipotent:au-hasard-modeles" in app
-    assert "{#each arbre.ordinaires as t (t.code)}" in app[app.index("choix-hasard"):]  # les modèles de la barre
+    assert "Fiches tirées parmi" in app and '"omnipotent:au-hasard-modeles"' in app
+    assert "{#each racinesHasard as t (t.code)}" in app[app.index("choix-hasard"):]  # les modèles de la barre
     assert "api.auHasard(univers.choix, hasardValide.join(" in app
 
 
@@ -113,8 +113,8 @@ def test_tout_cocher_et_tout_decocher():
     """« Tout décocher » disparaît quand rien n'est coché, « Tout cocher » quand tout est coché (Kothor, 15/12)."""
     app = (SRC / "App.svelte").read_text(encoding="utf-8")
     assert "{#if hasardValide.length}<button class=\"lien\" onclick={() => majHasard([])}>Tout décocher" in app
-    i = app.index("{#if hasardValide.length < arbre.ordinaires.length}")
-    assert "majHasard(arbre.ordinaires.map((t) => t.code))}>Tout cocher</button>{/if}" in app[i:i + 200]
+    i = app.index("{#if hasardValide.length < racinesHasard.length}")
+    assert "majHasard(racinesHasard.map((t) => t.code))}>Tout cocher</button>{/if}" in app[i:i + 200]
 
 
 def test_bouton_reste_en_haut_et_sans_texte_gris():
@@ -164,8 +164,8 @@ def test_rien_de_coche_tout_se_coche_avant_le_tirage():
     app = (SRC / "App.svelte").read_text(encoding="utf-8")
     tirer = app[app.index("async function pageAleatoire()"):]
     tirer = tirer[:tirer.index("api.auHasard(")]
-    assert "if (!hasardValide.length) majHasard(arbre.ordinaires.map((t) => t.code));" in tirer
-    assert "hasard = arbre.ordinaires.map((t) => t.code)" in app  # premier lancement : tout coché
+    assert "if (!hasardValide.length) majHasard(racinesHasard.map((t) => t.code));" in tirer
+    assert "hasardParMode[mode] = racinesHasard.map((t) => t.code)" in app  # premier lancement : tout coché
 
 
 def test_molette_sur_la_partie_fixe_fait_defiler_les_modeles():
