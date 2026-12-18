@@ -1,6 +1,7 @@
 # Journal des changements
 
 ## v0.0.2 (en cours)
+- Cartes de tags écrasées (demandé par Kothor) : quand on ajoute un tag qui en entraîne d'autres, la carte du tag entraîné, montrée d'avance avant l'enregistrement, s'affiche de nouveau en entier au lieu d'une bande de quelques pixels avec une barre de défilement.
 - Page et aperçu toujours à jour (demandé par Kothor) : un enregistrement fait dans l'aperçu de droite se voit tout de suite sur la page de gauche, et l'inverse ; ce qui n'est pas encore enregistré de l'autre côté est gardé.
 - Passer d'un modèle à son tag (demandé par Kothor) : sur la page d'un modèle, un bouton « Passer au tag correspondant » ouvre le tag du même nom ; sur ce tag, « Passer au modèle correspondant » revient au modèle. Dans l'aperçu à droite, c'est l'aperçu qui bascule.
 - Page aléatoire selon le mode (demandé par Kothor) : en mode Modèles, elle ouvre un modèle au hasard (cases pour choisir les branches) ; en mode Tags, un tag au hasard (plus de flèche de choix).
