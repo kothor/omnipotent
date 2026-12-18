@@ -13,7 +13,7 @@
     appliquerAttente, noterEncart, nombreEnAttente, resumeAttente, corpsEnregistrement, noterOrdre, noterTag,
     noterNouveauTag, noterNouvelle, nomPris, noterRetrait, chainesTags, ancienAxe, basculerDetail, detailsOrdonnes, entreeEncart, sortieEncart,
     NOMBRES, choixNombre, nombreDe, nombreImpossible, noterNombre, noterRetraitLien, noterCibles, typeLigne, liste,
-    montreeListe, exclueParFamille, reordonnerListe, couleur, origineListe, OU_VALEURS, estFiches, noterValeur } from "./modeles.js";
+    montreeListe, exclueParFamille, reordonnerListe, couleur, origineListe, OU_VALEURS, estFiches, noterValeur, reversModifiable, noterRevers } from "./modeles.js";
   import Recherche from "./Recherche.svelte";
   import ChaineTags from "./ChaineTags.svelte";
   import { garder } from "./route.svelte.js";
@@ -193,7 +193,7 @@
 
   // « Enregistrer » : tout d'un bloc ; le modèle revient recalculé (fiches en défaut comprises).
   async function enregistrer() {
-    if (!nAttente || envoi || refusNouvelle) return;
+    if (!nAttente || envoi || refusNouvelle || refusLigne) return;
     if (remplie && !creerPropriete()) return;
     envoi = true; erreur = ""; message = "";
     try {
@@ -287,6 +287,24 @@
     }, 250);
     return () => { fini = true; clearTimeout(t); };
   });
+  // le nom sur l'autre fiche d'une ligne déclarée ici, changé dans la colonne Origine (Kothor, 18/12) : refus
+  // demandés au serveur pendant la frappe (nom pris en face, fiches liées dans les deux sens…), rien d'écrit
+  let refusLignes = $state({});
+  $effect(() => {
+    const changes = { ...(attente.revers ?? {}) };
+    const cles = Object.keys(changes);
+    if (!cles.length) { refusLignes = {}; return; }
+    let fini = false;
+    const t = setTimeout(async () => {
+      const r = {};
+      for (const cle of cles) {
+        try { const x = await api.refusRevers(type, { cle, revers: changes[cle] }); if (x.refus) r[cle] = x.refus; } catch { /* rien */ }
+      }
+      if (!fini) refusLignes = r;
+    }, 250);
+    return () => { fini = true; clearTimeout(t); };
+  });
+  const refusLigne = $derived(Object.values(refusLignes)[0] ?? "");
   const refusNouvelle = $derived(refusNom || refusRevers);
   // la propriété du formulaire passe dans l'attente (une ligne « à enregistrer ») ; false : refusée (erreur dite)
   function creerPropriete() {
@@ -578,7 +596,12 @@
             </select>
           {:else}<span class="discret" title="Une case vide veut dire « non » : jamais en défaut">—</span>{/if}
         </span>
-        <span class="origine">{origine(p)}</span>
+        <span class="origine">{origine(p)}{#if reversModifiable(p, !!m.parent)}
+            <input class="revers-ligne" class:vide={!(p.revers_attente ?? p.revers_enregistre)} disabled={envoi} value={p.revers_attente ?? p.revers_enregistre ?? ""}
+                   placeholder="nom sur l'autre fiche (vide : lien simple)" aria-label={`Nom sur l'autre fiche, pour ${p.libelle}`}
+                   title="Son nom sur les fiches d'en face : un autre nom, lien double ; le même, lien symétrique ; vide, lien simple"
+                   oninput={(e) => { attente = noterRevers(attente, p, e.currentTarget.value); message = ""; }} />
+            {#if refusLignes[p.lien]}<span class="erreur refus-nom">{refusLignes[p.lien]}</span>{/if}{/if}</span>
         <span class="nombre">{nombre(p.fiches)}</span>
         <span class="case-encart">
           <input type="checkbox" checked={dansEncart(encart, p.lien) >= 0 || couvert(p)}
@@ -631,7 +654,7 @@
   <!-- toujours visible en bas de l'écran : rien n'est écrit avant « Enregistrer » (comme pour les fiches) -->
   <div class="barre-edition barre-modele" class:a-enregistrer={nAttente > 0}>
     <span class="discret" class:erreur={!!erreur && nAttente > 0}>{#if envoi}Enregistrement…{:else if erreur && nAttente}Pas enregistré : {erreur}{:else if nAttente}À enregistrer : {[...resumeAttente(attente), ...(remplie ? [`la propriété « ${nouvelle.nom.trim()} »`] : [])].join(", ")}{:else if message}{message}{:else}Aucun changement pour l'instant{/if}</span>
-    <button class="principal" disabled={!nAttente || envoi || (remplie && !!refusNouvelle)} title={remplie && refusNouvelle ? refusNouvelle : ""} onclick={enregistrer}>Enregistrer</button>
+    <button class="principal" disabled={!nAttente || envoi || (remplie && !!refusNouvelle) || !!refusLigne} title={refusLigne || (remplie && refusNouvelle ? refusNouvelle : "")} onclick={enregistrer}>Enregistrer</button>
     <!-- Annuler oublie aussi les lignes ajoutées qui n'apprennent rien (Enregistrer reste grisé : rien à envoyer) -->
     <button disabled={(!nAttente && !ajoutees.length) || envoi} onclick={annuler}>Annuler</button>
   </div>

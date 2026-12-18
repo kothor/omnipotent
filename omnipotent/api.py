@@ -89,10 +89,13 @@ class EnregistrementModele(BaseModel):
     cibles: dict[str, list[str] | None] = {}  # filtre « fiches · tag X » des propriétés de lien
     valeurs: dict[str, str | None] = {}  # double type : {lien : « date »… ou None}, « fiches ou date »
     nouveaux_tags: list[dict[str, str]] = []  # tags à créer : [{« nom »}] (posés : « nouveau:Nom »)
+    revers: dict[str, str] = {}  # nom sur l'autre fiche des propriétés « fiches » : {clé : nom} (vide : lien simple)
 
 
 class Revers(BaseModel):
-    """Nom sur l'autre fiche d'un lien double, vérifié pendant la frappe (rien n'est écrit)."""
+    """Nom sur l'autre fiche d'un lien double, vérifié pendant la frappe (rien n'est écrit) ; ``cle`` : celui d'une
+    propriété déjà déclarée."""
+    cle: str = ""
     nom: str = ""
     tags: list[str] = []
     revers: str = ""
@@ -667,7 +670,10 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
 
     @app.post("/api/modeles/{code}/refus-revers")
     def refus_revers(code: str, d: Revers):
-        return {"refus": ed.Edition(cx(), "lecture").refus_revers(code, d.nom, d.tags, d.revers)}
+        e = ed.Edition(cx(), "lecture")
+        if d.cle:
+            return {"refus": e.refus_changer_revers(code, d.cle, d.revers)}
+        return {"refus": e.refus_revers(code, d.nom, d.tags, d.revers)}
 
     @app.post("/api/modeles/{code}/enregistrer")
     def enregistrer_modele(code: str, d: EnregistrementModele):
@@ -675,7 +681,7 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
         ordre = d.ordre if "ordre" in d.model_fields_set else ed.INCHANGE
         ecrire(lambda e: e.enregistrer_modele(code, d.regles, encart, d.limites, d.minimums, ordre, d.tags,
                                               d.proprietes, d.retirer, d.cibles, nouveaux_tags=d.nouveaux_tags,
-                                              valeurs=d.valeurs))
+                                              valeurs=d.valeurs, revers=d.revers))
         return modele(code)
 
     @app.post("/api/modeles")

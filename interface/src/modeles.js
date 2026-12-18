@@ -350,7 +350,8 @@ export function appliquerAttente(m, attente, noms = {}) {
   const liens = m.liens.map((p) => {
     let q = { ...p, propre_enregistree: p.propre ?? null, minimum_propre_enregistre: p.minimum_propre ?? null,
       maximum_propre_enregistre: p.maximum_propre ?? null, cibles_enregistrees: p.cibles ?? null,
-      ou_valeur_enregistree: p.ou_valeur_propre ? p.ou_valeur : null };
+      ou_valeur_enregistree: p.ou_valeur_propre ? p.ou_valeur : null,
+      revers_enregistre: reversActuel(p) };
     if (p.lien in (attente.valeurs ?? {})) {  // double type ajouté ou enlevé ici
       const v = attente.valeurs[p.lien];
       q = { ...q, ou_valeur: v, ou_valeur_propre: !!v, enAttente: true };
@@ -376,6 +377,13 @@ export function appliquerAttente(m, attente, noms = {}) {
     if (p.lien in bornes) {
       const n = bornes[p.lien];
       q = { ...q, maximum_propre: n, maximum: n ?? p.maximum_impose ?? null, enAttente: true };
+    }
+    if (p.lien in (attente.revers ?? {})) {  // nom sur l'autre fiche changé (vide : lien simple)
+      const nom = attente.revers[p.lien];
+      const modeles = p.double?.modeles?.length ? p.double.modeles : (q.cibles?.tags ?? []).map((x) => x.libelle);
+      const double = !nom ? null : memeNom(nom, p.libelle) ? { nom, modeles: [], symetrique: true }
+        : { nom, modeles, symetrique: false };
+      q = { ...q, double, revers_attente: nom, enAttente: true };
     }
     if (q.enAttente && q.regle !== p.regle) q = { ...q, defauts: defautsEstimes(p, q.regle), estime: true };
     return q;
@@ -451,7 +459,8 @@ const ciblesEnAttente = (attente) => Object.keys(attente.cibles ?? {}).length + 
 const bornesEnAttente = (attente) => new Set([...Object.keys(attente.limites ?? {}), ...Object.keys(attente.minimums ?? {})]).size;
 export const nombreEnAttente = (attente) => Object.keys(attente.regles).length + bornesEnAttente(attente)
   + (attente.encart !== undefined ? 1 : 0) + (attente.ordre !== undefined ? 1 : 0) + Object.keys(attente.tags ?? {}).length
-  + (attente.proprietes ?? []).length + (attente.retraits ?? []).length + ciblesEnAttente(attente);
+  + (attente.proprietes ?? []).length + (attente.retraits ?? []).length + ciblesEnAttente(attente)
+  + Object.keys(attente.revers ?? {}).length;
 
 // Ce qui attend « Enregistrer », en clair (barre du bas) : « 2 règles, l'encart ».
 export function resumeAttente(attente) {
@@ -467,6 +476,8 @@ export function resumeAttente(attente) {
   const a = (attente.proprietes ?? []).length, x = (attente.retraits ?? []).length;
   if (a) r.push(`${a} propriété${a > 1 ? "s" : ""} ajoutée${a > 1 ? "s" : ""}`);
   if (x) r.push(`${x} propriété${x > 1 ? "s" : ""} retirée${x > 1 ? "s" : ""}`);
+  const v = Object.keys(attente.revers ?? {}).length;
+  if (v) r.push(`${v} nom${v > 1 ? "s" : ""} sur l'autre fiche`);
   return r;
 }
 
@@ -484,6 +495,7 @@ export function corpsEnregistrement(attente) {
   if ((attente.retraits ?? []).length) corps.retirer = attente.retraits;
   if (Object.keys(attente.cibles ?? {}).length) corps.cibles = attente.cibles;
   if (Object.keys(attente.valeurs ?? {}).length) corps.valeurs = attente.valeurs;
+  if (Object.keys(attente.revers ?? {}).length) corps.revers = attente.revers;
   return corps;
 }
 
@@ -643,10 +655,33 @@ export function origineListe(p, m, nom = (x) => x) {
   const double = !d ? "" : d.symetrique ? " · lien symétrique" + (d.modeles.length ? `, aussi sur ${ailleurs}` : "")
     : !d.modeles.length
     // l'autre côté n'est déclaré nulle part (liens venus de Notion) : son nom, et d'où viennent les fiches
-    ? (p.sens === "entrant" ? ` · revers de « ${d.nom} »` + (p.vers?.length ? `, depuis ${p.vers.map(nom).join(", ")}` : "") : "")
+    ? (p.sens === "entrant" && c.classe === "deduite" ? ` · revers de « ${d.nom} »` + (p.vers?.length ? `, depuis ${p.vers.map(nom).join(", ")}` : "") : "")
     : ` · lien double : « ${d.nom} » sur ${ailleurs}`;
   if (c.classe === "deduite") return "déduite des fiches" + double;
   if (c.classe === "propre") return "déclarée ici" + double + attente;
   const de = p.nature === "champ" ? p.herite_de ?? m.parent : p.heritee_de ?? p.maximum_impose_de ?? p.cibles?.de ?? m.parent;
   return `hérité de ${nom(de)}` + (c.durcie ? " · durci ici" : "") + double + attente;
+}
+
+// --- Le nom sur l'autre fiche d'une propriété « fiches » déclarée ici (Kothor, 18/12) ----------------------------
+// Modifiable dans la colonne Origine : un autre nom, lien double ; le même, lien symétrique ; vide, lien simple.
+const memeNom = (a, b) => String(a ?? "").trim().toLocaleLowerCase("fr") === String(b ?? "").trim().toLocaleLowerCase("fr");
+
+// Le nom enregistré sur l'autre fiche ("" : lien simple, l'autre côté n'est déclaré nulle part).
+export function reversActuel(p) {
+  const d = p.double;
+  if (!d || !(d.symetrique || d.modeles.length)) return "";
+  return d.symetrique ? p.libelle : d.nom;
+}
+
+// Ligne dont on peut changer le nom sur l'autre fiche : un lien déclaré sur ce modèle.
+export const reversModifiable = (p, aParent) => p.nature === "lien" && !p.nouvelle && !p.verrouillee
+  && p.regle !== "interdit" && couleur(p, aParent).classe === "propre";
+
+export function noterRevers(attente, p, nom) {
+  const n = String(nom ?? "").trim().split(/\s+/).join(" ");
+  const revers = { ...(attente.revers ?? {}) };
+  if (memeNom(n, p.revers_enregistre ?? reversActuel(p))) delete revers[p.lien];
+  else revers[p.lien] = String(nom ?? "");  // tel que tapé (le serveur resserre les espaces)
+  return { ...attente, revers };
 }
