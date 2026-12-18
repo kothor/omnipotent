@@ -97,19 +97,19 @@ def test_regles_dans_le_catalogue_et_l_historique(cx, tmp_path):
 def test_creer_et_ranger_un_modele(cx):
     e = ed.Edition(cx, "Kothor")
     e.regler_liens("Événement", {"champ:début": "obligatoire"})
-    e.creer_modele("Naissance", "Événement")
-    m = modeles.modele(cx, "Naissance")
+    e.creer_modele("Venue au monde", "Événement")
+    m = modeles.modele(cx, "Venue au monde")
     assert m["parent"] == "Événement" and _prop(m, "champ:début")["herite_de"] == "Événement"
-    assert "Naissance" in modeles.modele(cx, "Événement")["sous_types"]
+    assert "Venue au monde" in modeles.modele(cx, "Événement")["sous_types"]
     with pytest.raises(ed.ErreurEdition, match="existe déjà"):
         e.creer_modele("naissance", "Événement")
-    e.deplacer_modele("Naissance", "Événement ponctuel")
-    assert modeles.modele(cx, "Naissance")["ascendance"] == ["Naissance", "Événement ponctuel", "Événement"]
-    assert "sous-modèle de : Événement ponctuel" in ed.historique(cx, "type:Naissance")[0]["resume"]
+    e.deplacer_modele("Venue au monde", "Événement ponctuel")
+    assert modeles.modele(cx, "Venue au monde")["ascendance"] == ["Venue au monde", "Événement ponctuel", "Événement"]
+    assert "sous-modèle de : Événement ponctuel" in ed.historique(cx, "type:Venue au monde")[0]["resume"]
     with pytest.raises(ed.ErreurEdition, match="sous-modèles"):
-        e.deplacer_modele("Événement", "Naissance")
-    e.deplacer_modele("Naissance", None)
-    assert modeles.modele(cx, "Naissance")["parent"] is None
+        e.deplacer_modele("Événement", "Venue au monde")
+    e.deplacer_modele("Venue au monde", None)
+    assert modeles.modele(cx, "Venue au monde")["parent"] is None
 
 
 def test_les_sortes_deviennent_des_sous_modeles(cx):
@@ -131,7 +131,8 @@ def test_les_sortes_deviennent_des_sous_modeles(cx):
 
 
 def test_nom_deja_pris_hors_de_l_arbre_refuse(cx):
-    ed.Edition(cx, "Claude").creer_modele("Naissance")  # modèle racine, pas sous Événement
+    # modèle racine, pas sous Événement (un nom déjà pris par un tag : comme dans les données d'avant le 18/12)
+    ed.Edition(cx, "Claude").creer_modele("Naissance", nom_unique=False)
     with pytest.raises(ed.ErreurEdition, match="déjà des modèles hors"):
         ed.Edition(cx, "Claude").reprendre_axe("sorte", "Événement", FORMES.split(","), ["Autre"])
 
@@ -151,9 +152,9 @@ def test_api_creer_ranger_et_regles(tmp_path):
     base = tmp_path / "test.db"
     importer(ouvrir(base), Export(ICI / "echantillon"))
     client = TestClient(creer_app(base, auteur="Kothor"))
-    r = client.post("/api/modeles", json={"nom": "Naissance", "parent": "Événement"})
+    r = client.post("/api/modeles", json={"nom": "Venue au monde", "parent": "Événement"})
     assert r.status_code == 200 and r.json()["parent"] == "Événement"
-    r = client.post("/api/modeles/Naissance/parent", json={"parent": None})
+    r = client.post("/api/modeles/Venue au monde/parent", json={"parent": None})
     assert r.status_code == 200 and r.json()["parent"] is None
     assert client.post("/api/modeles/Événement/parent", json={"parent": "Événement ponctuel"}).status_code == 400
     r = client.post("/api/modeles/Événement/regles", json={"regles": {"Histoire:Personnages": "obligatoire"}})
@@ -235,20 +236,20 @@ def test_un_sous_modele_ne_peut_que_durcir_une_regle_heritee(cx):
     qu'Événement laisse facultatif, pas l'inverse. Un parent qui durcit efface la règle contraire du
     sous-modèle ; un modèle rangé sous un parent plus strict en prend les règles."""
     e = ed.Edition(cx, "Kothor")
-    e.creer_modele("Naissance", "Événement")
-    e.regler_liens("Naissance", {"Histoire:Personnages": "interdit", "axe:sorte": "obligatoire"})  # durcir : oui
+    e.creer_modele("Venue au monde", "Événement")
+    e.regler_liens("Venue au monde", {"Histoire:Personnages": "interdit", "axe:sorte": "obligatoire"})  # durcir : oui
     e.regler_liens("Événement", {"Histoire:Géographie": "obligatoire"})
     with pytest.raises(ed.ErreurEdition, match="ne peut pas l'assouplir"):
-        e.regler_liens("Naissance", {"Histoire:Géographie": "facultatif"})
-    geo = _prop(modeles.modele(cx, "Naissance"), "Histoire:Géographie")
+        e.regler_liens("Venue au monde", {"Histoire:Géographie": "facultatif"})
+    geo = _prop(modeles.modele(cx, "Venue au monde"), "Histoire:Géographie")
     assert (geo["regle"], geo["imposee"]) == ("obligatoire", "obligatoire")
-    assert _prop(modeles.modele(cx, "Naissance"), "Histoire:Personnages")["imposee"] is None
+    assert _prop(modeles.modele(cx, "Venue au monde"), "Histoire:Personnages")["imposee"] is None
     e.regler_liens("Événement", {"Histoire:Personnages": "obligatoire"})  # le parent durcit dans l'autre sens
-    assert modeles.regle(cx, "Naissance", "Histoire:Personnages") == "obligatoire"
-    assert "règle « Personnages » : héritée" in ed.historique(cx, "type:Naissance")[0]["resume"]
+    assert modeles.regle(cx, "Venue au monde", "Histoire:Personnages") == "obligatoire"
+    assert "règle « Personnages » : héritée" in ed.historique(cx, "type:Venue au monde")[0]["resume"]
     e.creer_modele("Libre", famille="Événement")  # on n'hérite qu'au sein de sa famille
     e.regler_liens("Libre", {"axe:sorte": "interdit"})
-    e.deplacer_modele("Libre", "Naissance")  # sous Naissance, la sorte est obligatoire
+    e.deplacer_modele("Libre", "Venue au monde")  # sous Naissance, la sorte est obligatoire
     assert modeles.regle(cx, "Libre", "axe:sorte") == "obligatoire"
 
 

@@ -21,6 +21,7 @@ class EcrireTags:
             if not sous:
                 if self.cx.execute("SELECT 1 FROM axe WHERE libelle = ? COLLATE NOCASE", (libelle,)).fetchone():
                     raise ErreurEdition(f"le tag racine « {libelle} » existe déjà")
+                self._verifier_nom_de_tag(libelle)
                 base = unicodedata.normalize("NFKD", libelle.casefold()).encode("ascii", "ignore").decode()
                 code = "-".join("".join(c if c.isalnum() else " " for c in base).split()) or "tag"
                 code_, n = code, 2
@@ -213,3 +214,92 @@ class EcrireTags:
             self._verifier_modeles("cette règle")
             return terme
         return self._transaction(faire)
+
+    def racines_en_tags(self, sans_tag: list[str] | None = None, appliquer: bool = False) -> dict:
+        """Plus de racines (Kothor, 18/12, solution A) : chaque racine (un axe, sauf Univers, Modèle et l'axe
+        technique « Tags ») devient un tag ordinaire du même nom, et chacun de ses tags l'entraîne (un sous-tag
+        entraîne son tag parent, et l'arbre est mis à plat). L'axe reste seulement comme rangement : les fiches, les
+        identifiants et les lignes d'encart qui le lisent (« Sorte ») ne changent pas ; son nom est désormais celui du tag
+        (``tags.nom_pris`` ne le compte plus à part).
+
+        ``sans_tag`` (libellés ou codes) : racines qui ne deviennent pas un tag (« Champ » n'apprend rien : ses tags
+        restent à plat). Une racine sans aucun tag disparaît (si rien ne la lit) ; un tag qui ne classe plus que
+        des fiches de la corbeille et qu'aucune règle ne cite disparaît aussi, avec ces classements. Renvoie le
+        bilan ; ``appliquer`` : l'écrire (tout ou rien)."""
+        from omnipotent.edition.ecrire_modeles import AXE_TAGS
+        sans = {tags.cle_de_nom(x) for x in (sans_tag or [])}
+
+        def faire() -> dict:
+            bilan = {"tags_crees": [], "entrainements": 0, "a_plat": [], "racines_supprimees": [],
+                     "tags_supprimes": [], "sautees": []}
+            for aid, code, libelle in self.cx.execute(
+                    "SELECT id, code, libelle FROM axe WHERE code NOT IN (?, ?, ?) ORDER BY libelle",
+                    (tags.AXE_UNIVERS, tags.AXE_MODELE, AXE_TAGS)).fetchall():
+                for tid, lib in self.cx.execute("SELECT id, libelle FROM terme WHERE axe_id=?", (aid,)).fetchall():
+                    vivantes = self.cx.execute(
+                        "SELECT count(*) FROM classement c JOIN objet o ON o.id = c.objet_id WHERE c.terme_id=? "
+                        "AND o.supprime_le IS NULL", (tid,)).fetchone()[0]
+                    cite = self.cx.execute(
+                        "SELECT 1 FROM tag_modele WHERE terme_id=? UNION SELECT 1 FROM tag_regle WHERE terme_id=? "
+                        "OR autre_id=? UNION SELECT 1 FROM terme WHERE parent_id=?", (tid, tid, tid, tid)).fetchone()
+                    if not vivantes and not cite and self.cx.execute(
+                            "SELECT 1 FROM classement WHERE terme_id=?", (tid,)).fetchone():
+                        for (o,) in self.cx.execute("SELECT DISTINCT objet_id FROM classement WHERE terme_id=?",
+                                                    (tid,)).fetchall():
+                            avant = self._etat(o)
+                            self.cx.execute("DELETE FROM classement WHERE objet_id=? AND terme_id=?", (o, tid))
+                            self._historiser(o, "modification", avant, self._etat(o))
+                        self.cx.execute("DELETE FROM synonyme WHERE terme_id=?", (tid,))
+                        self.cx.execute("DELETE FROM terme WHERE id=?", (tid,))
+                        bilan["tags_supprimes"].append(lib)
+                termes = self.cx.execute("SELECT id, parent_id FROM terme WHERE axe_id=?", (aid,)).fetchall()
+                if not termes:
+                    lu = self.cx.execute(
+                        "SELECT 1 FROM regle_propriete WHERE nature='axe' AND code=? UNION SELECT 1 FROM "
+                        "limite_propriete WHERE nature='axe' AND code=? UNION SELECT 1 FROM axe_type WHERE axe_id=? "
+                        "UNION SELECT 1 FROM type WHERE encart LIKE ?", (code, code, aid, f'%"axe": "{code}"%')).fetchone()
+                    if lu:
+                        bilan["sautees"].append(f"{libelle} (vide, mais un modèle la lit encore)")
+                        continue
+                    self.cx.execute("DELETE FROM axe WHERE id=?", (aid,))
+                    bilan["racines_supprimees"].append(libelle)
+                    continue
+                if tags.cle_de_nom(libelle) in sans or tags.cle_de_nom(code) in sans:
+                    parent = None
+                    bilan["a_plat"].append(libelle)
+                else:
+                    pris = tags.nom_pris(self.cx, libelle, sauf=aid)
+                    if pris:
+                        bilan["sautees"].append(f"{libelle} (le tag « {pris} » porte déjà ce nom)")
+                        continue
+                    if not self.cx.execute("SELECT 1 FROM axe WHERE code=?", (AXE_TAGS,)).fetchone():
+                        self.cx.execute("INSERT INTO axe (id, code, libelle) VALUES (?,?,?)",
+                                        (f"axe:{AXE_TAGS}", AXE_TAGS, "Tags"))
+                    parent = f"terme:{AXE_TAGS}:{libelle}"
+                    self.cx.execute("INSERT INTO terme (id, axe_id, libelle) VALUES (?,?,?)",
+                                    (parent, f"axe:{AXE_TAGS}", libelle))
+                    bilan["tags_crees"].append(libelle)
+                for tid, p in termes:
+                    vers = p or parent
+                    if vers and not self.cx.execute("SELECT 1 FROM tag_regle WHERE terme_id=? AND autre_id=?",
+                                                    (tid, vers)).fetchone():
+                        self.cx.execute("INSERT INTO tag_regle (terme_id, autre_id, regle) VALUES (?,?,?)",
+                                        (tid, vers, "obligatoire"))
+                        bilan["entrainements"] += 1
+                self.cx.execute("UPDATE terme SET parent_id=NULL WHERE axe_id=?", (aid,))
+            self._verifier_modeles("ce changement")
+            if not appliquer:
+                raise _Apercu(bilan)
+            return bilan
+        try:
+            return self._transaction(faire)
+        except _Apercu as a:
+            return a.bilan
+
+
+class _Apercu(Exception):
+    """Aperçu : tout est calculé dans la transaction, puis défait."""
+
+    def __init__(self, bilan: dict):
+        super().__init__("aperçu")
+        self.bilan = bilan

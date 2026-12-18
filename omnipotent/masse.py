@@ -790,7 +790,7 @@ def fondre_modeles(e: Edition, anciens: list[str], cible: str, parent: str | Non
                     return tid_
             if parent_:
                 terme(parent_)  # le terme parent, au nom du modèle qui reçoit
-            return e.creer_terme(axe_code, lib, parent_)
+            return e.creer_terme(axe_code, lib, parent_, nom_unique=False)  # au nom d'un modèle (qui a son tag)
 
         for t in ids.values():
             termes[t] = terme(codes[t], None if codes[t] == cible_code else cible_code)

@@ -36,6 +36,24 @@ export function fermerApercu(sansDemander = false) {
   apercu.pile = [];
 }
 
+// « Passer au tag correspondant » / « … au modèle correspondant » (Kothor, 18/12) : dans l'aperçu, l'aperçu montre
+// l'autre ; sur la page, la page passe à l'autre (sans ouvrir l'aperçu).
+// La page qui bascule garde l'aperçu ouvert (Kothor, 18/12) : changer de page ne le ferme pas cette fois-ci.
+// (l'adresse visée est retenue : si la bascule est refusée, la page suivante ferme l'aperçu comme d'habitude)
+let garderPour = null;
+export function basculerVers(page, param, dansApercu) {
+  if (dansApercu) { ouvrirApercu({ page, param }); return; }
+  const adresse = "#/" + page + "/" + encodeURIComponent(param);
+  garderPour = apercu.pile.length ? adresse : null;
+  location.hash = adresse;
+}
+// La page principale a changé : ferme l'aperçu, sauf à l'arrivée d'une bascule.
+export function pageChangee() {
+  const garder = garderPour !== null && location.hash === garderPour;
+  garderPour = null;
+  if (!garder) fermerApercu(true);
+}
+
 // À poser sur un conteneur (clic) : un lien interne vers une page que l'aperçu sait montrer l'y ouvre.
 export function intercepter(e) {
   if (e.defaultPrevented || e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey) return;
