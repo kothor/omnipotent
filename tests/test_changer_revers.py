@@ -171,3 +171,16 @@ def test_nom_d_un_autre_lien_refuse_des_la_frappe(cx):
     assert "nomme déjà un autre lien" in e.refus_revers("Lieu", "Habitants", ["modele:Personnage"], pris)
     _habitants(e)
     assert "nomme déjà un autre lien" in e.refus_changer_revers("Lieu", "Habitants", pris)
+
+
+def test_l_historique_du_modele_d_en_face_le_dit(cx):
+    """Un changement fait depuis l'autre modèle s'écrit aussi dans l'historique du modèle d'en face."""
+    e = ed.Edition(cx, "Kothor")
+    _habitants(e)
+    n = lambda: cx.execute("SELECT count(*) FROM historique WHERE ligne_id = 'type:Personnage'").fetchone()[0]
+    avant = n()
+    e.enregistrer_modele("Lieu", revers={"Habitants": ""})
+    assert n() == avant + 1
+    e.enregistrer_modele("Lieu", revers={"Habitants": "Lieu de vie"})
+    e.enregistrer_modele("Lieu", cibles={"Habitants": ["modele:Faction"]})
+    assert n() == avant + 3
