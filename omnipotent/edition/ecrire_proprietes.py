@@ -130,8 +130,7 @@ class EcrireProprietes:
         """Une propriété nouvelle de l'écran Modèle : {nom, type (texte, nombre, date, booléen, fiches), nombre
         (``NOMBRES``), tags (pour « fiches »), lien (clé d'un type de lien existant qu'on reprend), revers (nom de la
         propriété sur l'autre fiche : lien double, Kothor 18/12 ; déclaré « 0 ou plus » sur les modèles des tags)}."""
-        from omnipotent import modeles
-        from omnipotent import doubles
+        from omnipotent import doubles, modeles
         nom = " ".join(str(p.get("nom") or "").split())
         type_ = p.get("type") or "texte"
         ou_valeur = p.get("ou_valeur")  # double type (Kothor, 18/12) : « fiches ou date », « fiches ou nombre »…
@@ -214,6 +213,34 @@ class EcrireProprietes:
         cid = self.creer_champ(type_code, libelle, nature, libelle)
         # pas de règle à lui : ni obligatoire ni compté à part (modeles._regles_propres l'écarte)
         self.cx.execute("UPDATE champ SET lien_id = ?, lien_sens = ? WHERE id = ?", (tr, sens, cid))
+
+    def regler_valeurs(self, type_code: str, valeurs: dict[str, str | None]) -> str:
+        """Double type des propriétés de lien du modèle : {clé de lien : « date », « nombre », « texte » (accepte
+        aussi cette valeur à la place d'une fiche), ou None (ne l'accepte plus : refusé si des fiches en ont une)}.
+        Seulement sur le modèle qui la pose (un sous-modèle hérite du double type)."""
+        from omnipotent import doubles, modeles
+        def faire() -> str:
+            tid = resoudre_type(self.cx, type_code)
+            avant = self._etat(tid)
+            for cle, nature in valeurs.items():
+                try:
+                    tr, sens = modeles.lire_cle(self.cx, cle)
+                except modeles.ErreurModele as e:
+                    raise ErreurEdition(str(e)) from None
+                if nature is None:
+                    d = doubles.du_modele(self.cx, [tid]).get((tr, sens))
+                    if not d:
+                        raise ErreurEdition(f"« {modeles.libelle_lien(self.cx, cle)} » : ce modèle ne lui donne pas "
+                                            "de valeur (elle vient peut-être d'un modèle parent)")
+                    self._retirer_propriete(tid, d["code"])
+                elif nature not in doubles.NATURES:
+                    raise ErreurEdition(f"double type inconnu : « fiches ou {nature} » (au choix : "
+                                        f"{', '.join(doubles.NATURES)})")
+                else:
+                    self._ajouter_valeur(type_code, tid, cle, nature)
+            self._historiser(tid, "modification", avant, self._etat(tid))
+            return tid
+        return self._transaction(faire)
 
     def _nettoyer_doubles(self, tid: str) -> None:
         """Un lien que le modèle ne déclare plus emporte la valeur de son double type (refusé si des fiches en ont

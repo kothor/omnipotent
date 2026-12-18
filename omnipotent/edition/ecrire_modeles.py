@@ -210,19 +210,21 @@ class EcrireModeles:
                            encart: list | None | object = INCHANGE, limites: dict[str, int | None] | None = None,
                            minimums: dict[str, int | None] | None = None, ordre: list | None | object = INCHANGE,
                            tags_: dict[str, str | None] | None = None, proprietes: list[dict] | None = None,
-                           retirer: list[str] | None = None, cibles: dict[str, list[str] | None] | None = None) -> str:
+                           retirer: list[str] | None = None, cibles: dict[str, list[str] | None] | None = None,
+                           valeurs: dict[str, str | None] | None = None) -> str:
         """Tout ce qu'un « Enregistrer » de l'écran des modèles envoie, appliqué d'un bloc : les règles d'abord
         (une propriété qu'on autorise peut alors entrer dans l'encart), puis les bornes « au plus » / « au moins »
         (voir ``limiter``), les tags ({id ou « axe:terme »: « obligatoire » | None}, ``regler_tags_modele``),
         puis l'encart (None : reprendre celui du
         parent ; ``INCHANGE`` : ne pas y toucher). Avant tout : les propriétés nouvelles (``proprietes`` :
         [{« nom », « type »}], déclarées sur ce modèle) et celles qu'il ne déclare plus (``retirer`` :
-        [« champ:code »]), puis le filtre des propriétés de lien (``cibles``, voir ``regler_cibles``). Si une partie
+        [« champ:code »]), puis le filtre des propriétés de lien (``cibles``, voir ``regler_cibles``) et leur double type
+        (``valeurs`` : {clé de lien : « date », « nombre », « texte », ou None pour l'enlever}). Si une partie
         échoue, rien n'est gardé. Une seule ligne d'historique sur la fiche du
         modèle."""
         def faire() -> str:
             if not regles and not limites and not minimums and not tags_ and encart is INCHANGE and ordre is INCHANGE \
-                    and not proprietes and not retirer and not cibles:
+                    and not proprietes and not retirer and not cibles and not valeurs:
                 raise ErreurEdition("rien à enregistrer")
             self._regroupees = {}
             try:
@@ -244,6 +246,8 @@ class EcrireModeles:
                     tid = self.limiter(type_code, limites or {}, minimums or {})
                 if cibles:
                     tid = self.regler_cibles(type_code, cibles)
+                if valeurs:
+                    tid = self.regler_valeurs(type_code, valeurs)
                 if tags_:
                     tid = self.regler_tags_modele(type_code, tags_)
                 if encart is not INCHANGE:

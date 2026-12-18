@@ -716,3 +716,7 @@ ul.recentes .discret { display: block; font-size: .82em; }
 /* un clic sur le nom du tag l'ouvre dans l'aperçu à droite (Kothor, 18/12 13 h) */
 .tag-filtre a.lien-tag { text-decoration: none; }  /* orange, comme tous les liens (Kothor, 16/12) */
 .tag-filtre a.lien-tag:hover { text-decoration: underline; }
+/* double type (Kothor, 18/12) : « ou date » après les tags ; « + ou… » seulement au survol de la ligne */
+.type-fiches .ou-valeur { color: var(--texte); }
+.ligne-propriete .type-fiches select.plus-valeur { visibility: hidden; font-size: 0.9em; padding: 0 2px; }
+.ligne-propriete:hover .type-fiches select.plus-valeur, .ligne-propriete:focus-within .type-fiches select.plus-valeur { visibility: visible; }

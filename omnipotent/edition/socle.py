@@ -230,7 +230,10 @@ class Socle:
                         "AND fin_giga IS NULL AND selon_id IS NULL", (o, champ["id"]))
         modeles.verifier_nombre(self.cx, o, ("#champ", champ["code"]))  # limite « au plus N » (valeurs datées…)
         if champ["lien_id"]:  # double type : la valeur compte avec les fiches liées (« 0 ou 1 » : l'une ou l'autre)
-            modeles.verifier_nombre(self.cx, o, (champ["lien_id"], champ["lien_sens"]))
+            try:
+                modeles.verifier_nombre(self.cx, o, (champ["lien_id"], champ["lien_sens"]))
+            except modeles.ErreurModele as e:
+                raise ErreurEdition(str(e)) from None
         if champ["nature"] == NATURE_BOOLEEN:  # case à cocher : « oui » ou rien
             try:
                 coche = formes.lire_booleen(valeur)

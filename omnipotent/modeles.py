@@ -291,7 +291,8 @@ def _nombre_sql(sym: bool, sens: str | None) -> str:
                "AND r.type_relation_id = :tr AND x.supprime_le IS NULL)")
     entrant = ("(SELECT count(*) FROM relation r JOIN objet x ON x.id = r.source_id WHERE r.cible_id = o.id "
                "AND r.type_relation_id = :tr AND x.supprime_le IS NULL)")
-    from omnipotent.doubles import valeur_sql  # double type : la valeur tapée à la place d'une fiche compte aussi
+    # double type : la valeur tapée à la place d'une fiche compte aussi
+    from omnipotent.doubles import valeur_sql
     return f"({sortant} + {entrant} + {valeur_sql(sens)})" if sym else \
         f"({sortant if sens == 'sortant' else entrant} + {valeur_sql(sens)})"
 
@@ -616,7 +617,8 @@ def modele(cx: sqlite3.Connection, type_code: str) -> dict:
                 "libelle": (d["libelle_inverse"] or f"{d['libelle']} (inverse)") if sens == "entrant" else d["libelle"],
                 "base": d["code"].split(":", 1)[0] if ":" in d["code"] else "",
                 "calcule": d["calcule"], "symetrique": d["symetrique"],
-                "ou_valeur": valeurs.get((tr, sens), {}).get("nature"),
+                "ou_valeur": valeurs.get((tr, sens), {}).get("nature"),  # double type : « fiches ou date »…
+                "ou_valeur_propre": valeurs.get((tr, sens), {}).get("modele") == tid,
                 **_juger(types, propres, tid, famille, (tr, sens),
                          lambda t, tr=tr, sens=sens: usages.get((t, tr, sens), 0), totaux, limites, trop((tr, sens)),
                          minimums, peu((tr, sens))),

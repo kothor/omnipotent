@@ -13,7 +13,7 @@
     appliquerAttente, noterEncart, nombreEnAttente, resumeAttente, corpsEnregistrement, noterOrdre, noterTag,
     noterNouvelle, nomPris, noterRetrait, chainesTags, ancienAxe, basculerDetail, detailsOrdonnes, entreeEncart, sortieEncart,
     NOMBRES, choixNombre, nombreDe, nombreImpossible, noterNombre, noterRetraitLien, noterCibles, typeLigne, liste,
-    montreeListe, exclueParFamille, reordonnerListe, couleur, origineListe } from "./modeles.js";
+    montreeListe, exclueParFamille, reordonnerListe, couleur, origineListe, OU_VALEURS, estFiches, noterValeur } from "./modeles.js";
   import Recherche from "./Recherche.svelte";
   import ChaineTags from "./ChaineTags.svelte";
   import { garder } from "./route.svelte.js";
@@ -110,7 +110,7 @@
   const calculees = $derived((vue?.encart?.calculees ?? []).filter((c) => dansEncart(encart, c.cle) < 0));
   // « + Ajouter une propriété », type « fiches » : les liens qui existent déjà ailleurs, proposés par leur nom (en
   // choisir un le reprend ici au lieu d'en créer un nouveau)
-  const existants = $derived(vue && nouvelle?.type === "fiches" ? aAjouter(proprietes, ajoutees, nouvelle.nom) : []);
+  const existants = $derived(vue && estFiches(nouvelle?.type) ? aAjouter(proprietes, ajoutees, nouvelle.nom) : []);
   const nombre = (n) => n.toLocaleString("fr");
   const chemin = $derived(m ? [...(m.ascendance_libelles ?? m.ascendance)].reverse() : []);
 
@@ -237,10 +237,10 @@
   // qui existe déjà sous ce nom (pas encore sur ce modèle) est repris (Kothor, 18/12).
   function nouvelleVide() { return { nom: "", type: "texte", nombre: "1", tags: [], revers: "" }; }
   function changerType(type) {
-    nouvelle = { ...nouvelle, type, nombre: type === "fiches" ? "0+" : type === "booléen" ? null : "1" };
+    nouvelle = { ...nouvelle, type, nombre: type === "fiches" ? "0+" : estFiches(type) ? "0-1" : type === "booléen" ? null : "1" };
   }
   // un lien qui existe déjà sous ce nom, pas encore dans la liste : repris (pas un nom pris)
-  const existantDe = (n) => n.type === "fiches" && vue.liens.find((p) => p.nature === "lien" && !montreeListe(p, ajoutees)
+  const existantDe = (n) => estFiches(n.type) && vue.liens.find((p) => p.nature === "lien" && !montreeListe(p, ajoutees)
     && p.libelle.toLocaleLowerCase("fr") === (n.nom ?? "").trim().toLocaleLowerCase("fr"));
   // nom déjà pris : dit dès la frappe, « Ajouter » grisé (Kothor, 18/12)
   const refusNom = $derived(nouvelle && vue && !existantDe(nouvelle) ? nomPris(attente, vue.liens, nouvelle.nom) : "");
@@ -250,6 +250,7 @@
     if (existant) {
       attente = noterNombre(attente, existant, nouvelle.nombre ?? "0+", !!m.parent);
       if (nouvelle.tags.length) attente = noterCibles(attente, existant, nouvelle.tags);
+      if (nouvelle.type !== "fiches") attente = noterValeur(attente, existant, nouvelle.type.slice("fiches ou ".length));
       ajoutees = [...ajoutees, existant.lien];
     } else {
       const r = noterNouvelle(attente, vue.liens, nom, nouvelle.type, nouvelle.nombre, nouvelle.tags, nouvelle.revers);
@@ -285,22 +286,24 @@
         <label>Type <select value={nouvelle.type} onchange={(e) => changerType(e.currentTarget.value)}>
           {#each Object.entries(TYPES_VALEUR) as [v, t] (v)}<option value={v}>{t}</option>{/each}
           <option value="fiches">fiches</option>
+          <!-- double type (Kothor, 18/12) : des fiches OU une valeur tapée (Naissance : l'événement ou la date) -->
+          {#each OU_VALEURS as v (v)}<option value={"fiches ou " + v}>fiches ou {TYPES_VALEUR[v]}</option>{/each}
         </select></label>
-        {#if nouvelle.type === "fiches"}
+        {#if estFiches(nouvelle.type)}
           <div class="filtre-nouvelle"><span>avec le tag</span>
             {#each nouvelle.tags as id (id)}<span class="tag-filtre">{nomsDeTags[id] ?? id}<button type="button" class="x"
               title="Retirer ce tag" onclick={() => (nouvelle.tags = nouvelle.tags.filter((x) => x !== id))}>×</button></span>{/each}
             <Recherche placeholder="+ un tag…" source={chercherTagFiltre(nouvelle.tags)} onchoisir={(c) => (nouvelle.tags = [...nouvelle.tags, c.cle])} />
           </div>
         {/if}
-        {#if nouvelle.type === "fiches" && !existants.some((p) => p.libelle.toLocaleLowerCase("fr") === (nouvelle.nom ?? "").trim().toLocaleLowerCase("fr"))}
+        {#if estFiches(nouvelle.type) && !existants.some((p) => p.libelle.toLocaleLowerCase("fr") === (nouvelle.nom ?? "").trim().toLocaleLowerCase("fr"))}
           <!-- lien double (comme Notion) : son nom sur l'autre fiche ; vide, lien simple -->
           <label title="Facultatif : la propriété apparaît aussi sur les fiches d'en face, sous ce nom (lien double). Le même nom des deux côtés (Alliés) : un seul lien, symétrique. Vide : lien simple ; elles le voient quand même dans « Pointent ici ».">Nom sur l'autre fiche
             <input bind:value={nouvelle.revers} placeholder="(facultatif)" /></label>
         {/if}
         {#if nouvelle.type !== "booléen"}
           <label>Nombre <select bind:value={nouvelle.nombre}>
-            {#each nouvelle.type === "fiches" ? Object.keys(NOMBRES) : ["0-1", "1"] as v (v)}<option value={v}>{NOMBRES[v]}</option>{/each}
+            {#each estFiches(nouvelle.type) ? Object.keys(NOMBRES) : ["0-1", "1"] as v (v)}<option value={v}>{NOMBRES[v]}</option>{/each}
           </select></label>
         {/if}
         <button type="submit" class="principal" disabled={!!refusNom}>Ajouter</button>
@@ -477,6 +480,15 @@
               {/each}
               {#if !p.cibles?.tags?.length && p.vers?.length}{#each p.vers as v (v)}<span class="tag-filtre herite deduit" title="Aucun tag choisi : modèle des fiches liées aujourd'hui"><a class="lien-tag" href={"#/tag/" + encodeURIComponent("terme:modele:" + v)}>{nomType(v)}</a></span>{/each}{/if}
               {#if !p.cibles?.tags?.length && !p.vers?.length}<span class="toutes" title="Aucun tag : n'importe quelle fiche">toutes</span>{/if}
+              <!-- double type : « ou date » (× si posé ici) ; au survol, « + ou … » pour l'ajouter -->
+              {#if p.ou_valeur}<span class="ou-valeur" title="Une valeur tapée peut remplacer une fiche (elle compte dans le nombre)">ou {TYPES_VALEUR[p.ou_valeur] ?? p.ou_valeur}{#if p.ou_valeur_propre}<button class="x" disabled={envoi}
+                  title="N'accepter que des fiches (refusé si des fiches ont une valeur)" onclick={() => (attente = noterValeur(attente, p, null))}>×</button>{/if}</span>
+              {:else if !p.calcule}
+                <select class="plus-valeur" disabled={envoi} title="Accepter aussi une valeur tapée à la place d'une fiche"
+                        value="" onchange={(e) => { attente = noterValeur(attente, p, e.currentTarget.value); e.currentTarget.value = ""; }}>
+                  <option value="">+ ou…</option>{#each OU_VALEURS as v (v)}<option value={v}>ou {TYPES_VALEUR[v]}</option>{/each}
+                </select>
+              {/if}
               {#if editeCibles === p.lien}
                 <span class="choix-tag"><Recherche autofocus placeholder="Tag…" source={chercherTagFiltre(idsFiltre(p))}
                   onchoisir={(x) => { reglerCibles(p, [...idsFiltre(p), x.cle]); editeCibles = null; }} /><button class="x" title="Fermer"
