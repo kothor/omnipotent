@@ -621,10 +621,12 @@ export function origineListe(p, m, nom = (x) => x) {
   const d = p.double;
   const ailleurs = d ? d.modeles.join(", ") : "";
   const attente = p.enAttente ? " · à enregistrer" : "";
-  const double = !d ? "" : !d.modeles.length
+  // symétrique (Alliés ↔ Alliés) : un seul lien, le même des deux côtés, même vers son propre modèle
+  const double = !d ? "" : d.symetrique ? " · lien symétrique" + (d.modeles.length ? `, aussi sur ${ailleurs}` : "")
+    : !d.modeles.length
     // l'autre côté n'est déclaré nulle part (liens venus de Notion) : son nom, et d'où viennent les fiches
     ? (p.sens === "entrant" ? ` · revers de « ${d.nom} »` + (p.vers?.length ? `, depuis ${p.vers.map(nom).join(", ")}` : "") : "")
-    : d.symetrique ? ` · lien symétrique, aussi sur ${ailleurs}` : ` · lien double : « ${d.nom} » sur ${ailleurs}`;
+    : ` · lien double : « ${d.nom} » sur ${ailleurs}`;
   if (c.classe === "deduite") return "déduite des fiches" + double;
   if (c.classe === "propre") return "déclarée ici" + double + attente;
   const de = p.nature === "champ" ? p.herite_de ?? m.parent : p.heritee_de ?? p.maximum_impose_de ?? p.cibles?.de ?? m.parent;
