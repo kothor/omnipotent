@@ -151,6 +151,7 @@ class EcrireProprietes:
         if cle and revers:
             raise ErreurEdition(f"« {nom or cle} » existe déjà : son nom sur l'autre fiche ne se change pas ici")
         en_face: list[str] = []
+        symetrique = False
         if cle:
             try:
                 modeles.lire_cle(self.cx, cle)
@@ -165,26 +166,32 @@ class EcrireProprietes:
             if revers:
                 if not p.get("tags"):
                     raise ErreurEdition(f"« {nom} » : choisir le tag des fiches pour lui donner un nom sur l'autre fiche")
-                if _simple(revers) == _simple(nom):
-                    raise ErreurEdition(f"« {nom} » : le nom sur l'autre fiche doit être différent")
-                en_face = self._modeles_des_tags(p["tags"])
+                # le même nom des deux côtés : un seul lien, symétrique (un allié est l'allié de son allié, Kothor
+                # 18/12) ; sinon deux colonnes du même nom dans les tableaux
+                symetrique = _simple(revers) == _simple(nom)
+                types = modeles._types(self.cx)
+                en_face = [c for c in self._modeles_des_tags(p["tags"])
+                           if not (symetrique and tid in modeles._ascendance(types, resoudre_type(self.cx, c)))]
                 for code in en_face:
                     try:
                         self._verifier_nom_libre(resoudre_type(self.cx, code), revers)
                     except ErreurEdition:
                         raise ErreurEdition(f"le modèle « {code} » (les fiches d'en face) a déjà une propriété "
                                             f"« {revers} » : choisir un autre nom sur l'autre fiche") from None
-            cle = self.creer_type_relation(nom, nom, inverse=revers or None)[len("rel:"):]
+            symetrique = bool(revers) and _simple(revers) == _simple(nom)
+            cle = self.creer_type_relation(nom, nom, inverse=None if symetrique else revers or None,
+                                           symetrique=symetrique)[len("rel:"):]
         regle, maxi = NOMBRES[nombre or "0+"]
         self.regler_liens(type_code, {cle: regle})
         self.limiter(type_code, {cle: maxi})
         if p.get("tags"):
             self._poser_cibles(tid, cle, p["tags"])
         mon_tag = tags_de_modeles(self.cx).get(tid)
+        revers_cle = cle if symetrique else modeles.INVERSE + cle  # un lien symétrique n'a qu'un sens
         for code in en_face:  # le revers devient une propriété des modèles d'en face (« 0 ou plus », tag d'ici)
-            self.regler_liens(code, {modeles.INVERSE + cle: "facultatif"})
+            self.regler_liens(code, {revers_cle: "facultatif"})
             if mon_tag:
-                self._poser_cibles(resoudre_type(self.cx, code), modeles.INVERSE + cle, [mon_tag])
+                self._poser_cibles(resoudre_type(self.cx, code), revers_cle, [mon_tag])
 
     def _lien_du_nom(self, tid: str, nom: str) -> str | None:
         """Le type de lien qui porte ce nom, vu depuis ce modèle (« CODE » ou « ~CODE ») ; plusieurs (anciennes bases

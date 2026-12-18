@@ -291,7 +291,7 @@
         {/if}
         {#if nouvelle.type === "fiches" && !existants.some((p) => p.libelle.toLocaleLowerCase("fr") === (nouvelle.nom ?? "").trim().toLocaleLowerCase("fr"))}
           <!-- lien double (comme Notion) : son nom sur l'autre fiche ; vide, lien simple -->
-          <label title="Facultatif : la propriété apparaît aussi sur les fiches d'en face, sous ce nom (lien double). Vide : lien simple ; elles le voient quand même dans « Pointent ici ».">Nom sur l'autre fiche
+          <label title="Facultatif : la propriété apparaît aussi sur les fiches d'en face, sous ce nom (lien double). Le même nom des deux côtés (Alliés) : un seul lien, symétrique. Vide : lien simple ; elles le voient quand même dans « Pointent ici ».">Nom sur l'autre fiche
             <input bind:value={nouvelle.revers} placeholder="(facultatif)" /></label>
         {/if}
         {#if nouvelle.type !== "booléen"}

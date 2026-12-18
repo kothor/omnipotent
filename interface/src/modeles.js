@@ -230,7 +230,7 @@ export function noterNouvelle(attente, liens, nom, type, nombre = null, tags = [
   const r = String(revers ?? "").trim().split(/\s+/).join(" ");
   if (type === "fiches" && r) {
     if (!tags.length) return { erreur: "Choisir le tag des fiches pour donner un nom sur l'autre fiche." };
-    if (simple(r) === simple(n)) return { erreur: "Le nom sur l'autre fiche doit être différent." };
+    // (le même nom des deux côtés : un lien symétrique, Alliés ↔ Alliés)
     x.revers = r;
   }
   return { attente: { ...attente, proprietes: [...(attente.proprietes ?? []), x] } };

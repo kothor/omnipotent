@@ -56,13 +56,25 @@ def test_refus_du_nom_sur_l_autre_fiche(cx):
     nouvelle = {"nom": "Habitants", "type": "fiches", "revers": "Lieu de vie"}
     with pytest.raises(ed.ErreurEdition, match="choisir le tag"):
         e.enregistrer_modele("Lieu", proprietes=[nouvelle])
-    with pytest.raises(ed.ErreurEdition, match="doit être différent"):
-        e.enregistrer_modele("Lieu", proprietes=[{**nouvelle, "tags": ["modele:Personnage"], "revers": "habitants"}])
     e.enregistrer_modele("Lieu", proprietes=[{**nouvelle, "tags": ["modele:Personnage"]}])
     with pytest.raises(ed.ErreurEdition, match="« Personnage » .* déjà une propriété « Lieu de vie »"):
         e.enregistrer_modele("Lieu", proprietes=[{"nom": "Visiteurs", "type": "fiches", "tags": ["modele:Personnage"],
                                                  "revers": "Lieu de vie"}])
     assert not cx.execute("SELECT 1 FROM type_relation WHERE code = 'Visiteurs'").fetchone()  # rien d'écrit
+
+
+def test_meme_nom_des_deux_cotes_lien_symetrique(cx):
+    e = ed.Edition(cx, "Kothor")
+    e.enregistrer_modele("Faction", proprietes=[{"nom": "Alliés", "type": "fiches", "tags": ["modele:Faction"],
+                                                "revers": "alliés"}])
+    sym, inverse = cx.execute("SELECT symetrique, libelle_inverse FROM type_relation WHERE code = 'Alliés'").fetchone()
+    assert (sym, inverse) == (1, None)
+    lignes = [x["lien"] for x in modeles.modele(cx, "Faction")["liens"] if x["code"] == "Alliés"]
+    assert lignes == ["Alliés"]  # une seule ligne : pas de « ~Alliés »
+    assert _ligne(cx, "Faction", "Alliés")["propre"] == "facultatif"
+    e.enregistrer_modele("Lieu", proprietes=[{"nom": "Voisins", "type": "fiches", "tags": ["modele:Personnage"],
+                                             "revers": "Voisins"}])  # vers un autre modèle : déclaré en face aussi
+    assert _ligne(cx, "Personnage", "Voisins")["propre"] == "facultatif"
 
 
 def test_pointent_ici_toutes_les_fiches(cx):
@@ -89,12 +101,12 @@ def test_noter_le_revers_et_sa_couleur():
       const ok = noterNouvelle(vide, [], "Habitants", "fiches", "0+", ["terme:modele:Personnage"], " Lieu de  vie ");
       console.log(JSON.stringify(ok.attente.proprietes[0].revers));
       console.log(noterNouvelle(vide, [], "Habitants", "fiches", "0+", [], "Lieu de vie").erreur);
-      console.log(noterNouvelle(vide, [], "Habitants", "fiches", "0+", ["t"], "habitants").erreur);
+      console.log(JSON.stringify(noterNouvelle(vide, [], "Alliés", "fiches", "0+", ["t"], "Alliés").attente.proprietes[0].revers));
       const p = { nature: "lien", sens: "entrant", propre: "facultatif", regle: "facultatif", libelle: "Lieu de vie" };
       console.log(couleur(p, false).classe, "|", origineListe(p, { ascendance: ["Personnage"] }));
     """
     sortie = subprocess.run(["node", "--input-type=module", "-e", script], cwd=SRC, capture_output=True, text=True,
                             check=True).stdout.splitlines()
     assert sortie[0] == '"Lieu de vie"'
-    assert "tag" in sortie[1] and "différent" in sortie[2]
+    assert "tag" in sortie[1] and sortie[2] == '"Alliés"'  # même nom : lien symétrique, accepté
     assert sortie[3] == "revers | lien double : nom sur cette fiche"
