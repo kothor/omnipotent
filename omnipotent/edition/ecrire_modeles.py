@@ -11,6 +11,9 @@ from omnipotent.edition.commun import (
     resoudre_type,
 )
 
+AXE_TAGS = "tags"  # l'axe où se rangent les tags créés depuis la page d'un modèle (les tags sont à plat)
+NOUVEAU_TAG = "nouveau:"  # dans les tags d'un « Enregistrer » : un tag créé dans le même enregistrement
+
 
 class EcrireModeles:
     """Partie de ``Edition`` : les modèles."""
@@ -210,18 +213,19 @@ class EcrireModeles:
                            encart: list | None | object = INCHANGE, limites: dict[str, int | None] | None = None,
                            minimums: dict[str, int | None] | None = None, ordre: list | None | object = INCHANGE,
                            tags_: dict[str, str | None] | None = None, proprietes: list[dict] | None = None,
-                           retirer: list[str] | None = None) -> str:
+                           retirer: list[str] | None = None, nouveaux_tags: list[dict] | None = None) -> str:
         """Tout ce qu'un « Enregistrer » de l'écran des modèles envoie, appliqué d'un bloc : les règles d'abord
         (une propriété qu'on autorise peut alors entrer dans l'encart), puis les bornes « au plus » / « au moins »
         (voir ``limiter``), les tags ({id ou « axe:terme »: « obligatoire » | None}, ``regler_tags_modele``),
         puis l'encart (None : reprendre celui du
         parent ; ``INCHANGE`` : ne pas y toucher). Avant tout : les propriétés nouvelles (``proprietes`` :
         [{« nom », « type »}], déclarées sur ce modèle) et celles qu'il ne déclare plus (``retirer`` :
-        [« champ:code »]). Si une partie échoue, rien n'est gardé. Une seule ligne d'historique sur la fiche du
+        [« champ:code »]) ; les tags nouveaux (``nouveaux_tags`` : [{« nom »}], créés puis posés là où ``tags_``
+        dit « nouveau:Nom »). Si une partie échoue, rien n'est gardé. Une seule ligne d'historique sur la fiche du
         modèle."""
         def faire() -> str:
             if not regles and not limites and not minimums and not tags_ and encart is INCHANGE and ordre is INCHANGE \
-                    and not proprietes and not retirer:
+                    and not proprietes and not retirer and not nouveaux_tags:
                 raise ErreurEdition("rien à enregistrer")
             self._regroupees = {}
             try:
@@ -241,8 +245,19 @@ class EcrireModeles:
                     tid = self.regler_liens(type_code, regles)
                 if limites or minimums:
                     tid = self.limiter(type_code, limites or {}, minimums or {})
-                if tags_:
-                    tid = self.regler_tags_modele(type_code, tags_)
+                if nouveaux_tags:
+                    crees = {}
+                    for n in nouveaux_tags:
+                        nom = " ".join(str(n.get("nom") or "").split())
+                        crees[NOUVEAU_TAG + nom] = self._creer_tag_a_plat(nom)
+                    poses = {crees.get(" ".join(k.split()) if k.startswith(NOUVEAU_TAG) else k, k): v
+                             for k, v in (tags_ or {}).items()}
+                    if any(k.startswith(NOUVEAU_TAG) for k in poses):
+                        raise ErreurEdition("un tag nouveau posé sur le modèle n'a pas été créé")
+                else:
+                    poses = tags_
+                if poses:
+                    tid = self.regler_tags_modele(type_code, poses)
                 if encart is not INCHANGE:
                     tid = self.regler_encart(type_code, encart)
                 if ordre is not INCHANGE:
@@ -251,6 +266,14 @@ class EcrireModeles:
                 self._regroupees = None
             return tid
         return self._transaction(faire)
+
+    def _creer_tag_a_plat(self, nom: str) -> str:
+        """Un tag créé depuis la page d'un modèle. Les tags sont à plat (Kothor, 17/12), mais un terme est rangé dans
+        un axe : celui-ci, « Tags » (AXE_TAGS), créé au besoin, ne se montre nulle part."""
+        if not nom:
+            raise ErreurEdition("le nom du tag est obligatoire")
+        existe = self.cx.execute("SELECT 1 FROM axe WHERE code = ?", (AXE_TAGS,)).fetchone()
+        return self.creer_terme(AXE_TAGS, nom, nouvel_axe=None if existe else "Tags")
 
     def _ecrire_regle(self, tid: str, k: tuple, regle: str | None) -> None:
         # « facultatif » n'apprend rien (c'est la règle par défaut, et un sous-modèle ne peut pas assouplir celle
@@ -290,17 +313,20 @@ class EcrireModeles:
             self._historiser(t, "modification", avant, self._etat(t))
 
     def creer_modele(self, nom: str, parent: str | None = None, note: str | None = None,
-                     famille: str | None = None) -> str:
+                     famille: str | None = None, nom_unique: bool = True) -> str:
         """Nouveau modèle (un type de fiche), sous ``parent`` s'il est donné : il en hérite toutes les règles et
         la famille. ``famille`` (Événement, Entité, Article) : celle d'un modèle racine ; sous un parent, elle
         doit être la sienne (on n'hérite qu'au sein de sa famille). Son code est son nom. Renvoie l'identifiant
-        de sa fiche."""
+        de sa fiche. Son tag porte son nom : aucun autre tag ne doit le porter (``nom_unique`` = False seulement pour
+        ``modele --reprendre-axe``, qui change un terme en modèle du même nom)."""
         def faire() -> str:
             code = " ".join(nom.split())
             if not code:
                 raise ErreurEdition("le nom du modèle est obligatoire")
             if self.cx.execute("SELECT 1 FROM type WHERE code = ? COLLATE NOCASE", (code,)).fetchone():
                 raise ErreurEdition(f"le modèle « {code} » existe déjà")
+            if nom_unique:
+                self._verifier_nom_de_tag(code)
             parent_id = modeles._type_id(self.cx, parent) if parent else None
             voulue = self._lire_famille(famille)
             if parent_id and voulue and voulue != familles.famille(self.cx, parent_id):
@@ -599,7 +625,7 @@ class EcrireModeles:
                 for t in prets:
                     lib, _, definition = termes[t]
                     note = f"Repris du classement « {lib} » ({r[1]})." + (f"\n\n{definition}" if definition else "")
-                    self.creer_modele(code_de(t), parent_de(t), note)
+                    self.creer_modele(code_de(t), parent_de(t), note, nom_unique=False)
                     restant.remove(t)
             types = modeles._types(self.cx)
             par_code = {d["code"].casefold(): t for t, d in types.items()}

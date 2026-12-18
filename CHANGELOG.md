@@ -1,6 +1,8 @@
 # Journal des changements
 
 ## v0.0.2 (en cours)
+- Tous les tags ont un nom différent (demandé par Kothor) : créer ou renommer un tag avec un nom déjà pris par un autre tag (majuscules et accents ignorés, tags des modèles compris) est refusé, tout comme créer un modèle qui porte le nom d'un tag.
+- Créer un tag depuis la page d'un modèle (demandé par Kothor) : dans « + Ajouter ou créer un tag… », un nom qui n'existe pas propose « + Créer le tag « … » » ; Entrée ou un clic, et le tag est créé puis posé sur le modèle au clic sur « Enregistrer ».
 - Frise sur toute la largeur (demandé par Kothor) : la frise passe sous la barre de gauche, la page et l'aperçu ; la barre « Enregistrer » de l'aperçu est au même niveau que celle de la page, juste au-dessus de la frise, au lieu de flotter par-dessus les propriétés. Elle reste aussi collée en bas quand on est tout en bas de la page, de la fiche ou de l'aperçu.
 - Plus de mode « Propriétés » (demandé par Kothor) : la liste en haut à gauche ne propose plus que Fiches, Modèles et Tags. Une propriété se voit et se règle sur son modèle ou sa fiche ; sur un modèle, son nom n'est plus un lien. Aucune propriété ni valeur n'est retirée.
 - Saisie des dates simplifiée (demandé par Kothor) : on tape seulement les chiffres, les tirets se placent seuls selon le calendrier choisi ; un champ vide montre le format (AAAA-MM-JJ, ou « Année ») ; sous le champ, la date en clair (en julien, aussi en grégorien) ou l'erreur en rouge (30 février…).

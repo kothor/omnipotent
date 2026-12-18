@@ -11,7 +11,7 @@
   import { api } from "./api.js";
   import { CHOIX, TYPES_VALEUR, provenance, blocs, aAjouter, deposable, dansEncart, basculerEncart, deplacerEncart, attenteVide,
     appliquerAttente, noterRegle, noterEncart, noterLimite, noterMinimum, nombreEnAttente, resumeAttente,
-    corpsEnregistrement, garderAjoutees, sansInformation, origineLigne, noterOrdre, noterTag, noterNouvelle, noterRetrait, chainesTags, ancienAxe, reordonner, basculerDetail, detailsOrdonnes, entreeEncart, sortieEncart, lireLimite, lireMinimum, limiteGrise } from "./modeles.js";
+    corpsEnregistrement, garderAjoutees, sansInformation, origineLigne, noterOrdre, noterTag, noterNouveauTag, noterNouvelle, noterRetrait, chainesTags, ancienAxe, reordonner, basculerDetail, detailsOrdonnes, entreeEncart, sortieEncart, lireLimite, lireMinimum, limiteGrise } from "./modeles.js";
   import Recherche from "./Recherche.svelte";
   import ChaineTags from "./ChaineTags.svelte";
   import { garder } from "./route.svelte.js";
@@ -75,6 +75,7 @@
   function origineTag(x, attache) {
     if (x.apercu) return `sera entraîné par « ${x.entraine_par} »`;
     if (x.modele) return "🔒 tag du modèle";
+    if (String(x.id).startsWith("nouveau:")) return "nouveau tag, créé à l'enregistrement";
     if (!attache) {
       if (x.enAttente) return x.propre ? "ajouté, à enregistrer" : "retiré, à enregistrer";
       if (x.herite_de) return `🔒 hérité de ${nomType(x.herite_de)}`;
@@ -93,8 +94,26 @@
   function chercherTag(texte) {
     const q = texte.toLocaleLowerCase("fr");
     const deja = new Set(lignesTags.map((x) => x.id));
-    return tousTags.filter((x) => !x.modele && !deja.has(x.id) && x.libelle.toLocaleLowerCase("fr").includes(q))
+    const trouves = tousTags.filter((x) => !x.modele && !deja.has(x.id) && x.libelle.toLocaleLowerCase("fr").includes(q))
       .slice(0, 12).map((x) => ({ cle: x.id, nom: x.libelle, quoi: "" }));
+    const nom = texte.split(/\s+/).filter(Boolean).join(" ");
+    const existe = tousTags.some((x) => memeNom(x.libelle, nom)) || Object.values(nomsTags).some((n) => memeNom(n, nom));
+    return existe ? trouves : [...trouves, { cle: "nouveau:" + nom, nom: `+ Créer le tag « ${nom} »`, quoi: "nouveau", nomTag: nom }];
+  }
+  const memeNom = (a, b) => a.localeCompare(b, "fr", { sensitivity: "base" }) === 0;
+  // un nom qui n'est pas dans la liste : le tag sera créé à « Enregistrer », puis posé sur le modèle
+  function choisirTag(c) {
+    if (!String(c.cle).startsWith("nouveau:")) return reglerTag(c.cle, "obligatoire", c.nomTag ?? c.nom);
+    attente = noterNouveauTag(attente, c.nomTag);
+    nomsTags = { ...nomsTags, [c.cle]: c.nomTag };
+    message = "";
+  }
+  function validerTag(texte) {
+    const r = chercherTag(texte);
+    const exact = r.find((x) => memeNom(x.nomTag ?? x.nom, texte.trim()));
+    if (!exact) return false;
+    choisirTag(exact);
+    return true;
   }
   // début et fin sont montrés par la ligne calculée « Dates » quand elle est dans l'encart (comme sur la fiche)
   // et un lien calculé (« Lieu de naissance ») par la ligne qui le montre déjà (« Naissance » : date et lieu)
@@ -416,7 +435,7 @@
   <section class="tags-modele">
     <h3>Tags <span class="discret">Toutes les fiches du modèle et de ses sous-modèles les ont d'office.</span></h3>
     <div class="ajout-tag">
-      <Recherche placeholder="+ Ajouter un tag…" source={chercherTag} onchoisir={(c) => reglerTag(c.cle, "obligatoire", c.nom)} />
+      <Recherche placeholder="+ Ajouter ou créer un tag…" source={chercherTag} onchoisir={choisirTag} onvalider={validerTag} />
     </div>
     {#if chaines.length}
       <ul>
