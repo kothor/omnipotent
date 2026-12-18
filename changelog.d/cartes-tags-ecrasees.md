@@ -1,0 +1,1 @@
+- Cartes de tags écrasées (demandé par Kothor) : quand on ajoute un tag qui en entraîne d'autres, la carte du tag entraîné, montrée d'avance avant l'enregistrement, s'affiche de nouveau en entier au lieu d'une bande de quelques pixels avec une barre de défilement.

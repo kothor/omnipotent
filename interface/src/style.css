@@ -442,7 +442,9 @@ ul.arbre-modeles { list-style: none; padding: 0; line-height: 1.7; }
 .tags-modele .chaine > .tag-modele + .tag-modele { border-top-left-radius: 0; border-bottom-left-radius: 0;
   box-shadow: inset 1px 0 0 color-mix(in srgb, currentColor 30%, transparent); }
 .tags-modele .chaine > .tag-modele:not(:last-child) { border-top-right-radius: 0; border-bottom-right-radius: 0; }
-.tags-modele .tag-modele.apercu { opacity: 0.7; }
+/* tag que l'ajout entraînera, montré d'avance : surtout pas la classe « apercu », celle du panneau de droite
+   (largeur nulle, barre de défilement : cartes écrasées, Kothor 18/12) */
+.tags-modele .tag-modele.prevu { opacity: 0.7; }
 .tags-modele .lien-tag { text-decoration: none; }  /* orange, comme tous les liens (Kothor, 16/12) */
 .tags-modele .lien-tag:hover { text-decoration: underline; }
 /* point sur un tag entraîné : plein vert = aussi posé ici (il reste si on retire celui qui l'entraîne) */
