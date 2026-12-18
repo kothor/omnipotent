@@ -1,0 +1,1 @@
+- Page aléatoire selon le mode (demandé par Kothor) : en mode Modèles, elle ouvre un modèle au hasard (cases pour choisir les branches) ; en mode Tags, un tag au hasard (plus de flèche de choix).
