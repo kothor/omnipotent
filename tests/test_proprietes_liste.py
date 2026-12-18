@@ -282,3 +282,9 @@ def test_modeles_deduits_en_pastilles_comme_les_tags():
     page = (SRC / "Modele.svelte").read_text(encoding="utf-8")
     assert 'class="tag-filtre herite deduit"' in page
     assert '({p.vers.map(nomType).join(", ")})' not in page
+
+
+def test_pastilles_de_tag_toutes_de_la_meme_couleur():
+    """Kothor, 18/12 12 h 53 : un tag choisi n'est pas plus clair que les autres."""
+    css = (SRC / "style.css").read_text(encoding="utf-8")
+    assert ".tag-filtre.herite {" not in css
