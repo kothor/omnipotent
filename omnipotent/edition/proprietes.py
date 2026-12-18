@@ -26,6 +26,19 @@ def _objets(groupes: dict, code: str) -> tuple[list[dict], int]:
     return objets, total
 
 
+def _compte(cx: sqlite3.Connection, famille: list[str], k: tuple, symetrique: bool = False) -> int:
+    """Combien de fiches du modèle (sous-modèles compris) ont cette propriété : départage les propriétés que l'ordre
+    du modèle ne place pas, comme sur la page Modèle (les plus remplies d'abord)."""
+    place = ",".join("?" * len(famille))
+    if k[0] == "#champ":
+        return cx.execute(f"SELECT count(DISTINCT v.objet_id) FROM valeur v JOIN champ c ON c.id = v.champ_id JOIN objet o "
+                          f"ON o.id = v.objet_id WHERE c.code = ? AND o.type_id IN ({place})", (k[1], *famille)).fetchone()[0]
+    cotes = ("source_id", "cible_id") if symetrique else ("source_id",) if k[1] == "sortant" else ("cible_id",)
+    union = " UNION ".join(f"SELECT r.{c} FROM relation r JOIN objet o ON o.id = r.{c} WHERE r.type_relation_id = ? "
+                           f"AND o.type_id IN ({place})" for c in cotes)
+    return cx.execute(f"SELECT count(*) FROM ({union})", [x for _ in cotes for x in (k[0], *famille)]).fetchone()[0]
+
+
 def de_la_fiche(cx: sqlite3.Connection, o: str, f: dict) -> list[dict]:
     """Les propriétés du modèle de la fiche ``o`` (``f`` : ce que ``fiche()`` en a déjà lu). Chacune : ``cle``
     (« champ:code », « CODE », « ~CODE »), ``nature`` (« champ » ou « lien »), ``code``, ``libelle``, ``type`` (nature
@@ -56,7 +69,8 @@ def de_la_fiche(cx: sqlite3.Connection, o: str, f: dict) -> list[dict]:
         maximum, ou_max = modeles._limite(types, maximums, tid, k)
         filtre, ou_filtre = cibles.effectif(types, filtres, tid, k)
         mini = modeles._minimum(types, propres, minimums, tid, k)[0]
-        ligne = {"cle": texte, "nombre": _nombre(regle, maximum, k in cases), "minimum": mini,
+        un = 1 if k[0] == "#champ" else maximum  # un champ n'a qu'une valeur (« 0 ou 1 » ou « exactement 1 »)
+        ligne = {"cle": texte, "nombre": _nombre(regle, un, k in cases), "minimum": mini,
                  "modele": types.get(ou or ou_max or ou_filtre or tid, {}).get("code")}
         if k[0] == "#champ":
             libelle, nature = champs[k[1]]
@@ -73,7 +87,11 @@ def de_la_fiche(cx: sqlite3.Connection, o: str, f: dict) -> list[dict]:
                       "type": "fiches", "calcule": tr["calcule"], "symetrique": tr["symetrique"],
                       "tags": [{"id": i, "libelle": tags.nom_court(cx, i)} for i in filtre],
                       "objets": objets, "total": total, "manque": total < mini}
-        res.append(ligne)
+        res.append((ligne, k))
     rang = {c: i for i, c in enumerate(ordre_modele.effectif(cx, tid)[0])}
-    res.sort(key=lambda x: (rang.get(x["cle"], len(rang)), x["nombre"] not in ("1", "1+"), x["libelle"].casefold()))
-    return res
+    famille = modeles._descendance(types, tid)
+    # l'ordre du modèle ; à défaut, celui de sa page : obligatoires d'abord, puis les plus remplies, puis le nom
+    res.sort(key=lambda x: (rang.get(x[0]["cle"], len(rang)), x[0]["nombre"] not in ("1", "1+"),
+                            0 if x[0]["cle"] in rang else -_compte(cx, famille, x[1], x[0].get("symetrique", False)),
+                            x[0]["libelle"].casefold()))
+    return [ligne for ligne, _ in res]
