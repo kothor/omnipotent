@@ -277,7 +277,7 @@ class EcrireProprietes:
         def retirer_en_face(s: str) -> None:  # le retour n'est plus déclaré ailleurs (règles et filtres)
             for t in [t for (t,) in self.cx.execute("SELECT type_id FROM regle_lien WHERE type_relation_id = ? "
                                                     "AND sens = ?", (tr, s)) if t not in moi or s != sens]:
-                self._ne_plus_declarer(t, tr, s)
+                self._ne_plus_declarer(t, tr, s, historiser=t != tid)
 
         if not nom:  # lien simple
             if essai:
@@ -373,13 +373,16 @@ class EcrireProprietes:
             if mon_tag:
                 self._poser_cibles(t, autre_cle, [mon_tag])
 
-    def _ne_plus_declarer(self, t: str, tr: str, sens: str) -> None:
+    def _ne_plus_declarer(self, t: str, tr: str, sens: str, historiser: bool = True) -> None:
         """Le modèle ``t`` ne déclare plus ce côté du lien : règle, filtre et bornes ôtés (les liens des fiches
         restent)."""
+        avant = self._etat(t) if historiser else None
         for table in ("regle_lien", "cible_lien"):
             self.cx.execute(f"DELETE FROM {table} WHERE type_id = ? AND type_relation_id = ? AND sens = ?", (t, tr, sens))
         self.cx.execute("DELETE FROM limite_propriete WHERE type_id = ? AND nature = 'lien' AND code = ? AND sens = ?",
                         (t, tr, sens))
+        if historiser:  # l'historique du modèle d'en face le dit aussi
+            self._historiser(t, "modification", avant, self._etat(t))
 
     def refus_changer_revers(self, type_code: str, cle: str, nom: str) -> str:
         """Lecture seule, pendant la frappe : pourquoi ce nom sur l'autre fiche serait refusé (vide : accepté)."""
