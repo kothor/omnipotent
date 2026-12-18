@@ -22,3 +22,10 @@ def test_tag_montre_d_avance_garde_son_style():
     assert "class:prevu={x.apercu}" in chaine
     assert ".tags-modele .tag-modele.prevu { opacity: 0.7; }" in style
     assert ".tag-modele.apercu" not in style
+
+
+def test_une_longue_chaine_passe_a_la_ligne_sans_deborder():
+    # 5 tags entraînés en chaîne dans l'aperçu : la rangée débordait (barre de défilement), pastilles écrasées
+    style = (SRC / "style.css").read_text(encoding="utf-8")
+    assert ".tags-modele .chaine { display: flex; flex-wrap: wrap;" in style
+    assert ".tags-modele .chaine > .tag-modele { flex: none; max-width: 100%; }" in style

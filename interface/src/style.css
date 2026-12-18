@@ -438,7 +438,9 @@ ul.arbre-modeles { list-style: none; padding: 0; line-height: 1.7; }
 .tags-modele .tag-modele.propre { background: var(--tag-propre-fond); color: var(--tag-propre-texte); }
 .tags-modele .tag-modele.du-modele { background: var(--tag-modele-fond); color: var(--tag-modele-texte); }  /* son propre tag : rouge */
 /* une chaîne d'entraînements : les pastilles se touchent, sans arrondi là où elles se touchent (Kothor, 16/12) */
-.tags-modele .chaine { display: flex; }
+.tags-modele .chaine { display: flex; flex-wrap: wrap; row-gap: 3px; min-width: 0; max-width: 100%; }
+/* une chaîne plus large que la place passe à la ligne, sans écraser ses pastilles ni déborder (Kothor, 18/12) */
+.tags-modele .chaine > .tag-modele { flex: none; max-width: 100%; }
 .tags-modele .chaine > .tag-modele + .tag-modele { border-top-left-radius: 0; border-bottom-left-radius: 0;
   box-shadow: inset 1px 0 0 color-mix(in srgb, currentColor 30%, transparent); }
 .tags-modele .chaine > .tag-modele:not(:last-child) { border-top-right-radius: 0; border-bottom-right-radius: 0; }
