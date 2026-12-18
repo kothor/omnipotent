@@ -63,10 +63,9 @@
   const groupes = $derived(vue ? blocs(proprietes, [...ajoutees, ...encart.map((l) => l.cle)], vue.ordre.cles) : null);
   // ses tags (seulement obligatoires) : posés ici (retirables), hérités d'un parent ou entraînés par un autre tag
   let nomsTags = $state({});  // id → nom, pour les tags ajoutés pas encore enregistrés
-  let listeTags = $state([]);  // tous les tags, racines comprises (ranger un tag nouveau sous l'un d'eux)
-  const tousTags = $derived(listeTags.filter((x) => !x.axe));
+  let tousTags = $state([]);
   // la liste des tags sert à « + Ajouter un tag »
-  api.tags().then((tg) => (listeTags = tg)).catch(() => {});
+  api.tags().then((tg) => (tousTags = tg.filter((x) => !x.axe))).catch(() => {});
   // par chaînes : un tag, puis ceux qu'il entraîne de proche en proche, collés (Kothor, 16/12)
   // qui entraîne quoi : les chaînes se recalculent avant d'enregistrer (ce qu'un changement entraînera, en pâle)
   let graphe = $state(null);
@@ -102,19 +101,12 @@
     return existe ? trouves : [...trouves, { cle: "nouveau:" + nom, nom: `+ Créer le tag « ${nom} »`, quoi: "nouveau", nomTag: nom }];
   }
   const memeNom = (a, b) => a.localeCompare(b, "fr", { sensitivity: "base" }) === 0;
-  // un nom qui n'est pas dans la liste : le tag sera créé à « Enregistrer », rangé sous le tag qu'on choisit
-  // (un tag racine ne se pose pas sur un modèle : il faut un parent)
-  let aCreer = $state(null);  // {nom, sous}
-  const parentsPossibles = $derived(listeTags.filter((x) => !x.modele && x.id !== "axe:modele"));
+  // un nom qui n'est pas dans la liste : le tag sera créé à « Enregistrer », puis posé sur le modèle
   function choisirTag(c) {
-    if (String(c.cle).startsWith("nouveau:")) { aCreer = { nom: c.nomTag, sous: "" }; return; }
-    reglerTag(c.cle, "obligatoire", c.nomTag ?? c.nom);
-  }
-  function poserNouveau() {
-    if (!aCreer?.sous) return;
-    attente = noterNouveauTag(attente, aCreer.nom, aCreer.sous);
-    nomsTags = { ...nomsTags, ["nouveau:" + aCreer.nom]: aCreer.nom };
-    aCreer = null; message = "";
+    if (!String(c.cle).startsWith("nouveau:")) return reglerTag(c.cle, "obligatoire", c.nomTag ?? c.nom);
+    attente = noterNouveauTag(attente, c.nomTag);
+    nomsTags = { ...nomsTags, [c.cle]: c.nomTag };
+    message = "";
   }
   function validerTag(texte) {
     const r = chercherTag(texte);
@@ -182,7 +174,7 @@
 
   function annuler() {
     attente = attenteVide();
-    ajoutees = []; renomme = -1; deplie = null; erreur = ""; message = ""; nomsTags = {}; nouvelle = null; aCreer = null;
+    ajoutees = []; renomme = -1; deplie = null; erreur = ""; message = ""; nomsTags = {}; nouvelle = null;
   }
 
   // Colonne « Au plus » : combien de fois une fiche peut avoir la propriété (vide : pas de limite propre).
@@ -440,16 +432,6 @@
     <h3>Tags <span class="discret">Toutes les fiches du modèle et de ses sous-modèles les ont d'office.</span></h3>
     <div class="ajout-tag">
       <Recherche placeholder="+ Ajouter ou créer un tag…" source={chercherTag} onchoisir={choisirTag} onvalider={validerTag} />
-      {#if aCreer}
-        <p class="creer-tag">Nouveau tag « {aCreer.nom} », sous le tag
-          <select bind:value={aCreer.sous}>
-            <option value="" disabled>choisir…</option>
-            {#each parentsPossibles as t (t.id)}<option value={t.id}>{"\u00a0\u00a0\u00a0".repeat(t.profondeur)}{t.libelle}</option>{/each}
-          </select>
-          <button disabled={!aCreer.sous} onclick={poserNouveau}>Ajouter</button>
-          <button class="lien" onclick={() => (aCreer = null)}>Annuler</button>
-        </p>
-      {/if}
     </div>
     {#if chaines.length}
       <ul>

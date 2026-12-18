@@ -85,7 +85,7 @@ class EnregistrementModele(BaseModel):
     tags: dict[str, str | None] = {}  # tags du modèle : {id du tag: « obligatoire » | None (retiré)}
     proprietes: list[dict[str, str]] = []  # propriétés nouvelles déclarées ici : [{« nom », « type »}]
     retirer: list[str] = []  # propriétés que le modèle ne déclare plus : [« champ:code »]
-    nouveaux_tags: list[dict[str, str]] = []  # tags à créer : [{« nom », « sous »}] (posés : « nouveau:Nom »)
+    nouveaux_tags: list[dict[str, str]] = []  # tags à créer : [{« nom »}] (posés : « nouveau:Nom »)
 
 
 class EnregistrementTag(BaseModel):

@@ -238,11 +238,11 @@ export function noterTag(attente, tagsEnregistres, id, regle) {
   return { ...attente, tags, nouveauxTags: nouveaux };
 }
 
-// Un tag qui n'existe pas encore, tapé dans « + Ajouter ou créer un tag… » : créé à « Enregistrer » sous le tag
-// ``sous`` (id), puis posé sur le modèle (clé « nouveau:Nom » dans les tags en attente).
-export function noterNouveauTag(attente, nom, sous) {
+// Un tag qui n'existe pas encore, tapé dans « + Ajouter ou créer un tag… » : créé à « Enregistrer », puis posé sur
+// le modèle (clé « nouveau:Nom » dans les tags en attente). Les tags sont à plat (Kothor, 17/12) : rien à choisir.
+export function noterNouveauTag(attente, nom) {
   return { ...attente, tags: { ...(attente.tags ?? {}), ["nouveau:" + nom]: "obligatoire" },
-    nouveauxTags: { ...(attente.nouveauxTags ?? {}), [nom]: sous } };
+    nouveauxTags: { ...(attente.nouveauxTags ?? {}), [nom]: true } };
 }
 
 // Ligne « classement » d'un ancien axe : ses termes sont maintenant des tags. Seules restent celles qui ont une
@@ -427,7 +427,7 @@ export function corpsEnregistrement(attente) {
   if (attente.ordre !== undefined) corps.ordre = attente.ordre;
   if (Object.keys(attente.tags ?? {}).length) corps.tags = attente.tags;
   const nouveaux = Object.entries(attente.nouveauxTags ?? {});
-  if (nouveaux.length) corps.nouveaux_tags = nouveaux.map(([nom, sous]) => ({ nom, sous }));
+  if (nouveaux.length) corps.nouveaux_tags = nouveaux.map(([nom]) => ({ nom }));
   if ((attente.proprietes ?? []).length) corps.proprietes = attente.proprietes;
   if ((attente.retraits ?? []).length) corps.retirer = attente.retraits;
   return corps;

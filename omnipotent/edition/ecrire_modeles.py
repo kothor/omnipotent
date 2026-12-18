@@ -11,6 +11,7 @@ from omnipotent.edition.commun import (
     resoudre_type,
 )
 
+AXE_TAGS = "tags"  # l'axe où se rangent les tags créés depuis la page d'un modèle (les tags sont à plat)
 NOUVEAU_TAG = "nouveau:"  # dans les tags d'un « Enregistrer » : un tag créé dans le même enregistrement
 
 
@@ -219,8 +220,8 @@ class EcrireModeles:
         puis l'encart (None : reprendre celui du
         parent ; ``INCHANGE`` : ne pas y toucher). Avant tout : les propriétés nouvelles (``proprietes`` :
         [{« nom », « type »}], déclarées sur ce modèle) et celles qu'il ne déclare plus (``retirer`` :
-        [« champ:code »]) ; les tags nouveaux (``nouveaux_tags`` : [{« nom », « sous »}], créés sous le tag ``sous``,
-        puis posés là où ``tags_`` dit « nouveau:Nom »). Si une partie échoue, rien n'est gardé. Une seule ligne d'historique sur la fiche du
+        [« champ:code »]) ; les tags nouveaux (``nouveaux_tags`` : [{« nom »}], créés puis posés là où ``tags_``
+        dit « nouveau:Nom »). Si une partie échoue, rien n'est gardé. Une seule ligne d'historique sur la fiche du
         modèle."""
         def faire() -> str:
             if not regles and not limites and not minimums and not tags_ and encart is INCHANGE and ordre is INCHANGE \
@@ -248,9 +249,7 @@ class EcrireModeles:
                     crees = {}
                     for n in nouveaux_tags:
                         nom = " ".join(str(n.get("nom") or "").split())
-                        if not n.get("sous"):
-                            raise ErreurEdition(f"tag nouveau « {nom} » : choisir sous quel tag le ranger")
-                        crees[NOUVEAU_TAG + nom] = self.creer_tag(nom, n["sous"])
+                        crees[NOUVEAU_TAG + nom] = self._creer_tag_a_plat(nom)
                     poses = {crees.get(" ".join(k.split()) if k.startswith(NOUVEAU_TAG) else k, k): v
                              for k, v in (tags_ or {}).items()}
                     if any(k.startswith(NOUVEAU_TAG) for k in poses):
@@ -267,6 +266,14 @@ class EcrireModeles:
                 self._regroupees = None
             return tid
         return self._transaction(faire)
+
+    def _creer_tag_a_plat(self, nom: str) -> str:
+        """Un tag créé depuis la page d'un modèle. Les tags sont à plat (Kothor, 17/12), mais un terme est rangé dans
+        un axe : celui-ci, « Tags » (AXE_TAGS), créé au besoin, ne se montre nulle part."""
+        if not nom:
+            raise ErreurEdition("le nom du tag est obligatoire")
+        existe = self.cx.execute("SELECT 1 FROM axe WHERE code = ?", (AXE_TAGS,)).fetchone()
+        return self.creer_terme(AXE_TAGS, nom, nouvel_axe=None if existe else "Tags")
 
     def _ecrire_regle(self, tid: str, k: tuple, regle: str | None) -> None:
         # « facultatif » n'apprend rien (c'est la règle par défaut, et un sous-modèle ne peut pas assouplir celle
