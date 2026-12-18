@@ -1,1 +1,0 @@
-- Longue chaîne de tags (demandé par Kothor) : quand un tag en entraîne beaucoup d'autres en chaîne, les cartes passent à la ligne au lieu de déborder de l'aperçu avec une barre de défilement.
