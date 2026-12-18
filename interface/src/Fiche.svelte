@@ -13,9 +13,10 @@
   import { GREGORIEN, creerCalendrier, convertirSaisie, calendrierActif, formaterSaisie, lireDateSaisie, modeleSaisie } from "./calendriers.js";
   import { choisirUnivers } from "./univers.svelte.js";
   import { noterOuverture } from "./recentes.js";
-  import { TYPES_VALEUR } from "./modeles.js";
+  import { TYPES_VALEUR, NOMBRES } from "./modeles.js";
   const LIGNES_DEFILE = 10; // une liste qui défile dans l'encart montre au moins 10 lignes à la fois
 
+  const INVERSE = "~";
   let { id, apercu = false } = $props();  // apercu : montrée dans le panneau de droite (ne touche pas la barre)
   let f = $state(null);
   // naissance, mort, apparition… : affichés à part, par leur date et leur lieu
@@ -46,17 +47,35 @@
     const aussi = x.propre ? " · aussi posé sur la fiche" : x.herite_de ? ` · aussi du modèle ${x.herite_de}` : "";
     return `entraîné par « ${x.entraine_par} »${aussi}`;
   }
-  let sortantesPage = $derived(f ? Object.entries(f.relations).filter(([, g]) => edition || (!g.role && !cache.lien.has(g.type_relation))) : []);
-  let entrantesPage = $derived(f ? Object.entries(f.relations_entrantes).filter(([, g]) => !cache.inverse.has(g.type_relation)) : []);
+  // bloc « Propriétés » (Kothor, 18/12 : tout devient propriété) : ce que le modèle déclare, dans son ordre, champs
+  // et liens (« fiches · tag X ») mêlés ; un lien que le modèle ne déclare pas reste à part (« Autres liens »)
+  let proprietes = $derived(f?.proprietes ?? []);
+  let liensDeclares = $derived(new Set(proprietes.filter((p) => p.nature === "lien").map((p) => p.cle)));
+  let champsDeclares = $derived(new Set(proprietes.filter((p) => p.nature === "champ").map((p) => p.code)));
+  // (un lien symétrique se lit dans les deux sens : déclaré une fois, il couvre aussi ceux qui arrivent ici)
+  const declare = (g, sens) => liensDeclares.has(sens + g.type_relation)
+    || (!!sens && proprietes.some((p) => p.nature === "lien" && p.symetrique && p.code === g.type_relation));
+  // en lecture : une propriété vide n'est montrée que si elle manque (« à remplir ») ; ce que l'encart montre déjà
+  // n'est pas répété
+  let proprietesPage = $derived(proprietes.filter((p) => p.nature === "champ"
+    ? !cache.champ.has(p.code) && (p.valeur || p.manque)
+    : !(p.sens === "entrant" ? cache.inverse : cache.lien).has(p.code) && (p.objets.length || p.manque)));
+  // les champs que le modèle ne déclare pas (propriétés de la fiche, anciens champs) : à la suite, en lecture
+  let autresChamps = $derived(champsPage.filter((c) => !champsDeclares.has(c.champ)));
+  let sortantesPage = $derived(f ? Object.entries(f.relations).filter(([, g]) => !declare(g, "")
+    && (edition || (!g.role && !cache.lien.has(g.type_relation)))) : []);
+  let entrantesPage = $derived(f ? Object.entries(f.relations_entrantes).filter(([, g]) => !declare(g, INVERSE)
+    && !cache.inverse.has(g.type_relation)) : []);
   // propriétés obligatoires du modèle que la fiche n'a pas encore : montrées quand même (« à remplir »),
   // dans les champs ou dans les liens et classements, pour voir ce qu'il reste à remplir
   let manquants = $derived(f ? (f.obligatoires ?? []).filter((o) => !o.nombre) : []);
-  let champsManquants = $derived(manquants.filter((o) => o.nature === "champ"));
-  let liensManquants = $derived(manquants.filter((o) => o.nature !== "champ"));
+  let champsManquants = $derived(manquants.filter((o) => o.nature === "champ" && !champsDeclares.has(o.code)));
+  let liensManquants = $derived(manquants.filter((o) => o.nature !== "champ" && !liensDeclares.has(o.propriete)));
   let obligatoiresChamps = $derived(new Set((f?.obligatoires ?? []).filter((o) => o.nature === "champ").map((o) => o.code)));
   // en mode Modifier : les champs obligatoires d'abord
+  // (ceux du bloc Propriétés y sont déjà : ici, seulement un champ du modèle qu'il ne montre pas)
   let champsSaisis = $derived([...champsType.filter((c) => obligatoiresChamps.has(c.code)),
-    ...champsType.filter((c) => !obligatoiresChamps.has(c.code))]);
+    ...champsType.filter((c) => !obligatoiresChamps.has(c.code))].filter((c) => !champsDeclares.has(c.code)));
   // images jointes : affichées dans l'encart (gérées dans « Images » en mode Modifier)
   let images = $derived(f ? (f.fichiers ?? []).filter((x) => x.image) : []);
   // jeux de données (CSV, TSV, TAB) joints à une source : ouverts en tableau (Tableau.svelte)
@@ -84,7 +103,6 @@
   let typesRelation = $state([]);
   // type de lien choisi dans la liste : un simple filtre (facultatif) des fiches proposées
   let filtreLien = $state("");  // "" : tout ; "axe:<code>" : un axe de classement ; sinon un type de lien
-  const INVERSE = "~";
   let avisLien = $state(""); // message affiché juste sous la zone d'ajout de lien (là où on regarde)
   const saisissables = $derived(typesRelation.filter((t) => !t.calcule));
   // types de fiches vers lesquels mène déjà le type de lien choisi (vide : pas de restriction)
@@ -168,6 +186,8 @@
       setTimeout(() => { const x = cadre()?.querySelector("#" + CSS.escape("champ-" + o.code)); x?.scrollIntoView({ block: "center" }); x?.focus(); });
       return;
     }
+    const ligne = cadre()?.querySelector(`[data-propriete="${CSS.escape(o.propriete ?? "")}"] input`);
+    if (ligne) { setTimeout(() => { ligne.scrollIntoView({ block: "center" }); ligne.focus(); }); return; }
     const code = o.nature === "axe" ? "axe:" + o.code : o.propriete;
     filtreLien = o.nature === "axe" ? (axes.some((a) => a.code === o.code) ? code : "")
       : (saisissables.some((t) => t.code === code) ? code : "");
@@ -310,6 +330,25 @@
     if (!form.aLier.some((x) => x.cible.id === cible.id && x.relation === lien.relation)) form.aLier.push(lien);
   }
   const libelleLien = (code) => typesRelation.find((x) => x.code === code)?.libelle ?? code;
+  // une ligne « fiches » du bloc Propriétés : la clé du lien (« ~code » : il arrive d'une autre fiche)
+  const relationDe = (p) => (p.sens === "entrant" ? INVERSE : "") + p.code;
+  const sensDe = (p) => (p.sens === "entrant" ? INVERSE : "");
+  const ajoutes = (p) => (form.aLier ?? []).filter((x) => x.relation === relationDe(p));
+  // « + une fiche » : seulement s'il en manque (« 0 ou 1 », « exactement 1 » : une seule) ; un lien calculé se lit
+  const peutAjouter = (p) => !p.calcule && (!["0-1", "1"].includes(p.nombre)
+    || p.objets.filter((o) => !lienRetire({ type_relation: p.code }, o, sensDe(p))).length + ajoutes(p).length < 1);
+  // les fiches proposées : celles qui ont l'un des tags du filtre ; sans filtre, les types que ce lien relie d'habitude
+  const ciblesDe = (p) => (p.tags.length ? "" : typesCibles(saisissables, relationDe(p)));
+  const texteAjout = (p) => "+ une fiche" + (p.tags.length ? " · tag " + p.tags.map((t) => t.libelle).join(", ") : "") + "…";
+  function lierPropriete(p, cible) {
+    const relation = relationDe(p);
+    if (dejaLie(relation, cible)) return;
+    avisLien = "";
+    if (!form.aLier.some((x) => x.cible.id === cible.id && x.relation === relation)) form.aLier.push({ relation, cible, possibles: [] });
+  }
+  // en lecture, « à remplir » d'une propriété du bloc (même geste que celui des obligatoires)
+  const manque = (p) => ({ nature: p.nature, code: p.code, propriete: p.nature === "champ" ? "champ:" + p.code : p.cle,
+    minimum: p.minimum, modele_libelle: p.modele });
   // « + Ajouter une propriété à cette fiche » : une ligne où taper nom, type et valeur, déclarée à « Enregistrer »
   function ajouterPropriete() {
     form.aDeclarer.push({ cle: ++nNouvelles, nom: "", type: "texte", valeur: "", calendrier: calendrierActif() });
@@ -400,9 +439,9 @@
 {/snippet}
 
 <!-- une ligne de saisie d'une propriété : nom, saisie selon le type, type ; × pour une propriété de la fiche -->
-{#snippet saisiePropriete(code, nature, obligatoire, propre, libelle = code)}
-  <div class="ligne-saisie">
-    <label for={"champ-" + code}>{libelle || code}</label>
+{#snippet saisiePropriete(code, nature, obligatoire, propre, libelle = code, nombre = null)}
+  <div class="ligne-saisie" data-propriete={"champ:" + code}>
+    <label for={"champ-" + code}>{libelle || code}{#if nombre}<span class="nombre-propriete">{NOMBRES[nombre]}</span>{/if}</label>
     {#if nature === "date"}
       <span class="saisie-date">
         <select value={form.calendriers[code]} onchange={(e) => changerCalendrier(code, e.target.value)}
@@ -429,8 +468,39 @@
   </div>
 {/snippet}
 
+<!-- une propriété « fiches » en saisie : ses fiches en pastilles (× pour retirer), puis « + une fiche · tag X… », qui
+     ne propose que les fiches qui ont l'un de ses tags (Kothor, 18/12) ; plus de « + » quand le nombre est atteint -->
+{#snippet saisieFiches(p)}
+  <div class="ligne-saisie ligne-fiches" data-propriete={p.cle}>
+    <span class="nom-propriete">{p.libelle}<span class="nombre-propriete">{NOMBRES[p.nombre]}</span></span>
+    <span class="pastilles-lien">
+      {#each p.objets as o (o.id)}
+        {@const retire = lienRetire({ type_relation: p.code }, o, sensDe(p))}
+        <span class="pastille-lien" class:a-retirer={retire}>{#if o.date}<span class="date-lien">{dateFr(o.date)}</span>{/if}<a href={"#/objet/" + o.id}>{o.nom}</a>{#if !p.calcule}{@render croix(retire, () => delier({ type_relation: p.code }, o, sensDe(p)))}{/if}</span>
+      {/each}
+      {#each ajoutes(p) as x (x.cible.id)}
+        <span class="pastille-lien a-ajouter" title="À ajouter (à l'enregistrement)">{x.cible.nom}<button type="button" class="x" title="Ne pas ajouter" onclick={() => retirerLienAjoute(x)}>×</button></span>
+      {/each}
+      {#if p.total > p.objets.length}<span class="discret">… et {p.total - p.objets.length} autres</span>{/if}
+      {#if peutAjouter(p)}
+        <span class="ajout-lien" class:a-remplir={p.manque && !ajoutes(p).length}>
+          <Recherche placeholder={texteAjout(p)} type={ciblesDe(p)} tags={p.tags.map((t) => t.id).join(",")} onchoisir={(r) => lierPropriete(p, r)} />
+        </span>
+      {/if}
+      {#if p.calcule}<span class="discret">calculé (se lit, ne se saisit pas)</span>{/if}
+    </span>
+    <span class="discret">{p.tags.length ? "fiches · tag " + p.tags.map((t) => t.libelle).join(", ") : "fiches"}</span>
+    <span></span>
+  </div>
+{/snippet}
+
+<!-- la valeur d'un champ en lecture : lien web, date, ou texte -->
+{#snippet valeurChamp(v)}
+  {#if /^https?:\/\//.test(v)}<a href={v} target="_blank" rel="noreferrer">{v}</a>{:else if /^-?\d+(-\d\d){0,2}$/.test(v)}{dateFr(v)}{:else}{v}{/if}
+{/snippet}
+
 {#snippet croix(retire, basculer)}
-  <button class="x" title={retire ? "Garder (ne plus retirer)" : "Retirer (à l'enregistrement)"} onclick={basculer}>{retire ? "↺" : "×"}</button>
+  <button type="button" class="x" title={retire ? "Garder (ne plus retirer)" : "Retirer (à l'enregistrement)"} onclick={basculer}>{retire ? "↺" : "×"}</button>
 {/snippet}
 
 <!-- fiches liées : en chronologie (date devant le nom) dès qu'une d'elles est datée, sinon à la suite -->
@@ -573,9 +643,13 @@
       </label>
       <!-- les propriétés en deux parties (Kothor, 17/12) : celles que le modèle déclare (chaque fiche doit les
            remplir), puis celles que la fiche déclare elle-même ; chacune avec une saisie selon son type -->
-      {#if champsType.length}
+      {#if proprietes.length || champsSaisis.length}
         <fieldset class="proprietes-saisie"><legend>Propriétés du modèle</legend>
-          <p class="discret">Déclarées par le modèle ({f.type} et ses parents) : chaque fiche doit les remplir.</p>
+          <p class="discret">Déclarées par le modèle ({f.type} et ses parents), dans son ordre ; sous chaque nom, combien la fiche doit en avoir.</p>
+          {#each proprietes as p (p.cle)}
+            {#if p.nature === "champ"}{@render saisiePropriete(p.code, p.type, p.nombre === "1", false, p.libelle, p.nombre)}
+            {:else}{@render saisieFiches(p)}{/if}
+          {/each}
           {#each champsSaisis as c (c.code)}{@render saisiePropriete(c.code, c.nature, obligatoiresChamps.has(c.code), false, c.libelle)}{/each}
         </fieldset>
       {/if}
@@ -616,17 +690,26 @@
         <label>Extrait <input bind:value={form.extrait} /></label>
       </fieldset>
     </form>
-  {:else if champsPage.length || champsManquants.length}
-    <h2>Champs</h2>
-    <dl class="champs">
-      {#each champsPage as c}<dt>{c.champ}</dt><dd>{#if /^https?:\/\//.test(c.valeur)}<a href={c.valeur} target="_blank" rel="noreferrer">{c.valeur}</a>{:else if /^-?\d+(-\d\d){0,2}$/.test(c.valeur)}{dateFr(c.valeur)}{:else}{c.valeur}{/if}</dd>{/each}
+  {:else if proprietesPage.length || autresChamps.length || champsManquants.length}
+    <!-- les propriétés du modèle dans son ordre (une vide n'est montrée que si elle manque), puis les autres champs -->
+    <h2>Propriétés</h2>
+    <dl class="champs proprietes-fiche">
+      {#each proprietesPage as p (p.cle)}
+        <dt class:a-remplir={p.manque}>{p.libelle}</dt>
+        <dd>
+          {#if p.nature === "champ"}{#if p.valeur}{@render valeurChamp(p.valeur)}{/if}
+          {:else}{@render liens({ type_relation: p.code, objets: p.objets }, false, sensDe(p))}{#if p.total > p.objets.length}<button class="lien" onclick={() => { tout = true; charger(); }}>… et {p.total - p.objets.length} autres</button>{/if}{/if}
+          {#if p.manque}{@render aRemplir(manque(p))}{/if}
+        </dd>
+      {/each}
+      {#each autresChamps as c}<dt>{c.champ}</dt><dd>{@render valeurChamp(c.valeur)}</dd>{/each}
       {#each champsManquants as o}<dt class="a-remplir">{o.libelle}</dt><dd>{@render aRemplir(o)}</dd>{/each}
     </dl>
   {/if}
 
-  {#if !edition && evenements.length && !f.encart?.length}
+  {#if !edition && evenements.some(([, g]) => !declare(g, "")) && !f.encart?.length}
     <ul class="vie">
-      {#each evenements as [libelle, g]}
+      {#each evenements.filter(([, g]) => !declare(g, "")) as [libelle, g]}
         {#each g.objets as o}
           <li><strong>{libelle}</strong> : <a href={"#/objet/" + o.id} title={o.nom}>{o.date ? dateFr(o.date) : "date inconnue"}</a>{#each o.lieux as l}{" · "}<a href={"#/objet/" + l.id}>{l.nom}</a>{/each}</li>
         {/each}
@@ -643,10 +726,11 @@
     </section>
   {/if}
 
-  <!-- une seule zone pour les classements (termes d'axes : Champ, Univers…) et les liens vers d'autres fiches,
+  <!-- une seule zone pour les classements (termes d'axes : Champ, Univers…) et les liens que le modèle ne déclare pas,
        dans les deux sens : un lien arrivant d'une autre fiche se retire aussi d'ici en mode Modifier -->
   {#if classementsPage.length || sortantesPage.length || entrantesPage.length || liensManquants.length || edition}
-    <h2>Liens et classements</h2>
+    <h2>Autres liens et classements</h2>
+    {#if edition}<p class="discret">Liens que le modèle ne déclare pas (ils restent en attendant d'être rangés en propriétés), et classements.</p>{/if}
     <!-- classements et liens présentés de la même façon : « Axe : terme, terme » comme « Lien : fiche, fiche » -->
     <ul class="relations">
       {#each Object.entries(Object.groupBy(edition ? f.classements_detail : classementsPage, (c) => c.axe)) as [axe, liste]}
@@ -672,10 +756,11 @@
       {/each}
     </ul>
     {#if edition}
-      {#if form.aClasser.length || form.aLier.length}
+      {#if form.aClasser.length || form.aLier.some((x) => !liensDeclares.has(x.relation))}
         <p class="a-ajouter-liste">À ajouter :
           {#each form.aClasser as c}<span class="puce a-ajouter">{c.axe} : {c.terme}<button class="x" title="Ne pas ajouter" onclick={() => retirerClassementAjoute(c)}>×</button></span>{/each}
-          {#each form.aLier as x}<span class="puce a-ajouter">{#if x.possibles.length < 2}{libelleLien(x.relation)}{:else}<select class="type-a-choisir" class:a-choisir={!x.relation} bind:value={x.relation} onchange={() => typeChoisi(x)} title={x.relation ? "Type de lien (deviné, modifiable)" : "Plusieurs types de lien possibles : choisir avant d'enregistrer"}>
+          <!-- (un lien d'une propriété du modèle est montré sur sa ligne, dans « Propriétés du modèle ») -->
+          {#each form.aLier.filter((x) => !liensDeclares.has(x.relation)) as x}<span class="puce a-ajouter">{#if x.possibles.length < 2}{libelleLien(x.relation)}{:else}<select class="type-a-choisir" class:a-choisir={!x.relation} bind:value={x.relation} onchange={() => typeChoisi(x)} title={x.relation ? "Type de lien (deviné, modifiable)" : "Plusieurs types de lien possibles : choisir avant d'enregistrer"}>
               {#if !x.relation}<option value="">Type de lien ?</option>{/if}
               {#each x.possibles as t}<option value={t.code}>{t.libelle}</option>{/each}
             </select>{/if} : {x.cible.nom}<button class="x" title="Ne pas ajouter" onclick={() => retirerLienAjoute(x)}>×</button></span>{/each}

@@ -563,8 +563,10 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
         return ed.lister_termes(cx(), code)
 
     @app.get("/api/chercher")
-    def chercher(q: str, type: str | None = None, limite: int = 30, univers: str | None = None):
-        return ed.chercher(cx(), q, type or None, limite, univers or None)
+    def chercher(q: str, type: str | None = None, limite: int = 30, univers: str | None = None,
+                 tags: str | None = None):
+        return ed.chercher(cx(), q, type or None, limite, univers or None,
+                           [t for t in (tags or "").split(",") if t.strip()] or None)
 
     @app.get("/api/au-hasard")
     def au_hasard(univers: str | None = None, types: str | None = None):
