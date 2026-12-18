@@ -1,0 +1,1 @@
+- Créer un tag depuis la page d'un modèle (demandé par Kothor) : dans « + Ajouter ou créer un tag… », un nom qui n'existe pas propose « + Créer le tag « … » » ; on choisit sous quel tag le ranger, et il est créé puis posé sur le modèle au clic sur « Enregistrer ».

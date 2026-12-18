@@ -85,6 +85,7 @@ class EnregistrementModele(BaseModel):
     tags: dict[str, str | None] = {}  # tags du modèle : {id du tag: « obligatoire » | None (retiré)}
     proprietes: list[dict[str, str]] = []  # propriétés nouvelles déclarées ici : [{« nom », « type »}]
     retirer: list[str] = []  # propriétés que le modèle ne déclare plus : [« champ:code »]
+    nouveaux_tags: list[dict[str, str]] = []  # tags à créer : [{« nom », « sous »}] (posés : « nouveau:Nom »)
 
 
 class EnregistrementTag(BaseModel):
@@ -647,7 +648,7 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
         encart = d.encart if "encart" in d.model_fields_set else ed.INCHANGE
         ordre = d.ordre if "ordre" in d.model_fields_set else ed.INCHANGE
         ecrire(lambda e: e.enregistrer_modele(code, d.regles, encart, d.limites, d.minimums, ordre, d.tags,
-                                              d.proprietes, d.retirer))
+                                              d.proprietes, d.retirer, d.nouveaux_tags))
         return modele(code)
 
     @app.post("/api/modeles")
