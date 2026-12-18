@@ -3,7 +3,9 @@ en retirer une."""
 
 import json
 
+from omnipotent.cibles import simple as _simple
 from omnipotent.edition.commun import ErreurEdition, ascendance, resoudre_type
+from omnipotent.tags import tags_de_modeles
 
 
 class EcrireProprietes:
@@ -69,17 +71,7 @@ class EcrireProprietes:
             raise ErreurEdition(str(e)) from None
         if k[0].startswith("#"):
             raise ErreurEdition(f"« {cle} » n'est pas une propriété de lien : pas de filtre par tag")
-        ids = []
-        for ref in refs or []:
-            if self.cx.execute("SELECT 1 FROM terme WHERE id = ?", (ref,)).fetchone():
-                i = ref
-            else:
-                try:
-                    i = tags.tag_id(self.cx, ref)
-                except tags.ErreurTag as e:
-                    raise ErreurEdition(str(e)) from None
-            if i not in ids:
-                ids.append(i)
+        ids = self._ids_tags(refs)
         types = modeles._types(self.cx)
         herites = cibles.effectif(types, cibles.propres(self.cx), types[tid]["parent"], k)[0]
         hors = cibles.resserre(self.cx, ids, herites)
@@ -96,6 +88,35 @@ class EcrireProprietes:
             self.cx.execute("INSERT INTO cible_lien (type_id, type_relation_id, sens, terme_id) VALUES (?,?,?,?)",
                             (tid, *k, i))
 
+    def _ids_tags(self, refs: list[str] | None) -> list[str]:
+        """Les ids des tags (id ou « axe:terme »), sans doublon."""
+        from omnipotent import tags
+        ids = []
+        for ref in refs or []:
+            if self.cx.execute("SELECT 1 FROM terme WHERE id = ?", (ref,)).fetchone():
+                i = ref
+            else:
+                try:
+                    i = tags.tag_id(self.cx, ref)
+                except tags.ErreurTag as e:
+                    raise ErreurEdition(str(e)) from None
+            if i not in ids:
+                ids.append(i)
+        return ids
+
+    def _modeles_des_tags(self, refs: list[str]) -> list[str]:
+        """Les modèles dont les fiches ont l'un de ces tags, sans répéter un sous-modèle d'un modèle déjà pris : le
+        modèle d'un tag de modèle, sinon les modèles qui ont le tag obligatoire. Codes de modèle."""
+        from omnipotent import modeles, tags
+        ids: list[str] = []
+        for t in self._ids_tags(refs):
+            r = self.cx.execute("SELECT modele_id FROM terme WHERE id = ?", (t,)).fetchone()
+            ids += [r[0]] if r and r[0] else tags.modeles_avec(self.cx, t)
+        types = modeles._types(self.cx)
+        garde = [t for t in dict.fromkeys(ids) if t in types
+                 and not any(a in ids for a in modeles._ascendance(types, t)[1:])]
+        return [types[t]["code"] for t in garde]
+
     def _verifier_nom_libre(self, tid: str, nom: str, sauf: str | None = None) -> None:
         """Deux propriétés d'un modèle n'ont jamais le même nom (Kothor, 18/12) : héritées, revers et propriétés des
         fiches comprises. ``sauf`` : le nom d'une propriété qu'on reprend (elle ne se gêne pas elle-même)."""
@@ -107,7 +128,8 @@ class EcrireProprietes:
 
     def _declarer_propriete(self, type_code: str, tid: str, p: dict) -> None:
         """Une propriété nouvelle de l'écran Modèle : {nom, type (texte, nombre, date, booléen, fiches), nombre
-        (``NOMBRES``), tags (pour « fiches »), lien (clé d'un type de lien existant qu'on reprend)}."""
+        (``NOMBRES``), tags (pour « fiches »), lien (clé d'un type de lien existant qu'on reprend), revers (nom de la
+        propriété sur l'autre fiche : lien double, Kothor 18/12 ; déclaré « 0 ou plus » sur les modèles des tags)}."""
         from omnipotent import modeles
         nom = " ".join(str(p.get("nom") or "").split())
         type_ = p.get("type") or "texte"
@@ -122,9 +144,13 @@ class EcrireProprietes:
             if nombre in ("0-1", "0+") and type_ != "booléen":
                 self._ecrire_regle(tid, ("#champ", nom), "facultatif")
             return
+        revers = " ".join(str(p.get("revers") or "").split())
         cle = p.get("lien")
         if not cle and nom:  # un type de lien qui porte déjà ce nom (dans un sens ou dans l'autre) : repris
             cle = self._lien_du_nom(tid, nom)
+        if cle and revers:
+            raise ErreurEdition(f"« {nom or cle} » existe déjà : son nom sur l'autre fiche ne se change pas ici")
+        en_face: list[str] = []
         if cle:
             try:
                 modeles.lire_cle(self.cx, cle)
@@ -136,12 +162,29 @@ class EcrireProprietes:
             if not nom:
                 raise ErreurEdition("donner un nom à la propriété")
             self._verifier_nom_libre(tid, nom)
-            cle = self.creer_type_relation(nom, nom)[len("rel:"):]
+            if revers:
+                if not p.get("tags"):
+                    raise ErreurEdition(f"« {nom} » : choisir le tag des fiches pour lui donner un nom sur l'autre fiche")
+                if _simple(revers) == _simple(nom):
+                    raise ErreurEdition(f"« {nom} » : le nom sur l'autre fiche doit être différent")
+                en_face = self._modeles_des_tags(p["tags"])
+                for code in en_face:
+                    try:
+                        self._verifier_nom_libre(resoudre_type(self.cx, code), revers)
+                    except ErreurEdition:
+                        raise ErreurEdition(f"le modèle « {code} » (les fiches d'en face) a déjà une propriété "
+                                            f"« {revers} » : choisir un autre nom sur l'autre fiche") from None
+            cle = self.creer_type_relation(nom, nom, inverse=revers or None)[len("rel:"):]
         regle, maxi = NOMBRES[nombre or "0+"]
         self.regler_liens(type_code, {cle: regle})
         self.limiter(type_code, {cle: maxi})
         if p.get("tags"):
             self._poser_cibles(tid, cle, p["tags"])
+        mon_tag = tags_de_modeles(self.cx).get(tid)
+        for code in en_face:  # le revers devient une propriété des modèles d'en face (« 0 ou plus », tag d'ici)
+            self.regler_liens(code, {modeles.INVERSE + cle: "facultatif"})
+            if mon_tag:
+                self._poser_cibles(resoudre_type(self.cx, code), modeles.INVERSE + cle, [mon_tag])
 
     def _lien_du_nom(self, tid: str, nom: str) -> str | None:
         """Le type de lien qui porte ce nom, vu depuis ce modèle (« CODE » ou « ~CODE ») ; plusieurs (anciennes bases

@@ -1,0 +1,1 @@
+- Lien double et « Pointent ici » (demandé par Kothor) : en ajoutant une propriété « fiches » à un modèle, on peut lui donner un nom sur l'autre fiche ; elle apparaît alors aussi sur les modèles d'en face (en bleu, « lien double »). Chaque fiche montre toutes les fiches qui pointent vers elle, dans « Pointent ici ».

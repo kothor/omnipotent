@@ -235,7 +235,7 @@
 
   // « + Ajouter une propriété » : nom, type, nombre (et le tag des fiches) ; déclarée ici à « Enregistrer ». Un lien
   // qui existe déjà sous ce nom (pas encore sur ce modèle) est repris (Kothor, 18/12).
-  function nouvelleVide() { return { nom: "", type: "texte", nombre: "1", tags: [] }; }
+  function nouvelleVide() { return { nom: "", type: "texte", nombre: "1", tags: [], revers: "" }; }
   function changerType(type) {
     nouvelle = { ...nouvelle, type, nombre: type === "fiches" ? "0+" : type === "booléen" ? null : "1" };
   }
@@ -248,7 +248,7 @@
       if (nouvelle.tags.length) attente = noterCibles(attente, existant, nouvelle.tags);
       ajoutees = [...ajoutees, existant.lien];
     } else {
-      const r = noterNouvelle(attente, vue.liens, nom, nouvelle.type, nouvelle.nombre, nouvelle.tags);
+      const r = noterNouvelle(attente, vue.liens, nom, nouvelle.type, nouvelle.nombre, nouvelle.tags, nouvelle.revers);
       if (r.erreur) { erreur = r.erreur; return; }
       attente = r.attente;
     }
@@ -288,6 +288,11 @@
               title="Retirer ce tag" onclick={() => (nouvelle.tags = nouvelle.tags.filter((x) => x !== id))}>×</button></span>{/each}
             <Recherche placeholder="+ un tag…" source={chercherTagFiltre(nouvelle.tags)} onchoisir={(c) => (nouvelle.tags = [...nouvelle.tags, c.cle])} />
           </div>
+        {/if}
+        {#if nouvelle.type === "fiches" && !existants.some((p) => p.libelle.toLocaleLowerCase("fr") === (nouvelle.nom ?? "").trim().toLocaleLowerCase("fr"))}
+          <!-- lien double (comme Notion) : son nom sur l'autre fiche ; vide, lien simple -->
+          <label title="Facultatif : la propriété apparaît aussi sur les fiches d'en face, sous ce nom (lien double). Vide : lien simple ; elles le voient quand même dans « Pointent ici ».">Nom sur l'autre fiche
+            <input bind:value={nouvelle.revers} placeholder="(facultatif)" /></label>
         {/if}
         {#if nouvelle.type !== "booléen"}
           <label>Nombre <select bind:value={nouvelle.nombre}>

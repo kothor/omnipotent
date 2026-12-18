@@ -456,6 +456,7 @@ def fiche(cx: sqlite3.Connection, o: str, limite_relations: int | None = 50, ent
     resultat["tags"] = tags.lignes_fiche(cx, o)
     from omnipotent.edition import proprietes
     resultat["proprietes"] = proprietes.de_la_fiche(cx, o, resultat)
+    resultat["pointent_ici"] = proprietes.pointent_ici(cx, o, limite_relations)
     del resultat["_type_id"]
     return resultat
 

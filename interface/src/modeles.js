@@ -216,7 +216,7 @@ export const attenteVide = () => ({ regles: {}, encart: undefined, limites: {}, 
 // déclarée ici (une nouvelle pas encore enregistrée est simplement oubliée). Refus : { erreur }.
 // Jamais deux propriétés de même nom dans un modèle (Kothor, 18/12) : champs, liens montrés (déclarés ou utilisés,
 // revers compris) et propriétés ajoutées pas encore enregistrées. ``nombre`` et ``tags`` (pour « fiches ») : facultatifs.
-export function noterNouvelle(attente, liens, nom, type, nombre = null, tags = []) {
+export function noterNouvelle(attente, liens, nom, type, nombre = null, tags = [], revers = "") {
   const n = String(nom ?? "").trim().split(/\s+/).join(" ");
   if (!n) return { erreur: "Donner un nom à la propriété." };
   const pris = (x) => simple(x) === simple(n);
@@ -226,6 +226,13 @@ export function noterNouvelle(attente, liens, nom, type, nombre = null, tags = [
   const x = { nom: n, type };
   if (nombre) x.nombre = nombre;
   if (type === "fiches" && tags.length) x.tags = tags;
+  // lien double (Kothor, 18/12) : son nom sur l'autre fiche, facultatif ; il faut savoir quelles fiches (le tag)
+  const r = String(revers ?? "").trim().split(/\s+/).join(" ");
+  if (type === "fiches" && r) {
+    if (!tags.length) return { erreur: "Choisir le tag des fiches pour donner un nom sur l'autre fiche." };
+    if (simple(r) === simple(n)) return { erreur: "Le nom sur l'autre fiche doit être différent." };
+    x.revers = r;
+  }
   return { attente: { ...attente, proprietes: [...(attente.proprietes ?? []), x] } };
 }
 export function noterRetrait(attente, p) {
@@ -574,6 +581,7 @@ export function couleur(p, aParent) {
   }
   if (p.regle === "interdit") return { classe: "neutre" };
   if (nonDeclaree(p)) return { classe: p.sens === "entrant" ? "revers" : "neutre" };
+  if (p.sens === "entrant" && p.propre && !p.heritee_de) return { classe: "revers" };  // revers d'un lien double
   const duParent = aParent && (!!p.heritee_de || p.maximum_impose != null || !!p.cibles?.du_parent?.length);
   const ici = !!p.propre || p.maximum_propre != null || !!p.cibles?.propre;
   if (duParent) return { classe: "heritee", durcie: ici };
@@ -587,7 +595,7 @@ export function origineListe(p, m, nom = (x) => x) {
   if (p.verrouillee) return m.parent ? `hérité de ${nom(racine)}` : "";
   if (p.regle === "interdit") return `ancienne interdiction : ${p.fiches} fiche${p.fiches > 1 ? "s l'ont" : " l'a"}`;
   const c = couleur(p, !!m.parent);
-  if (c.classe === "revers") return "revers d'un lien déclaré ailleurs";
+  if (c.classe === "revers") return nonDeclaree(p) ? "revers d'un lien déclaré ailleurs" : "lien double : nom sur cette fiche" + (p.enAttente ? " · à enregistrer" : "");
   if (c.classe === "neutre") return "pas déclarée (des fiches l'ont)";
   const attente = p.enAttente ? " · à enregistrer" : "";
   if (c.classe === "propre") return "déclarée ici" + attente;

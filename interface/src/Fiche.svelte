@@ -64,8 +64,9 @@
   let autresChamps = $derived(champsPage.filter((c) => !champsDeclares.has(c.champ)));
   let sortantesPage = $derived(f ? Object.entries(f.relations).filter(([, g]) => !declare(g, "")
     && (edition || (!g.role && !cache.lien.has(g.type_relation)))) : []);
-  let entrantesPage = $derived(f ? Object.entries(f.relations_entrantes).filter(([, g]) => !declare(g, INVERSE)
-    && !cache.inverse.has(g.type_relation)) : []);
+  // (en lecture, les liens qui arrivent ici sont tous dans « Pointent ici » : ici, seulement en mode Modifier, pour
+  // pouvoir les retirer)
+  let entrantesPage = $derived(f && edition ? Object.entries(f.relations_entrantes).filter(([, g]) => !declare(g, INVERSE)) : []);
   // propriétés obligatoires du modèle que la fiche n'a pas encore : montrées quand même (« à remplir »),
   // dans les champs ou dans les liens et classements, pour voir ce qu'il reste à remplir
   let manquants = $derived(f ? (f.obligatoires ?? []).filter((o) => !o.nombre) : []);
@@ -792,6 +793,21 @@
       <button type="submit" form="form-edition" class="principal">Enregistrer</button>
       <button type="button" onclick={() => (edition = false)}>Annuler</button>
     </div>
+  {/if}
+
+  <!-- toutes les fiches qui pointent vers celle-ci (Kothor, 18/12), liens doubles compris, par propriété de la fiche
+       d'où le lien part -->
+  {#if !edition && f.pointent_ici?.length}
+    <h2>Pointent ici</h2>
+    <p class="discret">Fiches qui ont celle-ci dans une de leurs propriétés.</p>
+    <ul class="relations pointent-ici">
+      {#each f.pointent_ici as g (g.type_relation)}
+        <li><strong>{g.libelle}</strong> :
+          {#each g.objets as o, i (o.id)}{#if i}{", "}{/if}<a href={"#/objet/" + o.id}>{o.nom}</a>{/each}
+          {#if g.total > g.objets.length}<button class="lien" onclick={() => { tout = true; charger(); }}>… et {g.total - g.objets.length} autres</button>{/if}
+        </li>
+      {/each}
+    </ul>
   {/if}
 
   {#if jeux.length && !edition}

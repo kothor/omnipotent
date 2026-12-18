@@ -1,0 +1,100 @@
+"""Lien double (Kothor, 18/12) : à la création d'une propriété « fiches », un nom facultatif sur l'autre fiche ; le
+revers devient alors une propriété des modèles d'en face. Et une fiche montre toujours toutes les fiches qui pointent
+vers elle (« Pointent ici »), liens doubles compris."""
+
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+from omnipotent import edition as ed
+from omnipotent import modeles
+from omnipotent.base import ouvrir
+from omnipotent.notion.export import Export
+from omnipotent.notion.importer import importer
+
+ICI = Path(__file__).parent
+SRC = ICI.parent / "interface" / "src"
+# deux factions liées dans les deux sens (la seconde pointe aussi vers la première)
+FEDERATION, UNION = "764a71e4-5528-5697-abd4-e0a27093ab97", "094de110-d045-5033-97a7-4d719e7d19a7"
+
+
+@pytest.fixture
+def cx():
+    c = ouvrir(":memory:")
+    importer(c, Export(ICI / "echantillon"))
+    ed.Edition(c, "Claude").creer_tags_de_modeles()
+    return c
+
+
+def _ligne(cx, modele, cle):
+    return next(x for x in modeles.modele(cx, modele)["liens"] if x["lien"] == cle)
+
+
+def test_le_revers_devient_une_propriete_des_modeles_d_en_face(cx):
+    e = ed.Edition(cx, "Kothor")
+    e.enregistrer_modele("Lieu", proprietes=[{"nom": "Habitants", "type": "fiches", "tags": ["modele:Personnage"],
+                                             "revers": "Lieu de vie"}])
+    assert cx.execute("SELECT libelle_inverse FROM type_relation WHERE code = 'Habitants'").fetchone()[0] == "Lieu de vie"
+    revers = _ligne(cx, "Personnage", "~Habitants")
+    assert (revers["libelle"], revers["regle"], revers["propre"]) == ("Lieu de vie", "facultatif", "facultatif")
+    assert _ligne(cx, "Lieu", "Habitants")["propre"] == "facultatif"
+    from omnipotent import cibles
+    assert cibles.lignes(cx, "type:Personnage")["~Habitants"]["tags"][0]["libelle"] == "Lieu"  # fiches · tag Lieu
+
+
+def test_sans_nom_lien_simple(cx):
+    ed.Edition(cx, "Kothor").enregistrer_modele(
+        "Lieu", proprietes=[{"nom": "Habitants", "type": "fiches", "tags": ["modele:Personnage"]}])
+    assert cx.execute("SELECT libelle_inverse FROM type_relation WHERE code = 'Habitants'").fetchone()[0] is None
+    assert _ligne(cx, "Personnage", "~Habitants")["propre"] is None  # pas déclaré en face
+
+
+def test_refus_du_nom_sur_l_autre_fiche(cx):
+    e = ed.Edition(cx, "Kothor")
+    nouvelle = {"nom": "Habitants", "type": "fiches", "revers": "Lieu de vie"}
+    with pytest.raises(ed.ErreurEdition, match="choisir le tag"):
+        e.enregistrer_modele("Lieu", proprietes=[nouvelle])
+    with pytest.raises(ed.ErreurEdition, match="doit être différent"):
+        e.enregistrer_modele("Lieu", proprietes=[{**nouvelle, "tags": ["modele:Personnage"], "revers": "habitants"}])
+    e.enregistrer_modele("Lieu", proprietes=[{**nouvelle, "tags": ["modele:Personnage"]}])
+    with pytest.raises(ed.ErreurEdition, match="« Personnage » .* déjà une propriété « Lieu de vie »"):
+        e.enregistrer_modele("Lieu", proprietes=[{"nom": "Visiteurs", "type": "fiches", "tags": ["modele:Personnage"],
+                                                 "revers": "Lieu de vie"}])
+    assert not cx.execute("SELECT 1 FROM type_relation WHERE code = 'Visiteurs'").fetchone()  # rien d'écrit
+
+
+def test_pointent_ici_toutes_les_fiches(cx):
+    f = ed.fiche(cx, UNION)
+    noms = {o["id"] for g in f["pointent_ici"] for o in g["objets"]}
+    assert FEDERATION in noms  # même si l'Union pointe aussi vers elle (avant : cachée des liens entrants)
+    total = sum(g["total"] for g in f["pointent_ici"])
+    assert total == cx.execute("SELECT count(*) FROM relation r JOIN objet s ON s.id = r.source_id "
+                               "WHERE r.cible_id = ? AND s.supprime_le IS NULL", (UNION,)).fetchone()[0]
+
+
+def test_ecrans():
+    fiche = (SRC / "Fiche.svelte").read_text(encoding="utf-8")
+    assert "<h2>Pointent ici</h2>" in fiche and "f.pointent_ici" in fiche
+    modele = (SRC / "Modele.svelte").read_text(encoding="utf-8")
+    assert "Nom sur l'autre fiche" in modele and "nouvelle.revers" in modele
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node absent")
+def test_noter_le_revers_et_sa_couleur():
+    script = """
+      import { noterNouvelle, couleur, origineListe } from "./modeles.js";
+      const vide = { proprietes: [] };
+      const ok = noterNouvelle(vide, [], "Habitants", "fiches", "0+", ["terme:modele:Personnage"], " Lieu de  vie ");
+      console.log(JSON.stringify(ok.attente.proprietes[0].revers));
+      console.log(noterNouvelle(vide, [], "Habitants", "fiches", "0+", [], "Lieu de vie").erreur);
+      console.log(noterNouvelle(vide, [], "Habitants", "fiches", "0+", ["t"], "habitants").erreur);
+      const p = { nature: "lien", sens: "entrant", propre: "facultatif", regle: "facultatif", libelle: "Lieu de vie" };
+      console.log(couleur(p, false).classe, "|", origineListe(p, { ascendance: ["Personnage"] }));
+    """
+    sortie = subprocess.run(["node", "--input-type=module", "-e", script], cwd=SRC, capture_output=True, text=True,
+                            check=True).stdout.splitlines()
+    assert sortie[0] == '"Lieu de vie"'
+    assert "tag" in sortie[1] and "différent" in sortie[2]
+    assert sortie[3] == "revers | lien double : nom sur cette fiche"
