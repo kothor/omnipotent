@@ -157,7 +157,7 @@ def test_ecran_nouvelle_propriete_et_retrait_en_attente():
             "console.log(JSON.stringify([double, n.regle, n.nouvelle, m.provenance(n, true), m.resumeAttente(b),"
             " m.corpsEnregistrement(b), m.appliquerAttente(M, b).liens.map((p) => p.lien),"
             " m.noterRetrait(a, n).proprietes, m.nombreEnAttente(b)]));")
-    assert r[0] == "Le modèle a déjà une propriété « type »."
+    assert r[0] == "Le modèle a déjà une propriété « type » : choisir un autre nom."
     assert r[1:4] == ["obligatoire", True, "propre"]
     assert r[4] == ["1 propriété ajoutée", "1 propriété retirée"]
     assert r[5] == {"regles": {}, "proprietes": [{"nom": "Superficie", "type": "nombre"}], "retirer": ["champ:Type"]}
