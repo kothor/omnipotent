@@ -255,3 +255,10 @@ def test_tag_ajoute_dans_la_colonne_type_et_nom_sans_lien():
     assert '<span class="type-fiches">' in page and "plus-tag" in page and "+ tag" in page
     assert "editeur-cibles" not in page
     assert '<span class="nom-propriete">{p.libelle}</span>' in page
+
+
+def test_plus_tag_visible_seulement_au_survol_de_la_ligne():
+    """Kothor, 18/12 10 h 59 : le bouton « + tag » apparaît quand la souris est sur la ligne, disparaît sinon."""
+    css = (SRC / "style.css").read_text(encoding="utf-8")
+    assert ".ligne-propriete .type-fiches button.plus-tag { visibility: hidden; }" in css
+    assert ".ligne-propriete:hover .type-fiches button.plus-tag" in css
