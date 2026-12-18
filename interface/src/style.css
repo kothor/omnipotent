@@ -414,8 +414,10 @@ ul.arbre-modeles { list-style: none; padding: 0; line-height: 1.7; }
    sans couleur, juste un contour */
 .ligne-propriete.deduite .nom-propriete { border: 1px solid var(--bord); color: var(--texte); }
 /* propriété en cours d'ajout : en grisé en première ligne, elle suit le formulaire (Kothor, 18/12) */
-.ligne-propriete.brouillon-propriete { opacity: 0.55; font-style: italic; }
-.ligne-propriete.brouillon-propriete .nom-propriete { border: 1px dashed var(--bord); color: var(--texte); }
+.ligne-propriete.brouillon-propriete { background: color-mix(in srgb, var(--bord) 22%, transparent); outline: 1px dashed var(--bord); }
+.brouillon-propriete input.nom-nouvelle { width: 100%; }
+.brouillon-propriete input.revers-nouvelle { width: 100%; }
+.proprietes-modele > .refus-nom { margin: 2px 0 6px 30px; }
 .ligne-propriete .poignee { color: var(--bord); margin-right: 6px; }
 .ligne-propriete:hover .poignee { color: var(--discret); }
 .ligne-propriete.cible-avant { box-shadow: inset 0 2px 0 var(--accent); }

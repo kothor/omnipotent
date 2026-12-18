@@ -140,11 +140,14 @@ def test_enregistrer_ecrit_la_propriete_du_formulaire():
 
 
 def test_ligne_en_cours_en_grise_en_tete():
-    """Kothor, 18/12 : la propriété en cours d'ajout apparaît en première ligne du tableau, en grisé, et suit ce qu'on
-    tape (nom, type, tags, nombre, nom sur l'autre fiche) jusqu'à « Enregistrer »."""
+    """Kothor, 18/12 : la propriété en cours d'ajout est une ligne grisée en tête du tableau, qu'on remplit sur place
+    (nom, type, tags, nombre, nom sur l'autre fiche) ; plus de champs au-dessus ; « Enregistrer » l'écrit."""
     modele = (SRC / "Modele.svelte").read_text(encoding="utf-8")
     ligne = modele.index('class="ligne-propriete liste brouillon-propriete"')
     assert ligne < modele.index("{#each lignes as p, i (p.lien)}")
-    assert '{nomNouvelle || "Nouvelle propriété"}' in modele and "nouvelle.revers.trim()" in modele
+    for champ in ('class="nom-nouvelle" bind:value={nouvelle.nom}', 'class="revers-nouvelle" bind:value={nouvelle.revers}',
+                  "bind:value={nouvelle.nombre}", "changerType(e.currentTarget.value)"):
+        assert modele.index(champ) > ligne
+    assert "nouvelle-propriete" not in modele  # plus de formulaire au-dessus du tableau
     css = (SRC / "style.css").read_text(encoding="utf-8")
-    assert ".ligne-propriete.brouillon-propriete { opacity: 0.55;" in css
+    assert ".ligne-propriete.brouillon-propriete { background:" in css
