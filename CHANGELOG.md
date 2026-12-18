@@ -1,6 +1,7 @@
 # Journal des changements
 
 ## v0.0.2 (en cours)
+- Plus de racines de tags (demandé par Kothor) : chaque racine devient un tag ordinaire du même nom, que ses tags entraînent (« Guerre » entraîne « Sorte ») ; Champ ne devient pas un tag ; les racines vides (Culture, Personnage…) et les tags qui ne classaient plus que la corbeille disparaissent. Commande : `modele --racines-en-tags --sans-tag Champ` (aperçu, puis `--appliquer`).
 - Longue chaîne de tags (demandé par Kothor) : quand un tag en entraîne beaucoup d'autres en chaîne, les cartes passent à la ligne au lieu de déborder de l'aperçu avec une barre de défilement.
 - Cartes de tags écrasées (demandé par Kothor) : quand on ajoute un tag qui en entraîne d'autres, la carte du tag entraîné, montrée d'avance avant l'enregistrement, s'affiche de nouveau en entier au lieu d'une bande de quelques pixels avec une barre de défilement.
 - Page et aperçu toujours à jour (demandé par Kothor) : un enregistrement fait dans l'aperçu de droite se voit tout de suite sur la page de gauche, et l'inverse ; ce qui n'est pas encore enregistré de l'autre côté est gardé.

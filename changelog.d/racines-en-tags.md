@@ -1,1 +1,0 @@
-- Plus de racines de tags (demandé par Kothor) : chaque racine devient un tag ordinaire du même nom, que ses tags entraînent (« Guerre » entraîne « Sorte ») ; Champ ne devient pas un tag ; les racines vides (Culture, Personnage…) et les tags qui ne classaient plus que la corbeille disparaissent. Commande : `modele --racines-en-tags --sans-tag Champ` (aperçu, puis `--appliquer`).
