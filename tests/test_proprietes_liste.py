@@ -67,7 +67,7 @@ def test_filtre_par_tag_enregistre_herite_et_resserre(cx, tmp_path):
     e = ed.Edition(cx, "Kothor")
     e.enregistrer_modele("Lieu", cibles={PARENT: ["modele:Lieu"]})
     lieu = cibles.lignes(cx, "type:Lieu")[PARENT]
-    assert lieu["tags"] == [{"id": "terme:modele:Lieu", "libelle": "Lieu"}] and lieu["propre"]
+    assert lieu["tags"] == [{"id": "terme:modele:Lieu", "libelle": "Lieu", "modele": "Lieu"}] and lieu["propre"]
     region = cibles.lignes(cx, "type:Région")[PARENT]
     assert (region["propre"], region["de"]) == (False, "Lieu")
     e.regler_cibles("Région", {PARENT: ["modele:Région"]})  # resserrer : le tag d'un sous-modèle de Lieu
