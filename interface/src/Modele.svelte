@@ -498,11 +498,31 @@
     <div class="tete-proprietes">
     <h3>Propriétés <span class="discret">Ce que chaque fiche du modèle a. Une fiche peut en ajouter pour elle seule.</span></h3>
     {@render ajoutPropriete()}
-    {#if lignes.length}
+    {#if lignes.length || nouvelle}
       <div class="ligne-propriete liste entete discret"><span>Propriété</span><span>Type</span><span title="Combien de fois chaque fiche l'a">Nombre</span><span>{m.parent ? "Origine" : ""}</span><span class="nombre">Fiches</span><span class="case-encart" title="Cocher pour mettre la propriété dans l'encart des fiches">Encart</span><span></span><span></span></div>
     {/if}
     </div>
-    {#if !lignes.length}<p class="discret vide">Aucune propriété.</p>{/if}
+    {#if !lignes.length && !nouvelle}<p class="discret vide">Aucune propriété.</p>{/if}
+    {#if nouvelle}
+      <!-- la propriété en cours d'ajout, en grisé en première ligne : suit ce qu'on tape, jusqu'à « Enregistrer »
+           (Kothor, 18/12) -->
+      {@const nomNouvelle = (nouvelle.nom ?? "").trim()}
+      <div class="ligne-propriete liste brouillon-propriete" title="Pas encore enregistrée : elle suit le formulaire ci-dessus">
+        <span class="nom"><span class="poignee">⠿</span><span class="nom-propriete">{nomNouvelle || "Nouvelle propriété"}</span></span>
+        <span class="type-ligne">
+          {#if nouvelle.type === "fiches"}
+            <span class="type-fiches"><span>{nouvelle.type}</span>
+              {#each nouvelle.tags as id (id)}<span class="tag-filtre">{nomsDeTags[id] ?? id}</span>{/each}
+              {#if !nouvelle.tags.length}<span class="toutes">toutes</span>{/if}
+            </span>
+          {:else}<span>{TYPES_VALEUR[nouvelle.type] ?? nouvelle.type}</span>{/if}
+        </span>
+        <span class="nombre-choix">{nouvelle.nombre ? NOMBRES[nouvelle.nombre] : "—"}</span>
+        <span class="origine">{nouvelle.type === "fiches" && (nouvelle.revers ?? "").trim()
+          ? `lien double : « ${nouvelle.revers.trim()} » sur l'autre fiche` : "à enregistrer"}</span>
+        <span class="nombre">0</span><span class="case-encart"></span><span class="x-ligne"></span><span></span>
+      </div>
+    {/if}
     {#each lignes as p, i (p.lien)}
       {@const c = couleur(p, !!m.parent)}
       {@const t = typeLigne(p, (id) => nomsDeTags[id] ?? id)}
