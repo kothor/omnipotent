@@ -54,7 +54,13 @@ def lignes(cx: sqlite3.Connection, type_id: str) -> dict[str, dict]:
     types, p, trs = modeles._types(cx), propres(cx), modeles._types_relation(cx)
     cles = {k for t in modeles._ascendance(types, type_id) for k in p.get(t, {})}
     res = {}
-    nom = lambda ids: [{"id": i, "libelle": tags.nom_court(cx, i)} for i in ids]
+    def nom(ids):  # « modele » : le code du modèle de ce tag (le lien de la pastille mène au modèle, Kothor 18/12)
+        r = []
+        for i in ids:
+            m = cx.execute("SELECT modele_id FROM terme WHERE id = ?", (i,)).fetchone()
+            r.append({"id": i, "libelle": tags.nom_court(cx, i),
+                      "modele": types[m[0]]["code"] if m and m[0] in types else None})
+        return r
     for k in cles:
         ids, ou = effectif(types, p, type_id, k)
         texte = modeles.texte_cle(trs, k)
