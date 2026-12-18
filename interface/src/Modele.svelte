@@ -472,10 +472,11 @@
               <span>fiches</span>
               {#each (p.cibles?.tags ?? []) as x (x.id)}
                 <span class="tag-filtre" class:herite={!p.cibles?.propre}
-                      title={p.cibles?.propre ? "Seules les fiches qui ont ce tag (ou un autre de la ligne)" : `Hérité de ${p.cibles?.de ?? "parent"} : ici, on peut seulement resserrer (ajouter un tag plus précis)`}>{x.libelle}{#if p.cibles?.propre}<button class="x" disabled={envoi}
+                      title={p.cibles?.propre ? "Seules les fiches qui ont ce tag (ou un autre de la ligne)" : `Hérité de ${p.cibles?.de ?? "parent"} : ici, on peut seulement resserrer (ajouter un tag plus précis)`}><a class="lien-tag" href={"#/tag/" + encodeURIComponent(x.id)}>{x.libelle}</a>{#if p.cibles?.propre}<button class="x" disabled={envoi}
                   title="Retirer ce tag" onclick={() => reglerCibles(p, p.cibles.tags.map((y) => y.id).filter((y) => y !== x.id))}>×</button>{/if}</span>
               {/each}
-              {#if !p.cibles?.tags?.length && p.vers?.length}{#each p.vers as v (v)}<span class="tag-filtre herite deduit" title="Aucun tag choisi : modèle des fiches liées aujourd'hui">{nomType(v)}</span>{/each}{/if}
+              {#if !p.cibles?.tags?.length && p.vers?.length}{#each p.vers as v (v)}<span class="tag-filtre herite deduit" title="Aucun tag choisi : modèle des fiches liées aujourd'hui"><a class="lien-tag" href={"#/tag/" + encodeURIComponent("terme:modele:" + v)}>{nomType(v)}</a></span>{/each}{/if}
+              {#if !p.cibles?.tags?.length && !p.vers?.length}<span class="toutes" title="Aucun tag : n'importe quelle fiche">toutes</span>{/if}
               {#if editeCibles === p.lien}
                 <span class="choix-tag"><Recherche autofocus placeholder="Tag…" source={chercherTagFiltre(idsFiltre(p))}
                   onchoisir={(x) => { reglerCibles(p, [...idsFiltre(p), x.cle]); editeCibles = null; }} /><button class="x" title="Fermer"

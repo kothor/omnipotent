@@ -711,3 +711,8 @@ ul.recentes .discret { display: block; font-size: .82em; }
 .ligne-propriete:hover .type-fiches button.plus-tag, .ligne-propriete:focus-within .type-fiches button.plus-tag { visibility: visible; }
 .type-fiches .choix-tag { display: inline-flex; align-items: center; gap: 2px; }
 .type-fiches .choix-tag input { width: 9em; padding: 1px 6px; font-size: 1em; }
+/* « toutes » (aucun tag ni fiche liée) en orange (Kothor, 18/12 12 h 59) */
+.type-fiches .toutes { color: var(--voyant-orange); }
+/* un clic sur le nom du tag l'ouvre dans l'aperçu à droite (Kothor, 18/12 13 h) */
+.tag-filtre a.lien-tag { color: inherit; text-decoration: none; }
+.tag-filtre a.lien-tag:hover { text-decoration: underline; }
