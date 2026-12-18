@@ -299,11 +299,16 @@ def test_sans_tag_ni_deduit_ecrit_toutes():
     assert ".type-fiches .toutes { color: var(--voyant-orange); }" in css
 
 
-def test_clic_sur_un_tag_du_type_ouvre_l_apercu():
-    """Kothor, 18/12 13 h : un clic sur un tag (pastille de la colonne Type) l'ouvre dans l'aperçu latéral."""
+def test_clic_sur_un_modele_du_type_ouvre_l_apercu_du_modele(cx):
+    """Kothor, 18/12 13 h : un clic sur une pastille de la colonne Type l'ouvre dans l'aperçu latéral ; 22 h 10 :
+    une propriété « fiches » vise des modèles, donc la pastille mène au MODÈLE, plus à son tag."""
     page = (SRC / "Modele.svelte").read_text(encoding="utf-8")
-    assert '<a class="lien-tag" href={"#/tag/" + encodeURIComponent(x.id)}>{x.libelle}</a>' in page
-    assert 'encodeURIComponent("terme:modele:" + v)' in page
+    assert 'href={x.modele ? "#/modele/" + encodeURIComponent(x.modele)' in page
+    assert 'href={"#/modele/" + encodeURIComponent(v)}' in page
+    from omnipotent import cibles
+    ed.Edition(cx, "Kothor").regler_cibles("Personnage", {"Personnages:Naissance": ["modele:Événement"]})
+    tag = cibles.lignes(cx, "type:Personnage")["Personnages:Naissance"]["tags"][0]
+    assert tag["modele"] == "Événement"
 
 
 def test_plus_de_pas_declaree():
