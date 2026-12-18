@@ -165,6 +165,8 @@ aside .choix-hasard p { margin: 2px 0; font-size: 0.85em; }
 .barre .bouton-nouveau { white-space: nowrap; min-width: 10.5em; }
 .barre .calendrier-actif { display: flex; gap: 6px; align-items: center; font-size: 0.9em; color: var(--discret); }
 main { padding: 16px 28px 60px; max-width: 1300px; }
+/* page avec une barre Enregistrer : rien sous la barre, elle reste collée en bas même tout en bas (Kothor, 18/12) */
+main:has(.barre-edition), .apercu-corps:has(.barre-edition) { padding-bottom: 0; }
 h1, h2, h3 { font-family: var(--police-titre); font-stretch: var(--titre-largeur); }
 h1 { font-size: 26px; font-weight: 700; margin: 8px 0 12px; }
 h2 { font-size: 16px; font-weight: 600; margin: 22px 0 6px; border-bottom: 1px solid var(--bord); padding-bottom: 3px; overflow: hidden; }
