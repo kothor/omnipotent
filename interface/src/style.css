@@ -410,6 +410,9 @@ ul.arbre-modeles { list-style: none; padding: 0; line-height: 1.7; }
 .ligne-propriete.racine .nom-propriete { background: var(--tag-modele-fond); color: var(--tag-modele-texte); }
 .ligne-propriete.famille .nom-propriete { background: var(--tag-modele-fond); color: var(--tag-modele-texte); }
 .ligne-propriete.neutre .nom-propriete { background: var(--bord); color: var(--texte); }  /* aucune information */
+/* déduite des fiches (des fiches l'ont, le modèle ne l'écrit pas encore : « 0 ou plus » d'office, Kothor 18/12) :
+   sans couleur, juste un contour */
+.ligne-propriete.deduite .nom-propriete { border: 1px solid var(--bord); color: var(--texte); }
 .ligne-propriete .poignee { color: var(--bord); margin-right: 6px; }
 .ligne-propriete:hover .poignee { color: var(--discret); }
 .ligne-propriete.cible-avant { box-shadow: inset 0 2px 0 var(--accent); }
@@ -672,3 +675,48 @@ ul.recentes .discret { display: block; font-size: .82em; }
 .proprietes-saisie .aide-date.manque-date { color: var(--attention); }
 .edition input.date-impossible { border-color: var(--erreur); box-shadow: inset 3px 0 0 var(--erreur); }
 .proprietes-saisie p.discret { margin: 0; }
+/* Page Modèle : une seule liste « Propriétés » (Kothor, 18/12) */
+/* le nom garde sa poignée sur la même ligne, même long (« Relations entre personnages » passe à la ligne dans sa pastille) */
+.ligne-propriete.liste .nom { display: flex; align-items: center; min-width: 0; }
+.ligne-propriete.liste .nom .nom-propriete { min-width: 0; overflow-wrap: anywhere; }
+.ligne-propriete.liste { grid-template-columns: minmax(200px, 1.4fr) minmax(140px, 1fr) 128px minmax(120px, 1fr) 56px 48px 22px 104px; }
+.ligne-propriete.liste .alerte { white-space: nowrap; }
+.ligne-propriete.revers .nom-propriete { background: var(--tag-entraine-fond); color: var(--tag-entraine-texte); }
+.ligne-propriete.durcie .nom-propriete { outline: 2px solid var(--voyant-orange); outline-offset: 1px; }
+/* le type : même mise en page pour tous (Kothor, 18/12), comme la colonne Origine ; celui d'un lien se clique */
+.ligne-propriete .type-ligne { color: var(--discret); font-size: 0.85em; min-width: 0; overflow-wrap: anywhere; }
+.ligne-propriete .type-ligne button.lien { color: inherit; font: inherit; text-align: left; padding: 0; }
+.ligne-propriete .type-ligne button.lien:hover { color: var(--accent); text-decoration: underline; }
+.ligne-propriete .nombre-choix select { width: 100%; font-size: 0.9em; }
+.ligne-propriete .x-ligne { text-align: center; }
+.editeur-cibles { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; }
+.tag-filtre { display: inline-flex; align-items: center; gap: 4px; padding: 1px 4px 1px 10px; border-radius: 12px;
+  background: var(--fond); color: var(--texte); border: 1px solid var(--bord); }
+/* Kothor, 18/12 : pastilles de tag neutres (la couleur d'origine reste sur le nom de la propriété) */
+/* même couleur pour tous ; seul le × distingue un tag choisi ici (Kothor, 18/12 12 h 53) */
+.tag-filtre button.x { background: none; border: none; color: inherit; cursor: pointer; padding: 0 4px; }
+.filtre-nouvelle { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.proprietes-modele .exclues, .proprietes-modele .legende-couleurs { font-size: 0.85em; margin: 8px 0 0; }
+.nouvelle-propriete .refus-nom { flex-basis: 100%; margin: 0; }
+/* Page Modèle : le haut du bloc Propriétés reste visible en faisant défiler (Kothor, 18/12) */
+.bloc-regle.proprietes-modele { overflow: visible; }
+.tete-proprietes { position: sticky; top: 53px;  /* sous la barre du haut */
+  z-index: 3; background: var(--panneau); margin: 0 -14px; padding: 6px 14px 0;
+  border-bottom: 1px solid var(--bord); }
+.tete-proprietes .ajout-propriete { margin: 4px 0 6px; }
+/* le type d'une propriété « fiches » : « fiches », ses tags en pastilles, « + tag » (Kothor, 18/12) */
+.type-fiches { display: inline-flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; }
+.type-fiches .tag-filtre { font-size: 1em; }
+/* Kothor, 18/12 : modèles déduits = même pastille que les tags choisis (sans ×) */
+.type-fiches .tag-filtre.deduit { padding-right: 10px; }
+.type-fiches button.plus-tag { color: var(--accent); }
+/* Kothor, 18/12 : « + tag » n'apparaît que quand la souris est sur la ligne */
+.ligne-propriete .type-fiches button.plus-tag { visibility: hidden; }
+.ligne-propriete:hover .type-fiches button.plus-tag, .ligne-propriete:focus-within .type-fiches button.plus-tag { visibility: visible; }
+.type-fiches .choix-tag { display: inline-flex; align-items: center; gap: 2px; }
+.type-fiches .choix-tag input { width: 9em; padding: 1px 6px; font-size: 1em; }
+/* « toutes » (aucun tag ni fiche liée) en orange (Kothor, 18/12 12 h 59) */
+.type-fiches .toutes { color: var(--voyant-orange); }
+/* un clic sur le nom du tag l'ouvre dans l'aperçu à droite (Kothor, 18/12 13 h) */
+.tag-filtre a.lien-tag { text-decoration: none; }  /* orange, comme tous les liens (Kothor, 16/12) */
+.tag-filtre a.lien-tag:hover { text-decoration: underline; }

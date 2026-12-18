@@ -43,4 +43,4 @@ def test_tags_dans_un_bloc_a_part():
     assert "{#each chaines as c" in bloc and "origine={origineTag}" in bloc and ">Tags <" in bloc
     # on ne les glisse pas ; et plus aucune ligne de tag dans les blocs de propriétés
     assert "draggable" not in bloc
-    assert modele.count("chaines as c") == 1 and modele.index('class="tags-modele"') < modele.index("{#each CHOIX")
+    assert modele.count("chaines as c") == 1 and modele.index('class="tags-modele"') < modele.index('<section class="bloc-regle proprietes-modele"')

@@ -36,12 +36,12 @@ def test_le_panneau_encart_recoit_les_lignes_glissees():
     aside = page[debut:page.index(">", page.index("ondrop", debut))]
     assert "ondragover" in aside and "peutEntrer(glisse)" in aside and "ondrop={deposerDansEncart}" in aside
     # mêmes refus que la case « Encart » : déjà dedans, montrée par une autre ligne, interdite
-    assert 'const peutEntrer = (p) => !!p && dansEncart(encart, p.lien) < 0 && !couvert(p) && p.regle !== "interdit"' in page
+    assert 'const peutEntrer = (p) => !!p && !p.nouvelle && dansEncart(encart, p.lien) < 0 && !couvert(p) && p.regle !== "interdit"' in page
     assert "reglerEncart(entreeEncart(encart, p, rang))" in page  # en attente, comme le reste
 
 
 def test_une_ligne_de_l_encart_glissee_vers_un_bloc_en_sort():
     page = (SRC / "Modele.svelte").read_text(encoding="utf-8")
-    debut = page.index('<section class={"bloc-regle "')
+    debut = page.index('<section class="bloc-regle proprietes-modele"')  # une seule liste (Kothor, 18/12)
     bloc = page[debut:page.index('role="list">', debut)]
     assert "glisseEncart >= 0" in bloc and "reglerEncart(sortieEncart(encart, de))" in bloc

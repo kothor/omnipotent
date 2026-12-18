@@ -162,13 +162,14 @@ def _regles_propres(cx: sqlite3.Connection) -> dict[str, dict[tuple[str, str], s
     toute règle écrite sur la même propriété dans l'arbre (elle est ignorée)."""
     from omnipotent import familles
     res = _regles_stockees(cx)
-    # Une propriété (champ) est toujours obligatoire, sur le modèle qui la déclare et ses sous-modèles (Kothor,
-    # 17/12) : les règles de champ écrites autrefois (facultatif, interdit) ne comptent plus.
+    # Une propriété (champ) déclarée est obligatoire (« exactement 1 ») sur le modèle qui la déclare, sauf s'il la
+    # dit « 0 ou 1 » (facultatif écrit, Kothor 18/12) ; un sous-modèle peut seulement la rendre obligatoire.
+    # Jamais interdite (Kothor, 17/12) : une interdiction de champ écrite autrefois ne compte plus.
     for regles in res.values():
-        for k in [k for k in regles if k[0] == "#champ"]:
+        for k in [k for k in regles if k[0] == "#champ" and regles[k] == "interdit"]:
             del regles[k]
     for tid, code in cx.execute("SELECT type_id, code FROM champ WHERE objet_id IS NULL"):  # pas celles des fiches
-        res.setdefault(tid, {})[("#champ", code)] = "obligatoire"
+        res.setdefault(tid, {}).setdefault(("#champ", code), "obligatoire")
     types, par_famille, de = _types(cx), {}, familles.toutes(cx)
     for tid in types:
         f = de.get(tid, familles.PAR_DEFAUT)
@@ -593,12 +594,14 @@ def modele(cx: sqlite3.Connection, type_code: str) -> dict:
                            **_juger(types, propres, tid, famille, k, lambda t, k=k: autres.get((t, k), 0), totaux,
                                   limites, trop(k), minimums, peu(k))})
     place, cases = ",".join("?" * len(_ascendance(types, tid))), _booleens(cx)
+    declares = {c for (c,) in cx.execute("SELECT code FROM champ WHERE type_id = ? AND objet_id IS NULL", (tid,))}
     for code, libelle, nature in cx.execute(
             f"SELECT code, min(libelle), min(nature) FROM champ WHERE type_id IN ({place}) AND objet_id IS NULL GROUP BY code "
             "ORDER BY code", _ascendance(types, tid)):
         k = ("#champ", code)
         proprietes.append({"lien": CHAMP + code, "nature": "champ", "code": code, "sens": None,
                            "libelle": libelle, "valeur": nature, "base": "", "calcule": False, "symetrique": False,
+                           "declaree": code in declares,
                            **_juger(types, propres, tid, famille, k, lambda t, k=k: autres.get((t, k), 0), totaux,
                                   limites, trop(k), minimums, peu(k), sans_manque=k in cases)})
     for tr, d in sorted(trs.items(), key=lambda x: x[1]["code"]):

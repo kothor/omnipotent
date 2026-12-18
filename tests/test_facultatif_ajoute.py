@@ -33,7 +33,8 @@ def test_seules_les_lignes_qui_apprennent_quelque_chose_restent():
 def test_l_ecran_le_dit_et_l_applique():
     page = (SRC / "Modele.svelte").read_text(encoding="utf-8")
     assert "rien à enregistrer sans « Au plus »" in (SRC / "modeles.js").read_text(encoding="utf-8")  # origineLigne
-    assert page.count("garderAjoutees(") >= 3  # ajout suivant, ouverture d'une recherche, Enregistrer
+    # une seule liste (Kothor, 18/12) : plus d'ajout de modèle lié ; « Enregistrer » oublie les lignes ajoutées
+    assert "ajoutees = [];" in page
 
 
 def test_glisser_en_facultatif_sans_rien_de_plus_que_le_parent():

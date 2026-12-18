@@ -54,7 +54,7 @@ def test_enregistrer_avec_ordre_par_l_api(tmp_path):
 
 def test_ligne_glissee_dans_son_bloc_dans_l_ecran():
     page = (SRC / "Modele.svelte").read_text(encoding="utf-8")
-    assert "ranger(regle, de, i)" in page and "glisse.regle === regle" in page
+    assert "ranger(de, i)" in page and "reordonnerListe(lignes, de, vers, vue.ordre.cles)" in page  # une seule liste
     assert "vue.ordre.cles" in page
 
 

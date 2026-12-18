@@ -43,6 +43,7 @@ class EcrireCatalogue:
             regles += self.cx.execute("DELETE FROM limite_propriete WHERE nature='lien' AND code IN (?, ?)",
                                       (tid, code_)).rowcount
             self.cx.execute("DELETE FROM type_relation_admis WHERE type_relation_id=?", (tid,))
+            self.cx.execute("DELETE FROM cible_lien WHERE type_relation_id=?", (tid,))
             self.cx.execute("DELETE FROM type_relation WHERE id=?", (tid,))
             return {"id": tid, "regles": regles}
         return self._transaction(faire)
@@ -142,6 +143,11 @@ class EcrireCatalogue:
                 if r:
                     if r[1] == libelle_:
                         raise ErreurEdition(f"le champ « {code} » s'appelle déjà « {libelle_} »")
+                    from omnipotent import cibles  # jamais deux propriétés de même nom (Kothor, 18/12)
+                    pris = cibles.noms_du_modele(self.cx, tid)
+                    nom = cibles.simple(libelle_)
+                    if nom in pris and nom not in (cibles.simple(code), cibles.simple(r[1])):
+                        raise ErreurEdition(f"le modèle a déjà une propriété « {pris[nom]} » : choisir un autre nom")
                     self.cx.execute("UPDATE champ SET libelle = ? WHERE id = ?", (libelle_, r[0]))
                     return r[0]
             raise ErreurEdition(f"pas de champ « {code} » pour « {type_code} » (liste : « champs {type_code} »)")

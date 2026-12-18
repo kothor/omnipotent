@@ -176,11 +176,8 @@ def test_colonne_au_plus_dans_l_interface():
     assert json.loads(sortie.stdout) == [{"limite": None}, {"limite": 2}, "e", "e", "e", None, None, None,
                                          0, None, "e", "2", "∞", True]
     page = (SRC / "Modele.svelte").read_text(encoding="utf-8")
-    assert "noterLimite(" in page and "Au plus" in page and "Au moins" in page and "en a ${f.nombre}" in page
-    # les bornes attendent « Enregistrer » (#78) : {limites, minimums} partent avec le reste du modèle
-    assert "noterMinimum(" in page and "corps.limites" in (SRC / "modeles.js").read_text(encoding="utf-8")
-    # « Au moins » seulement pour les obligatoires ; cases texte (« ∞ », « -1 », vide), tout sélectionné au clic
-    assert '{regle === "obligatoire" ? "Au moins" : ""}' in page and page.count('type="text" inputmode="numeric"') == 2
-    assert "e.currentTarget.select()" in page
+    # Au moins / Au plus remplacés par le nombre à 4 choix (Kothor, 18/12) : il pose la règle et « au plus 1 »
+    assert "noterNombre(" in page and "en a ${f.nombre}" in page
+    assert "corps.limites" in (SRC / "modeles.js").read_text(encoding="utf-8")
     css = (SRC / "style.css").read_text(encoding="utf-8")  # les colonnes restent dans le bloc, alignées
     assert ".bloc-regle { min-width: 0; overflow-x: auto; }" in css and "minmax(140px, 1fr) minmax(0, 200px)" in css

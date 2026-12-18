@@ -73,7 +73,7 @@ def test_classement_ou_champ_interdit_refuse(cx):
     e.regler_liens("Lieu", {"axe:sorte": "interdit"})
     with pytest.raises(modeles.ErreurModele, match="classement « sorte » interdit"):
         e.modifier(REGION, classer=["sorte:Naissance"])
-    with pytest.raises(ed.ErreurEdition, match="toujours obligatoire"):  # une propriété n'est jamais interdite
+    with pytest.raises(ed.ErreurEdition, match="jamais interdite"):  # une propriété n'est jamais interdite
         e.regler_liens("Lieu", {"champ:Type": "interdit"})
     with pytest.raises(modeles.ErreurModele):
         e.creer("Région", "Région classée", classements=["sorte:Mort"])
