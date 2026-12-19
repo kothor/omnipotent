@@ -95,3 +95,21 @@ def de_la_fiche(cx: sqlite3.Connection, o: str, f: dict) -> list[dict]:
                             0 if x[0]["cle"] in rang else -_compte(cx, famille, x[1], x[0].get("symetrique", False)),
                             x[0]["libelle"].casefold()))
     return [ligne for ligne, _ in res]
+
+
+def pointent_ici(cx: sqlite3.Connection, o: str, limite: int | None = 50) -> list[dict]:
+    """Toutes les fiches qui pointent vers celle-ci (Kothor, 18/12 : toujours montrées, liens doubles compris), par
+    propriété de la fiche d'où le lien part : [{libelle, type_relation, objets: [{id, nom}], total}], par nom."""
+    from omnipotent.edition.commun import nom_principal
+    groupes: dict[str, dict] = {}
+    for tr, code, libelle, source in cx.execute(
+            "SELECT t.id, t.code, t.libelle, r.source_id FROM relation r JOIN type_relation t ON t.id = r.type_relation_id "
+            "JOIN objet s ON s.id = r.source_id WHERE r.cible_id = ? AND s.supprime_le IS NULL ORDER BY t.libelle, r.id",
+            (o,)):
+        g = groupes.setdefault(tr, {"libelle": libelle, "type_relation": code, "objets": [], "total": 0})
+        g["total"] += 1
+        if limite is None or len(g["objets"]) < limite:
+            g["objets"].append({"id": source, "nom": nom_principal(cx, source)})
+    for g in groupes.values():
+        g["objets"].sort(key=lambda x: x["nom"].casefold())
+    return sorted(groupes.values(), key=lambda g: (g["libelle"].casefold(), g["type_relation"]))

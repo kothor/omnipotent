@@ -2,7 +2,7 @@
   // Un modèle : ses propriétés, en UNE liste (Kothor, 18/12 : plus de blocs Obligatoires / Facultatives /
   // Interdites). Chaque propriété a un type (texte, nombre, date, oui / non, « fiches · tag X ») et un nombre
   // (0 ou 1, exactement 1, 0 ou plus, 1 ou plus) ; ce qui n'est pas déclaré n'est pas prévu. Vert : déclarée ici ;
-  // orange : héritée (un sous-modèle peut seulement la durcir) ; bleu : revers d'un lien déclaré ailleurs ; gris :
+  // orange : héritée (un sous-modèle peut seulement la durcir) ; gris :
   // pas déclarée, mais des fiches l'ont. Comme pour les fiches, chaque changement reste EN ATTENTE, marqué, jusqu'à
   // « Enregistrer » dans la barre du bas, qui envoie tout d'un bloc (une ligne d'historique) ; « Annuler » oublie
   // tout. L'ordre de la liste (glisser une ligne) est celui de la fiche. La colonne « Encart » range une propriété
@@ -13,7 +13,7 @@
     appliquerAttente, noterEncart, nombreEnAttente, resumeAttente, corpsEnregistrement, noterOrdre, noterTag,
     noterNouveauTag, noterNouvelle, nomPris, noterRetrait, chainesTags, ancienAxe, basculerDetail, detailsOrdonnes, entreeEncart, sortieEncart,
     NOMBRES, choixNombre, nombreDe, nombreImpossible, noterNombre, noterRetraitLien, noterCibles, typeLigne, liste,
-    montreeListe, exclueParFamille, reordonnerListe, couleur, origineListe } from "./modeles.js";
+    montreeListe, exclueParFamille, reordonnerListe, couleur, origineListe, reversModifiable, noterRevers, renommable, noterNom, sorteLien } from "./modeles.js";
   import Recherche from "./Recherche.svelte";
   import ChaineTags from "./ChaineTags.svelte";
   import { garder } from "./route.svelte.js";
@@ -38,6 +38,7 @@
   let cibleEncart = $state(-1);  // rang où elle irait
   let survolEncart = $state(false); // une ligne de propriété survole l'encart (glisser pour l'y mettre)
   let renomme = $state(-1);      // ligne de l'encart dont on change le libellé
+  let renommeProp = $state(null); // propriété dont on change le nom (clé), d'un clic sur son nom
   let dansChamp = $state(null);  // propriété dont la souris est sur sa liste « Nombre » (sa ligne ne se glisse plus)
   let deplie = $state(null);     // ligne de lien de l'encart dépliée : {cle, modele, proprietes, choisis} ou "chargement"
 
@@ -51,7 +52,10 @@
   // id → nom de chaque tag (filtres « fiches · tag X » pas encore enregistrés)
   const nomsDeTags = $derived(Object.fromEntries(tousTags.map((x) => [x.id, x.libelle])));
   const vue = $derived(appliquerAttente(m, attente, nomsDeTags));  // ce que l'écran montre : l'enregistré + l'attente
-  const nAttente = $derived(nombreEnAttente(attente));
+  // la propriété en cours d'ajout compte déjà : « Enregistrer » l'écrit avec le reste (pas de bouton « Ajouter »,
+  // Kothor 18/12)
+  const remplie = $derived(!!nouvelle && !!(nouvelle.nom ?? "").trim());
+  const nAttente = $derived(nombreEnAttente(attente) + (remplie ? 1 : 0));
   // changements pas enregistrés : notés pour l'avertissement de la mise à jour d'omnipotent
   $effect(() => { if (nAttente) return signalerEdition(`le modèle « ${m?.libelle ?? type} » a des changements pas enregistrés`); });
   const encart = $derived(vue?.encart?.lignes ?? []);
@@ -161,10 +165,10 @@
   function chercherTagFiltre(deja) {
     return (texte) => {
       const q = texte.toLocaleLowerCase("fr");
-      // le nom exact d'abord, puis ceux qui commencent ainsi, puis les tags de modèle (« Faction » avant « Administration
-      // autonome (faction) »)
-      const rang = (x) => { const l = x.libelle.toLocaleLowerCase("fr"); return (l === q ? 0 : l.startsWith(q) ? 2 : 4) + (x.modele ? 0 : 1); };
-      return tousTags.filter((x) => !deja.includes(x.id) && x.libelle.toLocaleLowerCase("fr").includes(q))
+      // comme Notion, une propriété « fiches » vise des modèles (Kothor, 18/12) : seuls les tags de modèle sont
+      // proposés ; le nom exact d'abord, puis ceux qui commencent ainsi
+      const rang = (x) => { const l = x.libelle.toLocaleLowerCase("fr"); return l === q ? 0 : l.startsWith(q) ? 1 : 2; };
+      return tousTags.filter((x) => x.modele && !deja.includes(x.id) && x.libelle.toLocaleLowerCase("fr").includes(q))
         .sort((a, b) => rang(a) - rang(b) || a.libelle.localeCompare(b.libelle, "fr"))
         .slice(0, 12).map((x) => ({ cle: x.id, nom: x.libelle, quoi: "" }));
     };
@@ -190,7 +194,8 @@
 
   // « Enregistrer » : tout d'un bloc ; le modèle revient recalculé (fiches en défaut comprises).
   async function enregistrer() {
-    if (!nAttente || envoi) return;
+    if (!nAttente || envoi || refusNouvelle || refusLigne) return;
+    if (remplie && !creerPropriete()) return;
     envoi = true; erreur = ""; message = "";
     try {
       m = await api.enregistrerModele(type, corpsEnregistrement(attente));
@@ -261,16 +266,52 @@
 
   // « + Ajouter une propriété » : nom, type, nombre (et le tag des fiches) ; déclarée ici à « Enregistrer ». Un lien
   // qui existe déjà sous ce nom (pas encore sur ce modèle) est repris (Kothor, 18/12).
-  function nouvelleVide() { return { nom: "", type: "texte", nombre: "1", tags: [] }; }
+  function nouvelleVide() { return { nom: "", type: "texte", nombre: "1", tags: [], revers: "" }; }
   function changerType(type) {
     nouvelle = { ...nouvelle, type, nombre: type === "fiches" ? "0+" : type === "booléen" ? null : "1" };
   }
   // un lien qui existe déjà sous ce nom, pas encore dans la liste : repris (pas un nom pris)
   const existantDe = (n) => n.type === "fiches" && vue.liens.find((p) => p.nature === "lien" && !montreeListe(p, ajoutees)
     && p.libelle.toLocaleLowerCase("fr") === (n.nom ?? "").trim().toLocaleLowerCase("fr"));
-  // nom déjà pris : dit dès la frappe, « Ajouter » grisé (Kothor, 18/12)
+  // nom déjà pris : dit dès la frappe, « Enregistrer » grisé (Kothor, 18/12)
   const refusNom = $derived(nouvelle && vue && !existantDe(nouvelle) ? nomPris(attente, vue.liens, nouvelle.nom) : "");
+  // nom sur l'autre fiche déjà pris en face (ou sans tag) : demandé au serveur pendant la frappe, sans rien écrire
+  let refusRevers = $state("");
+  $effect(() => {
+    const n = nouvelle;
+    const corps = n && n.type === "fiches" && (n.revers ?? "").trim() && !existantDe(n)
+      ? { nom: n.nom ?? "", tags: [...n.tags], revers: n.revers } : null;
+    if (!corps) { refusRevers = ""; return; }
+    let fini = false;
+    const t = setTimeout(async () => {
+      try { const r = await api.refusRevers(type, corps); if (!fini) refusRevers = r.refus ?? ""; } catch { /* rien */ }
+    }, 250);
+    return () => { fini = true; clearTimeout(t); };
+  });
+  // le nom sur l'autre fiche d'une ligne déclarée ici, changé dans la colonne Origine (Kothor, 18/12) : refus
+  // demandés au serveur pendant la frappe (nom pris en face, fiches liées dans les deux sens…), rien d'écrit
+  let refusLignes = $state({});
+  $effect(() => {
+    const changes = { ...(attente.revers ?? {}) }, noms = { ...(attente.noms ?? {}) };
+    if (!Object.keys(changes).length && !Object.keys(noms).length) { refusLignes = {}; return; }
+    let fini = false;
+    const t = setTimeout(async () => {
+      const r = {};
+      for (const cle of Object.keys(changes)) {
+        try { const x = await api.refusRevers(type, { cle, revers: changes[cle] }); if (x.refus) r[cle] = x.refus; } catch { /* rien */ }
+      }
+      for (const cle of Object.keys(noms)) {  // propriété renommée : le nom refusé se dit sous la ligne
+        try { const x = await api.refusRevers(type, { cle, nom: noms[cle], renommer: true }); if (x.refus) r[cle] = x.refus; } catch { /* rien */ }
+      }
+      if (!fini) refusLignes = r;
+    }, 250);
+    return () => { fini = true; clearTimeout(t); };
+  });
+  const refusLigne = $derived(Object.values(refusLignes)[0] ?? "");
+  const refusNouvelle = $derived(refusNom || refusRevers);
+  // la propriété du formulaire passe dans l'attente (une ligne « à enregistrer ») ; false : refusée (erreur dite)
   function creerPropriete() {
+    if (refusNouvelle) { erreur = refusNouvelle; return false; }
     const nom = (nouvelle.nom ?? "").trim();
     const existant = existantDe(nouvelle);
     if (existant) {
@@ -278,14 +319,20 @@
       if (nouvelle.tags.length) attente = noterCibles(attente, existant, nouvelle.tags);
       ajoutees = [...ajoutees, existant.lien];
     } else {
-      const r = noterNouvelle(attente, vue.liens, nom, nouvelle.type, nouvelle.nombre, nouvelle.tags);
-      if (r.erreur) { erreur = r.erreur; return; }
+      const r = noterNouvelle(attente, vue.liens, nom, nouvelle.type, nouvelle.nombre, nouvelle.tags, nouvelle.revers);
+      if (r.erreur) { erreur = r.erreur; return false; }
       attente = r.attente;
     }
     nouvelle = null; erreur = ""; message = "";
+    return true;
+  }
+  // « + Ajouter une propriété » avec une propriété déjà commencée : elle rejoint la liste, et une autre s'ouvre
+  function ajouterUneAutre() {
+    if (remplie && !creerPropriete()) return;
+    nouvelle = nouvelleVide();
   }
 
-  const origine = (p) => origineListe(p, m, nomType);
+  const origine = (p) => origineListe(p, m, nomType, reversModifiable(p, !!m.parent));
   const typeValeur = (nature) => TYPES_VALEUR[nature] ?? nature ?? "";
   const nomType = (code) => {
     const i = m.ascendance.indexOf(code);
@@ -300,37 +347,10 @@
 </script>
 
 {#snippet ajoutPropriete()}
-  <!-- « + Ajouter une propriété » : nom, type, nombre, et pour « fiches » le tag qu'elles doivent avoir -->
+  <!-- « + Ajouter une propriété » : une ligne à remplir s'ouvre en tête du tableau (Kothor, 18/12) -->
   <div class="ajout-propriete">
-    {#if nouvelle}
-      <form class="nouvelle-propriete" onsubmit={(e) => { e.preventDefault(); creerPropriete(); }}>
-        <!-- svelte-ignore a11y_autofocus -->
-        <label>Nom <input bind:value={nouvelle.nom} autofocus list="liens-existants"
-                          onkeydown={(e) => { if (e.key === "Escape") { nouvelle = null; erreur = ""; } }} /></label>
-        <datalist id="liens-existants">{#each existants as p (p.lien)}<option value={p.libelle}></option>{/each}</datalist>
-        <label>Type <select value={nouvelle.type} onchange={(e) => changerType(e.currentTarget.value)}>
-          {#each Object.entries(TYPES_VALEUR) as [v, t] (v)}<option value={v}>{t}</option>{/each}
-          <option value="fiches">fiches</option>
-        </select></label>
-        {#if nouvelle.type === "fiches"}
-          <div class="filtre-nouvelle"><span>avec le tag</span>
-            {#each nouvelle.tags as id (id)}<span class="tag-filtre">{nomsDeTags[id] ?? id}<button type="button" class="x"
-              title="Retirer ce tag" onclick={() => (nouvelle.tags = nouvelle.tags.filter((x) => x !== id))}>×</button></span>{/each}
-            <Recherche placeholder="+ un tag…" source={chercherTagFiltre(nouvelle.tags)} onchoisir={(c) => (nouvelle.tags = [...nouvelle.tags, c.cle])} />
-          </div>
-        {/if}
-        {#if nouvelle.type !== "booléen"}
-          <label>Nombre <select bind:value={nouvelle.nombre}>
-            {#each nouvelle.type === "fiches" ? Object.keys(NOMBRES) : ["0-1", "1"] as v (v)}<option value={v}>{NOMBRES[v]}</option>{/each}
-          </select></label>
-        {/if}
-        <button type="submit" class="principal" disabled={!!refusNom}>Ajouter</button>
-        <button type="button" class="lien" onclick={() => { nouvelle = null; erreur = ""; }}>Fermer</button>
-        {#if refusNom}<p class="erreur refus-nom">{refusNom}</p>{/if}
-      </form>
-    {:else}
-      <button onclick={() => (nouvelle = nouvelleVide())}>+ Ajouter une propriété</button>
-    {/if}
+    <button onclick={ajouterUneAutre} disabled={remplie && !!refusNouvelle}>+ Ajouter une propriété</button>
+    <datalist id="liens-existants">{#each existants as p (p.lien)}<option value={p.libelle}></option>{/each}</datalist>
   </div>
 {/snippet}
 
@@ -465,11 +485,56 @@
     <div class="tete-proprietes">
     <h3>Propriétés <span class="discret">Ce que chaque fiche du modèle a. Une fiche peut en ajouter pour elle seule.</span></h3>
     {@render ajoutPropriete()}
-    {#if lignes.length}
+    {#if lignes.length || nouvelle}
       <div class="ligne-propriete liste entete discret"><span>Propriété</span><span>Type</span><span title="Combien de fois chaque fiche l'a">Nombre</span><span>{m.parent ? "Origine" : ""}</span><span class="nombre">Fiches</span><span class="case-encart" title="Cocher pour mettre la propriété dans l'encart des fiches">Encart</span><span></span><span></span></div>
     {/if}
     </div>
-    {#if !lignes.length}<p class="discret vide">Aucune propriété.</p>{/if}
+    {#if !lignes.length && !nouvelle}<p class="discret vide">Aucune propriété.</p>{/if}
+    {#if nouvelle}
+      <!-- la propriété en cours d'ajout : une ligne en grisé en tête du tableau, qu'on remplit sur place ; écrite à
+           « Enregistrer » avec le reste (Kothor, 18/12) -->
+      {@const doubleOk = nouvelle.type === "fiches" && !existants.some((p) => p.libelle.toLocaleLowerCase("fr") === (nouvelle.nom ?? "").trim().toLocaleLowerCase("fr"))}
+      <div class="ligne-propriete liste brouillon-propriete" title="Pas encore enregistrée : écrite à « Enregistrer », avec les autres changements">
+        <span class="nom"><span class="poignee">⠿</span>
+          <!-- svelte-ignore a11y_autofocus -->
+          <input class="nom-nouvelle" bind:value={nouvelle.nom} autofocus list="liens-existants" placeholder="Nom de la propriété"
+                 aria-label="Nom de la nouvelle propriété"
+                 onkeydown={(e) => { if (e.key === "Escape") { nouvelle = null; erreur = ""; } }} /></span>
+        <span class="type-ligne">
+          <span class="type-fiches">
+            <select value={nouvelle.type} aria-label="Type de la nouvelle propriété" onchange={(e) => changerType(e.currentTarget.value)}>
+              {#each Object.entries(TYPES_VALEUR) as [v, t] (v)}<option value={v}>{t}</option>{/each}
+              <option value="fiches">fiches</option>
+            </select>
+            {#if nouvelle.type === "fiches"}
+              {#each nouvelle.tags as id (id)}<span class="tag-filtre">{nomsDeTags[id] ?? id}<button type="button" class="x"
+                title="Retirer ce modèle" onclick={() => (nouvelle.tags = nouvelle.tags.filter((x) => x !== id))}>×</button></span>{/each}
+              <span class="choix-tag"><Recherche placeholder="+ modèle…" source={chercherTagFiltre(nouvelle.tags)} onchoisir={(c) => (nouvelle.tags = [...nouvelle.tags, c.cle])} /></span>
+            {/if}
+          </span>
+        </span>
+        <span class="nombre-choix">
+          {#if nouvelle.type !== "booléen"}
+            <select bind:value={nouvelle.nombre} aria-label="Nombre de la nouvelle propriété">
+              {#each nouvelle.type === "fiches" ? Object.keys(NOMBRES) : ["0-1", "1"] as v (v)}<option value={v}>{NOMBRES[v]}</option>{/each}
+            </select>
+          {:else}<span class="discret">—</span>{/if}
+        </span>
+        <span class="origine">
+          {#if doubleOk}
+            <!-- lien double (comme Notion) : son nom sur l'autre fiche ; vide, lien simple -->
+            <input class="revers-nouvelle" bind:value={nouvelle.revers} placeholder="Nom sur l'autre fiche (facultatif)"
+                   aria-label="Nom sur l'autre fiche"
+                   title="Facultatif : la propriété apparaît aussi sur les fiches d'en face, sous ce nom (lien double). Le même nom des deux côtés (Alliés) : un seul lien, symétrique. Vide : lien simple ; elles le voient quand même dans « Pointent ici »." />
+            <span class="sorte-lien">{sorteLien(nouvelle.nom, nouvelle.revers)}</span>
+          {:else}à enregistrer{/if}
+        </span>
+        <span class="nombre">0</span><span class="case-encart"></span>
+        <span class="x-ligne"><button class="lien retirer-propriete" title="Ne pas ajouter cette propriété"
+          onclick={() => { nouvelle = null; erreur = ""; }}>×</button></span><span></span>
+      </div>
+      {#if refusNouvelle}<p class="erreur refus-nom">{refusNouvelle}</p>{/if}
+    {/if}
     {#each lignes as p, i (p.lien)}
       {@const c = couleur(p, !!m.parent)}
       {@const t = typeLigne(p, (id) => nomsDeTags[id] ?? id)}
@@ -488,7 +553,12 @@
            ondrop={(e) => { if (!glisse) return;
              e.preventDefault(); e.stopPropagation(); const de = rangDe(glisse);
              glisse = null; survol = false; cibleLigne = null; ranger(de, i); }}>
-        <span class="nom">{#if p.verrouillee}<span class="cadenas" title={`Règle fondamentale de la famille ${p.verrouillee}`}>🔒</span>{:else}<span class="poignee">⠿</span>{/if}<span class="nom-propriete">{p.libelle}</span>{#if p.precision}&nbsp;<span class="discret">({p.precision})</span>{/if}</span>
+        <span class="nom">{#if p.verrouillee}<span class="cadenas" title={`Règle fondamentale de la famille ${p.verrouillee}`}>🔒</span>{:else}<span class="poignee">⠿</span>{/if}{#if renommeProp === p.lien}<input class="renommer-propriete" value={p.libelle} autofocus
+            aria-label={`Nouveau nom de ${p.libelle}`}
+            oninput={(e) => { attente = noterNom(attente, p, e.currentTarget.value); message = ""; }}
+            onkeydown={(e) => { if (e.key === "Enter" || e.key === "Escape") { if (e.key === "Escape") attente = noterNom(attente, p, p.nom_enregistre); renommeProp = null; } }}
+            onblur={() => (renommeProp = null)} />{:else if renommable(p, !!m.parent)}<button class="nom-propriete renommable" disabled={envoi}
+            title="Cliquer pour renommer" onclick={() => (renommeProp = p.lien)}>{p.libelle}</button>{:else}<span class="nom-propriete">{p.libelle}</span>{/if}{#if p.precision}&nbsp;<span class="discret">({p.precision})</span>{/if}</span>
         <span class="type-ligne">
           {#if p.nature === "lien" && !p.verrouillee && !p.nouvelle}
             <!-- « fiches », puis les tags qu'elles doivent avoir, en pastilles, et « + tag » (Kothor, 18/12 : plus
@@ -497,18 +567,18 @@
               <span>fiches</span>
               {#each (p.cibles?.tags ?? []) as x (x.id)}
                 <span class="tag-filtre" class:herite={!p.cibles?.propre}
-                      title={p.cibles?.propre ? "Seules les fiches qui ont ce tag (ou un autre de la ligne)" : `Hérité de ${p.cibles?.de ?? "parent"} : ici, on peut seulement resserrer (ajouter un tag plus précis)`}><a class="lien-tag" href={"#/tag/" + encodeURIComponent(x.id)}>{x.libelle}</a>{#if p.cibles?.propre}<button class="x" disabled={envoi}
-                  title="Retirer ce tag" onclick={() => reglerCibles(p, p.cibles.tags.map((y) => y.id).filter((y) => y !== x.id))}>×</button>{/if}</span>
+                      title={p.cibles?.propre ? "Seules les fiches de ce modèle (ou d'un autre de la ligne), sous-modèles compris" : `Hérité de ${p.cibles?.de ?? "parent"} : ici, on peut seulement resserrer (choisir un sous-modèle)`}><a class="lien-tag" href={x.modele ? "#/modele/" + encodeURIComponent(x.modele) : "#/tag/" + encodeURIComponent(x.id)}>{x.libelle}</a>{#if p.cibles?.propre}<button class="x" disabled={envoi}
+                  title="Retirer ce modèle" onclick={() => reglerCibles(p, p.cibles.tags.map((y) => y.id).filter((y) => y !== x.id))}>×</button>{/if}</span>
               {/each}
-              {#if !p.cibles?.tags?.length && p.vers?.length}{#each p.vers as v (v)}<span class="tag-filtre herite deduit" title="Aucun tag choisi : modèle des fiches liées aujourd'hui"><a class="lien-tag" href={"#/tag/" + encodeURIComponent("terme:modele:" + v)}>{nomType(v)}</a></span>{/each}{/if}
-              {#if !p.cibles?.tags?.length && !p.vers?.length}<span class="toutes" title="Aucun tag : n'importe quelle fiche">toutes</span>{/if}
+              {#if !p.cibles?.tags?.length && p.vers?.length}{#each p.vers as v (v)}<span class="tag-filtre herite deduit" title="Aucun modèle choisi : modèle des fiches liées aujourd'hui"><a class="lien-tag" href={"#/modele/" + encodeURIComponent(v)}>{nomType(v)}</a></span>{/each}{/if}
+              {#if !p.cibles?.tags?.length && !p.vers?.length}<span class="toutes" title="Aucun modèle : n'importe quelle fiche">toutes</span>{/if}
               {#if editeCibles === p.lien}
-                <span class="choix-tag"><Recherche autofocus placeholder="Tag…" source={chercherTagFiltre(idsFiltre(p))}
+                <span class="choix-tag"><Recherche autofocus placeholder="Modèle…" source={chercherTagFiltre(idsFiltre(p))}
                   onchoisir={(x) => { reglerCibles(p, [...idsFiltre(p), x.cle]); editeCibles = null; }} /><button class="x" title="Fermer"
                   onclick={() => (editeCibles = null)}>×</button></span>
               {:else}
-                <button class="lien plus-tag" disabled={envoi} title="Seules les fiches qui ont ce tag pourront y être mises"
-                        onclick={() => (editeCibles = p.lien)}>+ tag</button>
+                <button class="lien plus-tag" disabled={envoi} title="Seules les fiches de ce modèle (ou de ses sous-modèles) pourront y être mises"
+                        onclick={() => (editeCibles = p.lien)}>+ modèle</button>
               {/if}
             </span>
           {:else}<span title="Type de la propriété">{t.texte}</span>{/if}
@@ -524,7 +594,13 @@
             </select>
           {:else}<span class="discret" title="Une case vide veut dire « non » : jamais en défaut">—</span>{/if}
         </span>
-        <span class="origine">{origine(p)}</span>
+        <span class="origine">{origine(p)}{#if reversModifiable(p, !!m.parent)}
+            <input class="revers-ligne" class:vide={!(p.revers_attente ?? p.revers_enregistre)} disabled={envoi} value={p.revers_attente ?? p.revers_enregistre ?? ""}
+                   placeholder="nom sur l'autre fiche (vide : lien simple)" aria-label={`Nom sur l'autre fiche, pour ${p.libelle}`}
+                   title="Son nom sur les fiches d'en face : un autre nom, lien double ; le même, lien symétrique ; vide, lien simple"
+                   oninput={(e) => { attente = noterRevers(attente, p, e.currentTarget.value); message = ""; }} />
+            {#if p.revers_attente !== undefined}<span class="sorte-lien">{sorteLien(p.libelle, p.revers_attente)}</span>{/if}
+{/if}{#if refusLignes[p.lien]}<span class="erreur refus-nom">{refusLignes[p.lien]}</span>{/if}</span>
         <span class="nombre">{nombre(p.fiches)}</span>
         <span class="case-encart">
           <input type="checkbox" checked={dansEncart(encart, p.lien) >= 0 || couvert(p)}
@@ -568,7 +644,7 @@
     {#if exclues.length}
       <p class="discret exclues">🔒 Pas prévu par la famille {exclues[0].verrouillee} : {exclues.map((p) => p.libelle).join(", ")}.</p>
     {/if}
-    <p class="discret legende-couleurs">Vert : déclarée ici · orange : héritée (contour : durcie ici) · bleu : revers d'un lien déclaré sur un autre modèle · sans couleur : déduite des fiches (des fiches l'ont, « 0 ou plus » d'office).</p>
+    <p class="discret legende-couleurs">Vert : déclarée ici · orange : héritée (contour : durcie ici) · sans couleur : déduite des fiches (des fiches l'ont, « 0 ou plus » d'office). Un lien double est déclaré des deux côtés : l'Origine donne son nom de l'autre côté.</p>
   </section>
 
   </div>
@@ -576,8 +652,8 @@
 
   <!-- toujours visible en bas de l'écran : rien n'est écrit avant « Enregistrer » (comme pour les fiches) -->
   <div class="barre-edition barre-modele" class:a-enregistrer={nAttente > 0}>
-    <span class="discret" class:erreur={!!erreur && nAttente > 0}>{#if envoi}Enregistrement…{:else if erreur && nAttente}Pas enregistré : {erreur}{:else if nAttente}À enregistrer : {resumeAttente(attente).join(", ")}{:else if message}{message}{:else}Aucun changement pour l'instant{/if}</span>
-    <button class="principal" disabled={!nAttente || envoi} onclick={enregistrer}>Enregistrer</button>
+    <span class="discret" class:erreur={!!erreur && nAttente > 0}>{#if envoi}Enregistrement…{:else if erreur && nAttente}Pas enregistré : {erreur}{:else if nAttente}À enregistrer : {[...resumeAttente(attente), ...(remplie ? [`la propriété « ${nouvelle.nom.trim()} »`] : [])].join(", ")}{:else if message}{message}{:else}Aucun changement pour l'instant{/if}</span>
+    <button class="principal" disabled={!nAttente || envoi || (remplie && !!refusNouvelle) || !!refusLigne} title={refusLigne || (remplie && refusNouvelle ? refusNouvelle : "")} onclick={enregistrer}>Enregistrer</button>
     <!-- Annuler oublie aussi les lignes ajoutées qui n'apprennent rien (Enregistrer reste grisé : rien à envoyer) -->
     <button disabled={(!nAttente && !ajoutees.length) || envoi} onclick={annuler}>Annuler</button>
   </div>

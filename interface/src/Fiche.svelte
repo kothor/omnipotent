@@ -65,8 +65,9 @@
   let autresChamps = $derived(champsPage.filter((c) => !champsDeclares.has(c.champ)));
   let sortantesPage = $derived(f ? Object.entries(f.relations).filter(([, g]) => !declare(g, "")
     && (edition || (!g.role && !cache.lien.has(g.type_relation)))) : []);
-  let entrantesPage = $derived(f ? Object.entries(f.relations_entrantes).filter(([, g]) => !declare(g, INVERSE)
-    && !cache.inverse.has(g.type_relation)) : []);
+  // (en lecture, les liens qui arrivent ici sont tous dans « Pointent ici » : ici, seulement en mode Modifier, pour
+  // pouvoir les retirer)
+  let entrantesPage = $derived(f && edition ? Object.entries(f.relations_entrantes).filter(([, g]) => !declare(g, INVERSE)) : []);
   // propriétés obligatoires du modèle que la fiche n'a pas encore : montrées quand même (« à remplir »),
   // dans les champs ou dans les liens et classements, pour voir ce qu'il reste à remplir
   let manquants = $derived(f ? (f.obligatoires ?? []).filter((o) => !o.nombre) : []);
@@ -362,7 +363,7 @@
     || p.objets.filter((o) => !lienRetire({ type_relation: p.code }, o, sensDe(p))).length + ajoutes(p).length < 1);
   // les fiches proposées : celles qui ont l'un des tags du filtre ; sans filtre, les types que ce lien relie d'habitude
   const ciblesDe = (p) => (p.tags.length ? "" : typesCibles(saisissables, relationDe(p)));
-  const texteAjout = (p) => "+ une fiche" + (p.tags.length ? " · tag " + p.tags.map((t) => t.libelle).join(", ") : "") + "…";
+  const texteAjout = (p) => "+ une fiche" + (p.tags.length ? " de " + p.tags.map((t) => t.libelle).join(", ") : "") + "…";
   function lierPropriete(p, cible) {
     const relation = relationDe(p);
     if (dejaLie(relation, cible)) return;
@@ -512,7 +513,7 @@
       {/if}
       {#if p.calcule}<span class="discret">calculé (se lit, ne se saisit pas)</span>{/if}
     </span>
-    <span class="discret">{p.tags.length ? "fiches · tag " + p.tags.map((t) => t.libelle).join(", ") : "fiches"}</span>
+    <span class="discret">{p.tags.length ? "fiches de " + p.tags.map((t) => t.libelle).join(", ") : "fiches"}</span>
     <span></span>
   </div>
 {/snippet}
@@ -806,6 +807,21 @@
       </div>
       {#if avisLien}<p class="erreur avis-lien">{avisLien}</p>{/if}
     {/if}
+  {/if}
+
+  <!-- toutes les fiches qui pointent vers celle-ci (Kothor, 18/12), liens doubles compris, par propriété de la fiche
+       d'où le lien part -->
+  {#if !edition && f.pointent_ici?.length}
+    <h2>Pointent ici</h2>
+    <p class="discret">Fiches qui ont celle-ci dans une de leurs propriétés.</p>
+    <ul class="relations pointent-ici">
+      {#each f.pointent_ici as g (g.type_relation)}
+        <li><strong>{g.libelle}</strong> :
+          {#each g.objets as o, i (o.id)}{#if i}{", "}{/if}<a href={"#/objet/" + o.id}>{o.nom}</a>{/each}
+          {#if g.total > g.objets.length}<button class="lien" onclick={() => { tout = true; charger(); }}>… et {g.total - g.objets.length} autres</button>{/if}
+        </li>
+      {/each}
+    </ul>
   {/if}
 
   {#if jeux.length && !edition}
