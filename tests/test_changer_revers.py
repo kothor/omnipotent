@@ -85,7 +85,7 @@ def test_refus_symetrique_si_des_fiches_se_lient_dans_les_deux_sens(cx):
     e.lier(b, "Partenaires", a)
     with pytest.raises(ed.ErreurEdition, match="dans les deux sens .* ↔"):
         e.enregistrer_modele("Faction", revers={"Partenaires": "Partenaires"})
-    with pytest.raises(ed.ErreurEdition, match="le côté qui le déclare"):
+    with pytest.raises(ed.ErreurEdition, match="dans les deux sens"):  # depuis l'autre côté aussi
         e.enregistrer_modele("Faction", revers={"~Partenaires": "Partenaire de"})
     assert tuple(_type(cx, "Partenaires")) == ("Partenaires", "Partenaire de", 0)
 
@@ -255,3 +255,25 @@ def test_lien_double_vers_son_propre_modele_garde_son_nom_d_en_face(cx):
     d = cibles.doubles(cx, "type:Faction", ["Alliés", "~Alliés"])
     assert d["Alliés"]["nom"] == "Allié de" and d["Alliés"]["modeles"] == ["Faction"]
     assert d["~Alliés"]["nom"] == "Alliés" and d["~Alliés"]["modeles"] == ["Faction"]
+
+
+def test_rendre_symetrique_depuis_le_cote_retour(cx):
+    """Kothor, 19/12 : peu importe quel côté a été déclaré en premier : depuis « Allié » (le retour de « Alliés »),
+    taper « Allié » le rend symétrique, sous ce nom, avec le nombre de cette ligne."""
+    e = ed.Edition(cx, "Kothor")
+    e.enregistrer_modele("Faction", proprietes=[{"nom": "Alliés", "type": "fiches", "tags": ["modele:Faction"],
+                                                "revers": "Allié"}])
+    e.enregistrer_modele("Faction", limites={"~Alliés": 1})
+    assert e.refus_changer_revers("Faction", "~Alliés", "Allié") == ""
+    e.enregistrer_modele("Faction", revers={"~Alliés": "Allié"})
+    assert tuple(_type(cx, "Alliés")) == ("Allié", None, 1)
+    assert _propre(cx, "Faction", "Alliés") == "facultatif" and _propre(cx, "Faction", "~Alliés") is None
+    ligne = next(x for x in modeles.modele(cx, "Faction")["liens"] if x["lien"] == "Alliés")
+    assert ligne["maximum"] == 1
+    # vers un autre modèle : le côté d'où on le fait reste, l'autre côté reçoit le même lien symétrique
+    _habitants(e)
+    e.enregistrer_modele("Lieu", limites={"Habitants": 1})
+    e.enregistrer_modele("Personnage", revers={"~Habitants": "Lieu de vie"})
+    assert next(x for x in modeles.modele(cx, "Lieu")["liens"] if x["lien"] == "Habitants")["maximum"] == 1
+    assert tuple(_type(cx, "Habitants")) == ("Lieu de vie", None, 1)
+    assert _propre(cx, "Personnage", "Habitants") == "facultatif" and _propre(cx, "Lieu", "Habitants") == "facultatif"
