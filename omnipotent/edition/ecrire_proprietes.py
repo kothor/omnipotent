@@ -292,8 +292,6 @@ class EcrireProprietes:
             raise ErreurEdition(f"« {ici} » : choisir d'abord le modèle des fiches, pour savoir où va son nom")
         symetrique = _simple(nom) == _simple(ici)
         if symetrique and not sym:
-            if sens != "sortant":
-                raise ErreurEdition(f"le rendre symétrique depuis « {lib} », le côté qui le déclare en premier")
             paires = self.cx.execute(
                 "SELECT a.texte, b.texte FROM relation r JOIN relation s ON s.type_relation_id = r.type_relation_id "
                 "AND s.source_id = r.cible_id AND s.cible_id = r.source_id AND r.source_id < r.cible_id "
@@ -310,9 +308,25 @@ class EcrireProprietes:
             self._verifier_nom_de_lien(nom, tr)
         if essai:
             return
-        if symetrique != bool(sym):
+        depuis_retour = symetrique and not sym and sens == "entrant"
+        if symetrique != bool(sym) and not depuis_retour:
             retirer_en_face(autre)  # l'ancien retour (l'autre sens, ou le même pour un symétrique) part
-        if symetrique:
+        if depuis_retour:
+            # rendu symétrique depuis le côté « retour » (Kothor, 19/12 : peu importe quel côté est le premier) : un
+            # lien symétrique n'a qu'un sens, celui de son code ; la déclaration d'ici y passe, avec son nombre ; les
+            # autres modèles qui déclarent l'aller le gardent tel quel (même nombre)
+            self._ne_plus_declarer(tid, tr, "sortant", historiser=False)  # vers son propre modèle : les 2 sens ici
+            for table, colonne in (("regle_lien", "type_relation_id"), ("cible_lien", "type_relation_id"),
+                                   ("limite_propriete", "code")):
+                self.cx.execute(f"UPDATE {table} SET sens = 'sortant' WHERE type_id = ? AND {colonne} = ? "
+                                "AND sens = 'entrant'", (tid, tr))
+            for (t,) in self.cx.execute("SELECT DISTINCT type_id FROM regle_lien WHERE type_relation_id = ? "
+                                        "AND sens = 'entrant'", (tr,)).fetchall():
+                self._ne_plus_declarer(t, tr, "entrant")
+            self.cx.execute("UPDATE type_relation SET symetrique = 1, libelle = ?, libelle_inverse = NULL WHERE id = ?",
+                            (nom, tr))
+            autre_cle = modeles.code_lien(code, "sortant")
+        elif symetrique:
             self.cx.execute("UPDATE type_relation SET symetrique = 1, libelle_inverse = NULL WHERE id = ?", (tr,))
             autre_cle = cle
         else:
@@ -320,7 +334,11 @@ class EcrireProprietes:
             self.cx.execute(f"UPDATE type_relation SET symetrique = 0, {colonne} = ? WHERE id = ?", (nom, tr))
             autre_cle = modeles.code_lien(code, "entrant" if sens == "sortant" else "sortant")
         mon_tag = tags_de_modeles(self.cx).get(tid)
+        k = modeles.lire_cle(self.cx, autre_cle)
         for c in en_face:
+            if self.cx.execute("SELECT 1 FROM regle_lien WHERE type_id = ? AND type_relation_id = ? AND sens = ? "
+                               "AND regle != 'interdit'", (resoudre_type(self.cx, c), *k)).fetchone():
+                continue  # déjà déclarée en face : son nombre et son filtre restent
             self.regler_liens(c, {autre_cle: "facultatif"})
             if mon_tag:
                 self._poser_cibles(resoudre_type(self.cx, c), autre_cle, [mon_tag])
