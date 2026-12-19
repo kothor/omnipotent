@@ -144,7 +144,9 @@ def doubles(cx: sqlite3.Connection, type_id: str, cles: list[str]) -> dict[str, 
             autre, nom = ("entrant", inv) if sens == "sortant" else ("sortant", lib)
         else:
             continue
-        chez = [t for t in declares.get((tr, autre), []) if t != type_id and t in types]
+        # symétrique : même clé des deux côtés, donc ce modèle-ci n'est pas « l'autre côté » ; un lien double vers son
+        # propre modèle (Faction → Faction) a bien son autre côté ici (Kothor, 19/12)
+        chez = [t for t in declares.get((tr, autre), []) if (t != type_id or not sym) and t in types]
         # « modeles » vide : l'autre côté n'est déclaré nulle part (seulement utilisé par des fiches)
         r[cle] = {"nom": nom, "modeles": [types[t]["code"] for t in chez], "symetrique": bool(sym)}
     return r

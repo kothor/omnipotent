@@ -243,3 +243,15 @@ def test_sorte_du_lien_dite_pendant_la_frappe():
       console.log([sorteLien("Alliés", ""), sorteLien("Alliés", " alliés "), sorteLien("Alliés", "Allié de")].join("|"));
     """], cwd=SRC, capture_output=True, text=True, check=True).stdout.strip()
     assert sortie == "→ lien simple|→ lien symétrique|→ lien double"
+
+
+def test_lien_double_vers_son_propre_modele_garde_son_nom_d_en_face(cx):
+    """Kothor, 19/12 : Alliés (symétrique) passé en double « Allié de » vers Faction : après « Enregistrer », le nom
+    d'en face reste visible (avant : champ vidé, l'autre côté étant sur le même modèle)."""
+    e = ed.Edition(cx, "Kothor")
+    e.enregistrer_modele("Faction", proprietes=[{"nom": "Alliés", "type": "fiches", "tags": ["modele:Faction"],
+                                                "revers": "Alliés"}])
+    e.enregistrer_modele("Faction", revers={"Alliés": "Allié de"})
+    d = cibles.doubles(cx, "type:Faction", ["Alliés", "~Alliés"])
+    assert d["Alliés"]["nom"] == "Allié de" and d["Alliés"]["modeles"] == ["Faction"]
+    assert d["~Alliés"]["nom"] == "Alliés" and d["~Alliés"]["modeles"] == ["Faction"]
