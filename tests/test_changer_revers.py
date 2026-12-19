@@ -226,3 +226,20 @@ def test_ecran_renommer_et_origine_sans_nom_en_double():
       console.log(JSON.stringify(noterNom(attenteVide(), p, " Dirigeants ").noms));
     """], cwd=SRC, capture_output=True, text=True, check=True).stdout.strip().splitlines()
     assert sortie == ["déclarée ici · lien double sur Personnage", '{"Dirigeants":"Chefs"}', "{}"]
+
+
+def test_sorte_du_lien_dite_pendant_la_frappe():
+    """Kothor, 19/12 : en tapant le nom sur l'autre fiche, l'écran dit déjà ce que ce sera."""
+    import shutil
+    import subprocess
+
+    from tests.test_lien_double import SRC
+    modele = (SRC / "Modele.svelte").read_text(encoding="utf-8")
+    assert "sorteLien(nouvelle.nom, nouvelle.revers)" in modele and "sorteLien(p.libelle, p.revers_attente)" in modele
+    if not shutil.which("node"):
+        return
+    sortie = subprocess.run(["node", "--input-type=module", "-e", """
+      import { sorteLien } from "./modeles.js";
+      console.log([sorteLien("Alliés", ""), sorteLien("Alliés", " alliés "), sorteLien("Alliés", "Allié de")].join("|"));
+    """], cwd=SRC, capture_output=True, text=True, check=True).stdout.strip()
+    assert sortie == "→ lien simple|→ lien symétrique|→ lien double"
