@@ -59,7 +59,7 @@ def test_ligne_verrouillee_et_type_de_valeur_dans_l_ecran():
     assert "draggable={!envoi && dansChamp !== p.lien}" in page  # une règle de famille se glisse aussi (ordre, encart)
     assert "disabled={envoi || !!p.verrouillee}" in page  # ni son nombre
     assert 'class="type-valeur"' not in page and "typeLigne(p," in page  # type en texte simple, sans cadre (Kothor 18/12)
-    assert "origineListe(p, m, nomType)" in page  # origine : « hérité de X »
+    assert "origineListe(p, m, nomType, reversModifiable(p, !!m.parent))" in page  # origine : « hérité de X »
 
 
 @pytest.mark.skipif(not shutil.which("node"), reason="node absent")

@@ -55,9 +55,11 @@ def de_la_fiche(cx: sqlite3.Connection, o: str, f: dict) -> list[dict]:
     ascendance = modeles._ascendance(types, tid)
     cles = {k for t in ascendance for d in (propres, maximums, filtres) for k in d.get(t, {})}
     champs = {code: (libelle, nature) for code, libelle, nature in cx.execute(
-        f"SELECT code, min(libelle), min(nature) FROM champ WHERE objet_id IS NULL AND type_id IN "
+        f"SELECT code, min(libelle), min(nature) FROM champ WHERE objet_id IS NULL AND lien_id IS NULL AND type_id IN "
         f"({','.join('?' * len(ascendance))}) GROUP BY code", ascendance)}
     valeurs = {c["champ"]: c["valeur"] for c in f["champs"]}
+    from omnipotent import doubles
+    ou_valeur = doubles.du_modele(cx, ascendance)  # double type : une valeur à la place d'une fiche
     res = []
     for k in cles:
         if k[0] == "#axe" or (k[0] == "#champ" and k[1] not in champs):
@@ -87,6 +89,11 @@ def de_la_fiche(cx: sqlite3.Connection, o: str, f: dict) -> list[dict]:
                       "type": "fiches", "calcule": tr["calcule"], "symetrique": tr["symetrique"],
                       "tags": [{"id": i, "libelle": tags.nom_court(cx, i)} for i in filtre],
                       "objets": objets, "total": total, "manque": total < mini}
+            d = ou_valeur.get(k)
+            if d:  # « fiches ou date » (double type) : la valeur tapée compte comme une fiche liée
+                v = valeurs.get(d["code"])
+                ligne |= {"ou_valeur": {"type": d["nature"], "code": d["code"], "valeur": v},
+                          "manque": total + (1 if v else 0) < mini}
         res.append((ligne, k))
     rang = {c: i for i, c in enumerate(ordre_modele.effectif(cx, tid)[0])}
     famille = modeles._descendance(types, tid)
@@ -95,3 +102,21 @@ def de_la_fiche(cx: sqlite3.Connection, o: str, f: dict) -> list[dict]:
                             0 if x[0]["cle"] in rang else -_compte(cx, famille, x[1], x[0].get("symetrique", False)),
                             x[0]["libelle"].casefold()))
     return [ligne for ligne, _ in res]
+
+
+def pointent_ici(cx: sqlite3.Connection, o: str, limite: int | None = 50) -> list[dict]:
+    """Toutes les fiches qui pointent vers celle-ci (Kothor, 18/12 : toujours montrées, liens doubles compris), par
+    propriété de la fiche d'où le lien part : [{libelle, type_relation, objets: [{id, nom}], total}], par nom."""
+    from omnipotent.edition.commun import nom_principal
+    groupes: dict[str, dict] = {}
+    for tr, code, libelle, source in cx.execute(
+            "SELECT t.id, t.code, t.libelle, r.source_id FROM relation r JOIN type_relation t ON t.id = r.type_relation_id "
+            "JOIN objet s ON s.id = r.source_id WHERE r.cible_id = ? AND s.supprime_le IS NULL ORDER BY t.libelle, r.id",
+            (o,)):
+        g = groupes.setdefault(tr, {"libelle": libelle, "type_relation": code, "objets": [], "total": 0})
+        g["total"] += 1
+        if limite is None or len(g["objets"]) < limite:
+            g["objets"].append({"id": source, "nom": nom_principal(cx, source)})
+    for g in groupes.values():
+        g["objets"].sort(key=lambda x: x["nom"].casefold())
+    return sorted(groupes.values(), key=lambda g: (g["libelle"].casefold(), g["type_relation"]))

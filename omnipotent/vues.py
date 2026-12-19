@@ -71,6 +71,13 @@ def colonnes_disponibles(cx: sqlite3.Connection, type_code: str) -> list[dict]:
     for r in cx.execute(f"SELECT code, nature FROM champ WHERE type_id IN ({marques}) AND objet_id IS NULL ORDER BY code", types):
         if not any(x.get("sorte") == "champ" and x["code"] == r[0] for x in res):
             res.append({"sorte": "champ", "code": r[0], "libelle": r[0], "nature": r[1]})
+    # double type (« fiches ou date ») : la valeur tapée a sa colonne, nommée autrement que celle des fiches liées
+    doubles_ = {code: nature for code, nature in cx.execute(
+        f"SELECT code, nature FROM champ WHERE lien_id IS NOT NULL AND objet_id IS NULL AND type_id IN ({marques})", types)}
+    for c in res:
+        if c.get("sorte") == "champ" and c["code"] in doubles_:
+            c["libelle"] = f"{c['code']} ({doubles_[c['code']]} tapée)" if doubles_[c["code"]] == "date" \
+                else f"{c['code']} ({doubles_[c['code']]} tapé)"
     for sens, col in (("sortant", "source_id"), ("entrant", "cible_id")):
         for r in cx.execute(
                 "SELECT t.code, t.libelle, t.libelle_inverse, u.n FROM (SELECT r.type_relation_id, count(*) AS n "

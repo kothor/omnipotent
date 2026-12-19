@@ -405,6 +405,9 @@ ul.arbre-modeles { list-style: none; padding: 0; line-height: 1.7; }
    facultative sans « au plus » neutre (elle ne dit rien) ; imposée par la famille (la Date d'un événement) rouge */
 .ligne-propriete .nom-propriete { display: inline-block; padding: 1px 10px; border-radius: 12px; }
 .ligne-propriete .nom-propriete a { color: inherit; }
+/* renommer d'un clic sur le nom (Kothor, 19/12) */
+.ligne-propriete button.nom-propriete.renommable { border: none; font: inherit; cursor: text; }
+.ligne-propriete input.renommer-propriete { min-width: 0; width: 14em; padding: 1px 8px; border-radius: 12px; }
 .ligne-propriete.heritee .nom-propriete { background: var(--tag-herite-fond); color: var(--tag-herite-texte); }
 .ligne-propriete.propre .nom-propriete { background: var(--tag-propre-fond); color: var(--tag-propre-texte); }
 .ligne-propriete.racine .nom-propriete { background: var(--tag-modele-fond); color: var(--tag-modele-texte); }
@@ -413,6 +416,11 @@ ul.arbre-modeles { list-style: none; padding: 0; line-height: 1.7; }
 /* déduite des fiches (des fiches l'ont, le modèle ne l'écrit pas encore : « 0 ou plus » d'office, Kothor 18/12) :
    sans couleur, juste un contour */
 .ligne-propriete.deduite .nom-propriete { border: 1px solid var(--bord); color: var(--texte); }
+/* propriété en cours d'ajout : en grisé en première ligne, elle suit le formulaire (Kothor, 18/12) */
+.ligne-propriete.brouillon-propriete { background: color-mix(in srgb, var(--bord) 22%, transparent); outline: 1px dashed var(--bord); }
+.brouillon-propriete input.nom-nouvelle { width: 100%; }
+.brouillon-propriete input.revers-nouvelle { width: 100%; }
+.proprietes-modele > .refus-nom { margin: 2px 0 6px 30px; }
 .ligne-propriete .poignee { color: var(--bord); margin-right: 6px; }
 .ligne-propriete:hover .poignee { color: var(--discret); }
 .ligne-propriete.cible-avant { box-shadow: inset 0 2px 0 var(--accent); }
@@ -421,6 +429,11 @@ ul.arbre-modeles { list-style: none; padding: 0; line-height: 1.7; }
 .ligne-propriete .type-valeur { display: inline-block; font-size: 0.75em; font-weight: 600; padding: 0 7px; margin-left: 8px;
   border-radius: 9px; background: var(--nature-champ-fond); color: var(--nature-champ-texte); vertical-align: 1px; }
 .ligne-propriete .origine { color: var(--discret); font-size: 0.85em; min-width: 0; overflow-wrap: anywhere; }
+.ligne-propriete .origine .revers-ligne { display: block; width: 100%; box-sizing: border-box; margin-top: 2px; font-size: 1em; padding: 1px 4px; }
+.ligne-propriete .origine .refus-nom { display: block; }
+.ligne-propriete .sorte-lien { display: block; color: var(--discret); font-size: 0.9em; }
+/* lien simple : le champ du nom sur l'autre fiche n'apparaît qu'au survol de la ligne (comme « + modèle ») */
+.ligne-propriete:not(:hover):not(:focus-within) .origine .revers-ligne.vide { display: none; }
 .blocs-modele { min-width: 0; }
 .bloc-regle { min-width: 0; overflow-x: auto; }
 /* tags du modèle : une bande de pastilles, à part des blocs de propriétés (Kothor, 16/12) */
@@ -681,7 +694,6 @@ ul.recentes .discret { display: block; font-size: .82em; }
 .ligne-propriete.liste .nom .nom-propriete { min-width: 0; overflow-wrap: anywhere; }
 .ligne-propriete.liste { grid-template-columns: minmax(200px, 1.4fr) minmax(140px, 1fr) 128px minmax(120px, 1fr) 56px 48px 22px 104px; }
 .ligne-propriete.liste .alerte { white-space: nowrap; }
-.ligne-propriete.revers .nom-propriete { background: var(--tag-entraine-fond); color: var(--tag-entraine-texte); }
 .ligne-propriete.durcie .nom-propriete { outline: 2px solid var(--voyant-orange); outline-offset: 1px; }
 /* le type : même mise en page pour tous (Kothor, 18/12), comme la colonne Origine ; celui d'un lien se clique */
 .ligne-propriete .type-ligne { color: var(--discret); font-size: 0.85em; min-width: 0; overflow-wrap: anywhere; }
@@ -734,3 +746,7 @@ ul.recentes .discret { display: block; font-size: .82em; }
 /* un clic sur le nom du tag l'ouvre dans l'aperçu à droite (Kothor, 18/12 13 h) */
 .tag-filtre a.lien-tag { text-decoration: none; }  /* orange, comme tous les liens (Kothor, 16/12) */
 .tag-filtre a.lien-tag:hover { text-decoration: underline; }
+/* double type (Kothor, 18/12) : « ou date » après les tags ; « + ou… » seulement au survol de la ligne */
+.type-fiches .ou-valeur { color: var(--texte); }
+.ligne-propriete .type-fiches select.plus-valeur { visibility: hidden; font-size: 0.9em; padding: 0 2px; }
+.ligne-propriete:hover .type-fiches select.plus-valeur, .ligne-propriete:focus-within .type-fiches select.plus-valeur { visibility: visible; }

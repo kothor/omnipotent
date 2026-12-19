@@ -58,5 +58,5 @@ def test_la_fiche_s_en_sert():
     page = (SRC / "Fiche.svelte").read_text(encoding="utf-8")
     assert page.count("saisirDate(e, calendrierNomme(") == 2  # propriétés du modèle et nouvelles de la fiche
     assert page.count("placeholder={modeleSaisie(") == 2
-    assert page.count("{@render aideDate(") == 2
+    assert page.count("{@render aideDate(") == 3  # + la date d'une propriété « fiches ou date » (Kothor, 18/12)
     assert "lireDateSaisie(valeur, cal, calendrierNomme(calendrierActif()))" in page

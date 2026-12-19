@@ -87,7 +87,20 @@ class EnregistrementModele(BaseModel):
     proprietes: list[dict[str, str | list[str] | None]] = []
     retirer: list[str] = []  # propriétés que le modèle ne déclare plus : [« champ:code »]
     cibles: dict[str, list[str] | None] = {}  # filtre « fiches · tag X » des propriétés de lien
+    valeurs: dict[str, str | None] = {}  # double type : {lien : « date »… ou None}, « fiches ou date »
     nouveaux_tags: list[dict[str, str]] = []  # tags à créer : [{« nom »}] (posés : « nouveau:Nom »)
+    noms: dict[str, str] = {}  # propriétés déclarées ici renommées : {clé : nouveau nom}
+    revers: dict[str, str] = {}  # nom sur l'autre fiche des propriétés « fiches » : {clé : nom} (vide : lien simple)
+
+
+class Revers(BaseModel):
+    """Nom sur l'autre fiche d'un lien double, vérifié pendant la frappe (rien n'est écrit) ; ``cle`` : celui d'une
+    propriété déjà déclarée."""
+    cle: str = ""
+    nom: str = ""
+    tags: list[str] = []
+    revers: str = ""
+    renommer: bool = False  # ``nom`` est le nouveau nom de la propriété ``cle``
 
 
 class EnregistrementTag(BaseModel):
@@ -619,10 +632,15 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
         lies = objets.modeles_lies(c)  # vers quel modèle mène chaque ligne « lien » (lien vers l'aperçu)
         from omnipotent import cibles
         filtres = cibles.lignes(c, modeles._type_id(c, m["type"]))  # « fiches · tag X » posé ici ou hérité
+        tid = modeles._type_id(c, m["type"])
+        doubles = cibles.doubles(c, tid, [p["lien"] for p in m["liens"] if p.get("nature") == "lien"])
         for p in m["liens"]:
             if p.get("nature") == "lien":
                 p["vers"] = lies.get(p["lien"], [])
                 p["cibles"] = filtres.get(p["lien"])
+                if p["lien"] in doubles:  # lien double : son nom et ses modèles de l'autre côté (colonne Origine)
+                    d = doubles[p["lien"]]
+                    p["double"] = {**d, "modeles": [libelles.get(x, x) for x in d["modeles"]]}
         return m
 
     @app.get("/api/modeles/{code}/defauts")
@@ -652,12 +670,22 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
         ecrire(lambda e: e.regler_encart(code, d.lignes))
         return modele(code)
 
+    @app.post("/api/modeles/{code}/refus-revers")
+    def refus_revers(code: str, d: Revers):
+        e = ed.Edition(cx(), "lecture")
+        if d.cle and d.renommer:
+            return {"refus": e.refus_renommer(code, d.cle, d.nom)}
+        if d.cle:
+            return {"refus": e.refus_changer_revers(code, d.cle, d.revers)}
+        return {"refus": e.refus_revers(code, d.nom, d.tags, d.revers)}
+
     @app.post("/api/modeles/{code}/enregistrer")
     def enregistrer_modele(code: str, d: EnregistrementModele):
         encart = d.encart if "encart" in d.model_fields_set else ed.INCHANGE
         ordre = d.ordre if "ordre" in d.model_fields_set else ed.INCHANGE
         ecrire(lambda e: e.enregistrer_modele(code, d.regles, encart, d.limites, d.minimums, ordre, d.tags,
-                                              d.proprietes, d.retirer, d.cibles, nouveaux_tags=d.nouveaux_tags))
+                                              d.proprietes, d.retirer, d.cibles, nouveaux_tags=d.nouveaux_tags,
+                                              valeurs=d.valeurs, revers=d.revers, noms=d.noms))
         return modele(code)
 
     @app.post("/api/modeles")
