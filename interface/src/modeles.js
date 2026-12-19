@@ -351,7 +351,8 @@ export function appliquerAttente(m, attente, noms = {}) {
     let q = { ...p, propre_enregistree: p.propre ?? null, minimum_propre_enregistre: p.minimum_propre ?? null,
       maximum_propre_enregistre: p.maximum_propre ?? null, cibles_enregistrees: p.cibles ?? null,
       ou_valeur_enregistree: p.ou_valeur_propre ? p.ou_valeur : null,
-      revers_enregistre: reversActuel(p) };
+      revers_enregistre: reversActuel(p), nom_enregistre: p.libelle };
+    if (p.lien in (attente.noms ?? {})) q = { ...q, libelle: attente.noms[p.lien], enAttente: true };  // renommée ici
     if (p.lien in (attente.valeurs ?? {})) {  // double type ajouté ou enlevé ici
       const v = attente.valeurs[p.lien];
       q = { ...q, ou_valeur: v, ou_valeur_propre: !!v, enAttente: true };
@@ -460,7 +461,7 @@ const bornesEnAttente = (attente) => new Set([...Object.keys(attente.limites ?? 
 export const nombreEnAttente = (attente) => Object.keys(attente.regles).length + bornesEnAttente(attente)
   + (attente.encart !== undefined ? 1 : 0) + (attente.ordre !== undefined ? 1 : 0) + Object.keys(attente.tags ?? {}).length
   + (attente.proprietes ?? []).length + (attente.retraits ?? []).length + ciblesEnAttente(attente)
-  + Object.keys(attente.revers ?? {}).length;
+  + Object.keys(attente.revers ?? {}).length + Object.keys(attente.noms ?? {}).length;
 
 // Ce qui attend « Enregistrer », en clair (barre du bas) : « 2 règles, l'encart ».
 export function resumeAttente(attente) {
@@ -478,6 +479,8 @@ export function resumeAttente(attente) {
   if (x) r.push(`${x} propriété${x > 1 ? "s" : ""} retirée${x > 1 ? "s" : ""}`);
   const v = Object.keys(attente.revers ?? {}).length;
   if (v) r.push(`${v} nom${v > 1 ? "s" : ""} sur l'autre fiche`);
+  const nr = Object.keys(attente.noms ?? {}).length;
+  if (nr) r.push(`${nr} propriété${nr > 1 ? "s" : ""} renommée${nr > 1 ? "s" : ""}`);
   return r;
 }
 
@@ -496,6 +499,7 @@ export function corpsEnregistrement(attente) {
   if (Object.keys(attente.cibles ?? {}).length) corps.cibles = attente.cibles;
   if (Object.keys(attente.valeurs ?? {}).length) corps.valeurs = attente.valeurs;
   if (Object.keys(attente.revers ?? {}).length) corps.revers = attente.revers;
+  if (Object.keys(attente.noms ?? {}).length) corps.noms = attente.noms;
   return corps;
 }
 
@@ -641,7 +645,8 @@ export function couleur(p, aParent) {
 }
 
 // Colonne « Origine » de la liste unique.
-export function origineListe(p, m, nom = (x) => x) {
+// ``sansNom`` : le nom d'en face est déjà dans le champ de la colonne, pas besoin de le répéter (Kothor, 19/12).
+export function origineListe(p, m, nom = (x) => x, sansNom = false) {
   if (p.nouvelle) return "ajoutée, à enregistrer";
   const racine = m.ascendance?.at(-1) ?? m.parent;
   if (p.verrouillee) return m.parent ? `hérité de ${nom(racine)}` : "";
@@ -656,7 +661,7 @@ export function origineListe(p, m, nom = (x) => x) {
     : !d.modeles.length
     // l'autre côté n'est déclaré nulle part (liens venus de Notion) : son nom, et d'où viennent les fiches
     ? (p.sens === "entrant" && c.classe === "deduite" ? ` · revers de « ${d.nom} »` + (p.vers?.length ? `, depuis ${p.vers.map(nom).join(", ")}` : "") : "")
-    : ` · lien double : « ${d.nom} » sur ${ailleurs}`;
+    : sansNom ? ` · lien double sur ${ailleurs}` : ` · lien double : « ${d.nom} » sur ${ailleurs}`;
   if (c.classe === "deduite") return "déduite des fiches" + double;
   if (c.classe === "propre") return "déclarée ici" + double + attente;
   const de = p.nature === "champ" ? p.herite_de ?? m.parent : p.heritee_de ?? p.maximum_impose_de ?? p.cibles?.de ?? m.parent;
@@ -685,3 +690,15 @@ export function noterRevers(attente, p, nom) {
   else revers[p.lien] = String(nom ?? "");  // tel que tapé (le serveur resserre les espaces)
   return { ...attente, revers };
 }
+
+// --- Renommer une propriété déclarée ici, d'un clic sur son nom (Kothor, 19/12) --------------------------------
+export const renommable = (p, aParent) => !p.nouvelle && !p.verrouillee
+  && (p.nature === "champ" ? !!p.declaree : reversModifiable(p, aParent));
+
+export function noterNom(attente, p, nom) {
+  const noms = { ...(attente.noms ?? {}) };
+  if (memeTexte(nom, p.nom_enregistre ?? p.libelle) || !String(nom ?? "").trim()) delete noms[p.lien];
+  else noms[p.lien] = String(nom ?? "");
+  return { ...attente, noms };
+}
+const memeTexte = (a, b) => String(a ?? "").trim().split(/\s+/).join(" ") === String(b ?? "").trim();

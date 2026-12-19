@@ -184,3 +184,45 @@ def test_l_historique_du_modele_d_en_face_le_dit(cx):
     e.enregistrer_modele("Lieu", revers={"Habitants": "Lieu de vie"})
     e.enregistrer_modele("Lieu", cibles={"Habitants": ["modele:Faction"]})
     assert n() == avant + 3
+
+
+def test_renommer_une_propriete_declaree_ici(cx):
+    """Kothor, 19/12 : renommer une propriété d'un clic sur son nom ; refus si le nom est pris sur le modèle, si c'est
+    le nom sur l'autre fiche, ou si elle est déclarée ailleurs ; la vérification n'écrit rien."""
+    e = ed.Edition(cx, "Kothor")
+    _habitants(e)
+    avant = cx.total_changes
+    assert e.refus_renommer("Lieu", "Habitants", "Résidents") == ""
+    assert "nom sur l'autre fiche" in e.refus_renommer("Lieu", "Habitants", "Lieu de vie")
+    assert "déclarée sur ce modèle" in e.refus_renommer("Personnage", "Habitants", "X")
+    assert cx.total_changes == avant
+    e.enregistrer_modele("Lieu", noms={"Habitants": "Résidents"})
+    assert tuple(_type(cx, "Habitants"))[:2] == ("Résidents", "Lieu de vie")
+    e.enregistrer_modele("Personnage", noms={"~Habitants": "Lieu de résidence"})
+    assert tuple(_type(cx, "Habitants"))[:2] == ("Résidents", "Lieu de résidence")
+    e.enregistrer_modele("Lieu", proprietes=[{"nom": "Surface", "type": "nombre"}])
+    with pytest.raises(ed.ErreurEdition, match="déjà une propriété"):
+        e.enregistrer_modele("Lieu", noms={"champ:Surface": "Résidents"})
+    e.enregistrer_modele("Lieu", noms={"champ:Surface": "Superficie"})
+    assert cx.execute("SELECT libelle FROM champ WHERE code = 'Surface'").fetchone()[0] == "Superficie"
+
+
+def test_ecran_renommer_et_origine_sans_nom_en_double():
+    import shutil
+    import subprocess
+
+    from tests.test_lien_double import SRC
+    modele = (SRC / "Modele.svelte").read_text(encoding="utf-8")
+    assert 'class="renommer-propriete"' in modele and "noterNom(attente, p, e.currentTarget.value)" in modele
+    assert "renommer: true" in modele
+    if not shutil.which("node"):
+        return
+    sortie = subprocess.run(["node", "--input-type=module", "-e", """
+      import { origineListe, noterNom, attenteVide, corpsEnregistrement } from "./modeles.js";
+      const p = { lien: "Dirigeants", libelle: "Dirigeants", nature: "lien", sens: "sortant", regle: "facultatif",
+                  propre: "facultatif", double: { nom: "Dirige", modeles: ["Personnage"], symetrique: false } };
+      console.log(origineListe(p, { type: "Faction", ascendance: ["Faction"] }, (x) => x, true));
+      console.log(JSON.stringify(corpsEnregistrement(noterNom(attenteVide(), p, "Chefs")).noms));
+      console.log(JSON.stringify(noterNom(attenteVide(), p, " Dirigeants ").noms));
+    """], cwd=SRC, capture_output=True, text=True, check=True).stdout.strip().splitlines()
+    assert sortie == ["déclarée ici · lien double sur Personnage", '{"Dirigeants":"Chefs"}', "{}"]

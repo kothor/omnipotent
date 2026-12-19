@@ -405,6 +405,9 @@ ul.arbre-modeles { list-style: none; padding: 0; line-height: 1.7; }
    facultative sans « au plus » neutre (elle ne dit rien) ; imposée par la famille (la Date d'un événement) rouge */
 .ligne-propriete .nom-propriete { display: inline-block; padding: 1px 10px; border-radius: 12px; }
 .ligne-propriete .nom-propriete a { color: inherit; }
+/* renommer d'un clic sur le nom (Kothor, 19/12) */
+.ligne-propriete button.nom-propriete.renommable { border: none; font: inherit; cursor: text; }
+.ligne-propriete input.renommer-propriete { min-width: 0; width: 14em; padding: 1px 8px; border-radius: 12px; }
 .ligne-propriete.heritee .nom-propriete { background: var(--tag-herite-fond); color: var(--tag-herite-texte); }
 .ligne-propriete.propre .nom-propriete { background: var(--tag-propre-fond); color: var(--tag-propre-texte); }
 .ligne-propriete.racine .nom-propriete { background: var(--tag-modele-fond); color: var(--tag-modele-texte); }

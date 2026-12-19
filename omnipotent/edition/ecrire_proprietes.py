@@ -443,6 +443,55 @@ class EcrireProprietes:
         if historiser:  # l'historique du modèle d'en face le dit aussi
             self._historiser(t, "modification", avant, self._etat(t))
 
+    def _renommer_propriete(self, tid: str, cle: str, nom: str, essai: bool = False) -> None:
+        """Le nom d'une propriété déclarée sur ce modèle (Kothor, 19/12). Un champ : son libellé (le code et les
+        valeurs ne changent pas). Un lien : son nom de ce côté (le code et les liens des fiches ne changent pas) ;
+        jamais deux propriétés du même nom. ``essai`` : seulement les refus, rien d'écrit."""
+        from omnipotent import modeles
+        nom = " ".join(str(nom or "").split())
+        if not nom:
+            raise ErreurEdition("donner un nom à la propriété")
+        ailleurs = "n'est pas déclarée sur ce modèle : la renommer sur le modèle qui la déclare"
+        if cle.startswith(modeles.CHAMP):
+            code = cle[len(modeles.CHAMP):]
+            r = self.cx.execute("SELECT id, libelle FROM champ WHERE type_id = ? AND code = ? COLLATE NOCASE "
+                                "AND objet_id IS NULL", (tid, code)).fetchone()
+            if not r:
+                raise ErreurEdition(f"« {code} » {ailleurs}")
+            if _simple(nom) != _simple(r[1]):
+                self._verifier_nom_libre(tid, nom, sauf=r[1])
+            if not essai:
+                self.cx.execute("UPDATE champ SET libelle = ? WHERE id = ?", (nom, r[0]))
+            return
+        try:
+            tr, sens = modeles.lire_cle(self.cx, cle)
+        except modeles.ErreurModele as e:
+            raise ErreurEdition(str(e)) from None
+        if tr.startswith("#") or not self.cx.execute(
+                "SELECT 1 FROM regle_lien WHERE type_id = ? AND type_relation_id = ? AND sens = ? AND regle != 'interdit'",
+                (tid, tr, sens)).fetchone():
+            raise ErreurEdition(f"« {cle} » {ailleurs}")
+        lib, inv, sym = self.cx.execute("SELECT libelle, libelle_inverse, symetrique FROM type_relation WHERE id = ?",
+                                        (tr,)).fetchone()
+        ici, autre = (lib, None) if sym else ((lib, inv) if sens == "sortant" else (inv, lib))
+        if _simple(nom) != _simple(ici or ""):
+            if autre and _simple(nom) == _simple(autre):
+                raise ErreurEdition(f"« {nom} » est déjà son nom sur l'autre fiche : pour un lien symétrique, mettre "
+                                    "ce nom dans la colonne Origine")
+            self._verifier_nom_libre(tid, nom, sauf=ici)
+            self._verifier_nom_de_lien(nom, tr)
+        if not essai:
+            colonne = "libelle" if sym or sens == "sortant" else "libelle_inverse"
+            self.cx.execute(f"UPDATE type_relation SET {colonne} = ? WHERE id = ?", (nom, tr))
+
+    def refus_renommer(self, type_code: str, cle: str, nom: str) -> str:
+        """Lecture seule, pendant la frappe : pourquoi ce nouveau nom de propriété serait refusé (vide : accepté)."""
+        try:
+            self._renommer_propriete(resoudre_type(self.cx, type_code), cle, nom, essai=True)
+        except ErreurEdition as e:
+            return str(e)
+        return ""
+
     def refus_changer_revers(self, type_code: str, cle: str, nom: str) -> str:
         """Lecture seule, pendant la frappe : pourquoi ce nom sur l'autre fiche serait refusé (vide : accepté)."""
         try:
