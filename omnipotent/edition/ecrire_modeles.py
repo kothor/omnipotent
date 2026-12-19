@@ -214,7 +214,8 @@ class EcrireModeles:
                            minimums: dict[str, int | None] | None = None, ordre: list | None | object = INCHANGE,
                            tags_: dict[str, str | None] | None = None, proprietes: list[dict] | None = None,
                            retirer: list[str] | None = None, cibles: dict[str, list[str] | None] | None = None,
-                           nouveaux_tags: list[dict] | None = None, revers: dict[str, str] | None = None) -> str:
+                           nouveaux_tags: list[dict] | None = None, revers: dict[str, str] | None = None,
+                           noms: dict[str, str] | None = None) -> str:
         """Tout ce qu'un « Enregistrer » de l'écran des modèles envoie, appliqué d'un bloc : les règles d'abord
         (une propriété qu'on autorise peut alors entrer dans l'encart), puis les bornes « au plus » / « au moins »
         (voir ``limiter``), les tags ({id ou « axe:terme »: « obligatoire » | None}, ``regler_tags_modele``),
@@ -223,20 +224,24 @@ class EcrireModeles:
         [{« nom », « type »}], déclarées sur ce modèle) et celles qu'il ne déclare plus (``retirer`` :
         [« champ:code »]), puis le filtre des propriétés de lien (``cibles``, voir ``regler_cibles``) ; les tags
         nouveaux (``nouveaux_tags`` : [{« nom »}], créés puis posés là où ``tags_`` dit « nouveau:Nom ») ; le nom sur l'autre
-        fiche des propriétés « fiches » (``revers`` : {clé : nom}, vide : lien simple ; ``_changer_revers``). Si une partie
+        fiche des propriétés « fiches » (``revers`` : {clé : nom}, vide : lien simple ; ``_changer_revers``) ; les propriétés déclarées ici
+        renommées (``noms`` : {clé : nom}, ``_renommer_propriete``). Si une partie
         échoue, rien n'est gardé. Une seule ligne d'historique sur la fiche du modèle."""
         def faire() -> str:
             if not regles and not limites and not minimums and not tags_ and encart is INCHANGE and ordre is INCHANGE \
-                    and not proprietes and not retirer and not cibles and not nouveaux_tags and not revers:
+                    and not proprietes and not retirer and not cibles and not nouveaux_tags and not revers \
+                    and not noms:
                 raise ErreurEdition("rien à enregistrer")
             self._regroupees = {}
             try:
                 tid = None
-                if proprietes or retirer or revers:
+                if proprietes or retirer or revers or noms:
                     tid = resoudre_type(self.cx, type_code)
                     avant = self._etat(tid)
                     for p in proprietes or []:
                         self._declarer_propriete(type_code, tid, p)
+                    for cle, nom in (noms or {}).items():
+                        self._renommer_propriete(tid, cle, nom)
                     for cle, nom in (revers or {}).items():
                         self._changer_revers(tid, cle, nom)
                     for cle in retirer or []:

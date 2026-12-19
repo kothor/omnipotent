@@ -13,7 +13,7 @@
     appliquerAttente, noterEncart, nombreEnAttente, resumeAttente, corpsEnregistrement, noterOrdre, noterTag,
     noterNouveauTag, noterNouvelle, nomPris, noterRetrait, chainesTags, ancienAxe, basculerDetail, detailsOrdonnes, entreeEncart, sortieEncart,
     NOMBRES, choixNombre, nombreDe, nombreImpossible, noterNombre, noterRetraitLien, noterCibles, typeLigne, liste,
-    montreeListe, exclueParFamille, reordonnerListe, couleur, origineListe, reversModifiable, noterRevers } from "./modeles.js";
+    montreeListe, exclueParFamille, reordonnerListe, couleur, origineListe, reversModifiable, noterRevers, renommable, noterNom } from "./modeles.js";
   import Recherche from "./Recherche.svelte";
   import ChaineTags from "./ChaineTags.svelte";
   import { garder } from "./route.svelte.js";
@@ -38,6 +38,7 @@
   let cibleEncart = $state(-1);  // rang où elle irait
   let survolEncart = $state(false); // une ligne de propriété survole l'encart (glisser pour l'y mettre)
   let renomme = $state(-1);      // ligne de l'encart dont on change le libellé
+  let renommeProp = $state(null); // propriété dont on change le nom (clé), d'un clic sur son nom
   let dansChamp = $state(null);  // propriété dont la souris est sur sa liste « Nombre » (sa ligne ne se glisse plus)
   let deplie = $state(null);     // ligne de lien de l'encart dépliée : {cle, modele, proprietes, choisis} ou "chargement"
 
@@ -291,14 +292,16 @@
   // demandés au serveur pendant la frappe (nom pris en face, fiches liées dans les deux sens…), rien d'écrit
   let refusLignes = $state({});
   $effect(() => {
-    const changes = { ...(attente.revers ?? {}) };
-    const cles = Object.keys(changes);
-    if (!cles.length) { refusLignes = {}; return; }
+    const changes = { ...(attente.revers ?? {}) }, noms = { ...(attente.noms ?? {}) };
+    if (!Object.keys(changes).length && !Object.keys(noms).length) { refusLignes = {}; return; }
     let fini = false;
     const t = setTimeout(async () => {
       const r = {};
-      for (const cle of cles) {
+      for (const cle of Object.keys(changes)) {
         try { const x = await api.refusRevers(type, { cle, revers: changes[cle] }); if (x.refus) r[cle] = x.refus; } catch { /* rien */ }
+      }
+      for (const cle of Object.keys(noms)) {  // propriété renommée : le nom refusé se dit sous la ligne
+        try { const x = await api.refusRevers(type, { cle, nom: noms[cle], renommer: true }); if (x.refus) r[cle] = x.refus; } catch { /* rien */ }
       }
       if (!fini) refusLignes = r;
     }, 250);
@@ -329,7 +332,7 @@
     nouvelle = nouvelleVide();
   }
 
-  const origine = (p) => origineListe(p, m, nomType);
+  const origine = (p) => origineListe(p, m, nomType, reversModifiable(p, !!m.parent));
   const typeValeur = (nature) => TYPES_VALEUR[nature] ?? nature ?? "";
   const nomType = (code) => {
     const i = m.ascendance.indexOf(code);
@@ -549,7 +552,12 @@
            ondrop={(e) => { if (!glisse) return;
              e.preventDefault(); e.stopPropagation(); const de = rangDe(glisse);
              glisse = null; survol = false; cibleLigne = null; ranger(de, i); }}>
-        <span class="nom">{#if p.verrouillee}<span class="cadenas" title={`Règle fondamentale de la famille ${p.verrouillee}`}>🔒</span>{:else}<span class="poignee">⠿</span>{/if}<span class="nom-propriete">{p.libelle}</span>{#if p.precision}&nbsp;<span class="discret">({p.precision})</span>{/if}</span>
+        <span class="nom">{#if p.verrouillee}<span class="cadenas" title={`Règle fondamentale de la famille ${p.verrouillee}`}>🔒</span>{:else}<span class="poignee">⠿</span>{/if}{#if renommeProp === p.lien}<input class="renommer-propriete" value={p.libelle} autofocus
+            aria-label={`Nouveau nom de ${p.libelle}`}
+            oninput={(e) => { attente = noterNom(attente, p, e.currentTarget.value); message = ""; }}
+            onkeydown={(e) => { if (e.key === "Enter" || e.key === "Escape") { if (e.key === "Escape") attente = noterNom(attente, p, p.nom_enregistre); renommeProp = null; } }}
+            onblur={() => (renommeProp = null)} />{:else if renommable(p, !!m.parent)}<button class="nom-propriete renommable" disabled={envoi}
+            title="Cliquer pour renommer" onclick={() => (renommeProp = p.lien)}>{p.libelle}</button>{:else}<span class="nom-propriete">{p.libelle}</span>{/if}{#if p.precision}&nbsp;<span class="discret">({p.precision})</span>{/if}</span>
         <span class="type-ligne">
           {#if p.nature === "lien" && !p.verrouillee && !p.nouvelle}
             <!-- « fiches », puis les tags qu'elles doivent avoir, en pastilles, et « + tag » (Kothor, 18/12 : plus
@@ -590,7 +598,7 @@
                    placeholder="nom sur l'autre fiche (vide : lien simple)" aria-label={`Nom sur l'autre fiche, pour ${p.libelle}`}
                    title="Son nom sur les fiches d'en face : un autre nom, lien double ; le même, lien symétrique ; vide, lien simple"
                    oninput={(e) => { attente = noterRevers(attente, p, e.currentTarget.value); message = ""; }} />
-            {#if refusLignes[p.lien]}<span class="erreur refus-nom">{refusLignes[p.lien]}</span>{/if}{/if}</span>
+{/if}{#if refusLignes[p.lien]}<span class="erreur refus-nom">{refusLignes[p.lien]}</span>{/if}</span>
         <span class="nombre">{nombre(p.fiches)}</span>
         <span class="case-encart">
           <input type="checkbox" checked={dansEncart(encart, p.lien) >= 0 || couvert(p)}

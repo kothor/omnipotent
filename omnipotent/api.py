@@ -88,6 +88,7 @@ class EnregistrementModele(BaseModel):
     retirer: list[str] = []  # propriétés que le modèle ne déclare plus : [« champ:code »]
     cibles: dict[str, list[str] | None] = {}  # filtre « fiches · tag X » des propriétés de lien
     nouveaux_tags: list[dict[str, str]] = []  # tags à créer : [{« nom »}] (posés : « nouveau:Nom »)
+    noms: dict[str, str] = {}  # propriétés déclarées ici renommées : {clé : nouveau nom}
     revers: dict[str, str] = {}  # nom sur l'autre fiche des propriétés « fiches » : {clé : nom} (vide : lien simple)
 
 
@@ -98,6 +99,7 @@ class Revers(BaseModel):
     nom: str = ""
     tags: list[str] = []
     revers: str = ""
+    renommer: bool = False  # ``nom`` est le nouveau nom de la propriété ``cle``
 
 
 class EnregistrementTag(BaseModel):
@@ -670,6 +672,8 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
     @app.post("/api/modeles/{code}/refus-revers")
     def refus_revers(code: str, d: Revers):
         e = ed.Edition(cx(), "lecture")
+        if d.cle and d.renommer:
+            return {"refus": e.refus_renommer(code, d.cle, d.nom)}
         if d.cle:
             return {"refus": e.refus_changer_revers(code, d.cle, d.revers)}
         return {"refus": e.refus_revers(code, d.nom, d.tags, d.revers)}
@@ -680,7 +684,7 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
         ordre = d.ordre if "ordre" in d.model_fields_set else ed.INCHANGE
         ecrire(lambda e: e.enregistrer_modele(code, d.regles, encart, d.limites, d.minimums, ordre, d.tags,
                                               d.proprietes, d.retirer, d.cibles, nouveaux_tags=d.nouveaux_tags,
-                                              revers=d.revers))
+                                              revers=d.revers, noms=d.noms))
         return modele(code)
 
     @app.post("/api/modeles")
