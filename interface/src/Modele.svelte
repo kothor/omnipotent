@@ -13,7 +13,7 @@
     appliquerAttente, noterEncart, nombreEnAttente, resumeAttente, corpsEnregistrement, noterOrdre, noterTag,
     noterNouveauTag, noterNouvelle, nomPris, noterRetrait, chainesTags, ancienAxe, basculerDetail, detailsOrdonnes, entreeEncart, sortieEncart,
     NOMBRES, choixNombre, nombreDe, nombreImpossible, noterNombre, noterRetraitLien, noterCibles, typeLigne, liste,
-    montreeListe, exclueParFamille, reordonnerListe, couleur, origineListe, OU_VALEURS, estFiches, noterValeur, reversModifiable, noterRevers, renommable, noterNom } from "./modeles.js";
+    montreeListe, exclueParFamille, reordonnerListe, couleur, origineListe, OU_VALEURS, estFiches, noterValeur, reversModifiable, noterRevers, renommable, noterNom, sorteLien } from "./modeles.js";
   import Recherche from "./Recherche.svelte";
   import ChaineTags from "./ChaineTags.svelte";
   import { garder } from "./route.svelte.js";
@@ -528,6 +528,7 @@
             <input class="revers-nouvelle" bind:value={nouvelle.revers} placeholder="Nom sur l'autre fiche (facultatif)"
                    aria-label="Nom sur l'autre fiche"
                    title="Facultatif : la propriété apparaît aussi sur les fiches d'en face, sous ce nom (lien double). Le même nom des deux côtés (Alliés) : un seul lien, symétrique. Vide : lien simple ; elles le voient quand même dans « Pointent ici »." />
+            <span class="sorte-lien">{sorteLien(nouvelle.nom, nouvelle.revers)}</span>
           {:else}à enregistrer{/if}
         </span>
         <span class="nombre">0</span><span class="case-encart"></span>
@@ -609,6 +610,7 @@
                    placeholder="nom sur l'autre fiche (vide : lien simple)" aria-label={`Nom sur l'autre fiche, pour ${p.libelle}`}
                    title="Son nom sur les fiches d'en face : un autre nom, lien double ; le même, lien symétrique ; vide, lien simple"
                    oninput={(e) => { attente = noterRevers(attente, p, e.currentTarget.value); message = ""; }} />
+            {#if p.revers_attente !== undefined}<span class="sorte-lien">{sorteLien(p.libelle, p.revers_attente)}</span>{/if}
 {/if}{#if refusLignes[p.lien]}<span class="erreur refus-nom">{refusLignes[p.lien]}</span>{/if}</span>
         <span class="nombre">{nombre(p.fiches)}</span>
         <span class="case-encart">

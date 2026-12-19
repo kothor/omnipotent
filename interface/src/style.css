@@ -431,6 +431,7 @@ ul.arbre-modeles { list-style: none; padding: 0; line-height: 1.7; }
 .ligne-propriete .origine { color: var(--discret); font-size: 0.85em; min-width: 0; overflow-wrap: anywhere; }
 .ligne-propriete .origine .revers-ligne { display: block; width: 100%; box-sizing: border-box; margin-top: 2px; font-size: 1em; padding: 1px 4px; }
 .ligne-propriete .origine .refus-nom { display: block; }
+.ligne-propriete .sorte-lien { display: block; color: var(--discret); font-size: 0.9em; }
 /* lien simple : le champ du nom sur l'autre fiche n'apparaît qu'au survol de la ligne (comme « + modèle ») */
 .ligne-propriete:not(:hover):not(:focus-within) .origine .revers-ligne.vide { display: none; }
 .blocs-modele { min-width: 0; }

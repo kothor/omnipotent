@@ -702,3 +702,11 @@ export function noterNom(attente, p, nom) {
   return { ...attente, noms };
 }
 const memeTexte = (a, b) => String(a ?? "").trim().split(/\s+/).join(" ") === String(b ?? "").trim();
+
+// Ce que donne le nom sur l'autre fiche, dit pendant la frappe (Kothor, 19/12) : vide, lien simple ; le même nom,
+// lien symétrique ; un autre, lien double.
+export function sorteLien(nom, revers) {
+  const r = String(revers ?? "").trim();
+  if (!r) return "→ lien simple";
+  return memeNom(r, nom) ? "→ lien symétrique" : "→ lien double";
+}
