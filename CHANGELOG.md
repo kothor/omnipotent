@@ -1,6 +1,7 @@
 # Journal des changements
 
 ## v0.0.2 (en cours)
+- Propriétés « fiches ou date » (demandé par Kothor) : une propriété de fiches peut aussi accepter une valeur tapée (date, nombre ou texte) à la place d'une fiche : Naissance, la date OU l'événement. La valeur compte dans le nombre (« 0 ou 1 » : l'une ou l'autre). Sur la page d'un modèle, type « fiches ou date » à l'ajout, ou « + ou… » au survol d'une ligne de fiches ; sur la fiche, la date se tape à côté de « + une fiche ».
 - Lien double et « Pointent ici » (demandé par Kothor) : en ajoutant une propriété « fiches » à un modèle, on peut lui donner un nom sur l'autre fiche ; elle apparaît alors aussi sur les modèles d'en face (en vert, « lien double » dans Origine). Chaque fiche montre toutes les fiches qui pointent vers elle, dans « Pointent ici ».
 - Nom sur l'autre fiche modifiable (demandé par Kothor) : dans la colonne Origine d'un lien déclaré sur le modèle, on change le nom d'en face (lien double), on remet le même (lien symétrique) ou on le vide (lien simple) ; retirer un côté d'un lien double laisse l'autre en lien simple.
 - Fiche : un bloc « Propriétés » dans l'ordre du modèle (demandé par Kothor) : champs et liens mêlés, chacun avec ce que la fiche doit en avoir (0 ou 1, exactement 1…) ; en modification, les fiches liées en pastilles (× pour retirer) et « + une fiche · tag X… » qui ne propose que les fiches de ce tag ; les liens que le modèle ne déclare pas restent à part, dans « Autres liens et classements ».
