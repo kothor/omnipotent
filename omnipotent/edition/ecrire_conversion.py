@@ -1,0 +1,253 @@
+"""Conversion des liens en propriétés (PR 6 du chantier « tout devient propriété », Kothor 20/12) : écriture.
+
+Lectures et vocabulaire : omnipotent/conversion.py."""
+
+import json
+
+from omnipotent import calculs, cibles, conversion, modeles
+from omnipotent.tags import tags_de_modeles
+
+
+class _Apercu(Exception):
+    def __init__(self, bilan: dict):
+        super().__init__("aperçu")
+        self.bilan = bilan
+
+
+class EcrireConversion:
+    def convertir_liens(self, appliquer: bool = False) -> dict:
+        """Chaque lien que des fiches utilisent devient une propriété déclarée, comme dans Notion (Kothor, 20/12) :
+
+        1. un type de lien utilisé sous plusieurs racines (Géographie : des événements et des entités) est coupé
+           en un type par racine (même nom, ids des liens gardés : leurs sources et citations restent) ; règles,
+           nombres, filtres, encart et valeurs des modèles de cette racine suivent ;
+        2. les « interdit » écrits disparaissent (ce qui n'est pas déclaré n'est pas prévu) ; ceux de la famille
+           restent (ils ne sont pas écrits) ;
+        3. chaque propriété de lien (des deux côtés : lien double) est déclarée « 0 ou plus » sur le modèle le plus
+           général qui couvre les fiches qui l'ont, dans leur racine, avec les modèles qu'elle vise ; deux propriétés
+           d'un modèle n'ont jamais le même nom : sinon elle est déclarée plus bas (sur chaque modèle qui l'utilise),
+           et un nom qui gêne encore reste à régler à la main (listé).
+
+        Une ligne d'historique par modèle touché et par fiche dont un lien change de type. Renvoie le bilan ;
+        ``appliquer`` : l'écrire (tout ou rien). Relancer ne refait rien de ce qui est déjà fait."""
+        def faire() -> dict:
+            bilan = {"coupes": [], "interdits": 0, "declarees": [], "plus_bas": [], "conflits": [],
+                     "renommees": [], "fiches": 0, "modeles": 0}
+            avant: dict[str, dict] = {}
+
+            def noter(tid: str) -> None:
+                if tid not in avant:
+                    avant[tid] = self._etat(tid)
+            nouveaux: dict[str, str] = {}  # type créé : code du type d'origine
+            for tr, ps in conversion.a_couper(self.cx).items():
+                for p in ps:
+                    nouveaux[self._couper_lien(tr, p, noter, bilan)] = tr[len("rel:"):]
+            for (tid,) in self.cx.execute("SELECT DISTINCT type_id FROM regle_lien WHERE regle='interdit'").fetchall():
+                noter(tid)
+            bilan["interdits"] = self.cx.execute("DELETE FROM regle_lien WHERE regle='interdit'").rowcount
+            self._declarer_usages(nouveaux, noter, bilan)
+            for tid, a in avant.items():
+                apres = self._etat(tid)
+                if apres != a:
+                    self._historiser(tid, "modification", a, apres)
+                    bilan["modeles"] += 1
+            if not appliquer:
+                raise _Apercu(bilan)
+            return bilan
+        try:
+            return self._transaction(faire)
+        except _Apercu as a:
+            return a.bilan
+
+    def _couper_lien(self, tr: str, part: dict, noter, bilan: dict) -> str:
+        """Donne aux liens de ``part`` (une racine) un type à eux, copie de ``tr`` ; renvoie son id."""
+        types = modeles._types(self.cx)
+        code, libelle, inverse, sym, sans, role, axe = self.cx.execute(
+            "SELECT code, libelle, libelle_inverse, symetrique, sans_reciproque, role_temps, axe_qualificatifs_id "
+            "FROM type_relation WHERE id=?", (tr,)).fetchone()
+        racine = types[part["racine"]]["code"]
+        nouveau_code, n = f"{racine}:{libelle}", 2
+        while self.cx.execute("SELECT 1 FROM type_relation WHERE code = ? COLLATE NOCASE", (nouveau_code,)).fetchone():
+            nouveau_code, n = f"{racine}:{libelle} ({n})", n + 1
+        nouveau = self.creer_type_relation(nouveau_code, libelle, inverse=inverse, symetrique=bool(sym),
+                                           sans_reciproque=bool(sans), role=role, nom_unique=False)
+        self.cx.execute("UPDATE type_relation SET axe_qualificatifs_id=? WHERE id=?", (axe, nouveau))
+        # les fiches : le lien garde son id (sources, citations, dates) ; leur photo ne change pas (les liens y
+        # sont rangés par nom), mais la ligne d'historique fait partir la fiche au prochain envoi
+        photos = {o: self._etat(o) for o in part["fiches"]}
+        for i in range(0, len(part["relations"]), 500):
+            morceau = part["relations"][i:i + 500]
+            self.cx.execute(f"UPDATE relation SET type_relation_id=? WHERE id IN ({','.join('?' * len(morceau))})",
+                            (nouveau, *morceau))
+        calcule = any(tr in chemin for chemin in calculs.chemins(self.cx).values())
+        for o, photo in photos.items():
+            if calcule:
+                self._recalculer(calculs.concernes(self.cx, o, tr), deja_historisee=o)
+                self._recalculer(calculs.concernes(self.cx, o, nouveau), deja_historisee=o)
+            self._historiser(o, "modification", photo, self._etat(o) if calcule else photo)
+        bilan["fiches"] += len(photos)
+        # les modèles de cette racine : ce qu'ils disent de ce lien passe au nouveau type
+        famille = modeles._descendance(types, part["racine"])
+        place = ",".join("?" * len(famille))
+        sens = "" if sym else " AND sens = 'sortant'"
+        for table, col in (("regle_lien", "type_relation_id"), ("cible_lien", "type_relation_id"),
+                           ("limite_propriete", "code")):
+            cond = f"{col} = ? AND type_id IN ({place}){sens}" + (" AND nature = 'lien'" if col == "code" else "")
+            for (tid,) in self.cx.execute(f"SELECT DISTINCT type_id FROM {table} WHERE {cond}", (tr, *famille)):
+                noter(tid)
+            self.cx.execute(f"UPDATE {table} SET {col} = ? WHERE {cond}", (nouveau, tr, *famille))
+        cond_champ = f"lien_id = ? AND type_id IN ({place})" + ("" if sym else " AND lien_sens = 'sortant'")
+        for (tid,) in self.cx.execute(f"SELECT DISTINCT type_id FROM champ WHERE {cond_champ}", (tr, *famille)):
+            noter(tid)
+        self.cx.execute(f"UPDATE champ SET lien_id = ? WHERE {cond_champ}", (nouveau, tr, *famille))
+        for tid, texte in self.cx.execute(f"SELECT objet_id, encart FROM type WHERE objet_id IN ({place}) "
+                                          "AND encart IS NOT NULL", famille).fetchall():
+            # encart : la ligne de ce lien, côté fiche qui le porte
+            lignes = json.loads(texte)
+            change = False
+            for ligne in lignes:
+                if ligne.get("lien") == code:
+                    ligne["lien"], change = nouveau_code, True
+                if sym and ligne.get("inverse") == code:
+                    ligne["inverse"], change = nouveau_code, True
+            if change:
+                noter(tid)
+                self.cx.execute("UPDATE type SET encart=? WHERE objet_id=?",
+                                (json.dumps(lignes, ensure_ascii=False), tid))
+        bilan["coupes"].append({"lien": libelle, "ancien": code, "nouveau": nouveau_code, "racine": racine,
+                                "liens": part["n"], "fiches": len(photos)})
+        return nouveau
+
+    def _declarer_usages(self, nouveaux: dict[str, str], noter, bilan: dict) -> None:
+        """Étape 3 de ``convertir_liens`` : chaque propriété de lien utilisée est déclarée sur son modèle."""
+        types = modeles._types(self.cx)
+        enfants = {t: [x for x in types if types[x]["parent"] == t] for t in types}
+
+        def dessous(t: str) -> list[str]:
+            res, pile = [], [t]
+            while pile:
+                x = pile.pop()
+                res.append(x)
+                pile += enfants[x]
+            return res
+        declarees: dict[str, set] = {}  # modèle : propriétés de lien qu'il déclare (règle, nombre ou filtre)
+        for t, tr, sens in self.cx.execute("SELECT type_id, type_relation_id, sens FROM regle_lien UNION "
+                                           "SELECT type_id, code, sens FROM limite_propriete WHERE nature='lien' "
+                                           "UNION SELECT type_id, type_relation_id, sens FROM cible_lien"):
+            declarees.setdefault(t, set()).add((tr, sens))
+        nom = lambda k: modeles.libelle_lien(self.cx, modeles.code_lien(
+            self.cx.execute("SELECT code FROM type_relation WHERE id=?", (k[0],)).fetchone()[0], k[1]))
+        # les noms que voit chaque modèle : champs et propriétés de lien déclarées, chez lui et ses parents
+        vus: dict[str, dict[str, object]] = {t: {} for t in types}
+        champs: dict[str, list[str]] = {}
+        for t, code, libelle in self.cx.execute("SELECT type_id, code, libelle FROM champ WHERE objet_id IS NULL"):
+            champs.setdefault(t, []).extend([libelle, code])
+        for t in types:
+            for a in modeles._ascendance(types, t):
+                for n in champs.get(a, []):
+                    vus[t].setdefault(cibles.simple(n), ("#champ", n))
+                for k in declarees.get(a, ()):
+                    vus[t].setdefault(cibles.simple(nom(k)), k)
+
+        def libre(t: str, n: str, k: tuple) -> bool:
+            return all(vus[d].get(cibles.simple(n), k) == k for d in dessous(t))
+
+        def poser(t: str, n: str, k: tuple) -> None:
+            for d in dessous(t):
+                vus[d][cibles.simple(n)] = k
+        memo: dict = {}
+        groupes = conversion.regroupent(self.cx)
+        mes_tags = tags_de_modeles(self.cx)
+        usages = conversion.usages(self.cx)
+        # les types d'origine d'abord (leurs noms restent), puis ceux de la coupe, qui s'adaptent ; les plus utilisés d'abord
+        for k in sorted(usages, key=lambda k: (k[0] in nouveaux, -sum(usages[k].values()), k)):
+            par_racine: dict[str, list[str]] = {}
+            for t in usages[k]:
+                if not conversion.interdit_par_famille(self.cx, t, k, memo):
+                    par_racine.setdefault(conversion.racine(types, t), []).append(t)
+            branches = [(haut, [t for t in ts if haut in modeles._ascendance(types, t)])
+                        for _r, ts in sorted(par_racine.items()) for haut in conversion.sommets(types, groupes, ts)]
+            for haut, ts in branches:
+                if any(k in declarees.get(a, ()) for a in modeles._ascendance(types, haut)):
+                    poser(haut, nom(k), k)
+                    continue  # déjà déclarée là ou plus haut
+                n = nom(k)
+                lieux, gene = self._ou_declarer(types, declarees, ts, haut, n, k, libre)
+                if gene and k[0] in nouveaux:  # un type créé par la coupe : on peut changer son nom
+                    n2 = self._renommer(k, nouveaux[k[0]], n, lambda essai, ts=ts, haut=haut, k=k: not self._ou_declarer(
+                        types, declarees, ts, haut, essai, k, libre)[1], bilan)
+                    if n2 != n:
+                        n = n2
+                        lieux, gene = self._ou_declarer(types, declarees, ts, haut, n, k, libre)
+                if lieux != [haut]:
+                    for t in gene:
+                        autre = vus[t].get(cibles.simple(n))
+                        bilan["conflits"].append({"modele": types[t]["code"], "nom": n, "lien": k[0][4:], "avec": (
+                            autre[1] if autre and autre[0] == "#champ" else nom(autre) if autre else "")})
+                    if lieux:
+                        bilan["plus_bas"].append({"nom": n, "au_lieu_de": types[haut]["code"],
+                                                  "modeles": [types[t]["code"] for t in lieux]})
+                for t in lieux:
+                    noter(t)
+                    self._ecrire_regle(t, k, "facultatif")
+                    declarees.setdefault(t, set()).add(k)
+                    poser(t, n, k)
+                    self._viser(types, groupes, t, k, conversion.autre_cote(self.cx, k, dessous(t)), mes_tags)
+                    bilan["declarees"].append({"modele": types[t]["code"], "nom": n, "sens": k[1]})
+
+    @staticmethod
+    def _ou_declarer(types: dict, declarees: dict, ts: list[str], haut: str, n: str, k: tuple, libre):
+        """(modèles où déclarer la propriété, modèles où son nom gêne). ``haut`` si le nom y est libre ; sinon, pour
+        chaque modèle qui l'utilise, le plus haut modèle au-dessus de lui (sous ``haut``) où il est libre."""
+        if libre(haut, n, k):
+            return [haut], []
+        lieux, gene = [], []
+        for t in ts:
+            chemin = modeles._ascendance(types, t)
+            if any(k in declarees.get(a, ()) for a in chemin):
+                continue
+            chemin = chemin[:chemin.index(haut)]
+            if not libre(t, n, k):
+                gene.append(t)
+                continue
+            x = t
+            for a in chemin[1:]:
+                if not libre(a, n, k):
+                    break
+                x = a
+            lieux.append(x)
+        lieux = list(dict.fromkeys(lieux))
+        return [t for t in lieux if not any(a in lieux for a in modeles._ascendance(types, t)[1:])], gene
+
+    def _viser(self, types: dict, groupes: set[str], tid: str, k: tuple, vises: dict[str, int],
+               mes_tags: dict[str, str]) -> None:
+        """Les modèles que la propriété vise (comme Notion) : le plus petit ancêtre des modèles des fiches liées, par
+        racine ; rien si un filtre s'applique déjà (posé plus haut)."""
+        if cibles.effectif(types, cibles.propres(self.cx), tid, k)[0]:
+            return
+        par_racine: dict[str, list[str]] = {}
+        for t in vises:
+            par_racine.setdefault(conversion.racine(types, t), []).append(t)
+        for ts in par_racine.values():
+            for haut in conversion.sommets(types, groupes, ts):
+                if haut not in mes_tags:
+                    continue
+                self.cx.execute("INSERT OR IGNORE INTO cible_lien (type_id, type_relation_id, sens, terme_id) "
+                                "VALUES (?,?,?,?)", (tid, *k, mes_tags[haut]))
+
+    def _renommer(self, k: tuple, ancien: str, nom: str, convient, bilan: dict) -> str:
+        """Un type créé par la coupe dont le nom gêne (``convient`` : le nom essayé ne gêne nulle part) : côté fiche qui le porte, le nom complet du type
+        d'origine (« Factions (événements) ») ; en face, « <nom> de » ; sinon « … (racine) »."""
+        tr, sens = k
+        libelle = self.cx.execute("SELECT libelle FROM type_relation WHERE id=?", (tr,)).fetchone()[0]
+        racine = tr[len("rel:"):].split(":")[0]
+        queue = ancien.split(":", 1)[-1]
+        essais = ([queue] if cibles.simple(queue) != cibles.simple(nom) else []) if sens == "sortant" else \
+            [f"{libelle} de", f"{libelle} de ({racine})"]
+        colonne = "libelle" if sens == "sortant" else "libelle_inverse"
+        for essai in [*essais, f"{nom} ({racine})"]:
+            if convient(essai):
+                self.cx.execute(f"UPDATE type_relation SET {colonne}=? WHERE id=?", (essai, tr))
+                bilan["renommees"].append({"lien": tr[len("rel:"):], "avant": nom, "apres": essai})
+                return essai
+        return nom
