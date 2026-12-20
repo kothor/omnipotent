@@ -87,7 +87,9 @@ class EnregistrementModele(BaseModel):
     proprietes: list[dict[str, str | list[str] | None]] = []
     retirer: list[str] = []  # propriétés que le modèle ne déclare plus : [« champ:code »]
     cibles: dict[str, list[str] | None] = {}  # filtre « fiches · tag X » des propriétés de lien
+    valeurs: dict[str, str | None] = {}  # double type : {lien : « date »… ou None}, « fiches ou date »
     nouveaux_tags: list[dict[str, str]] = []  # tags à créer : [{« nom »}] (posés : « nouveau:Nom »)
+    fiches: dict[str, list[str]] = {}  # « date ou fiches » : {« champ:code » : [modèles]}
     noms: dict[str, str] = {}  # propriétés déclarées ici renommées : {clé : nouveau nom}
     revers: dict[str, str] = {}  # nom sur l'autre fiche des propriétés « fiches » : {clé : nom} (vide : lien simple)
 
@@ -684,7 +686,7 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
         ordre = d.ordre if "ordre" in d.model_fields_set else ed.INCHANGE
         ecrire(lambda e: e.enregistrer_modele(code, d.regles, encart, d.limites, d.minimums, ordre, d.tags,
                                               d.proprietes, d.retirer, d.cibles, nouveaux_tags=d.nouveaux_tags,
-                                              revers=d.revers, noms=d.noms))
+                                              valeurs=d.valeurs, revers=d.revers, noms=d.noms, fiches=d.fiches))
         return modele(code)
 
     @app.post("/api/modeles")

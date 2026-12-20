@@ -137,9 +137,15 @@ class EcrireProprietes:
         """Une propriété nouvelle de l'écran Modèle : {nom, type (texte, nombre, date, booléen, fiches), nombre
         (``NOMBRES``), tags (pour « fiches »), lien (clé d'un type de lien existant qu'on reprend), revers (nom de la
         propriété sur l'autre fiche : lien double, Kothor 18/12 ; déclaré « 0 ou plus » sur les modèles des tags)}."""
-        from omnipotent import modeles
+        from omnipotent import doubles, modeles
         nom = " ".join(str(p.get("nom") or "").split())
         type_ = p.get("type") or "texte"
+        ou_valeur = p.get("ou_valeur")  # double type (Kothor, 18/12) : « fiches ou date », « fiches ou nombre »…
+        if type_.startswith("fiches ou "):
+            type_, ou_valeur = "fiches", type_[len("fiches ou "):]
+        if ou_valeur and (type_ != "fiches" or ou_valeur not in doubles.NATURES):
+            raise ErreurEdition(f"double type inconnu : « {type_} ou {ou_valeur} » (au choix : des fiches ou "
+                                f"{', '.join(doubles.NATURES)})")
         nombre = p.get("nombre")
         if nombre is not None and nombre not in NOMBRES:
             raise ErreurEdition(f"nombre inconnu : « {nombre} » (au choix : {', '.join(NOMBRES)})")
@@ -180,12 +186,93 @@ class EcrireProprietes:
         self.limiter(type_code, {cle: maxi})
         if p.get("tags"):
             self._poser_cibles(tid, cle, p["tags"])
+        if ou_valeur:
+            self._ajouter_valeur(type_code, tid, cle, ou_valeur)
         mon_tag = tags_de_modeles(self.cx).get(tid)
         revers_cle = cle if symetrique else modeles.INVERSE + cle  # un lien symétrique n'a qu'un sens
         for code in en_face:  # le revers devient une propriété des modèles d'en face (« 0 ou plus », tag d'ici)
             self.regler_liens(code, {revers_cle: "facultatif"})
             if mon_tag:
                 self._poser_cibles(resoudre_type(self.cx, code), revers_cle, [mon_tag])
+
+    def _ajouter_valeur(self, type_code: str, tid: str, cle: str, nature: str) -> None:
+        """Double type : la propriété de lien ``cle`` du modèle accepte aussi une valeur ``nature`` à la place d'une
+        fiche. Un champ du même nom, rattaché au lien (le nombre est celui du lien)."""
+        from omnipotent import doubles, modeles
+        tr, sens = modeles.lire_cle(self.cx, cle)
+        haut = modeles._ascendance(modeles._types(self.cx), tid)
+        if (tr, sens) in doubles.du_modele(self.cx, haut):
+            raise ErreurEdition(f"« {modeles.libelle_lien(self.cx, cle)} » accepte déjà une valeur")
+        libelle = modeles.libelle_lien(self.cx, cle)
+        cid = self.creer_champ(type_code, libelle, nature, libelle)
+        # pas de règle à lui : ni obligatoire ni compté à part (modeles._regles_propres l'écarte)
+        self.cx.execute("UPDATE champ SET lien_id = ?, lien_sens = ? WHERE id = ?", (tr, sens, cid))
+
+    def _ajouter_fiches(self, type_code: str, tid: str, code: str, tags_: list[str]) -> str:
+        """Double type, dans l'autre sens (Kothor, 20/12) : la propriété texte, nombre ou date ``code`` déclarée sur ce
+        modèle accepte aussi une fiche (des modèles ``tags_``) à la place de sa valeur. Elle devient une propriété
+        « fiches ou date » du même nom : un lien neuf, au même nombre (« 0 ou 1 » ou « exactement 1 »), auquel le champ
+        est rattaché ; les valeurs des fiches ne bougent pas. Rend la clé du lien."""
+        from omnipotent import doubles, modeles
+        r = self.cx.execute("SELECT id, libelle, nature, lien_id FROM champ WHERE type_id = ? AND code = ? "
+                            "COLLATE NOCASE AND objet_id IS NULL", (tid, code)).fetchone()
+        if not r:
+            raise ErreurEdition(f"« {code} » n'est pas déclarée sur ce modèle : le faire sur le modèle qui la déclare")
+        cid, libelle, nature, lien = r
+        if lien:
+            raise ErreurEdition(f"« {libelle} » accepte déjà des fiches")
+        if nature not in doubles.NATURES:
+            raise ErreurEdition(f"« {libelle} » : seule une propriété texte, nombre ou date peut accepter une fiche")
+        if not tags_:
+            raise ErreurEdition(f"« {libelle} » : choisir le modèle des fiches")
+        self._verifier_nom_de_lien(libelle)
+        regle = modeles._regles_propres(self.cx).get(tid, {}).get(("#champ", code), "obligatoire")
+        cle = self.creer_type_relation(libelle, libelle)[len("rel:"):]
+        self._ecrire_regle(tid, ("#champ", code), None)  # le nombre est maintenant celui du lien
+        self.regler_liens(type_code, {cle: "facultatif" if regle == "facultatif" else "obligatoire"})
+        self.limiter(type_code, {cle: 1})
+        self._poser_cibles(tid, cle, tags_)
+        tr, sens = modeles.lire_cle(self.cx, cle)
+        self.cx.execute("UPDATE champ SET lien_id = ?, lien_sens = ? WHERE id = ?", (tr, sens, cid))
+        return cle
+
+    def regler_valeurs(self, type_code: str, valeurs: dict[str, str | None]) -> str:
+        """Double type des propriétés de lien du modèle : {clé de lien : « date », « nombre », « texte » (accepte
+        aussi cette valeur à la place d'une fiche), ou None (ne l'accepte plus : refusé si des fiches en ont une)}.
+        Seulement sur le modèle qui la pose (un sous-modèle hérite du double type)."""
+        from omnipotent import doubles, modeles
+        def faire() -> str:
+            tid = resoudre_type(self.cx, type_code)
+            avant = self._etat(tid)
+            for cle, nature in valeurs.items():
+                try:
+                    tr, sens = modeles.lire_cle(self.cx, cle)
+                except modeles.ErreurModele as e:
+                    raise ErreurEdition(str(e)) from None
+                if nature is None:
+                    d = doubles.du_modele(self.cx, [tid]).get((tr, sens))
+                    if not d:
+                        raise ErreurEdition(f"« {modeles.libelle_lien(self.cx, cle)} » : ce modèle ne lui donne pas "
+                                            "de valeur (elle vient peut-être d'un modèle parent)")
+                    self._retirer_propriete(tid, d["code"])
+                elif nature not in doubles.NATURES:
+                    raise ErreurEdition(f"double type inconnu : « fiches ou {nature} » (au choix : "
+                                        f"{', '.join(doubles.NATURES)})")
+                else:
+                    self._ajouter_valeur(type_code, tid, cle, nature)
+            self._historiser(tid, "modification", avant, self._etat(tid))
+            return tid
+        return self._transaction(faire)
+
+    def _nettoyer_doubles(self, tid: str) -> None:
+        """Un lien que le modèle ne déclare plus emporte la valeur de son double type (refusé si des fiches en ont
+        une : la retirer d'abord des fiches)."""
+        from omnipotent import modeles
+        declares = modeles._regles_propres(self.cx).get(tid, {})
+        for code, tr, sens in self.cx.execute("SELECT code, lien_id, lien_sens FROM champ WHERE type_id = ? "
+                                              "AND lien_id IS NOT NULL AND objet_id IS NULL", (tid,)).fetchall():
+            if declares.get((tr, sens)) in (None, "interdit"):
+                self._retirer_propriete(tid, code)
 
     def _en_face(self, tid: str, nom: str, tags_: list[str], revers: str) -> list[str]:
         """Les modèles qui reçoivent le revers d'un lien double (ceux des tags) ; refus si l'un a déjà une propriété

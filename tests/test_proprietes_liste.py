@@ -319,4 +319,4 @@ def test_plus_de_pas_declaree():
             "console.log(JSON.stringify([m.couleur(p, false).classe, m.origineListe(p, {parent: null})]));")
     assert r == ["deduite", "déduite des fiches"]
     page = (SRC / "Modele.svelte").read_text(encoding="utf-8")
-    assert "— pas déclarée" not in page and "disabled={envoi || (!p.nouvelle && p.fiches > 0)}" in page
+    assert "— pas déclarée" not in page and "if (!p.nouvelle && p.fiches > 0) {" in page  # refusé au clic

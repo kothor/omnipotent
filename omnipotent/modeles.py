@@ -168,7 +168,7 @@ def _regles_propres(cx: sqlite3.Connection) -> dict[str, dict[tuple[str, str], s
     for regles in res.values():
         for k in [k for k in regles if k[0] == "#champ" and regles[k] == "interdit"]:
             del regles[k]
-    for tid, code in cx.execute("SELECT type_id, code FROM champ WHERE objet_id IS NULL"):  # pas celles des fiches
+    for tid, code in cx.execute("SELECT type_id, code FROM champ WHERE objet_id IS NULL AND lien_id IS NULL"):
         res.setdefault(tid, {}).setdefault(("#champ", code), "obligatoire")
     types, par_famille, de = _types(cx), {}, familles.toutes(cx)
     for tid in types:
@@ -291,9 +291,10 @@ def _nombre_sql(sym: bool, sens: str | None) -> str:
                "AND r.type_relation_id = :tr AND x.supprime_le IS NULL)")
     entrant = ("(SELECT count(*) FROM relation r JOIN objet x ON x.id = r.source_id WHERE r.cible_id = o.id "
                "AND r.type_relation_id = :tr AND x.supprime_le IS NULL)")
-    if sym:
-        return f"({sortant} + {entrant})"
-    return sortant if sens == "sortant" else entrant
+    # double type : la valeur tapée à la place d'une fiche compte aussi
+    from omnipotent.doubles import valeur_sql
+    return f"({sortant} + {entrant} + {valeur_sql(sens)})" if sym else \
+        f"({sortant if sens == 'sortant' else entrant} + {valeur_sql(sens)})"
 
 
 def _parametres(cx: sqlite3.Connection, k: tuple) -> tuple[str, str, bool]:
@@ -582,6 +583,11 @@ def modele(cx: sqlite3.Connection, type_code: str) -> dict:
     tid = _type_id(cx, type_code)
     famille = _descendance(types, tid)
     usages, totaux = _usages(cx, famille), _totaux(cx, famille)
+    from omnipotent import doubles
+    for cle, n in doubles.usages(cx, famille).items():  # une valeur tapée à la place d'une fiche (double type)
+        usages[cle] = usages.get(cle, 0) + n
+    valeurs = doubles.du_modele(cx, _ascendance(types, tid))
+    tapees = doubles.fiches_avec_valeur(cx, tid)
     autres = _usages_proprietes(cx, famille)
     limites, minimums = _limites_propres(cx), _limites_propres(cx, "minimum")
     trop = lambda k: (lambda t, n: _trop(cx, k, t, n))
@@ -595,8 +601,9 @@ def modele(cx: sqlite3.Connection, type_code: str) -> dict:
                                   limites, trop(k), minimums, peu(k))})
     place, cases = ",".join("?" * len(_ascendance(types, tid))), _booleens(cx)
     declares = {c for (c,) in cx.execute("SELECT code FROM champ WHERE type_id = ? AND objet_id IS NULL", (tid,))}
-    for code, libelle, nature in cx.execute(
-            f"SELECT code, min(libelle), min(nature) FROM champ WHERE type_id IN ({place}) AND objet_id IS NULL GROUP BY code "
+    for code, libelle, nature in cx.execute(  # le champ d'un double type fait partie de la ligne de son lien
+            f"SELECT code, min(libelle), min(nature) FROM champ WHERE type_id IN ({place}) AND objet_id IS NULL "
+            "AND lien_id IS NULL GROUP BY code "
             "ORDER BY code", _ascendance(types, tid)):
         k = ("#champ", code)
         proprietes.append({"lien": CHAMP + code, "nature": "champ", "code": code, "sens": None,
@@ -611,6 +618,9 @@ def modele(cx: sqlite3.Connection, type_code: str) -> dict:
                 "libelle": (d["libelle_inverse"] or f"{d['libelle']} (inverse)") if sens == "entrant" else d["libelle"],
                 "base": d["code"].split(":", 1)[0] if ":" in d["code"] else "",
                 "calcule": d["calcule"], "symetrique": d["symetrique"],
+                "ou_valeur": valeurs.get((tr, sens), {}).get("nature"),  # double type : « fiches ou date »…
+                "ou_valeur_propre": valeurs.get((tr, sens), {}).get("modele") == tid,
+                "ou_valeur_fiches": tapees.get((tr, sens), 0),  # le × de « ou date » est refusé dès le clic
                 **_juger(types, propres, tid, famille, (tr, sens),
                          lambda t, tr=tr, sens=sens: usages.get((t, tr, sens), 0), totaux, limites, trop((tr, sens)),
                          minimums, peu((tr, sens))),
@@ -648,14 +658,15 @@ def _condition_lien(sym: bool, sens: str | None) -> str:
     if sens == "#champ":
         return ("EXISTS (SELECT 1 FROM valeur v JOIN champ ch ON ch.id = v.champ_id WHERE v.objet_id = o.id "
                 "AND ch.code = :tr)")
+    from omnipotent.doubles import valeur_sql  # double type : une valeur tapée à la place d'une fiche suffit
     if sym:
         return ("(EXISTS (SELECT 1 FROM relation r JOIN objet x ON x.id = r.cible_id WHERE r.source_id = o.id "
                 "AND r.type_relation_id = :tr AND x.supprime_le IS NULL) OR EXISTS (SELECT 1 FROM relation r "
                 "JOIN objet x ON x.id = r.source_id WHERE r.cible_id = o.id AND r.type_relation_id = :tr "
-                "AND x.supprime_le IS NULL))")
+                f"AND x.supprime_le IS NULL) OR {valeur_sql(sens, True)})")
     ici, autre = ("source_id", "cible_id") if sens == "sortant" else ("cible_id", "source_id")
-    return (f"EXISTS (SELECT 1 FROM relation r JOIN objet x ON x.id = r.{autre} WHERE r.{ici} = o.id "
-            "AND r.type_relation_id = :tr AND x.supprime_le IS NULL)")
+    return (f"(EXISTS (SELECT 1 FROM relation r JOIN objet x ON x.id = r.{autre} WHERE r.{ici} = o.id "
+            f"AND r.type_relation_id = :tr AND x.supprime_le IS NULL) OR {valeur_sql(sens, True)})")
 
 
 def _propriete(cx: sqlite3.Connection, cle: str) -> tuple[tuple, str, str, bool]:

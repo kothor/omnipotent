@@ -210,7 +210,18 @@ export function detailsOrdonnes(proprietes, choisis) {
 // touché) | null (reprendre celui du parent) | [lignes] }. Le modèle reçu du serveur reste tel quel ; l'écran
 // montre ``appliquerAttente(m, attente)`` : chaque glisser ou case cochée est donc immédiat, sans appel.
 export const attenteVide = () => ({ regles: {}, encart: undefined, limites: {}, minimums: {}, ordre: undefined, tags: {},
-  proprietes: [], retraits: [], cibles: {} });
+  proprietes: [], retraits: [], cibles: {}, valeurs: {} });
+
+// Double type (Kothor, 18/12) : « fiches ou date », « fiches ou nombre », « fiches ou texte » : une propriété de fiches
+// qui accepte aussi une valeur tapée à la place d'une fiche.
+export const OU_VALEURS = ["date", "nombre", "texte"];
+export const estFiches = (type) => String(type ?? "").startsWith("fiches");
+// sur une ligne de lien : une valeur (« date »…) à ajouter, ou null pour l'enlever ; rien si c'est déjà ainsi
+export function noterValeur(attente, p, nature) {
+  const valeurs = { ...(attente.valeurs ?? {}) };
+  if ((nature ?? null) === (p.ou_valeur_enregistree ?? null)) delete valeurs[p.lien]; else valeurs[p.lien] = nature;
+  return { ...attente, valeurs };
+}
 
 // Propriétés du modèle : en créer une (nom et type, déclarée ici à « Enregistrer ») ou retirer une propriété
 // déclarée ici (une nouvelle pas encore enregistrée est simplement oubliée). Refus : { erreur }.
@@ -234,10 +245,10 @@ export function noterNouvelle(attente, liens, nom, type, nombre = null, tags = [
   if (refus) return { erreur: refus };
   const x = { nom: n, type };
   if (nombre) x.nombre = nombre;
-  if (type === "fiches" && tags.length) x.tags = tags;
+  if (estFiches(type) && tags.length) x.tags = tags;
   // lien double (Kothor, 18/12) : son nom sur l'autre fiche, facultatif ; il faut savoir quelles fiches (le tag)
   const r = String(revers ?? "").trim().split(/\s+/).join(" ");
-  if (type === "fiches" && r) {
+  if (estFiches(type) && r) {
     if (!tags.length) return { erreur: "Choisir le tag des fiches pour donner un nom sur l'autre fiche." };
     // (le même nom des deux côtés : un lien symétrique, Alliés ↔ Alliés)
     x.revers = r;
@@ -339,8 +350,13 @@ export function appliquerAttente(m, attente, noms = {}) {
   const liens = m.liens.map((p) => {
     let q = { ...p, propre_enregistree: p.propre ?? null, minimum_propre_enregistre: p.minimum_propre ?? null,
       maximum_propre_enregistre: p.maximum_propre ?? null, cibles_enregistrees: p.cibles ?? null,
+      ou_valeur_enregistree: p.ou_valeur_propre ? p.ou_valeur : null,
       revers_enregistre: reversActuel(p), nom_enregistre: p.libelle };
     if (p.lien in (attente.noms ?? {})) q = { ...q, libelle: attente.noms[p.lien], enAttente: true };  // renommée ici
+    if (p.lien in (attente.valeurs ?? {})) {  // double type ajouté ou enlevé ici
+      const v = attente.valeurs[p.lien];
+      q = { ...q, ou_valeur: v, ou_valeur_propre: !!v, enAttente: true };
+    }
     if (p.lien in (attente.cibles ?? {})) {  // filtre « fiches · tag X » changé ici (null : celui du parent)
       const ids = attente.cibles[p.lien], parent = p.cibles?.du_parent ?? [];
       const cibles = ids ? { tags: tagsDe(ids), propre: true, du_parent: parent, de: m.type }
@@ -383,10 +399,11 @@ export function appliquerAttente(m, attente, noms = {}) {
     : m.ordre ?? { cles: [], propre: false, herite_de: null };
   const retraits = new Set(attente.retraits ?? []);
   const nouvelles = (attente.proprietes ?? []).map((x) => {
-    const regle = (x.nombre ?? (x.type === "fiches" ? "0+" : "1")).startsWith("1") && x.type !== "booléen" ? "obligatoire" : "facultatif";
+    const regle = (x.nombre ?? (estFiches(x.type) ? "0+" : "1")).startsWith("1") && x.type !== "booléen" ? "obligatoire" : "facultatif";
     const commun = { code: x.nom, libelle: x.nom, regle, propre: regle, nouvelle: true, enAttente: true, fiches: 0,
       defauts: regle === "obligatoire" ? m.fiches ?? 0 : 0, estime: true, minimum: regle === "obligatoire" ? 1 : 0 };
-    if (x.type === "fiches") return { ...commun, lien: "nouveau:" + x.nom, nature: "lien", sens: "sortant",
+    if (estFiches(x.type)) return { ...commun, lien: "nouveau:" + x.nom, nature: "lien", sens: "sortant",
+      ou_valeur: x.type.startsWith("fiches ou ") ? x.type.slice("fiches ou ".length) : null, ou_valeur_propre: true,
       maximum: ["0-1", "1"].includes(x.nombre) ? 1 : null, cibles: x.tags?.length ? { tags: tagsDe(x.tags), propre: true } : null };
     return { ...commun, lien: "champ:" + x.nom, nature: "champ", sens: null, valeur: x.type, maximum: null };
   });
@@ -439,19 +456,20 @@ export function noterEncart(attente, encartEnregistre, lignes) {
   return { ...attente, encart: pareil ? undefined : lignes };
 }
 
-const ciblesEnAttente = (attente) => Object.keys(attente.cibles ?? {}).length;
+const ciblesEnAttente = (attente) => Object.keys(attente.cibles ?? {}).length + Object.keys(attente.valeurs ?? {}).length;
 const bornesEnAttente = (attente) => new Set([...Object.keys(attente.limites ?? {}), ...Object.keys(attente.minimums ?? {})]).size;
 export const nombreEnAttente = (attente) => Object.keys(attente.regles).length + bornesEnAttente(attente)
   + (attente.encart !== undefined ? 1 : 0) + (attente.ordre !== undefined ? 1 : 0) + Object.keys(attente.tags ?? {}).length
   + (attente.proprietes ?? []).length + (attente.retraits ?? []).length + ciblesEnAttente(attente)
-  + Object.keys(attente.revers ?? {}).length + Object.keys(attente.noms ?? {}).length;
+  + Object.keys(attente.revers ?? {}).length + Object.keys(attente.noms ?? {}).length
+  + Object.keys(attente.fiches ?? {}).length;
 
 // Ce qui attend « Enregistrer », en clair (barre du bas) : « 2 règles, l'encart ».
 export function resumeAttente(attente) {
   const r = [];
   // une propriété dont le nombre (règle, au plus, au moins) ou le filtre a changé compte une fois
   const n = new Set([...Object.keys(attente.regles), ...Object.keys(attente.limites ?? {}), ...Object.keys(attente.minimums ?? {}),
-    ...Object.keys(attente.cibles ?? {})]).size;
+    ...Object.keys(attente.cibles ?? {}), ...Object.keys(attente.valeurs ?? {})]).size;
   if (n) r.push(`${n} propriété${n > 1 ? "s" : ""} changée${n > 1 ? "s" : ""}`);
   if (attente.encart !== undefined) r.push("l'encart");
   if (attente.ordre !== undefined) r.push("l'ordre des lignes");
@@ -464,6 +482,8 @@ export function resumeAttente(attente) {
   if (v) r.push(`${v} nom${v > 1 ? "s" : ""} sur l'autre fiche`);
   const nr = Object.keys(attente.noms ?? {}).length;
   if (nr) r.push(`${nr} propriété${nr > 1 ? "s" : ""} renommée${nr > 1 ? "s" : ""}`);
+  const nf = Object.keys(attente.fiches ?? {}).length;
+  if (nf) r.push(`${nf} valeur${nf > 1 ? "s" : ""} qui accepte${nf > 1 ? "nt" : ""} aussi une fiche`);
   return r;
 }
 
@@ -479,9 +499,11 @@ export function corpsEnregistrement(attente) {
   if (nouveaux.length) corps.nouveaux_tags = nouveaux.map(([nom]) => ({ nom }));
   if ((attente.proprietes ?? []).length) corps.proprietes = attente.proprietes;
   if ((attente.retraits ?? []).length) corps.retirer = attente.retraits;
-  if (ciblesEnAttente(attente)) corps.cibles = attente.cibles;
+  if (Object.keys(attente.cibles ?? {}).length) corps.cibles = attente.cibles;
+  if (Object.keys(attente.valeurs ?? {}).length) corps.valeurs = attente.valeurs;
   if (Object.keys(attente.revers ?? {}).length) corps.revers = attente.revers;
   if (Object.keys(attente.noms ?? {}).length) corps.noms = attente.noms;
+  if (Object.keys(attente.fiches ?? {}).length) corps.fiches = attente.fiches;
   return corps;
 }
 
@@ -691,4 +713,15 @@ export function sorteLien(nom, revers) {
   const r = String(revers ?? "").trim();
   if (!r) return "→ lien simple";
   return memeNom(r, nom) ? "→ lien symétrique" : "→ lien double";
+}
+
+// Double type dans l'autre sens (Kothor, 20/12) : une propriété texte, nombre ou date déclarée ici accepte aussi une
+// fiche (des modèles choisis) ; à « Enregistrer », elle devient « fiches ou date ». ``ids`` vide : plus en attente.
+export const ouFichesPossible = (p) => p.nature === "champ" && !!p.declaree && !p.verrouillee && !p.nouvelle
+  && OU_VALEURS.includes(p.valeur);
+
+export function noterFiches(attente, p, ids) {
+  const fiches = { ...(attente.fiches ?? {}) };
+  if (ids?.length) fiches[p.lien] = ids; else delete fiches[p.lien];
+  return { ...attente, fiches };
 }

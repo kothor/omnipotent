@@ -118,21 +118,23 @@ class EcrireFiches:
 
     def enregistrer(self, ref: str, modification: dict | None = None, lier: list[dict] = (),
                     delier: list[dict] = (), joindre: list[dict] = (), detacher: list[str] = ()) -> str:
-        """Tout ce qu'un « Enregistrer » de l'interface envoie, appliqué d'un bloc : les changements de la
-        fiche (arguments de ``modifier``), puis les liens retirés, puis les liens ajoutés ({relation, cible,
-        sources, extrait}). Si une partie échoue, rien n'est gardé. Une seule ligne d'historique par fiche."""
+        """Tout ce qu'un « Enregistrer » de l'interface envoie, appliqué d'un bloc : les liens retirés, puis les
+        changements de la fiche (arguments de ``modifier``), puis les liens ajoutés ({relation, cible, sources,
+        extrait}). Si une partie échoue, rien n'est gardé. Une seule ligne d'historique par fiche."""
         def faire() -> str:
             o = resoudre(self.cx, ref)
             self._regroupees = {}
             try:
+                # les liens retirés d'abord : une date tapée peut remplacer l'événement retiré dans une propriété
+                # « fiches ou date » en « 0 ou 1 » (Kothor, 20/12)
+                for d in delier:
+                    self.delier(o, d["relation"], d["cible"])
                 if modification:
                     try:
                         self.modifier(o, **modification)
                     except ErreurEdition as e:  # seulement des liens à changer : pas une erreur
                         if str(e) != "rien à modifier" or not (lier or delier or joindre or detacher):
                             raise
-                for d in delier:
-                    self.delier(o, d["relation"], d["cible"])
                 for d in lier:
                     self.lier(o, d["relation"], d["cible"], d.get("sources") or [], d.get("extrait"))
                 for chemin in detacher:
