@@ -169,3 +169,17 @@ def test_une_valeur_accepte_aussi_une_fiche():
         e.enregistrer_modele("Faction", fiches={"champ:Fondation": ["modele:Événement"]})
     modele = (SRC / "Modele.svelte").read_text(encoding="utf-8")
     assert "ouFichesPossible(p)" in modele and "noterFiches(attente, p, [...choisis, x.cle])" in modele
+
+
+def test_remplacer_la_fiche_liee_par_une_date_en_un_enregistrement(cx):
+    """Kothor, 20/12 : sur la fiche, retirer l'événement lié puis taper une date à la place, puis « Enregistrer » :
+    le lien retiré passe d'abord, la date n'est plus refusée (« au plus 1 »)."""
+    ligne = _bapteme(cx, "0-1")
+    e, p, ev = ed.Edition(cx, "Kothor"), _personnage(cx), _evenement(cx)
+    e.lier(p, ligne["code"], ev)
+    e.enregistrer(p, {"champs": {"Baptême": "1900-03-04"}}, delier=[{"relation": ligne["code"], "cible": ev}])
+    assert cx.execute("SELECT count(*) FROM valeur v JOIN champ c ON c.id = v.champ_id "
+                      "WHERE c.code = 'Baptême' AND v.objet_id = ?", (p,)).fetchone()[0] == 1
+    assert not cx.execute("SELECT 1 FROM relation r JOIN type_relation t ON t.id = r.type_relation_id "
+                          "WHERE t.libelle = 'Baptême' AND r.source_id = ?", (p,)).fetchone()
+    assert _ligne(cx, "Personnage", "Baptême")["fiches"] == 1
