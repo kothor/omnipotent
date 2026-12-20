@@ -640,7 +640,7 @@ export function reordonnerListe(lignes, de, vers, ordre = []) {
 export function couleur(p, aParent) {
   if (p.verrouillee) return { classe: aParent ? "heritee" : "famille" };
   // début et fin d'une Entité (Kothor, 20/12) : imposés par la famille, en orange sur ses modèles
-  if (p.speciale_imposee) return { classe: "heritee", durcie: !!p.propre || p.maximum_propre != null };
+  if (p.speciale_imposee) return { classe: "heritee", durcie: p.regle === "obligatoire" };  // « 0 ou 1 » imposé : contour seulement si rendue obligatoire ici
   if (p.nouvelle) return { classe: "propre" };
   if (p.nature === "champ") {
     if (p.declaree) return { classe: "propre" };
