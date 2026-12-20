@@ -67,7 +67,7 @@ def test_filtre_par_tag_enregistre_herite_et_resserre(cx, tmp_path):
     e = ed.Edition(cx, "Kothor")
     e.enregistrer_modele("Lieu", cibles={PARENT: ["modele:Lieu"]})
     lieu = cibles.lignes(cx, "type:Lieu")[PARENT]
-    assert lieu["tags"] == [{"id": "terme:modele:Lieu", "libelle": "Lieu"}] and lieu["propre"]
+    assert lieu["tags"] == [{"id": "terme:modele:Lieu", "libelle": "Lieu", "modele": "Lieu"}] and lieu["propre"]
     region = cibles.lignes(cx, "type:Région")[PARENT]
     assert (region["propre"], region["de"]) == (False, "Lieu")
     e.regler_cibles("Région", {PARENT: ["modele:Région"]})  # resserrer : le tag d'un sous-modèle de Lieu
@@ -206,7 +206,7 @@ def test_liste_unique_couleurs_et_noms():
             " m.noterNouvelle(m.attenteVide(), l, 'Capitale', 'fiches', '0-1', ['t']).attente.proprietes]));")
     assert sorted(r[0]) == ["h", "x", "~r"]  # ni interdite sans fiche, ni règle de famille sans fiche
     couleurs = dict(zip(r[0], r[1], strict=True))
-    assert couleurs["~r"] == {"classe": "revers"} and couleurs["h"] == {"classe": "heritee", "durcie": True}
+    assert couleurs["~r"] == {"classe": "deduite"} and couleurs["h"] == {"classe": "heritee", "durcie": True}
     assert r[2] == ["j"]
     assert r[3] == "Le modèle a déjà une propriété « membres » : choisir un autre nom." and r[4] is None
     assert r[5] == [{"nom": "Capitale", "type": "fiches", "nombre": "0-1", "tags": ["t"]}]
@@ -221,10 +221,10 @@ def test_l_ecran_n_a_plus_qu_une_liste():
 
 
 def test_nom_pris_dit_des_la_frappe_et_types_au_meme_style():
-    """Kothor, 18/12 : le refus d'un nom déjà pris s'affiche dès qu'on l'a tapé (« Ajouter » grisé) ; tous les types
+    """Kothor, 18/12 : le refus d'un nom déjà pris s'affiche dès qu'on l'a tapé (« Enregistrer » grisé) ; tous les types
     ont la même mise en page (comme la colonne Origine)."""
     page = (SRC / "Modele.svelte").read_text(encoding="utf-8")
-    assert "nomPris(attente, vue.liens, nouvelle.nom)" in page and "disabled={!!refusNom}" in page
+    assert "nomPris(attente, vue.liens, nouvelle.nom)" in page and "(remplie && !!refusNouvelle)" in page
     assert 'class="erreur refus-nom"' in page
     css = (SRC / "style.css").read_text(encoding="utf-8")
     assert ".type-ligne.deduit button.lien" not in css  # plus de gris italique pour un type déduit
@@ -294,16 +294,21 @@ def test_pastilles_de_tag_toutes_de_la_meme_couleur():
 def test_sans_tag_ni_deduit_ecrit_toutes():
     """Kothor, 18/12 12 h 59 : une propriété « fiches » sans tag et sans fiche liée affiche « toutes »."""
     page = (SRC / "Modele.svelte").read_text(encoding="utf-8")
-    assert '<span class="toutes" title="Aucun tag : n\'importe quelle fiche">toutes</span>' in page
+    assert '<span class="toutes" title="Aucun modèle : n\'importe quelle fiche">toutes</span>' in page
     css = (SRC / "style.css").read_text(encoding="utf-8")
     assert ".type-fiches .toutes { color: var(--voyant-orange); }" in css
 
 
-def test_clic_sur_un_tag_du_type_ouvre_l_apercu():
-    """Kothor, 18/12 13 h : un clic sur un tag (pastille de la colonne Type) l'ouvre dans l'aperçu latéral."""
+def test_clic_sur_un_modele_du_type_ouvre_l_apercu_du_modele(cx):
+    """Kothor, 18/12 13 h : un clic sur une pastille de la colonne Type l'ouvre dans l'aperçu latéral ; 22 h 10 :
+    une propriété « fiches » vise des modèles, donc la pastille mène au MODÈLE, plus à son tag."""
     page = (SRC / "Modele.svelte").read_text(encoding="utf-8")
-    assert '<a class="lien-tag" href={"#/tag/" + encodeURIComponent(x.id)}>{x.libelle}</a>' in page
-    assert 'encodeURIComponent("terme:modele:" + v)' in page
+    assert 'href={x.modele ? "#/modele/" + encodeURIComponent(x.modele)' in page
+    assert 'href={"#/modele/" + encodeURIComponent(v)}' in page
+    from omnipotent import cibles
+    ed.Edition(cx, "Kothor").regler_cibles("Personnage", {"Personnages:Naissance": ["modele:Événement"]})
+    tag = cibles.lignes(cx, "type:Personnage")["Personnages:Naissance"]["tags"][0]
+    assert tag["modele"] == "Événement"
 
 
 def test_plus_de_pas_declaree():

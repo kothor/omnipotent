@@ -3,7 +3,9 @@ en retirer une."""
 
 import json
 
+from omnipotent.cibles import simple as _simple
 from omnipotent.edition.commun import ErreurEdition, ascendance, resoudre_type
+from omnipotent.tags import tags_de_modeles
 
 
 class EcrireProprietes:
@@ -57,6 +59,7 @@ class EcrireProprietes:
             avant = self._etat(tid)
             for cle, refs in cibles_.items():
                 self._poser_cibles(tid, cle, refs)
+                self._suivre_cibles(tid, cle)
             self._historiser(tid, "modification", avant, self._etat(tid))
             return tid
         return self._transaction(faire)
@@ -69,17 +72,13 @@ class EcrireProprietes:
             raise ErreurEdition(str(e)) from None
         if k[0].startswith("#"):
             raise ErreurEdition(f"« {cle} » n'est pas une propriété de lien : pas de filtre par tag")
-        ids = []
-        for ref in refs or []:
-            if self.cx.execute("SELECT 1 FROM terme WHERE id = ?", (ref,)).fetchone():
-                i = ref
-            else:
-                try:
-                    i = tags.tag_id(self.cx, ref)
-                except tags.ErreurTag as e:
-                    raise ErreurEdition(str(e)) from None
-            if i not in ids:
-                ids.append(i)
+        ids = self._ids_tags(refs)
+        # comme Notion, une propriété « fiches » vise des modèles (Kothor, 18/12) : le tag d'un modèle, pas un autre
+        for i in ids:
+            r = self.cx.execute("SELECT libelle, modele_id FROM terme WHERE id = ?", (i,)).fetchone()
+            if not r or not r[1]:
+                raise ErreurEdition(f"« {r[0] if r else i} » n'est pas un modèle : une propriété « fiches » vise des "
+                                    "modèles (sous-modèles compris)")
         types = modeles._types(self.cx)
         herites = cibles.effectif(types, cibles.propres(self.cx), types[tid]["parent"], k)[0]
         hors = cibles.resserre(self.cx, ids, herites)
@@ -96,6 +95,35 @@ class EcrireProprietes:
             self.cx.execute("INSERT INTO cible_lien (type_id, type_relation_id, sens, terme_id) VALUES (?,?,?,?)",
                             (tid, *k, i))
 
+    def _ids_tags(self, refs: list[str] | None) -> list[str]:
+        """Les ids des tags (id ou « axe:terme »), sans doublon."""
+        from omnipotent import tags
+        ids = []
+        for ref in refs or []:
+            if self.cx.execute("SELECT 1 FROM terme WHERE id = ?", (ref,)).fetchone():
+                i = ref
+            else:
+                try:
+                    i = tags.tag_id(self.cx, ref)
+                except tags.ErreurTag as e:
+                    raise ErreurEdition(str(e)) from None
+            if i not in ids:
+                ids.append(i)
+        return ids
+
+    def _modeles_des_tags(self, refs: list[str]) -> list[str]:
+        """Les modèles dont les fiches ont l'un de ces tags, sans répéter un sous-modèle d'un modèle déjà pris : le
+        modèle d'un tag de modèle, sinon les modèles qui ont le tag obligatoire. Codes de modèle."""
+        from omnipotent import modeles, tags
+        ids: list[str] = []
+        for t in self._ids_tags(refs):
+            r = self.cx.execute("SELECT modele_id FROM terme WHERE id = ?", (t,)).fetchone()
+            ids += [r[0]] if r and r[0] else tags.modeles_avec(self.cx, t)
+        types = modeles._types(self.cx)
+        garde = [t for t in dict.fromkeys(ids) if t in types
+                 and not any(a in ids for a in modeles._ascendance(types, t)[1:])]
+        return [types[t]["code"] for t in garde]
+
     def _verifier_nom_libre(self, tid: str, nom: str, sauf: str | None = None) -> None:
         """Deux propriétés d'un modèle n'ont jamais le même nom (Kothor, 18/12) : héritées, revers et propriétés des
         fiches comprises. ``sauf`` : le nom d'une propriété qu'on reprend (elle ne se gêne pas elle-même)."""
@@ -107,7 +135,8 @@ class EcrireProprietes:
 
     def _declarer_propriete(self, type_code: str, tid: str, p: dict) -> None:
         """Une propriété nouvelle de l'écran Modèle : {nom, type (texte, nombre, date, booléen, fiches), nombre
-        (``NOMBRES``), tags (pour « fiches »), lien (clé d'un type de lien existant qu'on reprend)}."""
+        (``NOMBRES``), tags (pour « fiches »), lien (clé d'un type de lien existant qu'on reprend), revers (nom de la
+        propriété sur l'autre fiche : lien double, Kothor 18/12 ; déclaré « 0 ou plus » sur les modèles des tags)}."""
         from omnipotent import modeles
         nom = " ".join(str(p.get("nom") or "").split())
         type_ = p.get("type") or "texte"
@@ -122,9 +151,14 @@ class EcrireProprietes:
             if nombre in ("0-1", "0+") and type_ != "booléen":
                 self._ecrire_regle(tid, ("#champ", nom), "facultatif")
             return
+        revers = " ".join(str(p.get("revers") or "").split())
         cle = p.get("lien")
         if not cle and nom:  # un type de lien qui porte déjà ce nom (dans un sens ou dans l'autre) : repris
             cle = self._lien_du_nom(tid, nom)
+        if cle and revers:
+            raise ErreurEdition(f"« {nom or cle} » existe déjà : son nom sur l'autre fiche ne se change pas ici")
+        en_face: list[str] = []
+        symetrique = False
         if cle:
             try:
                 modeles.lire_cle(self.cx, cle)
@@ -136,12 +170,56 @@ class EcrireProprietes:
             if not nom:
                 raise ErreurEdition("donner un nom à la propriété")
             self._verifier_nom_libre(tid, nom)
-            cle = self.creer_type_relation(nom, nom)[len("rel:"):]
+            if revers:
+                en_face = self._en_face(tid, nom, p.get("tags") or [], revers)
+            symetrique = bool(revers) and _simple(revers) == _simple(nom)
+            cle = self.creer_type_relation(nom, nom, inverse=None if symetrique else revers or None,
+                                           symetrique=symetrique)[len("rel:"):]
         regle, maxi = NOMBRES[nombre or "0+"]
         self.regler_liens(type_code, {cle: regle})
         self.limiter(type_code, {cle: maxi})
         if p.get("tags"):
             self._poser_cibles(tid, cle, p["tags"])
+        mon_tag = tags_de_modeles(self.cx).get(tid)
+        revers_cle = cle if symetrique else modeles.INVERSE + cle  # un lien symétrique n'a qu'un sens
+        for code in en_face:  # le revers devient une propriété des modèles d'en face (« 0 ou plus », tag d'ici)
+            self.regler_liens(code, {revers_cle: "facultatif"})
+            if mon_tag:
+                self._poser_cibles(resoudre_type(self.cx, code), revers_cle, [mon_tag])
+
+    def _en_face(self, tid: str, nom: str, tags_: list[str], revers: str) -> list[str]:
+        """Les modèles qui reçoivent le revers d'un lien double (ceux des tags) ; refus si l'un a déjà une propriété
+        de ce nom. Le même nom des deux côtés : un seul lien, symétrique (un allié est l'allié de son allié, Kothor
+        18/12) ; le modèle d'ici n'est alors pas « en face »."""
+        from omnipotent import modeles
+        if not tags_:
+            raise ErreurEdition(f"« {nom} » : choisir le tag des fiches pour lui donner un nom sur l'autre fiche")
+        symetrique = _simple(revers) == _simple(nom)
+        types = modeles._types(self.cx)
+        en_face = [c for c in self._modeles_des_tags(tags_)
+                   if not (symetrique and tid in modeles._ascendance(types, resoudre_type(self.cx, c)))]
+        for code in en_face:
+            try:
+                self._verifier_nom_libre(resoudre_type(self.cx, code), revers)
+            except ErreurEdition:
+                raise ErreurEdition(f"le modèle « {code} » (les fiches d'en face) a déjà une propriété "
+                                    f"« {revers} » : choisir un autre nom sur l'autre fiche") from None
+        return en_face
+
+    def refus_revers(self, type_code: str, nom: str, tags_: list[str], revers: str) -> str:
+        """Lecture seule, pour l'écran pendant la frappe (Kothor, 18/12) : pourquoi ce nom sur l'autre fiche serait
+        refusé à « Enregistrer » (vide : accepté)."""
+        revers = " ".join(str(revers or "").split())
+        if not revers:
+            return ""
+        try:
+            nom = " ".join(str(nom or "").split())
+            self._en_face(resoudre_type(self.cx, type_code), nom, tags_, revers)
+            if _simple(revers) != _simple(nom):
+                self._verifier_nom_de_lien(revers)
+        except ErreurEdition as e:
+            return str(e)
+        return ""
 
     def _lien_du_nom(self, tid: str, nom: str) -> str | None:
         """Le type de lien qui porte ce nom, vu depuis ce modèle (« CODE » ou « ~CODE ») ; plusieurs (anciennes bases
@@ -174,6 +252,212 @@ class EcrireProprietes:
             if cibles.simple(nom) in (cibles.simple(code), cibles.simple(libelle)):
                 raise ErreurEdition(f"le modèle a déjà une propriété « {libelle} » : choisir un autre nom")
 
+    # -- le nom de l'autre côté d'une propriété « fiches » déjà déclarée (Kothor, 18/12) ---------------------------
+    def _changer_revers(self, tid: str, cle: str, nom: str, essai: bool = False) -> None:
+        """Le nom sur l'autre fiche d'un lien déclaré sur ce modèle : un autre nom, lien double (le retour est
+        déclaré sur les modèles visés) ; le même nom, lien symétrique ; vide, lien simple (le retour n'est plus
+        déclaré nulle part, les liens des fiches restent). ``essai`` : seulement les refus, rien d'écrit."""
+        from omnipotent import cibles, modeles
+        try:
+            tr, sens = modeles.lire_cle(self.cx, cle)
+        except modeles.ErreurModele as e:
+            raise ErreurEdition(str(e)) from None
+        if tr.startswith("#"):
+            raise ErreurEdition(f"« {cle} » n'est pas une propriété « fiches » : pas de nom sur l'autre fiche")
+        code, lib, inv, sym = self.cx.execute(
+            "SELECT code, libelle, libelle_inverse, symetrique FROM type_relation WHERE id = ?", (tr,)).fetchone()
+        ici = lib if sens == "sortant" or sym else inv  # son nom sur ce modèle
+        nom = " ".join(str(nom or "").split())
+        autre = sens if sym else ("entrant" if sens == "sortant" else "sortant")
+        autre_cle = modeles.code_lien(code, autre)
+        types = modeles._types(self.cx)
+        moi = set(modeles._ascendance(types, tid))
+        ids = cibles.effectif(types, cibles.propres(self.cx), tid, (tr, sens))[0]
+
+        def retirer_en_face(s: str) -> None:  # le retour n'est plus déclaré ailleurs (règles et filtres)
+            for t in [t for (t,) in self.cx.execute("SELECT type_id FROM regle_lien WHERE type_relation_id = ? "
+                                                    "AND sens = ?", (tr, s)) if t not in moi or s != sens]:
+                self._ne_plus_declarer(t, tr, s, historiser=t != tid)
+
+        if not nom:  # lien simple
+            if essai:
+                return
+            retirer_en_face(autre)
+            if sym:
+                self.cx.execute("UPDATE type_relation SET symetrique = 0 WHERE id = ?", (tr,))
+            if sens == "sortant":
+                self.cx.execute("UPDATE type_relation SET libelle_inverse = NULL WHERE id = ?", (tr,))
+            return
+        if not ids:
+            raise ErreurEdition(f"« {ici} » : choisir d'abord le modèle des fiches, pour savoir où va son nom")
+        symetrique = _simple(nom) == _simple(ici)
+        if symetrique and not sym:
+            paires = self.cx.execute(
+                "SELECT a.texte, b.texte FROM relation r JOIN relation s ON s.type_relation_id = r.type_relation_id "
+                "AND s.source_id = r.cible_id AND s.cible_id = r.source_id AND r.source_id < r.cible_id "
+                "JOIN nom a ON a.objet_id = r.source_id AND a.sorte = 'principal' "
+                "JOIN nom b ON b.objet_id = r.cible_id AND b.sorte = 'principal' "
+                "WHERE r.type_relation_id = ? LIMIT 6", (tr,)).fetchall()
+            if paires:
+                raise ErreurEdition("des fiches se lient déjà dans les deux sens (" + ", ".join(
+                    f"{a} ↔ {b}" for a, b in paires[:5]) + (" …" if len(paires) > 5 else "")
+                    + ") : symétrique, ces liens seraient en double")
+        deja = _simple(nom) == _simple((lib if sens == "entrant" else inv) or "") and not sym and not symetrique
+        en_face = self._en_face(tid, ici, ids, nom) if not deja else self._modeles_des_tags(ids)
+        if not symetrique and not deja:
+            self._verifier_nom_de_lien(nom, tr)
+        if essai:
+            return
+        depuis_retour = symetrique and not sym and sens == "entrant"
+        if symetrique != bool(sym) and not depuis_retour:
+            retirer_en_face(autre)  # l'ancien retour (l'autre sens, ou le même pour un symétrique) part
+        if depuis_retour:
+            # rendu symétrique depuis le côté « retour » (Kothor, 19/12 : peu importe quel côté est le premier) : un
+            # lien symétrique n'a qu'un sens, celui de son code ; la déclaration d'ici y passe, avec son nombre ; les
+            # autres modèles qui déclarent l'aller le gardent tel quel (même nombre)
+            self._ne_plus_declarer(tid, tr, "sortant", historiser=False)  # vers son propre modèle : les 2 sens ici
+            for table, colonne in (("regle_lien", "type_relation_id"), ("cible_lien", "type_relation_id"),
+                                   ("limite_propriete", "code")):
+                self.cx.execute(f"UPDATE {table} SET sens = 'sortant' WHERE type_id = ? AND {colonne} = ? "
+                                "AND sens = 'entrant'", (tid, tr))
+            for (t,) in self.cx.execute("SELECT DISTINCT type_id FROM regle_lien WHERE type_relation_id = ? "
+                                        "AND sens = 'entrant'", (tr,)).fetchall():
+                self._ne_plus_declarer(t, tr, "entrant")
+            self.cx.execute("UPDATE type_relation SET symetrique = 1, libelle = ?, libelle_inverse = NULL WHERE id = ?",
+                            (nom, tr))
+            autre_cle = modeles.code_lien(code, "sortant")
+        elif symetrique:
+            self.cx.execute("UPDATE type_relation SET symetrique = 1, libelle_inverse = NULL WHERE id = ?", (tr,))
+            autre_cle = cle
+        else:
+            colonne = "libelle_inverse" if sens == "sortant" else "libelle"
+            self.cx.execute(f"UPDATE type_relation SET symetrique = 0, {colonne} = ? WHERE id = ?", (nom, tr))
+            autre_cle = modeles.code_lien(code, "entrant" if sens == "sortant" else "sortant")
+        mon_tag = tags_de_modeles(self.cx).get(tid)
+        k = modeles.lire_cle(self.cx, autre_cle)
+        for c in en_face:
+            if self.cx.execute("SELECT 1 FROM regle_lien WHERE type_id = ? AND type_relation_id = ? AND sens = ? "
+                               "AND regle != 'interdit'", (resoudre_type(self.cx, c), *k)).fetchone():
+                continue  # déjà déclarée en face : son nombre et son filtre restent
+            self.regler_liens(c, {autre_cle: "facultatif"})
+            if mon_tag:
+                self._poser_cibles(resoudre_type(self.cx, c), autre_cle, [mon_tag])
+
+    def _verifier_nom_de_lien(self, nom: str, sauf: str | None = None) -> None:
+        """Deux liens de la base n'ont jamais le même nom (dans un sens ou dans l'autre), comme à leur création :
+        les commandes les retrouvent par leur nom. ``sauf`` : le lien qu'on renomme."""
+        if self.cx.execute("SELECT 1 FROM type_relation WHERE id != ?2 AND (code = ?1 COLLATE NOCASE OR libelle = ?1 "
+                           "COLLATE NOCASE OR libelle_inverse = ?1 COLLATE NOCASE)", (nom, sauf or "")).fetchone():
+            raise ErreurEdition(f"« {nom} » nomme déjà un autre lien de la base : choisir un autre nom sur l'autre fiche")
+
+    def _suivre_cibles(self, tid: str, cle: str) -> None:
+        """Les modèles visés d'un lien double déclaré ici ont changé : l'autre côté les suit (retiré des modèles qui
+        ne sont plus visés, déclaré « 0 ou plus » sur les nouveaux, avec refus si le nom y est pris). Un lien simple,
+        ou hérité : rien."""
+        from omnipotent import cibles, modeles
+        tr, sens = modeles.lire_cle(self.cx, cle)
+        if tr.startswith("#") or not self.cx.execute(
+                "SELECT 1 FROM regle_lien WHERE type_id = ? AND type_relation_id = ? AND sens = ? AND regle != 'interdit'",
+                (tid, tr, sens)).fetchone():
+            return
+        code, lib, inv, sym = self.cx.execute(
+            "SELECT code, libelle, libelle_inverse, symetrique FROM type_relation WHERE id = ?", (tr,)).fetchone()
+        autre = sens if sym else ("entrant" if sens == "sortant" else "sortant")
+        nom = lib if sym or sens == "entrant" else inv
+        types = modeles._types(self.cx)
+        moi = set(modeles._ascendance(types, tid))
+        avant = {t for (t,) in self.cx.execute("SELECT type_id FROM regle_lien WHERE type_relation_id = ? AND sens = ? "
+                                               "AND regle != 'interdit'", (tr, autre)) if not (sym and t in moi)}
+        if not nom or not (avant or sym):
+            return  # lien simple : l'autre côté n'est déclaré nulle part
+        ids = cibles.effectif(types, cibles.propres(self.cx), tid, (tr, sens))[0]
+        vises = {resoudre_type(self.cx, c) for c in self._modeles_des_tags(ids)}
+        if sym:
+            vises = {t for t in vises if tid not in modeles._ascendance(types, t)}
+        for t in avant:  # plus visé (ni lui ni un de ses parents) : l'autre côté n'y est plus déclaré
+            if not any(a in vises for a in modeles._ascendance(types, t)):
+                self._ne_plus_declarer(t, tr, autre)
+        mon_tag = tags_de_modeles(self.cx).get(tid)
+        autre_cle = cle if sym else modeles.code_lien(code, autre)
+        for t in vises - avant:
+            # un parent ou un sous-modèle le déclare déjà : ce nom est celui de ce lien, pas un autre
+            famille = set(modeles._ascendance(types, t)) | set(modeles._descendance(types, t))
+            try:
+                self._verifier_nom_libre(t, nom, sauf=nom if famille & avant else None)
+            except ErreurEdition:
+                raise ErreurEdition(f"le modèle « {types[t]['code']} » (les fiches d'en face) a déjà une propriété "
+                                    f"« {nom} » : choisir un autre nom sur l'autre fiche") from None
+            self.regler_liens(types[t]["code"], {autre_cle: "facultatif"})
+            if mon_tag:
+                self._poser_cibles(t, autre_cle, [mon_tag])
+
+    def _ne_plus_declarer(self, t: str, tr: str, sens: str, historiser: bool = True) -> None:
+        """Le modèle ``t`` ne déclare plus ce côté du lien : règle, filtre et bornes ôtés (les liens des fiches
+        restent)."""
+        avant = self._etat(t) if historiser else None
+        for table in ("regle_lien", "cible_lien"):
+            self.cx.execute(f"DELETE FROM {table} WHERE type_id = ? AND type_relation_id = ? AND sens = ?", (t, tr, sens))
+        self.cx.execute("DELETE FROM limite_propriete WHERE type_id = ? AND nature = 'lien' AND code = ? AND sens = ?",
+                        (t, tr, sens))
+        if historiser:  # l'historique du modèle d'en face le dit aussi
+            self._historiser(t, "modification", avant, self._etat(t))
+
+    def _renommer_propriete(self, tid: str, cle: str, nom: str, essai: bool = False) -> None:
+        """Le nom d'une propriété déclarée sur ce modèle (Kothor, 19/12). Un champ : son libellé (le code et les
+        valeurs ne changent pas). Un lien : son nom de ce côté (le code et les liens des fiches ne changent pas) ;
+        jamais deux propriétés du même nom. ``essai`` : seulement les refus, rien d'écrit."""
+        from omnipotent import modeles
+        nom = " ".join(str(nom or "").split())
+        if not nom:
+            raise ErreurEdition("donner un nom à la propriété")
+        ailleurs = "n'est pas déclarée sur ce modèle : la renommer sur le modèle qui la déclare"
+        if cle.startswith(modeles.CHAMP):
+            code = cle[len(modeles.CHAMP):]
+            r = self.cx.execute("SELECT id, libelle FROM champ WHERE type_id = ? AND code = ? COLLATE NOCASE "
+                                "AND objet_id IS NULL", (tid, code)).fetchone()
+            if not r:
+                raise ErreurEdition(f"« {code} » {ailleurs}")
+            if _simple(nom) != _simple(r[1]):
+                self._verifier_nom_libre(tid, nom, sauf=r[1])
+            if not essai:
+                self.cx.execute("UPDATE champ SET libelle = ? WHERE id = ?", (nom, r[0]))
+            return
+        try:
+            tr, sens = modeles.lire_cle(self.cx, cle)
+        except modeles.ErreurModele as e:
+            raise ErreurEdition(str(e)) from None
+        if tr.startswith("#") or not self.cx.execute(
+                "SELECT 1 FROM regle_lien WHERE type_id = ? AND type_relation_id = ? AND sens = ? AND regle != 'interdit'",
+                (tid, tr, sens)).fetchone():
+            raise ErreurEdition(f"« {cle} » {ailleurs}")
+        lib, inv, sym = self.cx.execute("SELECT libelle, libelle_inverse, symetrique FROM type_relation WHERE id = ?",
+                                        (tr,)).fetchone()
+        ici, autre = (lib, None) if sym else ((lib, inv) if sens == "sortant" else (inv, lib))
+        if _simple(nom) != _simple(ici or ""):
+            if autre and _simple(nom) == _simple(autre):
+                raise ErreurEdition(f"« {nom} » est déjà son nom sur l'autre fiche : pour un lien symétrique, mettre "
+                                    "ce nom dans la colonne Origine")
+            self._verifier_nom_libre(tid, nom, sauf=ici)
+            self._verifier_nom_de_lien(nom, tr)
+        if not essai:
+            colonne = "libelle" if sym or sens == "sortant" else "libelle_inverse"
+            self.cx.execute(f"UPDATE type_relation SET {colonne} = ? WHERE id = ?", (nom, tr))
+
+    def refus_renommer(self, type_code: str, cle: str, nom: str) -> str:
+        """Lecture seule, pendant la frappe : pourquoi ce nouveau nom de propriété serait refusé (vide : accepté)."""
+        try:
+            self._renommer_propriete(resoudre_type(self.cx, type_code), cle, nom, essai=True)
+        except ErreurEdition as e:
+            return str(e)
+        return ""
+
+    def refus_changer_revers(self, type_code: str, cle: str, nom: str) -> str:
+        """Lecture seule, pendant la frappe : pourquoi ce nom sur l'autre fiche serait refusé (vide : accepté)."""
+        try:
+            self._changer_revers(resoudre_type(self.cx, type_code), cle, nom, essai=True)
+        except ErreurEdition as e:
+            return str(e)
+        return ""
 
 # Nombre d'une propriété (Kothor, 18/12) : (règle, au plus). Un texte, un nombre, une date : « 0 ou 1 » ou
 # « exactement 1 » ; une case à cocher : rien (une case vide veut dire « non »).
