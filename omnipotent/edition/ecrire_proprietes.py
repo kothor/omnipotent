@@ -208,6 +208,34 @@ class EcrireProprietes:
         # pas de règle à lui : ni obligatoire ni compté à part (modeles._regles_propres l'écarte)
         self.cx.execute("UPDATE champ SET lien_id = ?, lien_sens = ? WHERE id = ?", (tr, sens, cid))
 
+    def _ajouter_fiches(self, type_code: str, tid: str, code: str, tags_: list[str]) -> str:
+        """Double type, dans l'autre sens (Kothor, 20/12) : la propriété texte, nombre ou date ``code`` déclarée sur ce
+        modèle accepte aussi une fiche (des modèles ``tags_``) à la place de sa valeur. Elle devient une propriété
+        « fiches ou date » du même nom : un lien neuf, au même nombre (« 0 ou 1 » ou « exactement 1 »), auquel le champ
+        est rattaché ; les valeurs des fiches ne bougent pas. Rend la clé du lien."""
+        from omnipotent import doubles, modeles
+        r = self.cx.execute("SELECT id, libelle, nature, lien_id FROM champ WHERE type_id = ? AND code = ? "
+                            "COLLATE NOCASE AND objet_id IS NULL", (tid, code)).fetchone()
+        if not r:
+            raise ErreurEdition(f"« {code} » n'est pas déclarée sur ce modèle : le faire sur le modèle qui la déclare")
+        cid, libelle, nature, lien = r
+        if lien:
+            raise ErreurEdition(f"« {libelle} » accepte déjà des fiches")
+        if nature not in doubles.NATURES:
+            raise ErreurEdition(f"« {libelle} » : seule une propriété texte, nombre ou date peut accepter une fiche")
+        if not tags_:
+            raise ErreurEdition(f"« {libelle} » : choisir le modèle des fiches")
+        self._verifier_nom_de_lien(libelle)
+        regle = modeles._regles_propres(self.cx).get(tid, {}).get(("#champ", code), "obligatoire")
+        cle = self.creer_type_relation(libelle, libelle)[len("rel:"):]
+        self._ecrire_regle(tid, ("#champ", code), None)  # le nombre est maintenant celui du lien
+        self.regler_liens(type_code, {cle: "facultatif" if regle == "facultatif" else "obligatoire"})
+        self.limiter(type_code, {cle: 1})
+        self._poser_cibles(tid, cle, tags_)
+        tr, sens = modeles.lire_cle(self.cx, cle)
+        self.cx.execute("UPDATE champ SET lien_id = ?, lien_sens = ? WHERE id = ?", (tr, sens, cid))
+        return cle
+
     def regler_valeurs(self, type_code: str, valeurs: dict[str, str | None]) -> str:
         """Double type des propriétés de lien du modèle : {clé de lien : « date », « nombre », « texte » (accepte
         aussi cette valeur à la place d'une fiche), ou None (ne l'accepte plus : refusé si des fiches en ont une)}.

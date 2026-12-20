@@ -142,3 +142,30 @@ def test_colonne_du_tableau_pas_du_meme_nom_que_le_lien(cx):
     _bapteme(cx)
     libelles = [c["libelle"] for c in vues.colonnes_disponibles(cx, "Personnage")]
     assert "Baptême (date tapée)" in libelles and libelles.count("Baptême") <= 1
+
+
+def test_une_valeur_accepte_aussi_une_fiche():
+    """Kothor, 20/12 : dans l'autre sens, une propriété date (texte, nombre) déclarée sur le modèle accepte aussi une
+    fiche : elle devient « fiches ou date », même nom, même nombre ; les valeurs restent."""
+    from pathlib import Path
+
+    from omnipotent import edition as ed
+    from omnipotent import modeles
+    from omnipotent.base import ouvrir
+    from omnipotent.notion.export import Export
+    from omnipotent.notion.importer import importer
+    c = ouvrir(":memory:")
+    importer(c, Export(Path(__file__).parent / "echantillon"))
+    e = ed.Edition(c, "Kothor")
+    e.creer_tags_de_modeles()
+    e.enregistrer_modele("Faction", proprietes=[{"nom": "Fondation", "type": "date", "nombre": "0-1"}])
+    with pytest.raises(ed.ErreurEdition, match="choisir le modèle"):
+        e.enregistrer_modele("Faction", fiches={"champ:Fondation": []})
+    e.enregistrer_modele("Faction", fiches={"champ:Fondation": ["modele:Événement"]})
+    ligne = next(x for x in modeles.modele(c, "Faction")["liens"] if x["lien"] == "Fondation")
+    assert (ligne["nature"], ligne["ou_valeur"], ligne["regle"], ligne["maximum"]) == ("lien", "date", "facultatif", 1)
+    assert not [x for x in modeles.modele(c, "Faction")["liens"] if x["lien"] == "champ:Fondation"]
+    with pytest.raises(ed.ErreurEdition, match="déjà des fiches|pas déclarée"):
+        e.enregistrer_modele("Faction", fiches={"champ:Fondation": ["modele:Événement"]})
+    modele = (SRC / "Modele.svelte").read_text(encoding="utf-8")
+    assert "ouFichesPossible(p)" in modele and "noterFiches(attente, p, [...choisis, x.cle])" in modele

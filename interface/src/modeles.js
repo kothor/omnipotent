@@ -461,7 +461,8 @@ const bornesEnAttente = (attente) => new Set([...Object.keys(attente.limites ?? 
 export const nombreEnAttente = (attente) => Object.keys(attente.regles).length + bornesEnAttente(attente)
   + (attente.encart !== undefined ? 1 : 0) + (attente.ordre !== undefined ? 1 : 0) + Object.keys(attente.tags ?? {}).length
   + (attente.proprietes ?? []).length + (attente.retraits ?? []).length + ciblesEnAttente(attente)
-  + Object.keys(attente.revers ?? {}).length + Object.keys(attente.noms ?? {}).length;
+  + Object.keys(attente.revers ?? {}).length + Object.keys(attente.noms ?? {}).length
+  + Object.keys(attente.fiches ?? {}).length;
 
 // Ce qui attend « Enregistrer », en clair (barre du bas) : « 2 règles, l'encart ».
 export function resumeAttente(attente) {
@@ -481,6 +482,8 @@ export function resumeAttente(attente) {
   if (v) r.push(`${v} nom${v > 1 ? "s" : ""} sur l'autre fiche`);
   const nr = Object.keys(attente.noms ?? {}).length;
   if (nr) r.push(`${nr} propriété${nr > 1 ? "s" : ""} renommée${nr > 1 ? "s" : ""}`);
+  const nf = Object.keys(attente.fiches ?? {}).length;
+  if (nf) r.push(`${nf} valeur${nf > 1 ? "s" : ""} qui accepte${nf > 1 ? "nt" : ""} aussi une fiche`);
   return r;
 }
 
@@ -500,6 +503,7 @@ export function corpsEnregistrement(attente) {
   if (Object.keys(attente.valeurs ?? {}).length) corps.valeurs = attente.valeurs;
   if (Object.keys(attente.revers ?? {}).length) corps.revers = attente.revers;
   if (Object.keys(attente.noms ?? {}).length) corps.noms = attente.noms;
+  if (Object.keys(attente.fiches ?? {}).length) corps.fiches = attente.fiches;
   return corps;
 }
 
@@ -709,4 +713,15 @@ export function sorteLien(nom, revers) {
   const r = String(revers ?? "").trim();
   if (!r) return "→ lien simple";
   return memeNom(r, nom) ? "→ lien symétrique" : "→ lien double";
+}
+
+// Double type dans l'autre sens (Kothor, 20/12) : une propriété texte, nombre ou date déclarée ici accepte aussi une
+// fiche (des modèles choisis) ; à « Enregistrer », elle devient « fiches ou date ». ``ids`` vide : plus en attente.
+export const ouFichesPossible = (p) => p.nature === "champ" && !!p.declaree && !p.verrouillee && !p.nouvelle
+  && OU_VALEURS.includes(p.valeur);
+
+export function noterFiches(attente, p, ids) {
+  const fiches = { ...(attente.fiches ?? {}) };
+  if (ids?.length) fiches[p.lien] = ids; else delete fiches[p.lien];
+  return { ...attente, fiches };
 }

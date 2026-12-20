@@ -13,7 +13,7 @@
     appliquerAttente, noterEncart, nombreEnAttente, resumeAttente, corpsEnregistrement, noterOrdre, noterTag,
     noterNouveauTag, noterNouvelle, nomPris, noterRetrait, chainesTags, ancienAxe, basculerDetail, detailsOrdonnes, entreeEncart, sortieEncart,
     NOMBRES, choixNombre, nombreDe, nombreImpossible, noterNombre, noterRetraitLien, noterCibles, typeLigne, liste,
-    montreeListe, exclueParFamille, reordonnerListe, couleur, origineListe, OU_VALEURS, estFiches, noterValeur, reversModifiable, noterRevers, renommable, noterNom, sorteLien } from "./modeles.js";
+    montreeListe, exclueParFamille, reordonnerListe, couleur, origineListe, OU_VALEURS, estFiches, noterValeur, reversModifiable, noterRevers, renommable, noterNom, sorteLien, ouFichesPossible, noterFiches } from "./modeles.js";
   import Recherche from "./Recherche.svelte";
   import ChaineTags from "./ChaineTags.svelte";
   import { garder } from "./route.svelte.js";
@@ -590,6 +590,23 @@
               {:else}
                 <button class="lien plus-tag" disabled={envoi} title="Seules les fiches de ce modèle (ou de ses sous-modèles) pourront y être mises"
                         onclick={() => (editeCibles = p.lien)}>+ modèle</button>
+              {/if}
+            </span>
+          {:else if ouFichesPossible(p)}
+            <!-- une valeur qui accepte aussi une fiche (Kothor, 20/12) : au survol, « + ou fiches de… » -->
+            {@const choisis = attente.fiches?.[p.lien] ?? []}
+            <span class="type-fiches">
+              <span title="Type de la propriété">{t.texte}</span>
+              {#if choisis.length}<span>ou fiches de</span>{/if}
+              {#each choisis as id (id)}<span class="tag-filtre">{nomsDeTags[id] ?? id}<button class="x" disabled={envoi}
+                  title="Retirer ce modèle" onclick={() => (attente = noterFiches(attente, p, choisis.filter((y) => y !== id)))}>×</button></span>{/each}
+              {#if editeCibles === p.lien}
+                <span class="choix-tag"><Recherche autofocus placeholder="Modèle…" source={chercherTagFiltre(choisis)}
+                  onchoisir={(x) => { attente = noterFiches(attente, p, [...choisis, x.cle]); editeCibles = null; }} /><button class="x" title="Fermer"
+                  onclick={() => (editeCibles = null)}>×</button></span>
+              {:else}
+                <button class="lien plus-tag" disabled={envoi} title="Accepter aussi une fiche de ce modèle à la place de la valeur"
+                        onclick={() => (editeCibles = p.lien)}>{choisis.length ? "+ modèle" : "+ ou fiches de…"}</button>
               {/if}
             </span>
           {:else}<span title="Type de la propriété">{t.texte}</span>{/if}
