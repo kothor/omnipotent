@@ -32,7 +32,7 @@ class EcrireConversion:
         ``appliquer`` : l'écrire (tout ou rien). Relancer ne refait rien de ce qui est déjà fait."""
         def faire() -> dict:
             bilan = {"coupes": [], "interdits": 0, "declarees": [], "plus_bas": [], "conflits": [],
-                     "renommees": [], "fiches": 0, "modeles": 0, "dates": [], "bornees": [], "ou_date": []}
+                     "renommees": [], "fiches": 0, "modeles": 0, "dates": [], "bornees": [], "ou_date": [], "completees": []}
             avant: dict[str, dict] = {}
 
             def noter(tid: str) -> None:
@@ -47,6 +47,7 @@ class EcrireConversion:
             bilan["interdits"] = self.cx.execute("DELETE FROM regle_lien WHERE regle='interdit'").rowcount
             self._dates_en_debut_fin(noter, bilan)
             self._declarer_usages(nouveaux, noter, bilan)
+            self._completer_debut_fin(noter, bilan)
             self._borner_debut_fin(noter, bilan)
             for tid, a in avant.items():
                 apres = self._etat(tid)
@@ -225,6 +226,48 @@ class EcrireConversion:
                 self._ecrire_regle(tid, (tr, "sortant"), "facultatif")
             self.cx.execute("UPDATE champ SET lien_id = ?, lien_sens = 'sortant' WHERE id = ?", (tr, cid))
             bilan["dates"].append({"modele": types[tid]["code"], "champ": code, "lien": tr[len("rel:"):]})
+
+    def _completer_debut_fin(self, noter, bilan: dict) -> None:
+        """Tous les modèles d'Entité héritent d'un début et d'une fin (Kothor, 20/12 : « Espèce hérite d'Entité ») :
+        chaque branche (Lieu…) qui n'en déclare pas encore reçoit le sien, « Début » ou « Fin », à renommer ; le lien
+        de ce rôle qu'un de ses sous-modèles déclare déjà (Fin du lieu sur Terre émergée) remonte sur elle."""
+        from omnipotent import familles, speciales
+        types = modeles._types(self.cx)
+        groupes = conversion.regroupent(self.cx)
+        mes_tags = tags_de_modeles(self.cx)
+        roles_ = speciales.roles(self.cx)
+        evenement = next((t for t, x in types.items() if x["parent"] is None
+                          and familles.famille(self.cx, t) == "evenement"), None)
+        for b, x in types.items():
+            racine = conversion.racine(types, b)
+            if b in groupes or not (x["parent"] == racine and racine in groupes or x["parent"] is None):
+                continue
+            for role in speciales.ROLES_IMPOSES.get(familles.famille(self.cx, b), ()):
+                propres = modeles._regles_propres(self.cx)
+                dessous = modeles._descendance(types, b)
+                declares = [(t, tr) for t in dessous for (tr, sens), regle in propres.get(t, {}).items()
+                            if sens == "sortant" and regle != "interdit" and roles_.get(tr) == role]
+                declares += [(t, tr) for t, tr in self.cx.execute(  # « 0 ou 1 » : une simple limite le déclare
+                    f"SELECT type_id, code FROM limite_propriete WHERE nature = 'lien' AND sens = 'sortant' AND "
+                    f"type_id IN ({','.join('?' * len(dessous))})", dessous) if roles_.get(tr) == role]
+                if any(t == b for t, _ in declares):
+                    continue
+                noter(b)
+                if declares:  # déclaré plus bas : il remonte (les sous-modèles en héritent)
+                    tr = declares[0][1]
+                    t0 = declares[0][0]  # sa case « ou date » monte avec lui (ses valeurs gardent leur case)
+                    self.cx.execute("UPDATE champ SET type_id = ? WHERE type_id = ? AND lien_id = ? AND "
+                                    "lien_sens = 'sortant' AND objet_id IS NULL", (b, t0, tr))
+                else:
+                    nom = speciales.PAR_ROLE[role]["libelle"]
+                    tr = self.creer_type_relation(self._code_de_lien(x["code"], nom), nom,
+                                                  inverse=f"{nom} de {x['code']}", role=role, nom_unique=False)
+                    roles_[tr] = role
+                    if evenement in mes_tags:
+                        self.cx.execute("INSERT OR IGNORE INTO cible_lien (type_id, type_relation_id, sens, terme_id) "
+                                        "VALUES (?,?,?,?)", (b, tr, "sortant", mes_tags[evenement]))
+                self._ecrire_regle(b, (tr, "sortant"), "facultatif")
+                bilan["completees"].append({"modele": x["code"], "lien": tr[len("rel:"):]})
 
     def _borner_debut_fin(self, noter, bilan: dict) -> None:
         """Le début et la fin d'une Entité valent au plus 1 (la spéciale imposée par la famille)."""

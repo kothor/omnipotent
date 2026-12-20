@@ -205,7 +205,10 @@ class EcrireProprietes:
         if (tr, sens) in doubles.du_modele(self.cx, haut):
             raise ErreurEdition(f"« {modeles.libelle_lien(self.cx, cle)} » accepte déjà une valeur")
         libelle = modeles.libelle_lien(self.cx, cle)
-        cid = self.creer_champ(type_code, libelle, nature, libelle)
+        code = libelle
+        if modeles.verrouillees(self.cx, tid)[1].get(("#champ", code.casefold())) == "interdit":
+            code = f"{libelle} (date)"  # « Fin » d'une Entité : la case de date « fin » est interdite par la famille
+        cid = self.creer_champ(type_code, code, nature, libelle)
         # pas de règle à lui : ni obligatoire ni compté à part (modeles._regles_propres l'écarte)
         self.cx.execute("UPDATE champ SET lien_id = ?, lien_sens = ? WHERE id = ?", (tr, sens, cid))
 

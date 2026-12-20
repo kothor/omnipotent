@@ -66,3 +66,14 @@ def test_ecran():
     js = (SRC / "modeles.js").read_text(encoding="utf-8")
     assert "p.verrouillee || p.speciale_imposee" in page  # 🔒, pas de ×
     assert 'p.nature === "speciale"' in js and "imposée par la famille ${p.speciale_imposee}" in js
+
+
+def test_tous_les_modeles_d_entite_heritent_debut_et_fin(cx):
+    """« Espèce hérite d'Entité » (Kothor, 20/12) : chaque branche a son début et sa fin, même sans fiche qui s'en
+    serve (Lieu : « Début » et « Fin », à renommer)."""
+    for m in ("Faction", "Lieu", "Personnage"):
+        roles = {x["speciale"]["code"] for x in modeles.modele(cx, m)["liens"] if x.get("speciale_imposee")}
+        assert roles == {"debut", "fin"}, m
+    lieu = {x["speciale"]["code"]: x for x in modeles.modele(cx, "Lieu")["liens"] if x.get("speciale_imposee")}
+    assert lieu["debut"]["libelle"] == "Début" and lieu["debut"]["ou_valeur"] == "date"
+    assert ed.Edition(cx, "Claude").convertir_liens()["completees"] == []  # relancer ne refait rien
