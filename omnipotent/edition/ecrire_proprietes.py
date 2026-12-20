@@ -159,8 +159,8 @@ class EcrireProprietes:
             return
         revers = " ".join(str(p.get("revers") or "").split())
         cle = p.get("lien")
-        if not cle and nom:  # un type de lien qui porte déjà ce nom (dans un sens ou dans l'autre) : repris
-            cle = self._lien_du_nom(tid, nom)
+        # un nom déjà porté par le lien d'un autre modèle n'est plus repris : chaque modèle a sa propriété, les noms
+        # ne sont uniques que dans un modèle (comme Notion, Kothor 18-20/12)
         if cle and revers:
             raise ErreurEdition(f"« {nom or cle} » existe déjà : son nom sur l'autre fiche ne se change pas ici")
         en_face: list[str] = []
@@ -179,8 +179,9 @@ class EcrireProprietes:
             if revers:
                 en_face = self._en_face(tid, nom, p.get("tags") or [], revers)
             symetrique = bool(revers) and _simple(revers) == _simple(nom)
-            cle = self.creer_type_relation(nom, nom, inverse=None if symetrique else revers or None,
-                                           symetrique=symetrique)[len("rel:"):]
+            cle = self.creer_type_relation(self._code_de_lien(type_code, nom), nom,
+                                           inverse=None if symetrique else revers or None, symetrique=symetrique,
+                                           nom_unique=False)[len("rel:"):]
         regle, maxi = NOMBRES[nombre or "0+"]
         self.regler_liens(type_code, {cle: regle})
         self.limiter(type_code, {cle: maxi})
@@ -225,9 +226,8 @@ class EcrireProprietes:
             raise ErreurEdition(f"« {libelle} » : seule une propriété texte, nombre ou date peut accepter une fiche")
         if not tags_:
             raise ErreurEdition(f"« {libelle} » : choisir le modèle des fiches")
-        self._verifier_nom_de_lien(libelle)
         regle = modeles._regles_propres(self.cx).get(tid, {}).get(("#champ", code), "obligatoire")
-        cle = self.creer_type_relation(libelle, libelle)[len("rel:"):]
+        cle = self.creer_type_relation(self._code_de_lien(type_code, libelle), libelle, nom_unique=False)[len("rel:"):]
         self._ecrire_regle(tid, ("#champ", code), None)  # le nombre est maintenant celui du lien
         self.regler_liens(type_code, {cle: "facultatif" if regle == "facultatif" else "obligatoire"})
         self.limiter(type_code, {cle: 1})
@@ -302,32 +302,9 @@ class EcrireProprietes:
         try:
             nom = " ".join(str(nom or "").split())
             self._en_face(resoudre_type(self.cx, type_code), nom, tags_, revers)
-            if _simple(revers) != _simple(nom):
-                self._verifier_nom_de_lien(revers)
         except ErreurEdition as e:
             return str(e)
         return ""
-
-    def _lien_du_nom(self, tid: str, nom: str) -> str | None:
-        """Le type de lien qui porte ce nom, vu depuis ce modèle (« CODE » ou « ~CODE ») ; plusieurs (anciennes bases
-        Notion) : celui que le modèle déclare ou que ses fiches ont le plus."""
-        from omnipotent import modeles
-        trouves = [(tr, code, "sortant" if sortant else "entrant") for tr, code, sortant in self.cx.execute(
-            "SELECT id, code, libelle = ?1 COLLATE NOCASE FROM type_relation WHERE libelle = ?1 COLLATE NOCASE "
-            "OR libelle_inverse = ?1 COLLATE NOCASE", (nom,))]
-        if not trouves:
-            return None
-        types = modeles._types(self.cx)
-        usages = modeles._usages(self.cx, modeles._descendance(types, tid))
-        regles = modeles._regles_propres(self.cx)
-        haut = modeles._ascendance(types, tid)
-
-        def poids(x):
-            tr, _code, sens = x
-            declare = any(regles.get(t, {}).get((tr, sens)) not in (None, "interdit") for t in haut)
-            return (declare, sum(n for (_t, r, s), n in usages.items() if r == tr and s == sens), sens == "sortant")
-        _tr, code, sens = max(trouves, key=poids)
-        return modeles.code_lien(code, sens)
 
     def _verifier_champ_libre(self, tid: str, nom: str) -> None:
         """Un lien repris ne doit pas porter le nom d'un champ du modèle."""
@@ -391,8 +368,6 @@ class EcrireProprietes:
                     + ") : symétrique, ces liens seraient en double")
         deja = _simple(nom) == _simple((lib if sens == "entrant" else inv) or "") and not sym and not symetrique
         en_face = self._en_face(tid, ici, ids, nom) if not deja else self._modeles_des_tags(ids)
-        if not symetrique and not deja:
-            self._verifier_nom_de_lien(nom, tr)
         if essai:
             return
         depuis_retour = symetrique and not sym and sens == "entrant"
@@ -430,12 +405,15 @@ class EcrireProprietes:
             if mon_tag:
                 self._poser_cibles(resoudre_type(self.cx, c), autre_cle, [mon_tag])
 
-    def _verifier_nom_de_lien(self, nom: str, sauf: str | None = None) -> None:
-        """Deux liens de la base n'ont jamais le même nom (dans un sens ou dans l'autre), comme à leur création :
-        les commandes les retrouvent par leur nom. ``sauf`` : le lien qu'on renomme."""
-        if self.cx.execute("SELECT 1 FROM type_relation WHERE id != ?2 AND (code = ?1 COLLATE NOCASE OR libelle = ?1 "
-                           "COLLATE NOCASE OR libelle_inverse = ?1 COLLATE NOCASE)", (nom, sauf or "")).fetchone():
-            raise ErreurEdition(f"« {nom} » nomme déjà un autre lien de la base : choisir un autre nom sur l'autre fiche")
+    def _code_de_lien(self, type_code: str, nom: str) -> str:
+        """Le code d'un nouveau type de lien : son nom, ou « Modèle:Nom » s'il est pris (deux modèles peuvent avoir
+        une propriété du même nom, Kothor 18-20/12), avec un numéro au besoin."""
+        pris = lambda c: self.cx.execute("SELECT 1 FROM type_relation WHERE code = ? COLLATE NOCASE", (c,)).fetchone()
+        code = nom if not pris(nom) else f"{type_code}:{nom}"
+        n = 2
+        while pris(code):
+            code, n = f"{type_code}:{nom} ({n})", n + 1
+        return code
 
     def _suivre_cibles(self, tid: str, cle: str) -> None:
         """Les modèles visés d'un lien double déclaré ici ont changé : l'autre côté les suit (retiré des modèles qui
@@ -525,7 +503,6 @@ class EcrireProprietes:
                 raise ErreurEdition(f"« {nom} » est déjà son nom sur l'autre fiche : pour un lien symétrique, mettre "
                                     "ce nom dans la colonne Origine")
             self._verifier_nom_libre(tid, nom, sauf=ici)
-            self._verifier_nom_de_lien(nom, tr)
         if not essai:
             colonne = "libelle" if sym or sens == "sortant" else "libelle_inverse"
             self.cx.execute(f"UPDATE type_relation SET {colonne} = ? WHERE id = ?", (nom, tr))

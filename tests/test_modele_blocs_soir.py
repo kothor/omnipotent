@@ -40,7 +40,7 @@ def test_barre_enregistrer_au_dessus_de_la_frise():
 
 
 def test_un_bloc_ne_propose_que_ce_qui_peut_y_aller():
-    assert "aAjouter(proprietes, ajoutees, nouvelle.nom)" in PAGE  # les liens existants, proposés par leur nom
+    assert "aAjouter(" not in PAGE  # plus de lien d'un autre modèle repris par son nom (Kothor, 20/12)
     liens = [{"lien": "a", "libelle": "A", "code": "a", "regle": "interdit", "imposee": "interdit", "fiches": 0},
              {"lien": "b", "libelle": "B", "code": "b", "regle": "interdit", "fiches": 0},
              {"lien": "c", "libelle": "C", "code": "c", "regle": "facultatif", "fiches": 0}]

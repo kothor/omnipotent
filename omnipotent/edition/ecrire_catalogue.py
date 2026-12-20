@@ -66,7 +66,7 @@ class EcrireCatalogue:
         return self._transaction(faire)
 
     def creer_type_relation(self, code: str, libelle: str, inverse: str | None = None, symetrique: bool = False,
-                            sans_reciproque: bool = False, role: str | None = None) -> str:
+                            sans_reciproque: bool = False, role: str | None = None, nom_unique: bool = True) -> str:
         """Nouveau type de lien, rangé dans le catalogue (catalogues/type_relation.jsonl). ``inverse`` : son nom
         vu depuis la cible (« Membre de » pour « Membres ») ; un lien symétrique n'en a pas. ``role`` : rôle
         temporel (``ROLES_TEMPS``) : « debut » pour un lien vers l'événement qui commence la fiche (naissance,
@@ -86,7 +86,9 @@ class EcrireCatalogue:
                 raise ErreurEdition("un lien symétrique n'a ni libellé inverse ni sens unique")
             if self.cx.execute("SELECT 1 FROM type_relation WHERE code = ? COLLATE NOCASE", (code_,)).fetchone():
                 raise ErreurEdition(f"le type de lien « {code_} » existe déjà")
-            for nom in filter(None, (libelle_, inverse_)):
+            # ``nom_unique`` : la CLI (« type-lien --creer ») retrouve un lien par son nom ; une propriété créée sur un
+            # modèle peut porter le nom de celle d'un autre modèle (Kothor, 18-20/12)
+            for nom in filter(None, (libelle_, inverse_) if nom_unique else ()):
                 if self.cx.execute("SELECT 1 FROM type_relation WHERE code = ?1 COLLATE NOCASE OR libelle = ?1 "
                                    "COLLATE NOCASE OR libelle_inverse = ?1 COLLATE NOCASE", (nom,)).fetchone():
                     raise ErreurEdition(f"« {nom} » nomme déjà un autre type de lien : choisir un autre nom")

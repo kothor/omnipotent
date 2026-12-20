@@ -9,7 +9,7 @@
   // dans l'encart des fiches (à droite, dans l'ordre choisi en glissant les lignes). Un sous-modèle prend l'encart
   // de son parent tant qu'on ne change pas le sien.
   import { api } from "./api.js";
-  import { TYPES_VALEUR, aAjouter, dansEncart, basculerEncart, deplacerEncart, attenteVide,
+  import { TYPES_VALEUR, dansEncart, basculerEncart, deplacerEncart, attenteVide,
     appliquerAttente, noterEncart, nombreEnAttente, resumeAttente, corpsEnregistrement, noterOrdre, noterTag,
     noterNouveauTag, noterNouvelle, nomPris, noterRetrait, chainesTags, ancienAxe, basculerDetail, detailsOrdonnes, entreeEncart, sortieEncart,
     NOMBRES, choixNombre, nombreDe, nombreImpossible, noterNombre, noterRetraitLien, noterCibles, typeLigne, liste,
@@ -138,9 +138,6 @@
   }
   const rangDe = (p) => (p ? lignes.findIndex((x) => x.lien === p.lien) : -1);
   const calculees = $derived((vue?.encart?.calculees ?? []).filter((c) => dansEncart(encart, c.cle) < 0));
-  // « + Ajouter une propriété », type « fiches » : les liens qui existent déjà ailleurs, proposés par leur nom (en
-  // choisir un le reprend ici au lieu d'en créer un nouveau)
-  const existants = $derived(vue && estFiches(nouvelle?.type) ? aAjouter(proprietes, ajoutees, nouvelle.nom) : []);
   const nombre = (n) => n.toLocaleString("fr");
   const chemin = $derived(m ? [...(m.ascendance_libelles ?? m.ascendance)].reverse() : []);
 
@@ -280,22 +277,19 @@
     reglerEncart(encart.map((l, j) => (j === i ? { ...l, libelle } : l)));
   }
 
-  // « + Ajouter une propriété » : nom, type, nombre (et le tag des fiches) ; déclarée ici à « Enregistrer ». Un lien
-  // qui existe déjà sous ce nom (pas encore sur ce modèle) est repris (Kothor, 18/12).
+  // « + Ajouter une propriété » : nom, type, nombre (et le modèle visé) ; déclarée ici à « Enregistrer ». Chaque
+  // modèle a ses propres propriétés : un nom pris ailleurs n'est jamais repris (Kothor, 20/12).
   function nouvelleVide() { return { nom: "", type: "texte", nombre: "1", tags: [], revers: "" }; }
   function changerType(type) {
     nouvelle = { ...nouvelle, type, nombre: type === "fiches" ? "0+" : estFiches(type) ? "0-1" : type === "booléen" ? null : "1" };
   }
-  // un lien qui existe déjà sous ce nom, pas encore dans la liste : repris (pas un nom pris)
-  const existantDe = (n) => estFiches(n.type) && vue.liens.find((p) => p.nature === "lien" && !montreeListe(p, ajoutees)
-    && p.libelle.toLocaleLowerCase("fr") === (n.nom ?? "").trim().toLocaleLowerCase("fr"));
   // nom déjà pris : dit dès la frappe, « Enregistrer » grisé (Kothor, 18/12)
-  const refusNom = $derived(nouvelle && vue && !existantDe(nouvelle) ? nomPris(attente, vue.liens, nouvelle.nom) : "");
+  const refusNom = $derived(nouvelle && vue ? nomPris(attente, vue.liens, nouvelle.nom) : "");
   // nom sur l'autre fiche déjà pris en face (ou sans tag) : demandé au serveur pendant la frappe, sans rien écrire
   let refusRevers = $state("");
   $effect(() => {
     const n = nouvelle;
-    const corps = n && estFiches(n.type) && (n.revers ?? "").trim() && !existantDe(n)
+    const corps = n && estFiches(n.type) && (n.revers ?? "").trim()
       ? { nom: n.nom ?? "", tags: [...n.tags], revers: n.revers } : null;
     if (!corps) { refusRevers = ""; return; }
     let fini = false;
@@ -329,17 +323,9 @@
   function creerPropriete() {
     if (refusNouvelle) { erreur = refusNouvelle; return false; }
     const nom = (nouvelle.nom ?? "").trim();
-    const existant = existantDe(nouvelle);
-    if (existant) {
-      attente = noterNombre(attente, existant, nouvelle.nombre ?? "0+", !!m.parent);
-      if (nouvelle.tags.length) attente = noterCibles(attente, existant, nouvelle.tags);
-      if (nouvelle.type !== "fiches") attente = noterValeur(attente, existant, nouvelle.type.slice("fiches ou ".length));
-      ajoutees = [...ajoutees, existant.lien];
-    } else {
-      const r = noterNouvelle(attente, vue.liens, nom, nouvelle.type, nouvelle.nombre, nouvelle.tags, nouvelle.revers);
-      if (r.erreur) { erreur = r.erreur; return false; }
-      attente = r.attente;
-    }
+    const r = noterNouvelle(attente, vue.liens, nom, nouvelle.type, nouvelle.nombre, nouvelle.tags, nouvelle.revers);
+    if (r.erreur) { erreur = r.erreur; return false; }
+    attente = r.attente;
     nouvelle = null; erreur = ""; message = "";
     return true;
   }
@@ -369,7 +355,6 @@
   <!-- « + Ajouter une propriété » : une ligne à remplir s'ouvre en tête du tableau (Kothor, 18/12) -->
   <div class="ajout-propriete">
     <button onclick={ajouterUneAutre} disabled={remplie && !!refusNouvelle}>+ Ajouter une propriété</button>
-    <datalist id="liens-existants">{#each existants as p (p.lien)}<option value={p.libelle}></option>{/each}</datalist>
   </div>
 {/snippet}
 
@@ -512,11 +497,11 @@
     {#if nouvelle}
       <!-- la propriété en cours d'ajout : une ligne en grisé en tête du tableau, qu'on remplit sur place ; écrite à
            « Enregistrer » avec le reste (Kothor, 18/12) -->
-      {@const doubleOk = estFiches(nouvelle.type) && !existants.some((p) => p.libelle.toLocaleLowerCase("fr") === (nouvelle.nom ?? "").trim().toLocaleLowerCase("fr"))}
+      {@const doubleOk = estFiches(nouvelle.type)}
       <div class="ligne-propriete liste brouillon-propriete" title="Pas encore enregistrée : écrite à « Enregistrer », avec les autres changements">
         <span class="nom"><span class="poignee">⠿</span>
           <!-- svelte-ignore a11y_autofocus -->
-          <input class="nom-nouvelle" bind:value={nouvelle.nom} autofocus list="liens-existants" placeholder="Nom de la propriété"
+          <input class="nom-nouvelle" bind:value={nouvelle.nom} autofocus placeholder="Nom de la propriété"
                  aria-label="Nom de la nouvelle propriété"
                  onkeydown={(e) => { if (e.key === "Escape") { nouvelle = null; erreur = ""; } }} /></span>
         <span class="type-ligne">

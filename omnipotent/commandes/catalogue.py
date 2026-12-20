@@ -109,6 +109,10 @@ def ajouter_commandes(sous) -> None:
     c.add_argument("--sans-tag", action="append", default=[], metavar="RACINE",
                    help="avec --racines-en-tags : racine qui ne devient pas un tag (ses tags restent à plat, sans "
                         "l'entraîner) ; répétable")
+    c.add_argument("--convertir-liens", action="store_true",
+                   help="chaque lien que des fiches utilisent devient une propriété déclarée de son modèle (le plus "
+                        "général qui couvre ces fiches, des deux côtés) ; type utilisé sous plusieurs racines coupé "
+                        "en un type par racine ; « interdit » écrits retirés (bilan ; --appliquer pour le faire)")
     c.add_argument("--reprendre-axe", metavar="AXE",
                    help="les termes de l'axe deviennent des sous-modèles de TYPE, et leurs fiches y passent "
                         "(bilan ; --appliquer pour le faire)")
@@ -235,6 +239,9 @@ def _modele(cx, a) -> tuple[object, str]:
             lignes.append("Sautées : " + "; ".join(b["sautees"]))
         lignes.append("Fait." if a.appliquer else "Rien n'est écrit (relancer avec --appliquer).")
         return b, "\n".join(lignes)
+    if a.convertir_liens:
+        b = ed.Edition(cx, a.auteur).convertir_liens(a.appliquer)
+        return b, _texte_conversion(b, a.appliquer)
     if a.tags_de_modele:
         crees = ed.Edition(cx, a.auteur).creer_tags_de_modeles()
         return {"crees": crees}, (f"{len(crees)} tags de modèle créés (axe Modèle)." if crees
@@ -364,3 +371,23 @@ def _paires(valeurs: list[str], option: str) -> dict[str, str | None]:
         ref, regle = (y.strip() for y in x.rsplit("=", 1))
         res[ref] = None if regle.casefold() in ("herite", "hérité", "héritée", "aucune") else regle
     return res
+
+
+def _texte_conversion(b: dict, appliquer: bool) -> str:
+    lignes = [(f"Liens coupés par racine : {len(b['coupes'])} types créés, "
+               f"{sum(c['liens'] for c in b['coupes'])} liens changent de type ({b['fiches']} fiches)")]
+    lignes += [f"  {c['ancien']} → {c['nouveau']} ({c['liens']} lien{'s' if c['liens'] > 1 else ''})"
+               for c in b["coupes"]]
+    lignes.append(f"« Interdit » retirés : {b['interdits']}")
+    sortants = sum(d["sens"] == "sortant" for d in b["declarees"])
+    lignes.append(f"Propriétés déclarées : {len(b['declarees'])} ({sortants} sur la fiche qui porte le lien, "
+                  f"{len(b['declarees']) - sortants} en face) ; {b['modeles']} modèles touchés")
+    lignes += [f"  plus bas : « {p['nom']} » pas sur {p['au_lieu_de']} (nom déjà pris) mais sur "
+               f"{', '.join(p['modeles'])}" for p in b["plus_bas"]]
+    lignes += [f"  renommée en face : « {r['avant']} » → « {r['apres']} » ({r['lien']})" for r in b["renommees"]]
+    if b["conflits"]:
+        lignes.append(f"Nom déjà pris, laissées déduites ({len(b['conflits'])}) : " + " ; ".join(
+            f"« {c['nom']} » ({c['lien']}) sur {c['modele']}" + (f" (déjà : {c['avec']})" if c["avec"] else "")
+            for c in b["conflits"]))
+    lignes.append("Fait." if appliquer else "Rien n'est écrit (relancer avec --appliquer).")
+    return "\n".join(lignes)

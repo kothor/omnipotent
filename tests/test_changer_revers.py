@@ -164,13 +164,13 @@ def test_l_autre_cote_suit_les_modeles_vises(cx):
     assert _propre(cx, "Personnage", "Alliés") == "facultatif"
 
 
-def test_nom_d_un_autre_lien_refuse_des_la_frappe(cx):
-    """Deux liens de la base n'ont pas le même nom (comme à leur création) : dit dès la frappe, et au changement."""
+def test_nom_d_un_lien_d_un_autre_modele_permis(cx):
+    """Chaque modèle a ses propres noms (comme Notion) : un nom déjà pris par un lien ailleurs est permis."""
     e = ed.Edition(cx, "Kothor")
     pris = cx.execute("SELECT libelle FROM type_relation LIMIT 1").fetchone()[0]
-    assert "nomme déjà un autre lien" in e.refus_revers("Lieu", "Habitants", ["modele:Personnage"], pris)
+    assert e.refus_revers("Lieu", "Habitants", ["modele:Personnage"], pris) == ""
     _habitants(e)
-    assert "nomme déjà un autre lien" in e.refus_changer_revers("Lieu", "Habitants", pris)
+    assert e.refus_changer_revers("Lieu", "Habitants", pris) == ""
 
 
 def test_l_historique_du_modele_d_en_face_le_dit(cx):
