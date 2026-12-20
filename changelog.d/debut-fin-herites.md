@@ -1,1 +1,0 @@
-- Début et Fin hérités par tous les modèles d'Entité (demandé par Kothor) : un modèle d'Entité qui n'avait pas encore de début ou de fin les reçoit (Lieu : « Début », et « Fin du lieu » qui remonte de Terre émergée), en orange 🔒, à renommer.

@@ -1,6 +1,7 @@
 # Journal des changements
 
 ## v0.0.2 (en cours)
+- Début et Fin hérités par tous les modèles d'Entité (demandé par Kothor) : un modèle d'Entité qui n'avait pas encore de début ou de fin les reçoit (Lieu : « Début », et « Fin du lieu » qui remonte de Terre émergée), en orange 🔒, à renommer.
 - Début et Fin imposés aux entités (demandé par Kothor) : chaque modèle d'Entité (Personnage, Faction, Lieu, Période…) a une seule propriété de début et une seule de fin de vie, sous son propre nom (Naissance et Mort, Apparition et Disparition…), « 0 ou 1 », un événement ou une date ; elle ne se retire pas. Les anciennes cases de date début/fin de Période et d'Événement prolongé y sont rangées par la conversion des liens.
 - Liens devenus propriétés (demandé par Kothor) : chaque lien que des fiches utilisent devient une propriété déclarée de son modèle, des deux côtés, comme dans Notion ; un lien utilisé à la fois par des événements et des entités est coupé en deux propriétés ; les anciens « interdit » disparaissent ; deux propriétés d'un modèle n'ont jamais le même nom, mais un même nom peut servir sur deux modèles différents.
 - Propriétés spéciales (demandé par Kothor) : la liste fixe des propriétés dont l'appli se sert elle-même (Date, Début, Fin, En cours, Lieu, Lieu du début, Lieu de la fin, Élément parent, Précédent, Interlude, Période), consultable dans un nouveau mode « Propriétés spéciales » ; elles viennent des familles de modèles (on ne les ajoute pas à la main) ; 🔒 dans la barre de gauche sur le modèle qui en impose une (Événement).
