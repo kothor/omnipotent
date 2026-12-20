@@ -636,6 +636,19 @@ def modele(cx: sqlite3.Connection, type_code: str) -> dict:
         x["verrouillee"] = familles.LIBELLES[famille_] if k in verrou else None
         if k in verrou:
             x["propre"], x["imposee"] = None, x["regle"]
+    # début et fin de vie d'une Entité (Kothor, 20/12) : la propriété de ce rôle que le modèle déclare est imposée par
+    # la famille (🔒, jamais retirée, au plus 1) ; elle garde son nom (Naissance…) ; la racine montre la spéciale
+    imposes = speciales.ROLES_IMPOSES.get(famille_, ())
+    racine = _ascendance(types, tid)[-1]
+    for x in proprietes:
+        s_ = x["speciale"]
+        if (s_ and s_["code"] in imposes and x["nature"] == "lien" and x["sens"] == "sortant"
+                and x["regle"] != "interdit" and (x["propre"] or x["herite_de"] or x["maximum"] is not None)):
+            x["speciale_imposee"] = familles.LIBELLES[famille_]
+            if x["maximum_impose"] is None or x["maximum_impose"] > 1:
+                x["maximum_impose"], x["maximum_impose_de"] = 1, types[racine]["code"]
+    if racine == tid:
+        proprietes += [speciales.ligne_virtuelle(speciales.PAR_ROLE[r], famille_) for r in imposes]
     parent = types[tid]["parent"]
     return {
         "type": types[tid]["code"],

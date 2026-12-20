@@ -98,18 +98,18 @@ def test_classement_et_valeur_de_trop_refuses(cx):
 
 
 def test_limites_dans_le_catalogue_et_l_historique(cx, tmp_path):
-    ed.Edition(cx, "Kothor").limiter("Personnage", {"Personnages:Naissance": 1, "axe:sorte": 3})
+    ed.Edition(cx, "Kothor").limiter("Personnage", {"Personnages:Espèce": 1, "axe:sorte": 3})
     resume = ed.historique(cx, "type:Personnage")[0]["resume"]
-    assert "« Naissance » : au plus 1" in resume
+    assert "« Espèce » : au plus 1" in resume
     assert "limite_propriete" in donnees.CATALOGUES
     donnees.ecrire(cx, tmp_path)
     lignes = [json.loads(x) for x in
               (tmp_path / "catalogues" / "limite_propriete.jsonl").read_text(encoding="utf-8").splitlines()]
     assert {(x["nature"], x["code"], x["sens"], x["maximum"]) for x in lignes} == {
-        ("lien", "rel:Personnages:Naissance", "sortant", 1), ("axe", "sorte", "", 3)}
+        ("lien", "rel:Personnages:Espèce", "sortant", 1), ("axe", "sorte", "", 3)}
     relue = donnees.lire(tmp_path, tmp_path / "relue.db")
-    assert _prop(modeles.modele(relue, "Personnage"), "Personnages:Naissance")["maximum"] == 1
-    ed.Edition(cx, "Kothor").limiter("Personnage", {"Personnages:Naissance": None})
+    assert _prop(modeles.modele(relue, "Personnage"), "Personnages:Espèce")["maximum"] == 1
+    ed.Edition(cx, "Kothor").limiter("Personnage", {"Personnages:Espèce": None})
     assert "plus de limite propre (avant : au plus 1)" in ed.historique(cx, "type:Personnage")[0]["resume"]
 
 
