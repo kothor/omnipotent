@@ -587,6 +587,7 @@ def modele(cx: sqlite3.Connection, type_code: str) -> dict:
     for cle, n in doubles.usages(cx, famille).items():  # une valeur tapée à la place d'une fiche (double type)
         usages[cle] = usages.get(cle, 0) + n
     valeurs = doubles.du_modele(cx, _ascendance(types, tid))
+    tapees = doubles.fiches_avec_valeur(cx, tid)
     autres = _usages_proprietes(cx, famille)
     limites, minimums = _limites_propres(cx), _limites_propres(cx, "minimum")
     trop = lambda k: (lambda t, n: _trop(cx, k, t, n))
@@ -619,6 +620,7 @@ def modele(cx: sqlite3.Connection, type_code: str) -> dict:
                 "calcule": d["calcule"], "symetrique": d["symetrique"],
                 "ou_valeur": valeurs.get((tr, sens), {}).get("nature"),  # double type : « fiches ou date »…
                 "ou_valeur_propre": valeurs.get((tr, sens), {}).get("modele") == tid,
+                "ou_valeur_fiches": tapees.get((tr, sens), 0),  # le × de « ou date » est refusé dès le clic
                 **_juger(types, propres, tid, famille, (tr, sens),
                          lambda t, tr=tr, sens=sens: usages.get((t, tr, sens), 0), totaux, limites, trop((tr, sens)),
                          minimums, peu((tr, sens))),

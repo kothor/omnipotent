@@ -182,7 +182,23 @@
     return p.nature === "lien" && couleur(p, !!m.parent).classe === "propre"
       && (p.propre_enregistree != null || p.maximum_propre_enregistre != null || !!p.cibles_enregistrees?.propre);
   }
+  // un retrait impossible est refusé dès le clic, dans la barre d'Enregistrer (Kothor, 20/12), pas après l'envoi
+  let refusClic = $state("");
+  $effect(() => { attente; refusClic = ""; });
+  const fichesQui = (n, verbe) => `${nombre(n)} fiche${n > 1 ? "s " + verbe[1] : " " + verbe[0]}`;
+  function retirerValeur(p) {
+    if (p.ou_valeur_fiches > 0) {
+      refusClic = `${fichesQui(p.ou_valeur_fiches, ["a", "ont"])} une valeur pour « ${p.libelle} » : la retirer d'abord `
+        + (p.ou_valeur_fiches > 1 ? "de ces fiches" : "de cette fiche");
+      return;
+    }
+    attente = noterValeur(attente, p, null);
+  }
   function retirer(p) {
+    if (!p.nouvelle && p.fiches > 0) {
+      refusClic = `${fichesQui(p.fiches, ["l'a", "l'ont"])} : la retirer d'abord des fiches`;
+      return;
+    }
     attente = p.nature === "lien" && !p.nouvelle ? noterRetraitLien(attente, p) : noterRetrait(attente, p);
     message = "";
   }
@@ -576,7 +592,7 @@
               {#if !p.cibles?.tags?.length && !p.vers?.length}<span class="toutes" title="Aucun modèle : n'importe quelle fiche">toutes</span>{/if}
               <!-- double type : « ou date » (× si posé ici) ; au survol, « + ou … » pour l'ajouter -->
               {#if p.ou_valeur}<span class="ou-valeur" title="Une valeur tapée peut remplacer une fiche (elle compte dans le nombre)">ou {TYPES_VALEUR[p.ou_valeur] ?? p.ou_valeur}{#if p.ou_valeur_propre}<button class="x" disabled={envoi}
-                  title="N'accepter que des fiches (refusé si des fiches ont une valeur)" onclick={() => (attente = noterValeur(attente, p, null))}>×</button>{/if}</span>
+                  title="N'accepter que des fiches (refusé si des fiches ont une valeur)" onclick={() => retirerValeur(p)}>×</button>{/if}</span>
               {:else if !p.calcule}
                 <select class="plus-valeur" disabled={envoi} title="Accepter aussi une valeur tapée à la place d'une fiche"
                         value="" onchange={(e) => { attente = noterValeur(attente, p, e.currentTarget.value); e.currentTarget.value = ""; }}>
@@ -639,7 +655,7 @@
         <span class="x-ligne">
           {#if retirable(p)}
             <!-- × seulement pour une propriété qu'aucune fiche n'utilise (Kothor, 18/12) -->
-            <button class="lien retirer-propriete" disabled={envoi || (!p.nouvelle && p.fiches > 0)}
+            <button class="lien retirer-propriete" disabled={envoi}
                     onclick={() => retirer(p)}
                     title={!p.nouvelle && p.fiches > 0 ? `${nombre(p.fiches)} fiche${p.fiches > 1 ? "s l'ont" : " l'a"} : la retirer d'abord des fiches`
                       : p.nature === "lien" ? "Ne plus déclarer ce lien sur ce modèle (les liens des fiches restent)" : "Retirer cette propriété du modèle"}>×</button>
@@ -680,7 +696,7 @@
 
   <!-- toujours visible en bas de l'écran : rien n'est écrit avant « Enregistrer » (comme pour les fiches) -->
   <div class="barre-edition barre-modele" class:a-enregistrer={nAttente > 0}>
-    <span class="discret" class:erreur={!!erreur && nAttente > 0}>{#if envoi}Enregistrement…{:else if erreur && nAttente}Pas enregistré : {erreur}{:else if nAttente}À enregistrer : {[...resumeAttente(attente), ...(remplie ? [`la propriété « ${nouvelle.nom.trim()} »`] : [])].join(", ")}{:else if message}{message}{:else}Aucun changement pour l'instant{/if}</span>
+    <span class="discret" class:erreur={!!refusClic || (!!erreur && nAttente > 0)}>{#if envoi}Enregistrement…{:else if refusClic}{refusClic}{:else if erreur && nAttente}Pas enregistré : {erreur}{:else if nAttente}À enregistrer : {[...resumeAttente(attente), ...(remplie ? [`la propriété « ${nouvelle.nom.trim()} »`] : [])].join(", ")}{:else if message}{message}{:else}Aucun changement pour l'instant{/if}</span>
     <button class="principal" disabled={!nAttente || envoi || (remplie && !!refusNouvelle) || !!refusLigne} title={refusLigne || (remplie && refusNouvelle ? refusNouvelle : "")} onclick={enregistrer}>Enregistrer</button>
     <!-- Annuler oublie aussi les lignes ajoutées qui n'apprennent rien (Enregistrer reste grisé : rien à envoyer) -->
     <button disabled={(!nAttente && !ajoutees.length) || envoi} onclick={annuler}>Annuler</button>

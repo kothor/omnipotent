@@ -51,3 +51,11 @@ def usages(cx: sqlite3.Connection, types_ids: list[str]) -> dict[tuple[str, str,
             f"OR (ch.lien_sens = 'entrant' AND r.cible_id = o.id))) GROUP BY 1, 2, 3", types_ids):
         res[(t, tr, sens)] = n
     return res
+
+
+def fiches_avec_valeur(cx: sqlite3.Connection, tid: str) -> dict[tuple[str, str], int]:
+    """{(type de lien, sens): nombre de fiches qui ont une valeur dans le champ que ce modèle rattache au lien} :
+    tant qu'il y en a, la valeur ne peut pas être retirée du modèle (même compte que ``_retirer_propriete``)."""
+    return {(tr, sens): n for tr, sens, n in cx.execute(
+        "SELECT ch.lien_id, ch.lien_sens, count(DISTINCT v.objet_id) FROM champ ch JOIN valeur v ON v.champ_id = ch.id "
+        "WHERE ch.type_id = ? AND ch.lien_id IS NOT NULL AND ch.objet_id IS NULL GROUP BY 1, 2", (tid,))}

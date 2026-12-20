@@ -111,7 +111,7 @@ def test_la_fiche_voit_la_valeur_dans_la_ligne_du_lien(cx):
 def test_ecrans():
     page = (SRC / "Modele.svelte").read_text(encoding="utf-8")
     assert '<option value={"fiches ou " + v}>fiches ou {TYPES_VALEUR[v]}</option>' in page
-    assert 'class="plus-valeur"' in page and "noterValeur(attente, p, null)" in page  # ajouter / enlever sur la ligne
+    assert 'class="plus-valeur"' in page and "retirerValeur(p)" in page  # ajouter / enlever sur la ligne
     fiche = (SRC / "Fiche.svelte").read_text(encoding="utf-8")
     assert "{#snippet champSaisi(code, nature, obligatoire)}" in fiche
     assert "{@render champSaisi(p.ou_valeur.code, p.ou_valeur.type, false)}" in fiche  # date OU « + une fiche »
@@ -183,3 +183,14 @@ def test_remplacer_la_fiche_liee_par_une_date_en_un_enregistrement(cx):
     assert not cx.execute("SELECT 1 FROM relation r JOIN type_relation t ON t.id = r.type_relation_id "
                           "WHERE t.libelle = 'Baptême' AND r.source_id = ?", (p,)).fetchone()
     assert _ligne(cx, "Personnage", "Baptême")["fiches"] == 1
+
+
+def test_retirer_la_valeur_refuse_des_le_clic(cx):
+    """Kothor, 20/12 : « des fiches ont une valeur pour Naissance » doit apparaître au clic sur le × de « ou date »,
+    pas après « Enregistrer » : le modèle dit combien de fiches ont une valeur, l'écran refuse dans la barre."""
+    ligne = _bapteme(cx, "0-1")
+    assert ligne["ou_valeur_fiches"] == 0
+    ed.Edition(cx, "Kothor").modifier(_personnage(cx), champs={"Baptême": "1900"})
+    assert _ligne(cx, "Personnage", "Baptême")["ou_valeur_fiches"] == 1
+    page = (SRC / "Modele.svelte").read_text(encoding="utf-8")
+    assert "if (p.ou_valeur_fiches > 0) {" in page and "{:else if refusClic}{refusClic}" in page
