@@ -238,17 +238,6 @@ export function nomPris(attente, liens, nom) {
     return `Le modèle a déjà une propriété « ${n} » : choisir un autre nom.`;
   return "";
 }
-// une propriété spéciale (Kothor, 20/12) dans le choix du type de « + Ajouter une propriété » : « speciale:debut »…
-export const SPECIALE = "speciale:";
-// Le choix d'une spéciale dans « + Ajouter une propriété » : grisé (avec la raison) si le modèle l'a déjà (sauf
-// celles qu'on peut avoir plusieurs fois), si elle se calcule, ou si la famille l'interdit (Date d'une Entité).
-export function specialeImpossible(s, liens, famille) {
-  if (s.calculee) return "calculée";
-  if (s.code === "date" && famille === "entite") return "pas pour une Entité";
-  if (s.plusieurs) return "";
-  const deja = (liens ?? []).find((p) => p.speciale?.code === s.code && p.regle !== "interdit" && montreeListe(p));
-  return deja ? `déjà : ${deja.libelle}` : "";
-}
 export function noterNouvelle(attente, liens, nom, type, nombre = null, tags = [], revers = "") {
   const n = String(nom ?? "").trim().split(/\s+/).join(" ");
   if (!n) return { erreur: "Donner un nom à la propriété." };
@@ -256,8 +245,6 @@ export function noterNouvelle(attente, liens, nom, type, nombre = null, tags = [
   if (refus) return { erreur: refus };
   const x = { nom: n, type };
   if (nombre) x.nombre = nombre;
-  if (String(type).startsWith(SPECIALE)) return { attente: { ...attente, proprietes: [...(attente.proprietes ?? []),
-    { nom: n, speciale: type.slice(SPECIALE.length), ...(nombre ? { nombre } : {}) }] } };
   if (estFiches(type) && tags.length) x.tags = tags;
   // lien double (Kothor, 18/12) : son nom sur l'autre fiche, facultatif ; il faut savoir quelles fiches (le tag)
   const r = String(revers ?? "").trim().split(/\s+/).join(" ");
@@ -412,13 +399,6 @@ export function appliquerAttente(m, attente, noms = {}) {
     : m.ordre ?? { cles: [], propre: false, herite_de: null };
   const retraits = new Set(attente.retraits ?? []);
   const nouvelles = (attente.proprietes ?? []).map((x) => {
-    if (x.speciale) {  // une spéciale à enregistrer : son type vient de la liste de l'appli
-      const regle = String(x.nombre ?? "0-1").startsWith("1") ? "obligatoire" : "facultatif";
-      return { code: x.nom, libelle: x.nom, regle, propre: regle, nouvelle: true, enAttente: true, fiches: 0,
-        defauts: 0, estime: true, minimum: regle === "obligatoire" ? 1 : 0, lien: "nouveau:" + x.nom, nature: "lien",
-        sens: "sortant", maximum: ["0-1", "1"].includes(x.nombre ?? "0-1") ? 1 : null,
-        speciale: { code: x.speciale, libelle: x.speciale_libelle ?? x.speciale, usage: "" } };
-    }
     const regle = (x.nombre ?? (estFiches(x.type) ? "0+" : "1")).startsWith("1") && x.type !== "booléen" ? "obligatoire" : "facultatif";
     const commun = { code: x.nom, libelle: x.nom, regle, propre: regle, nouvelle: true, enAttente: true, fiches: 0,
       defauts: regle === "obligatoire" ? m.fiches ?? 0 : 0, estime: true, minimum: regle === "obligatoire" ? 1 : 0 };
@@ -604,7 +584,6 @@ export function noterCibles(attente, p, ids) {
 // Ce que dit la colonne « Type » d'une ligne : « texte », « fiches · tag Événement, Faction » (« déduit » : aucun
 // filtre posé, pris des liens qui existent).
 export function typeLigne(p, nomTag = (id) => id) {
-  if (p.speciale && p.nouvelle) return { texte: "spéciale " + p.speciale.libelle };
   if (p.nature === "champ") return { texte: TYPES_VALEUR[p.valeur] ?? p.valeur ?? "" };
   if (p.nature === "classement") return { texte: "classement" };
   if (p.cibles?.tags?.length) return { texte: "fiches de " + p.cibles.tags.map((t) => t.libelle ?? nomTag(t.id)).join(", ") };
@@ -738,7 +717,7 @@ export function sorteLien(nom, revers) {
 
 // Double type dans l'autre sens (Kothor, 20/12) : une propriété texte, nombre ou date déclarée ici accepte aussi une
 // fiche (des modèles choisis) ; à « Enregistrer », elle devient « fiches ou date ». ``ids`` vide : plus en attente.
-export const ouFichesPossible = (p) => p.nature === "champ" && !!p.declaree && !p.verrouillee && !p.nouvelle && !p.speciale
+export const ouFichesPossible = (p) => p.nature === "champ" && !!p.declaree && !p.verrouillee && !p.nouvelle
   && OU_VALEURS.includes(p.valeur);
 
 export function noterFiches(attente, p, ids) {

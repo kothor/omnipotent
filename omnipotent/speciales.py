@@ -1,7 +1,7 @@
 """Propriétés spéciales (Kothor, 18-20/12) : celles dont l'appli se sert elle-même (frise, carte, lignées,
-sous-éléments). La liste est fixée par l'appli : l'utilisateur ne peut pas en créer, seulement en donner une à un
-modèle (« + Ajouter une propriété » › Propriétés spéciales), la renommer (Début → « Naissance ») et régler son
-nombre ; son type et son filtre ne changent pas.
+sous-éléments). La liste est fixée par l'appli : l'utilisateur ne peut pas en créer, ni (pour l'instant, Kothor 20/12)
+en donner une à un modèle à la main : elles viennent des familles de modèles (modèles verrouillés). Sur un modèle, on
+peut la renommer (Début → « Naissance ») et régler son nombre ; son type ne change pas.
 
 Une propriété spéciale se reconnaît à ce qu'elle est : un champ de code connu (la date « début » d'un événement,
 « en cours ») ou un type de lien portant un rôle (``type_relation.role_temps``, voir ``edition.commun.ROLES_TEMPS``).

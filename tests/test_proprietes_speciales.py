@@ -51,37 +51,12 @@ def test_une_ligne_est_reconnue_speciale(cx):
     assert not [x for x in m["liens"] if x["speciale"] and x["sens"] == "entrant"]  # « Mort de » : pas spéciale
 
 
-def test_ajouter_une_speciale(cx):
-    e = ed.Edition(cx, "Kothor")
-    e.enregistrer_modele("Faction", proprietes=[{"nom": "Siège", "speciale": "lieu"}])
-    siege = _ligne(cx, "Faction", "Siège")
-    assert siege["speciale"]["code"] == "lieu" and siege["maximum"] == 1
-    assert _visees(cx, "Faction", "Siège") == ["Lieu"]  # le filtre vient de la liste
-    with pytest.raises(ed.ErreurEdition, match="déjà la propriété spéciale « Lieu »"):
-        e.enregistrer_modele("Faction", proprietes=[{"nom": "Lieu", "speciale": "lieu"}])
-    with pytest.raises(ed.ErreurEdition, match="déjà la propriété spéciale « Début »"):  # Apparition, des fiches l'ont
-        e.enregistrer_modele("Faction", proprietes=[{"speciale": "debut"}])
-    e.enregistrer_modele("Faction", proprietes=[{"nom": "Succède à", "speciale": "precedent"}])
-    e.enregistrer_modele("Faction", proprietes=[{"nom": "Issue de", "speciale": "precedent"}])  # plusieurs
-    assert _ligne(cx, "Faction", "Issue de")["speciale"]["code"] == "precedent"
-    with pytest.raises(ed.ErreurEdition, match="se calcule"):
-        e.enregistrer_modele("Faction", proprietes=[{"speciale": "lieu-debut"}])
-    with pytest.raises(ed.ErreurEdition, match="inconnue"):
-        e.enregistrer_modele("Faction", proprietes=[{"speciale": "planète"}])
-    e.enregistrer_modele("Faction", proprietes=[{"nom": "Organisation mère", "speciale": "parent"}])
-    assert _visees(cx, "Faction", "Organisation mère") == ["Faction"]
-
-
-def test_type_et_filtre_verrouilles(cx):
-    e = ed.Edition(cx, "Kothor")
-    e.enregistrer_modele("Faction", proprietes=[{"nom": "Siège", "speciale": "lieu"}])
-    cle = _ligne(cx, "Faction", "Siège")["lien"]
-    with pytest.raises(ed.ErreurEdition, match="propriété spéciale « Lieu » : son type"):
-        e.enregistrer_modele("Faction", cibles={cle: ["modele:Faction"]})
-    with pytest.raises(ed.ErreurEdition, match="propriété spéciale « Lieu » : son type"):
-        e.enregistrer_modele("Faction", valeurs={cle: "date"})
-    e.enregistrer_modele("Faction", noms={cle: "Siège social"}, limites={cle: None})  # nom et nombre : libres
-    assert _ligne(cx, "Faction", "Siège social")["speciale"]["code"] == "lieu"
+def test_pas_d_ajout_a_la_main(cx):
+    """Kothor, 20/12 : pas utile pour l'instant de donner une spéciale à un modèle à la main ; elles viennent des
+    familles (modèles verrouillés). Le choix du type d'une nouvelle propriété ne les propose pas."""
+    modele = (SRC / "Modele.svelte").read_text(encoding="utf-8")
+    assert "optgroup" not in modele and "speciale:" not in (SRC / "modeles.js").read_text(encoding="utf-8")
+    assert not hasattr(ed.Edition, "_declarer_speciale")
 
 
 def test_mode_de_consultation_et_cadenas(cx):
@@ -97,5 +72,4 @@ def test_ecrans():
     modele = (SRC / "Modele.svelte").read_text(encoding="utf-8")
     assert '["speciales", "Propriétés spéciales"]' in choix
     assert "<Speciales " in app and "speciales.imposent[t.code]" in app and 'class="cadenas-modele"' in app
-    assert '<optgroup label="Propriétés spéciales' in modele and "specialeImpossible(sp, vue?.liens, m.famille)" in modele
-    assert "{#if p.speciale && p.nature === \"lien\" && !p.nouvelle}" in modele
+    assert "p.speciale && p.verrouillee ? `spéciale « ${p.speciale.libelle} » · `" in modele  # seulement verrouillée

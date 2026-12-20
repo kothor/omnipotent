@@ -1,6 +1,6 @@
 <script>
-  // Mode « Propriétés spéciales » (Kothor, 20/12) : la liste fixée par l'appli, en consultation seule. On ne peut
-  // pas en créer ; un modèle en prend une (« + Ajouter une propriété » › Propriétés spéciales) et lui donne son nom.
+  // Mode « Propriétés spéciales » (Kothor, 20/12) : la liste fixée par l'appli, en consultation seule. Elles viennent
+  // des familles de modèles (modèles verrouillés) : on ne les ajoute pas à la main.
   let { liste = [], choisie = "" } = $props();
   const TYPES = { date: "date", "booléen": "case à cocher", fiches: "fiches", "fiches ou date": "fiches ou date" };
   function typeDe(s) {
@@ -19,8 +19,8 @@
 <section class="speciales">
   <h1>Propriétés spéciales</h1>
   <p class="discret">Les propriétés dont l'appli se sert elle-même (frise, carte, lignées, sous-éléments). La liste est
-    fixe ; on la consulte ici. Sur un modèle : « + Ajouter une propriété », puis le type « Propriétés spéciales » ; on
-    peut alors la renommer et régler son nombre, pas son type. 🔒 : imposée par une famille de modèles.</p>
+    fixe ; on la consulte ici. Elles viennent des familles de modèles (🔒 : imposée par la famille) ; sur un modèle, on
+    peut renommer une spéciale et régler son nombre, pas son type.</p>
   <table class="table-speciales">
     <thead><tr><th>Propriété</th><th>Type</th><th>À quoi elle sert</th><th>Imposée par</th>
       <th>Modèles qui l'ont (son nom sur le modèle)</th></tr></thead>
