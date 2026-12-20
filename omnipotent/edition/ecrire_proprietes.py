@@ -138,6 +138,8 @@ class EcrireProprietes:
         (``NOMBRES``), tags (pour « fiches »), lien (clé d'un type de lien existant qu'on reprend), revers (nom de la
         propriété sur l'autre fiche : lien double, Kothor 18/12 ; déclaré « 0 ou plus » sur les modèles des tags)}."""
         from omnipotent import doubles, modeles
+        if p.get("speciale"):
+            return self._declarer_speciale(type_code, tid, p)
         nom = " ".join(str(p.get("nom") or "").split())
         type_ = p.get("type") or "texte"
         ou_valeur = p.get("ou_valeur")  # double type (Kothor, 18/12) : « fiches ou date », « fiches ou nombre »…
@@ -194,6 +196,87 @@ class EcrireProprietes:
             self.regler_liens(code, {revers_cle: "facultatif"})
             if mon_tag:
                 self._poser_cibles(resoudre_type(self.cx, code), revers_cle, [mon_tag])
+
+    def _declarer_speciale(self, type_code: str, tid: str, p: dict) -> None:
+        """Une propriété spéciale (``speciales.SPECIALES``, Kothor 20/12) donnée au modèle : son type et son filtre
+        sont ceux de la liste ; le nom (par défaut celui de la spéciale) et le nombre sont au choix. Une seule par
+        modèle, sauf « plusieurs » (Précédent…) ; une spéciale calculée (Lieu du début) ne s'ajoute pas à la main."""
+        from omnipotent import speciales
+        s = speciales.PAR_CODE.get(str(p["speciale"]))
+        if not s:
+            raise ErreurEdition(f"propriété spéciale inconnue : « {p['speciale']} » (au choix : "
+                                f"{', '.join(x['libelle'] for x in speciales.SPECIALES)})")
+        if s.get("calculee"):
+            raise ErreurEdition(f"« {s['libelle']} » se calcule (depuis {'Début' if s['code'] == 'lieu-debut' else 'Fin'}"
+                                f" et son lieu) : elle ne s'ajoute pas à la main")
+        deja = self._speciale_du_modele(tid, s)
+        if deja and not s.get("plusieurs"):
+            raise ErreurEdition(f"le modèle a déjà la propriété spéciale « {s['libelle']} » : « {deja} »")
+        nom = " ".join(str(p.get("nom") or "").split()) or s["libelle"]
+        nombre = p.get("nombre")
+        if nombre is not None and nombre not in NOMBRES:
+            raise ErreurEdition(f"nombre inconnu : « {nombre} » (au choix : {', '.join(NOMBRES)})")
+        self._verifier_nom_libre(tid, nom)
+        if "champ" in s:
+            self.creer_champ(type_code, s["champ"], s["type"], nom)
+            if nombre in ("0-1", "0+") and s["type"] != "booléen":
+                self._ecrire_regle(tid, ("#champ", s["champ"]), "facultatif")
+            return
+        self._verifier_nom_de_lien(nom)
+        cle = self.creer_type_relation(nom, nom, role=s["role"])[len("rel:"):]
+        regle, maxi = NOMBRES[nombre or ("0+" if s.get("plusieurs") else "0-1")]
+        self.regler_liens(type_code, {cle: regle})
+        self.limiter(type_code, {cle: maxi})
+        vers = tid if s.get("vers") == "ici" else self._type_du_nom(s.get("vers"))
+        tag = tags_de_modeles(self.cx).get(vers) if vers else None
+        if tag:
+            self._poser_cibles(tid, cle, [tag])
+        if s["type"].startswith("fiches ou "):
+            self._ajouter_valeur(type_code, tid, cle, s["type"][len("fiches ou "):])
+
+    def _type_du_nom(self, code: str | None) -> str | None:
+        r = self.cx.execute("SELECT objet_id FROM type WHERE code = ?", (code,)).fetchone() if code else None
+        return r[0] if r else None
+
+    def _speciale_du_modele(self, tid: str, s: dict) -> str | None:
+        """Le nom de la propriété spéciale ``s`` que le modèle a déjà (déclarée sur lui ou un parent), sinon None."""
+        asc = ascendance(self.cx, tid)
+        place = ",".join("?" * len(asc))
+        if "champ" in s:
+            r = self.cx.execute(f"SELECT libelle FROM champ WHERE code = ? AND nature = ? AND objet_id IS NULL "
+                                f"AND type_id IN ({place})", (s["champ"], s["type"], *asc)).fetchone()
+            return r[0] if r else None
+        # déclarée (règle, nombre) ici ou chez un parent, ou portée par des fiches du modèle (déduite des fiches)
+        r = self.cx.execute(
+            f"SELECT t.libelle FROM type_relation t WHERE t.role_temps = ? AND (EXISTS (SELECT 1 FROM regle_lien g "
+            f"WHERE g.type_relation_id = t.id AND g.sens = 'sortant' AND g.regle != 'interdit' AND g.type_id IN ({place})) "
+            f"OR EXISTS (SELECT 1 FROM limite_propriete l WHERE l.nature = 'lien' AND l.code = t.id AND l.sens = 'sortant' "
+            f"AND l.type_id IN ({place})) OR EXISTS (SELECT 1 FROM relation r JOIN objet o ON o.id = r.source_id "
+            f"WHERE r.type_relation_id = t.id AND o.type_id = ? AND o.supprime_le IS NULL))",
+            (s["role"], *asc, *asc, tid)).fetchone()
+        return r[0] if r else None
+
+    def _verifier_pas_speciale(self, cle: str) -> None:
+        """Le type et le filtre d'une propriété spéciale ne changent pas (Kothor, 20/12) : seulement son nom et son
+        nombre."""
+        from omnipotent import modeles, speciales
+        if cle.startswith(modeles.CHAMP):
+            r = self.cx.execute("SELECT nature FROM champ WHERE code = ? COLLATE NOCASE AND objet_id IS NULL "
+                                "AND lien_id IS NULL LIMIT 1", (cle[len(modeles.CHAMP):],)).fetchone()
+            s = speciales.PAR_CHAMP.get(cle[len(modeles.CHAMP):])
+            if not (s and r and r[0] == s["type"]):
+                return
+        else:
+            try:
+                tr, sens = modeles.lire_cle(self.cx, cle)
+            except modeles.ErreurModele:
+                return
+            role = speciales.roles(self.cx).get(tr)
+            if not role or sens != "sortant":
+                return
+            s = speciales.PAR_ROLE[role]
+        raise ErreurEdition(f"« {modeles.libelle_lien(self.cx, cle)} » est la propriété spéciale « {s['libelle']} » : "
+                            "son type et ses fiches visées ne se changent pas (seulement son nom et son nombre)")
 
     def _ajouter_valeur(self, type_code: str, tid: str, cle: str, nature: str) -> None:
         """Double type : la propriété de lien ``cle`` du modèle accepte aussi une valeur ``nature`` à la place d'une

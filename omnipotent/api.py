@@ -555,6 +555,11 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
         from omnipotent import tags
         return tags.entrainements(cx())
 
+    @app.get("/api/speciales")
+    def speciales_():  # mode « Propriétés spéciales » (consultation) et cadenas du menu de gauche (Kothor, 20/12)
+        from omnipotent import speciales
+        return {"speciales": speciales.liste(cx()), "imposent": speciales.imposees(cx())}
+
     @app.get("/api/tag")
     def tag_(id: str):
         from omnipotent.edition import objets

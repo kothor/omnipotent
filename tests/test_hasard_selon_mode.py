@@ -61,5 +61,5 @@ def test_choix_garde_a_part_pour_chaque_mode_et_absent_en_mode_tags():
     # mode « Tags » : plus de flèche de choix, et le menu ouvert se ferme
     bouton = APP[APP.index('<div class="au-hasard">'):APP.index("<!-- tout déplier")]
     i = bouton.index('<button class="choisir"')
-    assert bouton.rfind('{#if mode !== "tags"}', 0, i) > bouton.index('class="tirer"')
-    assert '$effect(() => { if (mode === "tags") choixHasard = false; });' in APP
+    assert bouton.rfind('{#if mode !== "tags" && mode !== "speciales"}', 0, i) > bouton.index('class="tirer"')
+    assert '$effect(() => { if (mode === "tags" || mode === "speciales") choixHasard = false; });' in APP

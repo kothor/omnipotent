@@ -3,11 +3,13 @@
   // (un modèle ouvre ses fiches), Modèles (il ouvre son réglage), Tags. Le choix suit l'adresse. Plus de mode
   // « Propriétés » : une propriété appartient à son modèle ou à sa fiche, elle se règle là (Kothor, 17/12).
   let { mode, comptes = {}, onchoisir } = $props();
-  const CHOIX = [["fiches", "Fiches"], ["modeles", "Modèles"], ["tags", "Tags"]];
+  // « Propriétés spéciales » : la liste fixée par l'appli, en consultation seule (Kothor, 20/12)
+  const CHOIX = [["fiches", "Fiches"], ["modeles", "Modèles"], ["tags", "Tags"], ["speciales", "Propriétés spéciales"]];
   const AIDES = {
     fiches: "Un clic sur un modèle ouvre la liste de ses fiches.",
     modeles: "Un clic sur un modèle ouvre son réglage ; « + » crée un sous-modèle ; glisser un modèle sur un autre l'y range.",
     tags: "Les tags (termes de classement, sauf univers), rangés sous leur axe : un clic ouvre la page du tag.",
+    speciales: "Les propriétés dont l'appli se sert elle-même (frise, carte, lignées) : liste fixe, en consultation.",
   };
   let ouvert = $state(false);
   let boite;

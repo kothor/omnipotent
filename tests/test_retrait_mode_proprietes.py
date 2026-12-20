@@ -26,8 +26,9 @@ def _lire(nom):
 
 def test_plus_de_choix_proprietes_dans_la_liste_deroulante():
     choix = _lire("ChoixObjet.svelte")
-    assert '[["fiches", "Fiches"], ["modeles", "Modèles"], ["tags", "Tags"]]' in choix
-    assert "Propriétés" not in choix.split("CHOIX =")[1].split("\n")[0]
+    # un mode « Propriétés spéciales » en consultation (Kothor, 20/12), pas de mode « Propriétés » à régler
+    assert '[["fiches", "Fiches"], ["modeles", "Modèles"], ["tags", "Tags"], ["speciales", "Propriétés spéciales"]]' in choix
+    assert '"proprietes"' not in choix.split("CHOIX =")[1].split("\n")[0]
     assert "valeurs:" not in choix
 
 

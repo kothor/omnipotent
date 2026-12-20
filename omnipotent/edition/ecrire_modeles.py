@@ -239,6 +239,8 @@ class EcrireModeles:
             self._regroupees = {}
             try:
                 tid = None
+                for cle in [*(fiches or {}), *(cibles or {}), *(valeurs or {})]:  # spéciale : type verrouillé
+                    self._verifier_pas_speciale(cle)
                 if proprietes or retirer or revers or noms or fiches:
                     tid = resoudre_type(self.cx, type_code)
                     avant = self._etat(tid)

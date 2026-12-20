@@ -13,7 +13,7 @@
     appliquerAttente, noterEncart, nombreEnAttente, resumeAttente, corpsEnregistrement, noterOrdre, noterTag,
     noterNouveauTag, noterNouvelle, nomPris, noterRetrait, chainesTags, ancienAxe, basculerDetail, detailsOrdonnes, entreeEncart, sortieEncart,
     NOMBRES, choixNombre, nombreDe, nombreImpossible, noterNombre, noterRetraitLien, noterCibles, typeLigne, liste,
-    montreeListe, exclueParFamille, reordonnerListe, couleur, origineListe, OU_VALEURS, estFiches, noterValeur, reversModifiable, noterRevers, renommable, noterNom, sorteLien, ouFichesPossible, noterFiches } from "./modeles.js";
+    montreeListe, exclueParFamille, reordonnerListe, couleur, origineListe, OU_VALEURS, estFiches, noterValeur, reversModifiable, noterRevers, renommable, noterNom, sorteLien, ouFichesPossible, noterFiches, SPECIALE, specialeImpossible } from "./modeles.js";
   import Recherche from "./Recherche.svelte";
   import ChaineTags from "./ChaineTags.svelte";
   import { garder } from "./route.svelte.js";
@@ -282,8 +282,19 @@
 
   // « + Ajouter une propriété » : nom, type, nombre (et le tag des fiches) ; déclarée ici à « Enregistrer ». Un lien
   // qui existe déjà sous ce nom (pas encore sur ce modèle) est repris (Kothor, 18/12).
+  // la liste fixe des propriétés spéciales (Kothor, 20/12), proposée dans le choix du type d'une nouvelle propriété
+  let speciales = $state([]);
+  api.speciales().then((r) => (speciales = r.speciales)).catch(() => {});
+  const specialeDe = (type) => String(type ?? "").startsWith(SPECIALE) ? speciales.find((s) => SPECIALE + s.code === type) : null;
   function nouvelleVide() { return { nom: "", type: "texte", nombre: "1", tags: [], revers: "" }; }
   function changerType(type) {
+    const s = specialeDe(type);
+    if (s) {  // son nom par défaut : celui de la spéciale (on peut le changer : Début → « Naissance »)
+      const libres = speciales.map((x) => x.libelle);
+      const nom = !(nouvelle.nom ?? "").trim() || libres.includes(nouvelle.nom.trim()) ? s.libelle : nouvelle.nom;
+      nouvelle = { ...nouvelle, type, nom, tags: [], revers: "", nombre: s.plusieurs ? "0+" : "0-1" };
+      return;
+    }
     nouvelle = { ...nouvelle, type, nombre: type === "fiches" ? "0+" : estFiches(type) ? "0-1" : type === "booléen" ? null : "1" };
   }
   // un lien qui existe déjà sous ce nom, pas encore dans la liste : repris (pas un nom pris)
@@ -339,6 +350,8 @@
       const r = noterNouvelle(attente, vue.liens, nom, nouvelle.type, nouvelle.nombre, nouvelle.tags, nouvelle.revers);
       if (r.erreur) { erreur = r.erreur; return false; }
       attente = r.attente;
+      const s = specialeDe(nouvelle.type);
+      if (s) attente.proprietes.at(-1).speciale_libelle = s.libelle;
     }
     nouvelle = null; erreur = ""; message = "";
     return true;
@@ -349,7 +362,8 @@
     nouvelle = nouvelleVide();
   }
 
-  const origine = (p) => origineListe(p, m, nomType, reversModifiable(p, !!m.parent));
+  const origine = (p) => (p.speciale && !p.nouvelle ? `spéciale « ${p.speciale.libelle} » (${p.speciale.usage}) · ` : "")
+    + origineListe(p, m, nomType, reversModifiable(p, !!m.parent));
   const typeValeur = (nature) => TYPES_VALEUR[nature] ?? nature ?? "";
   const nomType = (code) => {
     const i = m.ascendance.indexOf(code);
@@ -510,6 +524,7 @@
     {#if nouvelle}
       <!-- la propriété en cours d'ajout : une ligne en grisé en tête du tableau, qu'on remplit sur place ; écrite à
            « Enregistrer » avec le reste (Kothor, 18/12) -->
+      {@const sp = specialeDe(nouvelle.type)}
       {@const doubleOk = estFiches(nouvelle.type) && !existants.some((p) => p.libelle.toLocaleLowerCase("fr") === (nouvelle.nom ?? "").trim().toLocaleLowerCase("fr"))}
       <div class="ligne-propriete liste brouillon-propriete" title="Pas encore enregistrée : écrite à « Enregistrer », avec les autres changements">
         <span class="nom"><span class="poignee">⠿</span>
@@ -523,6 +538,15 @@
               {#each Object.entries(TYPES_VALEUR) as [v, t] (v)}<option value={v}>{t}</option>{/each}
               <option value="fiches">fiches</option>
               {#each OU_VALEURS as v (v)}<option value={"fiches ou " + v}>fiches ou {TYPES_VALEUR[v]}</option>{/each}
+              {#if speciales.length}
+                <!-- liste fixe de l'appli : on ne peut pas en créer (mode « Propriétés spéciales ») -->
+                <optgroup label="Propriétés spéciales (frise, carte, lignées)">
+                  {#each speciales as sp (sp.code)}
+                    {@const non = specialeImpossible(sp, vue?.liens, m.famille)}
+                    <option value={SPECIALE + sp.code} disabled={!!non} title={sp.usage}>{sp.libelle}{non ? ` (${non})` : ""}</option>
+                  {/each}
+                </optgroup>
+              {/if}
             </select>
             {#if estFiches(nouvelle.type)}
               {#each nouvelle.tags as id (id)}<span class="tag-filtre">{nomsDeTags[id] ?? id}<button type="button" class="x"
@@ -532,9 +556,9 @@
           </span>
         </span>
         <span class="nombre-choix">
-          {#if nouvelle.type !== "booléen"}
+          {#if (sp?.type ?? nouvelle.type) !== "booléen"}
             <select bind:value={nouvelle.nombre} aria-label="Nombre de la nouvelle propriété">
-              {#each estFiches(nouvelle.type) ? Object.keys(NOMBRES) : ["0-1", "1"] as v (v)}<option value={v}>{NOMBRES[v]}</option>{/each}
+              {#each estFiches(sp?.type ?? nouvelle.type) ? Object.keys(NOMBRES) : ["0-1", "1"] as v (v)}<option value={v}>{NOMBRES[v]}</option>{/each}
             </select>
           {:else}<span class="discret">—</span>{/if}
         </span>
@@ -578,7 +602,15 @@
             onblur={() => (renommeProp = null)} />{:else if renommable(p, !!m.parent)}<button class="nom-propriete renommable" disabled={envoi}
             title="Cliquer pour renommer" onclick={() => (renommeProp = p.lien)}>{p.libelle}</button>{:else}<span class="nom-propriete">{p.libelle}</span>{/if}{#if p.precision}&nbsp;<span class="discret">({p.precision})</span>{/if}</span>
         <span class="type-ligne">
-          {#if p.nature === "lien" && !p.verrouillee && !p.nouvelle}
+          {#if p.speciale && p.nature === "lien" && !p.nouvelle}
+            <!-- propriété spéciale : son type et ses fiches visées sont ceux de la liste de l'appli (verrouillés) -->
+            <span class="type-fiches" title={`Propriété spéciale « ${p.speciale.libelle} » : son type ne se change pas`}>
+              <span>fiches</span>
+              {#each (p.cibles?.tags ?? []) as x (x.id)}<span class="tag-filtre herite"><a class="lien-tag" href={x.modele ? "#/modele/" + encodeURIComponent(x.modele) : "#/tag/" + encodeURIComponent(x.id)}>{x.libelle}</a></span>{/each}
+              {#if !p.cibles?.tags?.length}{#each (p.vers ?? []) as v (v)}<span class="tag-filtre herite deduit"><a class="lien-tag" href={"#/modele/" + encodeURIComponent(v)}>{nomType(v)}</a></span>{/each}{/if}
+              {#if p.ou_valeur}<span class="ou-valeur">ou {TYPES_VALEUR[p.ou_valeur] ?? p.ou_valeur}</span>{/if}
+            </span>
+          {:else if p.nature === "lien" && !p.verrouillee && !p.nouvelle}
             <!-- « fiches », puis les tags qu'elles doivent avoir, en pastilles, et « + tag » (Kothor, 18/12 : plus
                  intuitif qu'un clic sur le type) ; retirer le dernier tag posé ici reprend celui du parent -->
             <span class="type-fiches">

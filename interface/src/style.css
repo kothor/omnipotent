@@ -750,3 +750,5 @@ ul.recentes .discret { display: block; font-size: .82em; }
 .type-fiches .ou-valeur { color: var(--texte); }
 .ligne-propriete .type-fiches select.plus-valeur { visibility: hidden; font-size: 0.9em; padding: 0 2px; }
 .ligne-propriete:hover .type-fiches select.plus-valeur, .ligne-propriete:focus-within .type-fiches select.plus-valeur { visibility: visible; }
+.cadenas-modele { margin-left: 0.3em; }
+.aide-speciales { margin: 0.4rem 0.8rem; font-size: 0.85rem; }
