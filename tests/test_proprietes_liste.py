@@ -104,12 +104,14 @@ def test_nouvelle_propriete_fiches(cx):
     x = _ligne(cx, "Lieu", "Capitale de")
     assert (x["regle"], x["propre"], x["maximum"]) == ("facultatif", "facultatif", 1)
     assert cibles.lignes(cx, "type:Lieu")["Capitale de"]["tags"][0]["libelle"] == "Faction"
-    # le nom d'un lien qui existe déjà : il est repris (pas de nouveau type de lien)
+    # le même nom sur un autre modèle : une propriété à lui, jamais celle de Lieu reprise (Kothor, 20/12)
     avant = cx.execute("SELECT count(*) FROM type_relation").fetchone()[0]
-    e.enregistrer_modele("Région", proprietes=[{"nom": "Élément parent", "type": "fiches", "nombre": "1"}])
-    assert cx.execute("SELECT count(*) FROM type_relation").fetchone()[0] == avant
-    y = _ligne(cx, "Région", PARENT)
-    assert (y["regle"], y["maximum"]) == ("obligatoire", 1)
+    e.enregistrer_modele("Personnage", proprietes=[{"nom": "Capitale de", "type": "fiches", "nombre": "1",
+                                                    "tags": ["modele:Lieu"]}])
+    assert cx.execute("SELECT count(*) FROM type_relation").fetchone()[0] == avant + 1
+    y = _ligne(cx, "Personnage", "Personnage:Capitale de")
+    assert (y["regle"], y["maximum"], y["libelle"]) == ("obligatoire", 1, "Capitale de")
+    assert cibles.lignes(cx, "type:Lieu")["Capitale de"]["tags"][0]["libelle"] == "Faction"
 
 
 def test_jamais_deux_proprietes_de_meme_nom(cx):

@@ -31,4 +31,4 @@ def test_ancien_axe():
 def test_blocs_et_ajout_sans_anciens_axes():
     modele = (SRC / "Modele.svelte").read_text(encoding="utf-8")
     assert "vue.liens.filter((p) => !ancienAxe(p))" in modele
-    assert "liste(proprietes," in modele and "aAjouter(proprietes," in modele
+    assert "liste(proprietes," in modele and "liens-existants" not in modele
