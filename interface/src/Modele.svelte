@@ -349,7 +349,9 @@
     nouvelle = nouvelleVide();
   }
 
-  const origine = (p) => origineListe(p, m, nomType, reversModifiable(p, !!m.parent));
+  // une propriété spéciale n'est montrée comme telle que là où une famille l'impose (verrouillée, Kothor 20/12)
+  const origine = (p) => (p.speciale && p.verrouillee ? `spéciale « ${p.speciale.libelle} » · ` : "")
+    + origineListe(p, m, nomType, reversModifiable(p, !!m.parent));
   const typeValeur = (nature) => TYPES_VALEUR[nature] ?? nature ?? "";
   const nomType = (code) => {
     const i = m.ascendance.indexOf(code);

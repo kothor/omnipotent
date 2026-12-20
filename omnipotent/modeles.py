@@ -627,7 +627,10 @@ def modele(cx: sqlite3.Connection, type_code: str) -> dict:
             })
     from omnipotent import familles, ordre_modele
     famille_, verrou = verrouillees(cx, tid)
-    for x in proprietes:  # règle imposée par la famille : verrouillée (ni ici ni dans un sous-modèle)
+    from omnipotent import speciales
+    roles_ = speciales.roles(cx)
+    for x in proprietes:
+        x["speciale"] = speciales.de_la_ligne(x, roles_, trs_id)  # type et filtre verrouillés (Kothor, 20/12)  # règle imposée par la famille : verrouillée (ni ici ni dans un sous-modèle)
         k = ("#axe", x["code"]) if x["nature"] == "classement" else ("#champ", x["code"]) \
             if x["nature"] == "champ" else (trs_id.get(x["code"]), x["sens"])
         x["verrouillee"] = familles.LIBELLES[famille_] if k in verrou else None

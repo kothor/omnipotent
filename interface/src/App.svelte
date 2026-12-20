@@ -10,6 +10,7 @@
   import NouvelObjet from "./NouvelObjet.svelte";
   import Modele from "./Modele.svelte";
   import ChoixObjet from "./ChoixObjet.svelte";
+  import Speciales from "./Speciales.svelte";
   import BarreTags from "./BarreTags.svelte";
   import Tag from "./Tag.svelte";
   import Apercu from "./Apercu.svelte";
@@ -96,6 +97,11 @@
   chargerCalendriers();
   let codeServeur = null;  // empreinte du code du serveur : si elle change (mise à jour), on recharge
 
+  // propriétés spéciales (Kothor, 20/12) : la liste du mode « Propriétés spéciales », et les modèles qui en imposent
+  // une (🔒 devant leur nom dans la barre de gauche, tous modes ; pas sur ceux qui en héritent)
+  let speciales = $state({ speciales: [], imposent: {} });
+  const chargerSpeciales = () => api.speciales().then((r) => (speciales = r)).catch(() => {});
+  chargerSpeciales();
   async function chargerTypes() {
     try { types = await api.types(univers.choix); } catch (e) {
       // univers disparu (renommé ailleurs…) : on revient à tous les univers
@@ -253,7 +259,7 @@
       hasardParMode[mode] = racinesHasard.map((t) => t.code);
   });
   let choixHasard = $state(false);
-  $effect(() => { if (mode === "tags") choixHasard = false; });
+  $effect(() => { if (mode === "tags" || mode === "speciales") choixHasard = false; });
   let hasardValide = $derived((hasardParMode[mode] ?? []).filter((c) => racinesHasard.some((t) => t.code === c)));  // modèle disparu : oublié
   function majHasard(codes) { hasardParMode[mode] = codes; localStorage.setItem(CLES_HASARD[mode], JSON.stringify(codes)); }
   const basculerHasard = (code) =>
@@ -370,13 +376,13 @@
                 : modeModeles ? "Ouvrir un modèle tiré au hasard (parmi les modèles cochés et leurs sous-modèles)"
                 : "Ouvrir une fiche tirée au hasard (hors corbeille, brouillons et éléments spéciaux)"}>Page aléatoire</button>
       <!-- même dessin que « Page aléatoire », jamais orange (Kothor, 17/12) ; pas de choix en mode « Tags » -->
-      {#if mode !== "tags"}
+      {#if mode !== "tags" && mode !== "speciales"}
       <button class="choisir" onclick={() => (choixHasard = !choixHasard)}
               title={modeModeles ? "Choisir les modèles qui peuvent sortir" : "Choisir les modèles dont les fiches peuvent sortir"}>{choixHasard ? "▴" : "▾"}</button>
       {/if}
     </div>
     <!-- tout déplier / tout replier les modèles de la barre (comme « Tout cocher » / « Tout décocher ») -->
-    {#if mode !== "tags"}
+    {#if mode !== "tags" && mode !== "speciales"}
     <p class="plis">
       {#if plis.some((c) => !ouverts[c])}<button class="lien" onclick={() => plier(true)}>Tout déplier</button>{/if}
       {#if plis.some((c) => ouverts[c])}<button class="lien" onclick={() => plier(false)}>Tout replier</button>{/if}
@@ -398,6 +404,12 @@
     </div>
     <nav>
       {#if mode === "tags"}<BarreTags actif={route.page === "tag" ? route.param : null} />
+      {:else if mode === "speciales"}
+        <p class="discret aide-speciales">Fixées par l'appli : on ne peut pas en créer. Un modèle en prend une et lui donne son nom.</p>
+        {#each speciales.speciales as s (s.code)}
+          <div class="type"><span class="pli"></span><a href={"#/speciales/" + s.code} title={s.usage}
+             class:actif={route.page === "speciales" && route.param === s.code}>{s.libelle}</a></div>
+        {/each}
       {:else}
       <!-- un modèle et, dépliés, ses sous-modèles (à toute profondeur). Fiche ouverte : son modèle est surligné
            (« modele-fiche »), ses ascendants marqués (« chemin-fiche »). -->
@@ -417,7 +429,8 @@
             <button class="pli" onclick={() => (ouverts[t.code] = !ouverts[t.code])}>{ouverts[t.code] ? "▾" : "▸"}</button>
           {:else}<span class="pli"></span>{/if}
           <a href={adresseModele(t.code, mode)} title={t.libelle ?? t.code}
-             class:actif={modeModeles ? modeleRegle === t.code : route.page === "type" && route.param === t.code}>{t.libelle ?? t.code}</a>
+             class:actif={modeModeles ? modeleRegle === t.code : route.page === "type" && route.param === t.code}>{t.libelle ?? t.code}{#if speciales.imposent[t.code]}<span class="cadenas-modele"
+             title={`Impose à ses fiches et à ses sous-modèles : ${speciales.imposent[t.code].join(", ")}`}> 🔒</span>{/if}</a>
           <span class="discret" title={modeModeles && t.enfants.length ? `${t.objets} directement dans ce modèle, le reste dans ses sous-modèles` : undefined}>{t.total}</span>
         </div>
         {#if ouverts[t.code]}
@@ -596,6 +609,8 @@
               glisser un modèle sur un autre l'y range. « Fiches », en haut à gauche, revient aux listes.</p>
           {/if}
         </section>
+      {:else if route.page === "speciales"}
+        <Speciales liste={speciales.speciales} choisie={route.param} />
       {:else if route.page === "tag" || route.page === "tags"}
         {#if route.param}{#key `${version}|${route.param}`}<Tag id={route.param} />{/key}
         {:else}<section class="detail-objet"><h1>Tags</h1><p class="discret">Les tags sont les termes de classement
