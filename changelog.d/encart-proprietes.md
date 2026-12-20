@@ -1,1 +1,0 @@
-- Encart : seulement des propriétés (demandé par Kothor) : les tags (Sorte, Forme) sortent de l'encart, ils restent sur la ligne « Tags » de la fiche ; l'univers est toujours en tête de l'encart, à part ; les encarts recopiés de leur parent (Guerre, Grève, Monde, Périodes…) redeviennent hérités.
