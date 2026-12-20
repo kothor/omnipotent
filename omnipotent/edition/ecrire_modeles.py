@@ -40,6 +40,7 @@ class EcrireModeles:
             types, propres = modeles._types(self.cx), modeles._regles_propres(self.cx)
             for lien, regle in regles.items():
                 self._verifier_verrou(tid, lien, regle)
+                self._verifier_speciale_imposee(tid, lien, regle=regle)
                 self._jamais_interdite(lien, regle)
                 imp = modeles.imposee(types, propres, tid, modeles.lire_cle(self.cx, lien))
                 if regle is not None and imp and regle != imp[0]:
@@ -62,6 +63,35 @@ class EcrireModeles:
         if regle == "interdit" and modeles.lire_cle(self.cx, cle)[0] == "#champ":
             raise ErreurEdition(f"« {modeles.libelle_lien(self.cx, cle)} » est une propriété : jamais interdite "
                                 "(pour l'enlever, la retirer du modèle qui la déclare)")
+
+    def _verifier_speciale_imposee(self, tid: str, cle: str, regle: str | None = "facultatif",
+                                   maximum: int | None = 1) -> None:
+        """Le début et la fin de vie d'une Entité (Naissance, Apparition, Début…, Kothor 20/12) : la propriété de ce
+        rôle qu'un modèle déclare est imposée par la famille ; elle ne se retire pas et en vaut au plus une."""
+        from omnipotent import speciales
+        famille = familles.famille(self.cx, tid)
+        tr, sens = modeles.lire_cle(self.cx, cle)
+        role = speciales.roles(self.cx).get(tr)
+        if sens != "sortant" or role not in speciales.ROLES_IMPOSES.get(famille, ()):
+            return
+        types, propres = modeles._types(self.cx), modeles._regles_propres(self.cx)
+        actuelle, ou = modeles._effective(types, propres, tid, (tr, sens))
+        if ou is None:  # déclarée aussi par une simple limite (« 0 ou 1 » sans règle écrite)
+            asc = modeles._ascendance(types, tid)
+            ou = self.cx.execute(
+                f"SELECT 1 FROM limite_propriete WHERE nature = 'lien' AND code = ? AND sens = ? "
+                f"AND type_id IN ({','.join('?' * len(asc))})", (tr, sens, *asc)).fetchone()
+        if ou is None or actuelle == "interdit":
+            return  # pas déclarée ici : ce n'est pas le début (ou la fin) de ce modèle
+        s = speciales.PAR_ROLE[role]
+        if regle == "interdit" or maximum is None or maximum > 1:
+            raise ErreurEdition(f"« {modeles.libelle_lien(self.cx, cle)} » est la spéciale « {s['libelle']} » que la "
+                                f"famille {familles.LIBELLES[famille]} impose : au plus 1, jamais retirée")
+        if regle is None:
+            parent = types[tid]["parent"]
+            if not parent or modeles._effective(types, propres, parent, (tr, sens))[1] is None:
+                raise ErreurEdition(f"« {modeles.libelle_lien(self.cx, cle)} » est la spéciale « {s['libelle']} » que "
+                                    f"la famille {familles.LIBELLES[famille]} impose : elle ne se retire pas")
 
     def _verifier_verrou(self, tid: str, cle: str, regle: str | None) -> None:
         """Refuse de changer une règle imposée par la famille du modèle (``modeles.regles_de_famille``) :
@@ -121,6 +151,8 @@ class EcrireModeles:
                     mins[k] = n if n >= 2 and n > plancher else None
                 for cle, n in (limites or {}).items():
                     k = modeles.lire_cle(self.cx, cle)
+                    if n is None or n > 1:
+                        self._verifier_speciale_imposee(tid, cle, maximum=n)
                     if n is not None:
                         entier(cle, n, 1)
                         cap, ou = modeles.limite_imposee(types, maxis, tid, k)

@@ -37,6 +37,10 @@ SPECIALES: tuple[dict, ...] = (
      "usage": "les fiches d'une période, sur la frise"},
 )
 PAR_CODE = {s["code"]: s for s in SPECIALES}
+# spéciales de lien qu'une famille impose à chacun de ses modèles (Kothor, 20/12) : une Entité a un début et une fin
+# de vie, chacun sous le nom de son modèle (Naissance et Mort sur Personnage, Apparition et Disparition sur
+# Faction…), « 0 ou 1 » (un sous-modèle peut la rendre obligatoire), jamais retirée
+ROLES_IMPOSES = {"entite": ("debut", "fin")}
 PAR_ROLE = {s["role"]: s for s in SPECIALES if "role" in s}
 PAR_CHAMP = {s["champ"]: s for s in SPECIALES if "champ" in s}
 
@@ -78,9 +82,20 @@ def imposees(cx: sqlite3.Connection) -> dict[str, list[str]]:
             s = None if regle != "obligatoire" else PAR_CHAMP.get(b) if a == "#champ" else PAR_ROLE.get(roles_.get(a, ""))
             if s and b == "sortant" or s and a == "#champ":
                 noms.add(s["libelle"])
+        noms |= {PAR_ROLE[r]["libelle"] for r in ROLES_IMPOSES.get(famille, ())}
         if noms:
             res[code] = sorted(noms)
     return res
+
+
+def ligne_virtuelle(s: dict, famille: str) -> dict:
+    """La ligne d'une spéciale imposée sur la racine de la famille (Entité ne fait que regrouper : chaque branche a
+    sa propriété à elle) : en rouge, pour dire que tous ses modèles l'ont."""
+    from omnipotent import familles
+    return {"lien": f"speciale:{s['code']}", "nature": "speciale", "code": s["code"], "sens": None,
+            "libelle": s["libelle"], "valeur": s["type"], "base": "", "calcule": False, "symetrique": False,
+            "regle": "facultatif", "propre": None, "maximum": 1, "fiches": 0, "defauts": 0,
+            "verrouillee": familles.LIBELLES[famille], "speciale": resume(s)}
 
 
 def liste(cx: sqlite3.Connection) -> list[dict]:

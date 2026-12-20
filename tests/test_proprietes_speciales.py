@@ -60,9 +60,11 @@ def test_pas_d_ajout_a_la_main(cx):
 
 
 def test_mode_de_consultation_et_cadenas(cx):
-    assert speciales.imposees(cx) == {"Événement": ["Date"]}  # seulement la racine qui l'impose
+    # seulement les racines qui l'imposent ; Début et Fin imposés par la famille Entité (Kothor, 20/12)
+    assert speciales.imposees(cx) == {"Événement": ["Date"], "Faction": ["Début", "Fin"], "Lieu": ["Début", "Fin"],
+                                      "Personnage": ["Début", "Fin"], "Espèce": ["Début", "Fin"]}
     liste = {s["code"]: s for s in speciales.liste(cx)}
-    assert liste["date"]["imposee_par"] == ["Événement"] and liste["debut"]["imposee_par"] == []
+    assert liste["date"]["imposee_par"] == ["Événement"] and "Personnage" in liste["debut"]["imposee_par"]
     assert {"modele": "Personnage", "nom": "Lieu de naissance", "fiches": 1} in liste["lieu-debut"]["modeles"]
 
 
@@ -72,4 +74,4 @@ def test_ecrans():
     modele = (SRC / "Modele.svelte").read_text(encoding="utf-8")
     assert '["speciales", "Propriétés spéciales"]' in choix
     assert "<Speciales " in app and "speciales.imposent[t.code]" in app and 'class="cadenas-modele"' in app
-    assert "p.speciale && p.verrouillee ? `spéciale « ${p.speciale.libelle} » · `" in modele  # seulement verrouillée
+    assert "p.speciale && (p.verrouillee || p.speciale_imposee) && p.nature !== \"speciale\" ? `spéciale « ${p.speciale.libelle} » · `" in modele  # seulement verrouillée

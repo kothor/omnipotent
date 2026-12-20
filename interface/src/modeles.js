@@ -46,6 +46,7 @@ export function garderAjoutees(liens, ajoutees) {
 export function origineLigne(p, m, nom = (x) => x, ajoutees = []) {
   const racine = m.ascendance?.at(-1) ?? m.parent;
   if (p.verrouillee) return m.parent ? `hérité de ${nom(racine)}` : "";
+  if (p.speciale_imposee) return `imposée par la famille ${p.speciale_imposee}` + (p.enAttente ? " · à enregistrer" : "");
   if (ajoutees.includes(p.lien) && sansInformation(p) && !p.fiches) return "rien à enregistrer sans « Au plus »";
   if (p.nature === "champ") {  // une propriété : déclarée sur ce modèle, ou héritée de celui qui la déclare
     if (p.nouvelle) return "ajoutée, à enregistrer";
@@ -514,6 +515,7 @@ export function corpsEnregistrement(attente) {
 export const NOMBRES = { "0-1": "0 ou 1", "1": "exactement 1", "0+": "0 ou plus", "1+": "1 ou plus" };
 
 export function choixNombre(p) {
+  if (p.nature === "speciale") return ["0-1"];
   if (p.nature === "champ") return p.valeur === "booléen" ? [] : ["0-1", "1"];
   return ["0-1", "1", "0+", "1+"];
 }
@@ -535,7 +537,7 @@ export function nombreDe(p) {
 // Un sous-modèle peut seulement durcir (Kothor, 18/12) : un choix plus souple que celui du parent est impossible
 // (la raison, en clair), sinon null.
 export function nombreImpossible(p, v) {
-  if (p.verrouillee) return `règle fondamentale de la famille ${p.verrouillee}`;
+  if (p.verrouillee) return v === nombreDe(p) ? null : `règle fondamentale de la famille ${p.verrouillee}`;
   if (p.imposee === "obligatoire" && v.startsWith("0")) return "le modèle parent en demande au moins 1";
   if (p.maximum_impose === 1 && v.endsWith("+")) return "le modèle parent en permet au plus 1";
   return null;
@@ -584,10 +586,12 @@ export function noterCibles(attente, p, ids) {
 // Ce que dit la colonne « Type » d'une ligne : « texte », « fiches · tag Événement, Faction » (« déduit » : aucun
 // filtre posé, pris des liens qui existent).
 export function typeLigne(p, nomTag = (id) => id) {
+  if (p.nature === "speciale") return { texte: p.valeur };
   if (p.nature === "champ") return { texte: TYPES_VALEUR[p.valeur] ?? p.valeur ?? "" };
   if (p.nature === "classement") return { texte: "classement" };
-  if (p.cibles?.tags?.length) return { texte: "fiches de " + p.cibles.tags.map((t) => t.libelle ?? nomTag(t.id)).join(", ") };
-  return { texte: "fiches" + (p.vers?.length ? " · " + p.vers.join(", ") : ""), deduit: true };
+  const ou = p.speciale_imposee && p.ou_valeur ? " ou " + (TYPES_VALEUR[p.ou_valeur] ?? p.ou_valeur) : "";
+  if (p.cibles?.tags?.length) return { texte: "fiches de " + p.cibles.tags.map((t) => t.libelle ?? nomTag(t.id)).join(", ") + ou };
+  return { texte: "fiches" + (p.vers?.length ? " · " + p.vers.join(", ") : "") + ou, deduit: true };
 }
 
 // Une ligne est montrée si c'est une propriété (champ), si elle est déclarée (ici ou chez un parent), si des fiches
@@ -596,7 +600,7 @@ export function typeLigne(p, nomTag = (id) => id) {
 export function montreeListe(p, ajoutees = []) {
   if (p.nouvelle || ajoutees.includes(p.lien)) return true;
   if (p.regle === "interdit") return p.fiches > 0;
-  if (p.nature === "champ") return true;
+  if (p.nature === "champ" || p.nature === "speciale") return true;
   return p.fiches > 0 || p.defauts > 0 || p.regle === "obligatoire" || !!p.propre || !!p.herite_de
     || p.maximum != null || !!p.cibles?.tags?.length || !!p.enAttente;
 }
@@ -609,7 +613,7 @@ export function liste(liens, ajoutees = [], ordre = []) {
   const vus = {};
   for (const p of lignes) vus[simple(p.libelle)] = (vus[simple(p.libelle)] ?? 0) + 1;
   for (const p of lignes) {
-    if (vus[simple(p.libelle)] > 1) p.precision = p.nature === "champ" ? "champ" : p.base ? `lien ${p.base}` : "lien";
+    if (vus[simple(p.libelle)] > 1 && p.nature !== "speciale") p.precision = p.nature === "champ" ? "champ" : p.base ? `lien ${p.base}` : "lien";
   }
   const declaree = (p) => (nonDeclaree(p) || p.regle === "interdit" ? 0 : 1);
   lignes.sort((a, b) => (rang.get(a.lien) ?? Infinity) - (rang.get(b.lien) ?? Infinity) || declaree(b) - declaree(a)
@@ -635,6 +639,8 @@ export function reordonnerListe(lignes, de, vers, ordre = []) {
 // la colonne Origine dit que c'est un lien double.
 export function couleur(p, aParent) {
   if (p.verrouillee) return { classe: aParent ? "heritee" : "famille" };
+  // début et fin d'une Entité (Kothor, 20/12) : imposés par la famille, en orange sur ses modèles
+  if (p.speciale_imposee) return { classe: "heritee", durcie: !!p.propre || p.maximum_propre != null };
   if (p.nouvelle) return { classe: "propre" };
   if (p.nature === "champ") {
     if (p.declaree) return { classe: "propre" };
@@ -653,7 +659,9 @@ export function couleur(p, aParent) {
 export function origineListe(p, m, nom = (x) => x, sansNom = false) {
   if (p.nouvelle) return "ajoutée, à enregistrer";
   const racine = m.ascendance?.at(-1) ?? m.parent;
+  if (p.nature === "speciale") return `${p.speciale.usage} · tous les modèles de la famille ${p.verrouillee} l'ont, sous leur nom`;
   if (p.verrouillee) return m.parent ? `hérité de ${nom(racine)}` : "";
+  if (p.speciale_imposee) return `imposée par la famille ${p.speciale_imposee}` + (p.enAttente ? " · à enregistrer" : "");
   if (p.regle === "interdit") return `ancienne interdiction : ${p.fiches} fiche${p.fiches > 1 ? "s l'ont" : " l'a"}`;
   const c = couleur(p, !!m.parent);
   // lien double (Kothor, 18/12) : on dit son nom et son modèle de l'autre côté
@@ -685,7 +693,7 @@ export function reversActuel(p) {
 
 // Ligne dont on peut changer le nom sur l'autre fiche : un lien déclaré sur ce modèle.
 export const reversModifiable = (p, aParent) => p.nature === "lien" && !p.nouvelle && !p.verrouillee
-  && p.regle !== "interdit" && couleur(p, aParent).classe === "propre";
+  && p.regle !== "interdit" && (couleur(p, aParent).classe === "propre" || !!p.speciale_imposee && !!p.propre);
 
 export function noterRevers(attente, p, nom) {
   const n = String(nom ?? "").trim().split(/\s+/).join(" ");

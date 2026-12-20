@@ -173,7 +173,7 @@
 
   // × : une propriété déclarée ici (un champ) ou un lien déclaré ici, ou une ajoutée pas encore enregistrée
   function retirable(p) {
-    if (p.verrouillee) return false;
+    if (p.verrouillee || p.speciale_imposee) return false;
     if (p.nouvelle) return true;
     if (p.nature === "champ") return !!p.declaree;
     return p.nature === "lien" && couleur(p, !!m.parent).classe === "propre"
@@ -336,7 +336,7 @@
   }
 
   // une propriété spéciale n'est montrée comme telle que là où une famille l'impose (verrouillée, Kothor 20/12)
-  const origine = (p) => (p.speciale && p.verrouillee ? `spéciale « ${p.speciale.libelle} » · ` : "")
+  const origine = (p) => (p.speciale && (p.verrouillee || p.speciale_imposee) && p.nature !== "speciale" ? `spéciale « ${p.speciale.libelle} » · ` : "")
     + origineListe(p, m, nomType, reversModifiable(p, !!m.parent));
   const typeValeur = (nature) => TYPES_VALEUR[nature] ?? nature ?? "";
   const nomType = (code) => {
@@ -546,7 +546,7 @@
       {@const choix = choixNombre(p)}
       <div class={"ligne-propriete liste " + c.classe} class:durcie={c.durcie} class:glissee={glisse?.lien === p.lien}
            class:en-attente={p.enAttente} class:verrouillee={!!p.verrouillee}
-           draggable={!envoi && dansChamp !== p.lien} role="listitem"
+           draggable={!envoi && dansChamp !== p.lien && p.nature !== "speciale"} role="listitem"
            title={p.verrouillee ? `Règle fondamentale de la famille ${p.verrouillee} : son nombre ne change pas (elle change de place ou va dans l'encart)`
              : "Glisser sur une autre ligne pour changer l'ordre, ou dans l'encart"}
            class:cible-avant={cibleLigne === p.lien && rangDe(glisse) > i}
@@ -558,14 +558,14 @@
            ondrop={(e) => { if (!glisse) return;
              e.preventDefault(); e.stopPropagation(); const de = rangDe(glisse);
              glisse = null; survol = false; cibleLigne = null; ranger(de, i); }}>
-        <span class="nom">{#if p.verrouillee}<span class="cadenas" title={`Règle fondamentale de la famille ${p.verrouillee}`}>🔒</span>{:else}<span class="poignee">⠿</span>{/if}{#if renommeProp === p.lien}<input class="renommer-propriete" value={p.libelle} autofocus
+        <span class="nom">{#if p.verrouillee || p.speciale_imposee}<span class="cadenas" title={`Règle fondamentale de la famille ${p.verrouillee ?? p.speciale_imposee}`}>🔒</span>{:else}<span class="poignee">⠿</span>{/if}{#if renommeProp === p.lien}<input class="renommer-propriete" value={p.libelle} autofocus
             aria-label={`Nouveau nom de ${p.libelle}`}
             oninput={(e) => { attente = noterNom(attente, p, e.currentTarget.value); message = ""; }}
             onkeydown={(e) => { if (e.key === "Enter" || e.key === "Escape") { if (e.key === "Escape") attente = noterNom(attente, p, p.nom_enregistre); renommeProp = null; } }}
             onblur={() => (renommeProp = null)} />{:else if renommable(p, !!m.parent)}<button class="nom-propriete renommable" disabled={envoi}
             title="Cliquer pour renommer" onclick={() => (renommeProp = p.lien)}>{p.libelle}</button>{:else}<span class="nom-propriete">{p.libelle}</span>{/if}{#if p.precision}&nbsp;<span class="discret">({p.precision})</span>{/if}</span>
         <span class="type-ligne">
-          {#if p.nature === "lien" && !p.verrouillee && !p.nouvelle}
+          {#if p.nature === "lien" && !p.verrouillee && !p.speciale_imposee && !p.nouvelle}
             <!-- « fiches », puis les tags qu'elles doivent avoir, en pastilles, et « + tag » (Kothor, 18/12 : plus
                  intuitif qu'un clic sur le type) ; retirer le dernier tag posé ici reprend celui du parent -->
             <span class="type-fiches">
@@ -635,7 +635,7 @@
         <span class="nombre">{nombre(p.fiches)}</span>
         <span class="case-encart">
           <input type="checkbox" checked={dansEncart(encart, p.lien) >= 0 || couvert(p)}
-                 disabled={envoi || couvert(p) || !!p.nouvelle || (p.regle === "interdit" && dansEncart(encart, p.lien) < 0)}
+                 disabled={envoi || couvert(p) || !!p.nouvelle || p.nature === "speciale" || (p.regle === "interdit" && dansEncart(encart, p.lien) < 0)}
                  title={couvert(p) ? `Déjà montré par la ligne « ${couvreur(p)} » de l'encart` : p.nouvelle ? "À enregistrer d'abord" : dansEncart(encart, p.lien) >= 0 ? "Dans l'encart : décocher pour la mettre dans le corps de la page" : "Mettre dans l'encart"}
                  onchange={() => reglerEncart(basculerEncart(encart, p))} />
         </span>

@@ -385,6 +385,13 @@ def _texte_conversion(b: dict, appliquer: bool) -> str:
     lignes += [f"  plus bas : « {p['nom']} » pas sur {p['au_lieu_de']} (nom déjà pris) mais sur "
                f"{', '.join(p['modeles'])}" for p in b["plus_bas"]]
     lignes += [f"  renommée en face : « {r['avant']} » → « {r['apres']} » ({r['lien']})" for r in b["renommees"]]
+    lignes += [f"  date « {d['champ']} » de {d['modele']} → « ou date » de {d['lien']}" for d in b.get("dates", [])]
+    if b.get("bornees"):
+        lignes.append("Début et fin d'une Entité mis à « au plus 1 » : " + ", ".join(
+            f"{x['lien']} sur {x['modele']}" for x in b["bornees"]))
+    if b.get("ou_date"):
+        lignes.append("Début et fin d'une Entité acceptent une date : " + ", ".join(
+            f"{x['lien']} sur {x['modele']}" for x in b["ou_date"]))
     if b["conflits"]:
         lignes.append(f"Nom déjà pris, laissées déduites ({len(b['conflits'])}) : " + " ; ".join(
             f"« {c['nom']} » ({c['lien']}) sur {c['modele']}" + (f" (déjà : {c['avec']})" if c["avec"] else "")

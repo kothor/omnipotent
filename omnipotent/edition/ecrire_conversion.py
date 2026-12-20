@@ -32,7 +32,7 @@ class EcrireConversion:
         ``appliquer`` : l'écrire (tout ou rien). Relancer ne refait rien de ce qui est déjà fait."""
         def faire() -> dict:
             bilan = {"coupes": [], "interdits": 0, "declarees": [], "plus_bas": [], "conflits": [],
-                     "renommees": [], "fiches": 0, "modeles": 0}
+                     "renommees": [], "fiches": 0, "modeles": 0, "dates": [], "bornees": [], "ou_date": []}
             avant: dict[str, dict] = {}
 
             def noter(tid: str) -> None:
@@ -45,7 +45,9 @@ class EcrireConversion:
             for (tid,) in self.cx.execute("SELECT DISTINCT type_id FROM regle_lien WHERE regle='interdit'").fetchall():
                 noter(tid)
             bilan["interdits"] = self.cx.execute("DELETE FROM regle_lien WHERE regle='interdit'").rowcount
+            self._dates_en_debut_fin(noter, bilan)
             self._declarer_usages(nouveaux, noter, bilan)
+            self._borner_debut_fin(noter, bilan)
             for tid, a in avant.items():
                 apres = self._etat(tid)
                 if apres != a:
@@ -140,7 +142,8 @@ class EcrireConversion:
         # les noms que voit chaque modèle : champs et propriétés de lien déclarées, chez lui et ses parents
         vus: dict[str, dict[str, object]] = {t: {} for t in types}
         champs: dict[str, list[str]] = {}
-        for t, code, libelle in self.cx.execute("SELECT type_id, code, libelle FROM champ WHERE objet_id IS NULL"):
+        for t, code, libelle in self.cx.execute("SELECT type_id, code, libelle FROM champ WHERE objet_id IS NULL "
+                                                "AND lien_id IS NULL"):  # un double type a le nom de son lien
             champs.setdefault(t, []).extend([libelle, code])
         for t in types:
             for a in modeles._ascendance(types, t):
@@ -194,6 +197,62 @@ class EcrireConversion:
                     poser(t, n, k)
                     self._viser(types, groupes, t, k, conversion.autre_cote(self.cx, k, dessous(t)), mes_tags)
                     bilan["declarees"].append({"modele": types[t]["code"], "nom": n, "sens": k[1]})
+
+    def _dates_en_debut_fin(self, noter, bilan: dict) -> None:
+        """Début et fin d'une Entité (Kothor, 20/12) : les vieilles cases de date « début » et « fin » d'un modèle de la
+        famille Entité (Événement prolongé, Période : la famille les interdit) deviennent le « ou date » de sa
+        propriété Début ou Fin (le lien de ce rôle que ses fiches utilisent, déclaré sur lui) : les dates tapées
+        restent, et la frise les lit comme le début ou la fin."""
+        from omnipotent import familles, speciales
+        types = modeles._types(self.cx)
+        usages = conversion.usages(self.cx)
+        roles_ = speciales.roles(self.cx)
+        for cid, tid, code, nature in self.cx.execute(
+                "SELECT id, type_id, code, nature FROM champ WHERE objet_id IS NULL AND lien_id IS NULL "
+                "AND code IN ('début', 'fin')").fetchall():
+            role = "debut" if code == "début" else "fin"
+            if (nature != "date" or tid not in types
+                    or role not in speciales.ROLES_IMPOSES.get(familles.famille(self.cx, tid), ())):
+                continue
+            dessous = set(modeles._descendance(types, tid))
+            liens = {tr for (tr, sens), par in usages.items()
+                     if sens == "sortant" and roles_.get(tr) == role and dessous & set(par)}
+            if len(liens) != 1:
+                continue
+            tr = liens.pop()
+            noter(tid)
+            if modeles._effective(types, modeles._regles_propres(self.cx), tid, (tr, "sortant"))[1] is None:
+                self._ecrire_regle(tid, (tr, "sortant"), "facultatif")
+            self.cx.execute("UPDATE champ SET lien_id = ?, lien_sens = 'sortant' WHERE id = ?", (tr, cid))
+            bilan["dates"].append({"modele": types[tid]["code"], "champ": code, "lien": tr[len("rel:"):]})
+
+    def _borner_debut_fin(self, noter, bilan: dict) -> None:
+        """Le début et la fin d'une Entité valent au plus 1 (la spéciale imposée par la famille)."""
+        from omnipotent import doubles, familles, speciales
+        types = modeles._types(self.cx)
+        roles_ = speciales.roles(self.cx)
+        limites = modeles._limites_propres(self.cx)
+        for tid, tr in self.cx.execute("SELECT type_id, type_relation_id FROM regle_lien WHERE sens = 'sortant' "
+                                       "AND regle != 'interdit' UNION SELECT type_id, code FROM limite_propriete "
+                                       "WHERE nature = 'lien' AND sens = 'sortant'").fetchall():
+            if tid not in types or roles_.get(tr) not in speciales.ROLES_IMPOSES.get(familles.famille(self.cx, tid), ()):
+                continue
+            k = (tr, "sortant")
+            haut = modeles._ascendance(types, tid)
+            if k not in doubles.du_modele(self.cx, haut):  # un événement ou une date (Kothor, 20/12)
+                noter(tid)
+                self._ajouter_valeur(types[tid]["code"], tid, modeles.code_lien(
+                    self.cx.execute("SELECT code FROM type_relation WHERE id=?", (tr,)).fetchone()[0], "sortant"), "date")
+                bilan["ou_date"].append({"modele": types[tid]["code"], "lien": tr[len("rel:"):]})
+            cap = modeles.limite_imposee(types, limites, tid, k)[0]
+            if limites.get(tid, {}).get(k) == 1 or cap == 1:
+                continue
+            noter(tid)
+            self.cx.execute("INSERT INTO limite_propriete (type_id, nature, code, sens, maximum) VALUES (?,?,?,?,1) "
+                            "ON CONFLICT (type_id, nature, code, sens) DO UPDATE SET maximum = 1",
+                            (tid, "lien", tr, "sortant"))
+            limites.setdefault(tid, {})[k] = 1
+            bilan["bornees"].append({"modele": types[tid]["code"], "lien": tr[len("rel:"):]})
 
     @staticmethod
     def _ou_declarer(types: dict, declarees: dict, ts: list[str], haut: str, n: str, k: tuple, libre):
