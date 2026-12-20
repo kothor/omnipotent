@@ -171,7 +171,10 @@ def encart(cx: sqlite3.Connection, o: str, f: dict) -> list[dict]:
             definition = json.loads(r[0])
             break
     lignes = []
-    for e in definition or []:
+    # l'univers est toujours en tête, à part (Kothor, 20/12) ; les tags (Sorte, Forme…) n'y vont plus : ils sont sur
+    # la ligne « Tags » de la fiche. Seules les propriétés du modèle et les lignes calculées restent.
+    for e in [{"sorte": "univers", "libelle": "Univers"}] + [x for x in definition or []
+                                                            if not modeles.hors_encart(x)]:
         valeurs, total = [], 0
         maxi = e.get("max", 4)
         if "lien" in e or "inverse" in e:

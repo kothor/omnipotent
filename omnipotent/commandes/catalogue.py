@@ -386,6 +386,10 @@ def _texte_conversion(b: dict, appliquer: bool) -> str:
                f"{', '.join(p['modeles'])}" for p in b["plus_bas"]]
     lignes += [f"  renommée en face : « {r['avant']} » → « {r['apres']} » ({r['lien']})" for r in b["renommees"]]
     lignes += [f"  date « {d['champ']} » de {d['modele']} → « ou date » de {d['lien']}" for d in b.get("dates", [])]
+    if b.get("encarts_nettoyes"):
+        lignes.append("Encarts sans tags ni univers : " + ", ".join(b["encarts_nettoyes"]))
+    if b.get("encarts_herites"):
+        lignes.append("Encarts redevenus hérités (copies du parent) : " + ", ".join(b["encarts_herites"]))
     if b.get("completees"):
         lignes.append("Début et fin hérités d'Entité ajoutés : " + ", ".join(
             f"{x['lien']} sur {x['modele']}" for x in b["completees"]))

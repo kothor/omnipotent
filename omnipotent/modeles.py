@@ -932,6 +932,12 @@ def cle_entree(e: dict) -> str | None:
     return None
 
 
+def hors_encart(e: dict) -> bool:
+    """Une entrée d'encart d'avant les propriétés (Kothor, 20/12) : un tag (« Sorte », « Forme ») ou l'univers (toujours
+    en tête de l'encart des fiches, à part). Ignorée à la lecture, refusée à l'écriture, retirée par la conversion."""
+    return "axe" in e or e.get("sorte") == AXE_UNIVERS
+
+
 def entree_cle(cle: str) -> dict:
     """Inverse de ``cle_entree`` (sans libellé)."""
     if cle == AXE + AXE_UNIVERS:
@@ -978,7 +984,7 @@ def encart_du_modele(cx: sqlite3.Connection, type_code: str) -> dict:
     def lignes_de(entrees):
         lignes = []
         for e in entrees:
-            cle = cle_entree(e)
+            cle = None if hors_encart(e) else cle_entree(e)
             if cle:
                 nom = libelle_propriete(cx, cle)
                 lien = "lien" in e or "inverse" in e
@@ -1012,9 +1018,12 @@ def nouvel_encart(cx: sqlite3.Connection, type_id: str, lignes: list) -> list[di
         if cle in vues:
             raise ErreurModele(f"« {cle} » est deux fois dans l'encart")
         vues.add(cle)
-        if cle == AXE + AXE_UNIVERS and not cx.execute("SELECT 1 FROM axe WHERE code=?", (AXE_UNIVERS,)).fetchone():
-            pass  # la ligne « Univers » marche même sans axe des univers (base sans arbre des concepts)
-        elif cle.startswith(SORTE):
+        if cle == AXE + AXE_UNIVERS:
+            raise ErreurModele("l'univers est toujours en tête de l'encart des fiches : il ne se coche pas")
+        if cle.startswith(AXE):
+            raise ErreurModele(f"« {libelle_propriete(cx, cle)} » est un tag : il est sur la ligne « Tags » de la "
+                               "fiche, pas dans l'encart")
+        if cle.startswith(SORTE):
             if cle[len(SORTE):] not in LIGNES_CALCULEES:
                 raise ErreurModele(f"ligne calculée inconnue : « {cle} » (au choix : "
                                    f"{', '.join(SORTE + k for k in LIGNES_CALCULEES)})")

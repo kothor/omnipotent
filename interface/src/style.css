@@ -491,6 +491,8 @@ ul.arbre-modeles { list-style: none; padding: 0; line-height: 1.7; }
 aside.encart-modele { grid-column: 2; grid-row: 1; position: sticky; top: 8px; height: auto; margin-top: 14px; padding: 10px 12px;
   border: 1px solid var(--bord); border-radius: 8px; background: var(--panneau); }
 aside.encart-modele .encart-origine { margin: 0 0 8px; font-size: 0.82em; }
+aside.encart-modele .encart-univers { margin: -4px 0 8px; font-size: 0.82em; }
+aside.encart-modele .encart-univers b { color: var(--texte); font-weight: 600; }
 ol.lignes-encart { list-style: none; margin: 0; padding: 0; }
 ol.lignes-encart li { display: flex; align-items: baseline; gap: 6px; padding: 5px 4px; border-top: 1px solid var(--bord);
   cursor: grab; border-radius: 3px; }

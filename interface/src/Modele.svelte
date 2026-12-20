@@ -129,7 +129,9 @@
   const couvert = (p) => !!couvreur(p);
   // une ligne de propriété qu'on glisse peut entrer dans l'encart : pas déjà dedans, ni montrée par une autre,
   // ni interdite (comme la case « Encart »)
-  const peutEntrer = (p) => !!p && !p.nouvelle && dansEncart(encart, p.lien) < 0 && !couvert(p) && p.regle !== "interdit";
+  // un tag (Sorte, Forme…) ou l'univers ne va pas dans l'encart (Kothor, 20/12) : seulement des propriétés
+  const horsEncart = (p) => !!p?.lien?.startsWith("axe:");
+  const peutEntrer = (p) => !!p && !p.nouvelle && !horsEncart(p) && dansEncart(encart, p.lien) < 0 && !couvert(p) && p.regle !== "interdit";
   function deposerDansEncart(e) {
     e.preventDefault();
     const p = glisse, rang = cibleEncart;
@@ -388,6 +390,7 @@
         <button class="lien" disabled={envoi} onclick={() => reglerEncart(null)} title={`Reprendre l'encart de « ${nomType(m.parent)} »`}>↺ Reprendre celui du parent</button>
       {:else}Les fiches de ce modèle et de ses sous-modèles l'affichent en haut à droite.{/if}
     </p>
+    <p class="discret encart-univers"><b>Univers</b> : toujours en tête de l'encart des fiches (à part, pas une propriété).</p>
     {#if encart.length}
       <ol class="lignes-encart" ondragleave={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) cibleEncart = -1; }}>
         {#each encart as l, i (l.cle)}
@@ -635,8 +638,8 @@
         <span class="nombre">{nombre(p.fiches)}</span>
         <span class="case-encart">
           <input type="checkbox" checked={dansEncart(encart, p.lien) >= 0 || couvert(p)}
-                 disabled={envoi || couvert(p) || !!p.nouvelle || p.nature === "speciale" || (p.regle === "interdit" && dansEncart(encart, p.lien) < 0)}
-                 title={couvert(p) ? `Déjà montré par la ligne « ${couvreur(p)} » de l'encart` : p.nouvelle ? "À enregistrer d'abord" : dansEncart(encart, p.lien) >= 0 ? "Dans l'encart : décocher pour la mettre dans le corps de la page" : "Mettre dans l'encart"}
+                 disabled={envoi || couvert(p) || !!p.nouvelle || p.nature === "speciale" || horsEncart(p) || (p.regle === "interdit" && dansEncart(encart, p.lien) < 0)}
+                 title={horsEncart(p) ? "Un tag est sur la ligne « Tags » de la fiche, pas dans l'encart" : couvert(p) ? `Déjà montré par la ligne « ${couvreur(p)} » de l'encart` : p.nouvelle ? "À enregistrer d'abord" : dansEncart(encart, p.lien) >= 0 ? "Dans l'encart : décocher pour la mettre dans le corps de la page" : "Mettre dans l'encart"}
                  onchange={() => reglerEncart(basculerEncart(encart, p))} />
         </span>
         <span class="x-ligne">
