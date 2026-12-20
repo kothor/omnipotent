@@ -32,7 +32,7 @@ class EcrireConversion:
         ``appliquer`` : l'écrire (tout ou rien). Relancer ne refait rien de ce qui est déjà fait."""
         def faire() -> dict:
             bilan = {"coupes": [], "interdits": 0, "declarees": [], "plus_bas": [], "conflits": [],
-                     "renommees": [], "fiches": 0, "modeles": 0, "dates": [], "bornees": [], "ou_date": [], "completees": []}
+                     "renommees": [], "fiches": 0, "modeles": 0, "dates": [], "bornees": [], "ou_date": [], "completees": [], "encarts_nettoyes": [], "encarts_herites": []}
             avant: dict[str, dict] = {}
 
             def noter(tid: str) -> None:
@@ -49,6 +49,7 @@ class EcrireConversion:
             self._declarer_usages(nouveaux, noter, bilan)
             self._completer_debut_fin(noter, bilan)
             self._borner_debut_fin(noter, bilan)
+            self._ranger_encarts(noter, bilan)
             for tid, a in avant.items():
                 apres = self._etat(tid)
                 if apres != a:
@@ -268,6 +269,30 @@ class EcrireConversion:
                                         "VALUES (?,?,?,?)", (b, tr, "sortant", mes_tags[evenement]))
                 self._ecrire_regle(b, (tr, "sortant"), "facultatif")
                 bilan["completees"].append({"modele": x["code"], "lien": tr[len("rel:"):]})
+
+    def _ranger_encarts(self, noter, bilan: dict) -> None:
+        """L'encart ne garde que des propriétés (Kothor, 20/12) : les tags (Sorte, Forme) et l'univers (toujours en tête,
+        à part) en sortent ; un encart devenu la copie exacte de celui dont il hériterait redevient hérité."""
+        import json
+        types = modeles._types(self.cx)
+        effectif: dict[str, list | None] = {}
+        for tid in sorted(types, key=lambda t: len(modeles._ascendance(types, t))):  # les parents d'abord
+            propre = modeles.encart_propre(self.cx, tid)
+            parent = types[tid]["parent"]
+            herite = effectif.get(parent) if parent else None
+            if propre is None:
+                effectif[tid] = herite
+                continue
+            net = [e for e in propre if not modeles.hors_encart(e)]
+            if parent and herite is not None and net == herite:
+                noter(tid)
+                self.cx.execute("UPDATE type SET encart = NULL WHERE objet_id = ?", (tid,))
+                bilan["encarts_herites"].append(types[tid]["code"])
+            elif net != propre:
+                noter(tid)
+                self.cx.execute("UPDATE type SET encart = ? WHERE objet_id = ?", (json.dumps(net, ensure_ascii=False), tid))
+                bilan["encarts_nettoyes"].append(types[tid]["code"])
+            effectif[tid] = net
 
     def _borner_debut_fin(self, noter, bilan: dict) -> None:
         """Le début et la fin d'une Entité valent au plus 1 (la spéciale imposée par la famille)."""
