@@ -103,6 +103,8 @@ def noms_du_modele(cx: sqlite3.Connection, type_id: str) -> dict[str, str]:
     for code, libelle in cx.execute(f"SELECT code, libelle FROM champ WHERE type_id IN ({place})", tous):
         for n in (libelle, code):
             res.setdefault(simple(n), n)
+    for (libelle,) in cx.execute(f"SELECT libelle FROM propriete_calculee WHERE type_id IN ({place})", tous):
+        res.setdefault(simple(libelle), libelle)  # propriétés calculées (Âge à la mort…)
     trs = modeles._types_relation(cx)
     regles, limites, filtres = modeles._regles_propres(cx), modeles._limites_propres(cx), propres(cx)
     cles: set[tuple] = set()

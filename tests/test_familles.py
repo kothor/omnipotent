@@ -8,7 +8,7 @@ import sys
 
 import pytest
 
-from omnipotent import divergence, familles, formes, masse, modeles
+from omnipotent import divergence, familles, formes, masse, modeles, proprietes_calculees
 from omnipotent import edition as ed
 from omnipotent.base import ouvrir
 from tests.test_divergence import _preparer
@@ -79,7 +79,7 @@ def test_changer_la_famille_d_un_modele_racine_et_historique(cx):
 def test_deplacer_garde_champs_regles_et_encart(cx):
     e = ed.Edition(cx, "Kothor")
     e.regler_lien("Événement", "Histoire:Géographie", "obligatoire")
-    e.regler_encart("Événement", ["sorte:modele"])
+    e.regler_encart("Événement", ["sorte:periode"])
     e.creer_modele("Mouvement", "Événement")
     g = e.creer("Mouvement", "Grève continue", champs={"début": "1995-11-24"})
     e.modifier(g, champs={"en cours": "oui"})
@@ -93,7 +93,8 @@ def test_deplacer_garde_champs_regles_et_encart(cx):
                       "AND c.code = 'en cours'", (g,)).fetchone()[0] == prolonge
     # la règle et l'encart qu'il tenait d'Événement restent
     assert modeles.regle(cx, "Mouvement", "Histoire:Géographie") == "obligatoire"
-    assert [x["cle"] for x in modeles.encart_du_modele(cx, "Mouvement")["lignes"]] == ["sorte:modele"]
+    assert [x["cle"] for x in modeles.encart_du_modele(cx, "Mouvement")["lignes"]] == ["sorte:periode"]
+    assert "periode" in proprietes_calculees.propres(cx, prolonge)  # la propriété calculée suit (PR 8)
     # les règles de la famille ne sont pas recopiées : celles de la nouvelle famille valent (plus de date)
     assert modeles.regle(cx, "Mouvement", "champ:début") == "interdit"
     assert not modeles.regles_propres(cx, prolonge).get("champ:début")

@@ -116,12 +116,13 @@ def a_couper(cx: sqlite3.Connection) -> dict[str, list[dict]]:
 
 def usages(cx: sqlite3.Connection) -> dict[tuple[str, str], dict[str, int]]:
     """{(type de relation, sens) : {modèle : nombre de fiches (pas à la corbeille) qui ont ce lien}}. Un lien
-    symétrique compte des deux côtés, en « sortant » ; un lien sans réciproque n'a pas de côté « entrant »."""
+    symétrique compte des deux côtés, en « sortant » ; un lien sans réciproque n'a pas de côté « entrant ». Un lien
+    calculé (Lieu de naissance) compte aussi : il devient une propriété calculée déclarée (Kothor, 20/12)."""
     trs = _types_relation(cx)
     de = dict(cx.execute("SELECT id, type_id FROM objet WHERE type_id IS NOT NULL AND supprime_le IS NULL"))
     fiches: dict[tuple[str, str], dict[str, set]] = {}
     for tr, s, c in cx.execute("SELECT type_relation_id, source_id, cible_id FROM relation"):
-        if tr not in trs or trs[tr]["calcul"] or s not in de or c not in de:
+        if tr not in trs or s not in de or c not in de:  # liens calculés compris (Lieu de naissance, PR 8)
             continue
         fiches.setdefault((tr, "sortant"), {}).setdefault(de[s], set()).add(s)
         if trs[tr]["symetrique"]:

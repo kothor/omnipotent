@@ -5,7 +5,7 @@ import re
 import sqlite3
 import uuid
 
-from omnipotent import calculs, calendriers, formes, modeles, ordre_modele, tags
+from omnipotent import calculs, calendriers, formes, modeles, ordre_modele, proprietes_calculees, tags
 from omnipotent.edition.commun import (
     ESPACE,
     INVERSE,
@@ -64,6 +64,9 @@ class Socle:
             etat["proprietes"] = [[p["code"], p["nature"]] for p in f["proprietes_fiche"]]
         if f["fichiers"]:  # seulement s'il y en a : les photos des autres fiches ne changent pas
             etat["fichiers"] = [[x["chemin"], x["legende"]] for x in f["fichiers"]]
+        calculs_ = proprietes_calculees.propres(self.cx, o)  # fiche d'un type : ses propriétés calculées (Âge à la mort…)
+        if calculs_:
+            etat["calculs"] = calculs_
         encart_ = modeles.encart_propre(self.cx, o)  # fiche d'un type : l'encart de son modèle, s'il en a un
         if encart_ is not None:
             etat["encart"] = [[modeles.cle_entree(e), e.get("libelle", "")] for e in encart_]

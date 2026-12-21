@@ -515,13 +515,14 @@ export function corpsEnregistrement(attente) {
 export const NOMBRES = { "0-1": "0 ou 1", "1": "exactement 1", "0+": "0 ou plus", "1+": "1 ou plus" };
 
 export function choixNombre(p) {
+  if (p.calcule) return [];  // calculée : rien à saisir, donc pas de nombre
   if (p.nature === "speciale") return ["0-1"];
   if (p.nature === "champ") return p.valeur === "booléen" ? [] : ["0-1", "1"];
   return ["0-1", "1", "0+", "1+"];
 }
 
 // Une ligne de lien que rien ne déclare (ni ici ni chez un parent) : montrée parce que des fiches l'ont.
-export const nonDeclaree = (p) => p.nature !== "champ" && !p.nouvelle && !p.verrouillee && !p.propre && !p.herite_de
+export const nonDeclaree = (p) => p.nature !== "champ" && p.nature !== "calcul" && !p.nouvelle && !p.verrouillee && !p.propre && !p.herite_de
   && p.regle === "facultatif" && p.maximum == null && !p.cibles?.tags?.length;
 
 // Le nombre d'une ligne (clé de ``NOMBRES``), "" : ancienne interdiction, null : case à cocher. Un lien que des
@@ -587,6 +588,7 @@ export function noterCibles(attente, p, ids) {
 // filtre posé, pris des liens qui existent).
 export function typeLigne(p, nomTag = (id) => id) {
   if (p.nature === "speciale") return { texte: p.valeur };
+  if (p.calcul) return { texte: "calcul · " + p.calcul };  // propriété calculée (Kothor, 20/12, PR 8)
   if (p.nature === "champ") return { texte: TYPES_VALEUR[p.valeur] ?? p.valeur ?? "" };
   if (p.nature === "classement") return { texte: "classement" };
   const ou = p.speciale_imposee && p.ou_valeur ? " ou " + (TYPES_VALEUR[p.ou_valeur] ?? p.ou_valeur) : "";
@@ -600,7 +602,7 @@ export function typeLigne(p, nomTag = (id) => id) {
 export function montreeListe(p, ajoutees = []) {
   if (p.nouvelle || ajoutees.includes(p.lien)) return true;
   if (p.regle === "interdit") return p.fiches > 0;
-  if (p.nature === "champ" || p.nature === "speciale") return true;
+  if (p.nature === "champ" || p.nature === "speciale" || p.nature === "calcul") return true;
   return p.fiches > 0 || p.defauts > 0 || p.regle === "obligatoire" || !!p.propre || !!p.herite_de
     || p.maximum != null || !!p.cibles?.tags?.length || !!p.enAttente;
 }
@@ -633,25 +635,20 @@ export function reordonnerListe(lignes, de, vers, ordre = []) {
   return [...cles, ...ordre.filter((c) => !cles.includes(c))];
 }
 
-// Couleur d'une ligne (Kothor, 18/12) : vert déclarée ici, orange héritée (``durcie`` : son nombre ou son filtre est
-// réglé ici), gris un lien que rien ne déclare, rouge 🔒 une propriété de la famille sur sa racine. La couleur dit
-// seulement où c'est déclaré : le retour d'un lien double est déclaré sur son modèle, donc vert (plus de bleu) ;
-// la colonne Origine dit que c'est un lien double.
+// Couleur d'une ligne (Kothor, 18/12) : vert déclarée ici, orange héritée, gris un lien que rien ne déclare, rouge 🔒
+// une propriété de la famille sur sa racine. La couleur dit seulement où c'est déclaré : le retour d'un lien double est
+// déclaré sur son modèle, donc vert (plus de bleu) ; la colonne Origine dit que c'est un lien double. Plus de contour
+// « durcie ici » (Kothor, 20/12 : la colonne Nombre le dit déjà).
 export function couleur(p, aParent) {
   if (p.verrouillee) return { classe: aParent ? "heritee" : "famille" };
   // début et fin d'une Entité (Kothor, 20/12) : imposés par la famille, en orange sur ses modèles
-  if (p.speciale_imposee) return { classe: "heritee", durcie: p.regle === "obligatoire" };  // « 0 ou 1 » imposé : contour seulement si rendue obligatoire ici
+  if (p.speciale_imposee) return { classe: "heritee" };
   if (p.nouvelle) return { classe: "propre" };
-  if (p.nature === "champ") {
-    if (p.declaree) return { classe: "propre" };
-    return { classe: "heritee", durcie: !!p.propre };
-  }
+  if (p.nature === "champ" || p.nature === "calcul") return { classe: p.declaree ? "propre" : "heritee" };
   if (p.regle === "interdit") return { classe: "neutre" };
   if (nonDeclaree(p)) return { classe: "deduite" };
   const duParent = aParent && (!!p.heritee_de || p.maximum_impose != null || !!p.cibles?.du_parent?.length);
-  const ici = !!p.propre || p.maximum_propre != null || !!p.cibles?.propre;
-  if (duParent) return { classe: "heritee", durcie: ici };
-  return { classe: "propre" };
+  return { classe: duParent ? "heritee" : "propre" };
 }
 
 // Colonne « Origine » de la liste unique.
@@ -665,19 +662,21 @@ export function origineListe(p, m, nom = (x) => x, sansNom = false) {
   if (p.regle === "interdit") return `ancienne interdiction : ${p.fiches} fiche${p.fiches > 1 ? "s l'ont" : " l'a"}`;
   const c = couleur(p, !!m.parent);
   // lien double (Kothor, 18/12) : on dit son nom et son modèle de l'autre côté
-  const d = p.double;
+  const d = p.calcule ? null : p.double;  // un lien calculé : « calculée » suffit (maquette PR 8)
   const ailleurs = d ? d.modeles.join(", ") : "";
   const attente = p.enAttente ? " · à enregistrer" : "";
+  if (p.nature === "calcul") return (p.declaree ? "déclarée ici" : `hérité de ${nom(p.herite_de)}`) + " · calculée" + attente;
+  const calc = p.calcule ? " · calculée" : "";  // un lien calculé (Lieu de naissance)
   // symétrique (Alliés ↔ Alliés) : un seul lien, le même des deux côtés, même vers son propre modèle
   const double = !d ? "" : d.symetrique ? " · lien symétrique" + (d.modeles.length ? `, aussi sur ${ailleurs}` : "")
     : !d.modeles.length
     // l'autre côté n'est déclaré nulle part (liens venus de Notion) : son nom, et d'où viennent les fiches
     ? (p.sens === "entrant" && c.classe === "deduite" ? ` · revers de « ${d.nom} »` + (p.vers?.length ? `, depuis ${p.vers.map(nom).join(", ")}` : "") : "")
     : sansNom ? ` · lien double sur ${ailleurs}` : ` · lien double : « ${d.nom} » sur ${ailleurs}`;
-  if (c.classe === "deduite") return "déduite des fiches" + double;
-  if (c.classe === "propre") return "déclarée ici" + double + attente;
+  if (c.classe === "deduite") return "déduite des fiches" + double + calc;
+  if (c.classe === "propre") return "déclarée ici" + calc + double + attente;
   const de = p.nature === "champ" ? p.herite_de ?? m.parent : p.heritee_de ?? p.maximum_impose_de ?? p.cibles?.de ?? m.parent;
-  return `hérité de ${nom(de)}` + (c.durcie ? " · durci ici" : "") + double + attente;
+  return `hérité de ${nom(de)}` + calc + double + attente;
 }
 
 // --- Le nom sur l'autre fiche d'une propriété « fiches » déclarée ici (Kothor, 18/12) ----------------------------
@@ -692,7 +691,7 @@ export function reversActuel(p) {
 }
 
 // Ligne dont on peut changer le nom sur l'autre fiche : un lien déclaré sur ce modèle.
-export const reversModifiable = (p, aParent) => p.nature === "lien" && !p.nouvelle && !p.verrouillee
+export const reversModifiable = (p, aParent) => p.nature === "lien" && !p.nouvelle && !p.verrouillee && !p.calcule
   && p.regle !== "interdit" && (couleur(p, aParent).classe === "propre" || !!p.speciale_imposee && !!p.propre);
 
 export function noterRevers(attente, p, nom) {
@@ -705,7 +704,7 @@ export function noterRevers(attente, p, nom) {
 
 // --- Renommer une propriété déclarée ici, d'un clic sur son nom (Kothor, 19/12) --------------------------------
 export const renommable = (p, aParent) => !p.nouvelle && !p.verrouillee
-  && (p.nature === "champ" ? !!p.declaree : reversModifiable(p, aParent));
+  && (p.nature === "champ" || p.nature === "calcul" ? !!p.declaree : reversModifiable(p, aParent));
 
 export function noterNom(attente, p, nom) {
   const noms = { ...(attente.noms ?? {}) };

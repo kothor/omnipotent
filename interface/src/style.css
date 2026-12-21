@@ -506,7 +506,6 @@ ol.lignes-encart button.libelle-encart { background: none; border: none; padding
 ol.lignes-encart .propriete-encart { font-size: 0.78em; }
 ol.lignes-encart button.x { margin-left: auto; }
 ol.lignes-encart input.renommer { flex: 1; min-width: 0; padding: 1px 6px; }
-aside.encart-modele .calculees { margin: 10px 0 0; font-size: 0.85em; }
 aside.encart-modele .aide-encart { margin: 8px 0 0; font-size: 0.78em; }
 aside.encart-modele .vide { margin: 4px 0; }
 .ligne-propriete .case-encart { text-align: center; }
@@ -696,7 +695,6 @@ ul.recentes .discret { display: block; font-size: .82em; }
 .ligne-propriete.liste .nom .nom-propriete { min-width: 0; overflow-wrap: anywhere; }
 .ligne-propriete.liste { grid-template-columns: minmax(200px, 1.4fr) minmax(140px, 1fr) 128px minmax(120px, 1fr) 56px 48px 22px 104px; }
 .ligne-propriete.liste .alerte { white-space: nowrap; }
-.ligne-propriete.durcie .nom-propriete { outline: 2px solid var(--voyant-orange); outline-offset: 1px; }
 /* le type : même mise en page pour tous (Kothor, 18/12), comme la colonne Origine ; celui d'un lien se clique */
 .ligne-propriete .type-ligne { color: var(--discret); font-size: 0.85em; min-width: 0; overflow-wrap: anywhere; }
 .ligne-propriete .type-ligne button.lien { color: inherit; font: inherit; text-align: left; padding: 0; }

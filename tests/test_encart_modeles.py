@@ -42,16 +42,15 @@ def test_le_modele_donne_son_encart_et_d_ou_il_vient(cx):
     cles = [x["cle"] for x in m["encart"]["lignes"]]
     assert cles[0] == "sorte:periode" and "Histoire:Géographie" in cles
     assert not [c for c in cles if c.startswith("axe:")]  # ni tags ni univers (à part, Kothor 20/12)
-    assert {c["cle"] for c in m["encart"]["calculees"]} == {"sorte:periode", "sorte:duree", "sorte:modele"}
+    assert "calculees" not in m["encart"]  # plus de « Lignes calculées » : ce sont des propriétés (PR 8)
+    assert next(x for x in m["liens"] if x["lien"] == "sorte:periode")["nature"] == "calcul"
     assert modeles.modele(cx, "Événement")["encart"]["propre"]
 
 
 def test_cocher_et_reordonner_change_l_encart_des_fiches(cx):
     e = ed.Edition(cx, "Kothor")
-    e.regler_encart("Événement prolongé", ["sorte:modele", "Histoire:Géographie", "sorte:periode"])
-    assert _libelles(cx, GUERRE) == ["Modèle", "Lieu", "Date"]  # libellés gardés, nouvel ordre
-    f = ed.fiche(cx, ed.resoudre(cx, GUERRE))
-    assert f["encart"][0]["valeurs"] == [[{"texte": "Événement prolongé"}]]
+    e.regler_encart("Événement prolongé", ["Histoire:Géographie", "sorte:periode"])
+    assert _libelles(cx, GUERRE) == ["Lieu", "Date"]  # libellés gardés, nouvel ordre
     # le sous-modèle a désormais le sien ; « Histoire » garde le sien, intact
     assert modeles.modele(cx, "Événement prolongé")["encart"]["propre"]
     assert modeles.modele(cx, "Événement")["encart"]["lignes"][0]["cle"] == "sorte:periode"
@@ -75,7 +74,8 @@ def test_refus_propriete_interdite_inconnue_ou_en_double(cx):
     e = ed.Edition(cx, "Kothor")
     e.regler_liens("Lieu", {"Géographie:Élément parent": "interdit"})
     for lignes, message in ((["Géographie:Élément parent"], "interdit"), (["Inconnu:Rien"], "inconnu"),
-                            (["sorte:rien"], "inconnue"), (["sorte:modele", "sorte:modele"], "deux fois"),
+                            (["sorte:rien"], "pas une propriété calculée"), (["sorte:modele"], "pas une propriété calculée"),
+                            (["Histoire:Géographie", "Histoire:Géographie"], "deux fois"),
                             (["axe:univers"], "toujours en tête"), (["axe:sorte"], "tag")):
         with pytest.raises(ed.ErreurEdition, match=message):
             e.regler_encart("Lieu", lignes)
@@ -84,37 +84,37 @@ def test_refus_propriete_interdite_inconnue_ou_en_double(cx):
 
 
 def test_organiser_n_ecrase_plus_l_encart_regle(cx):
-    ed.Edition(cx, "Kothor").regler_encart("Personnage", ["sorte:modele"])
+    ed.Edition(cx, "Kothor").regler_encart("Personnage", ["sorte:duree"])
     organiser(cx, CONFIG)
-    assert modeles.modele(cx, "Personnage")["encart"]["lignes"][0]["cle"] == "sorte:modele"
+    assert modeles.modele(cx, "Personnage")["encart"]["lignes"][0]["cle"] == "sorte:duree"
     assert len(modeles.modele(cx, "Personnage")["encart"]["lignes"]) == 1
 
 
 def test_historique_catalogue_et_synchro(cx, tmp_path):
-    ed.Edition(cx, "Kothor").regler_encart("Personnage", ["Personnages:Mort", "sorte:modele"])
+    ed.Edition(cx, "Kothor").regler_encart("Personnage", ["Personnages:Mort", "sorte:duree"])
     tid = modeles._type_id(cx, "Personnage")
-    assert ed.historique(cx, tid)[0]["resume"] == "encart : Mort, Modèle"
+    assert ed.historique(cx, tid)[0]["resume"] == "encart : Mort, Âge à la mort"
     donnees.ecrire(cx, tmp_path / "d")
     ligne = next(json.loads(x) for x in (tmp_path / "d" / "catalogues" / "type.jsonl").read_text("utf-8").splitlines()
                  if json.loads(x)["code"] == "Personnage")
-    assert [e.get("lien") or e.get("sorte") for e in json.loads(ligne["encart"])] == ["Personnages:Mort", "modele"]
+    assert [e.get("lien") or e.get("sorte") for e in json.loads(ligne["encart"])] == ["Personnages:Mort", "duree"]
     autre = donnees.lire(tmp_path / "d", tmp_path / "b.db")
     assert [x["cle"] for x in modeles.modele(autre, "Personnage")["encart"]["lignes"]] == \
-        ["Personnages:Mort", "sorte:modele"]
+        ["Personnages:Mort", "sorte:duree"]
 
 
 def test_api_et_ligne_de_commande(tmp_path):
     base = tmp_path / "test.db"
     importer(ouvrir(base), Export(ICI / "echantillon"))
     client = TestClient(creer_app(base, auteur="Kothor"))
-    r = client.post("/api/modeles/Histoire/encart", json={"lignes": [{"cle": "sorte:modele"}, "sorte:periode"]})
-    assert r.status_code == 200 and [x["libelle"] for x in r.json()["encart"]["lignes"]] == ["Modèle", "Date"]
+    r = client.post("/api/modeles/Histoire/encart", json={"lignes": [{"cle": "sorte:periode"}]})
+    assert r.status_code == 200 and [x["libelle"] for x in r.json()["encart"]["lignes"]] == ["Date"]
     r = client.post("/api/modeles/Histoire/encart", json={"lignes": ["sorte:rien"]})
     assert r.status_code == 400
     lancer = lambda *x: subprocess.run([sys.executable, "-m", "omnipotent", "--base", str(base), *x],
                                        capture_output=True, text=True, check=True).stdout
-    sortie = lancer("modele", "Événement ponctuel", "--encart", "sorte:modele,sorte:periode")
-    assert "Encart : Modèle [sorte:modele], Date [sorte:periode]" in sortie
+    sortie = lancer("modele", "Événement ponctuel", "--encart", "sorte:periode")
+    assert "Encart : Date [sorte:periode]" in sortie
     assert "Encart (hérité de Événement)" in lancer("modele", "Événement ponctuel", "--encart", "herite")
 
 
@@ -130,4 +130,4 @@ def test_cocher_et_glisser_dans_l_interface():
     sortie = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True, check=True)
     assert json.loads(sortie.stdout) == ["abc", "cab", "cb", 1]
     page = (SRC / "Modele.svelte").read_text(encoding="utf-8")
-    assert "case-encart" in page and "Lignes calculées" in page
+    assert "case-encart" in page and "Lignes calculées" not in page  # des propriétés calculées (PR 8)

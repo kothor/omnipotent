@@ -393,6 +393,10 @@ def _texte_conversion(b: dict, appliquer: bool) -> str:
     if b.get("completees"):
         lignes.append("Début et fin hérités d'Entité ajoutés : " + ", ".join(
             f"{x['lien']} sur {x['modele']}" for x in b["completees"]))
+    if b.get("calculs"):
+        lignes.append("Propriétés calculées : " + ", ".join(f"{x['nom']} sur {x['modele']}" for x in b["calculs"]))
+    if b.get("valeurs_rangees"):
+        lignes.append(f"Valeurs rangées dans le champ de leur modèle : {b['valeurs_rangees']}")
     if b.get("bornees"):
         lignes.append("Début et fin d'une Entité mis à « au plus 1 » : " + ", ".join(
             f"{x['lien']} sur {x['modele']}" for x in b["bornees"]))

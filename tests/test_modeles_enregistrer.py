@@ -59,15 +59,15 @@ def test_rien_n_est_garde_si_une_partie_echoue(client):
 
 def test_regles_puis_encart_une_propriete_autorisee_peut_entrer_dans_l_encart(client):
     # interdite au départ : l'autoriser et la cocher dans le même « Enregistrer » passe
-    assert client.post("/api/modeles/Personnage/enregistrer", json={"regles": {"Personnages:Mort": "interdit"}}).status_code == 200
+    assert client.post("/api/modeles/Personnage/enregistrer", json={"regles": {"Personnages:Culture": "interdit"}}).status_code == 200
     r = client.post("/api/modeles/Personnage/enregistrer", json={
-        "regles": {"Personnages:Mort": None}, "encart": ["Personnages:Mort"]})
+        "regles": {"Personnages:Culture": None}, "encart": ["Personnages:Culture"]})
     assert r.status_code == 200, r.text
-    assert [x["cle"] for x in r.json()["encart"]["lignes"]] == ["Personnages:Mort"]
+    assert [x["cle"] for x in r.json()["encart"]["lignes"]] == ["Personnages:Culture"]
 
 
 def test_encart_absent_inchange_null_reprend_le_parent(client):
-    propre = ["sorte:modele", "sorte:periode"]
+    propre = ["Histoire:Géographie", "sorte:periode"]
     assert client.post("/api/modeles/Événement ponctuel/enregistrer", json={"encart": propre}).status_code == 200
     m = client.post("/api/modeles/Événement ponctuel/enregistrer", json={"regles": {"Histoire:Géographie": "obligatoire"}}).json()
     assert [x["cle"] for x in m["encart"]["lignes"]] == propre  # pas d'« encart » : on n'y touche pas

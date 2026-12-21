@@ -128,10 +128,17 @@ def poser_encarts(cx: sqlite3.Connection, encarts: dict[str, list]) -> int:
     """Encart de départ de chaque type ({code du type: [entrées…]}), rangé dans le catalogue des types, posé
     seulement là où il n'y en a pas encore : ensuite, l'encart se règle dans l'écran des modèles (colonne
     « Dans l'encart ») et ce réglage n'est plus écrasé."""
+    from omnipotent import modeles
     n = 0
     for code, entrees in encarts.items():
         texte = json.dumps(entrees, ensure_ascii=False)
-        n += cx.execute("UPDATE type SET encart=? WHERE code=? AND encart IS NULL", (texte, code)).rowcount
+        pose = cx.execute("UPDATE type SET encart=? WHERE code=? AND encart IS NULL", (texte, code)).rowcount
+        n += pose
+        calculs = cx.execute("SELECT 1 FROM sqlite_master WHERE name = 'propriete_calculee'").fetchone()
+        for e in entrees if pose and calculs else []:  # une ligne calculée vient avec sa propriété calculée (PR 8)
+            if e.get("sorte") in modeles.LIGNES_CALCULEES:
+                cx.execute("INSERT OR IGNORE INTO propriete_calculee (type_id, calcul, libelle) SELECT objet_id, ?, ? "
+                           "FROM type WHERE code = ?", (e["sorte"], e.get("libelle") or e["sorte"], code))
     return n
 
 

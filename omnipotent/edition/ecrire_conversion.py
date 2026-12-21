@@ -4,7 +4,7 @@ Lectures et vocabulaire : omnipotent/conversion.py."""
 
 import json
 
-from omnipotent import calculs, cibles, conversion, modeles
+from omnipotent import calculs, cibles, conversion, modeles, proprietes_calculees
 from omnipotent.tags import tags_de_modeles
 
 
@@ -32,7 +32,8 @@ class EcrireConversion:
         ``appliquer`` : l'écrire (tout ou rien). Relancer ne refait rien de ce qui est déjà fait."""
         def faire() -> dict:
             bilan = {"coupes": [], "interdits": 0, "declarees": [], "plus_bas": [], "conflits": [],
-                     "renommees": [], "fiches": 0, "modeles": 0, "dates": [], "bornees": [], "ou_date": [], "completees": [], "encarts_nettoyes": [], "encarts_herites": []}
+                     "renommees": [], "fiches": 0, "modeles": 0, "dates": [], "bornees": [], "ou_date": [], "completees": [], "encarts_nettoyes": [], "encarts_herites": [],
+                     "calculs": [], "valeurs_rangees": 0}
             avant: dict[str, dict] = {}
 
             def noter(tid: str) -> None:
@@ -50,6 +51,8 @@ class EcrireConversion:
             self._completer_debut_fin(noter, bilan)
             self._borner_debut_fin(noter, bilan)
             self._ranger_encarts(noter, bilan)
+            self._calculs_en_proprietes(noter, bilan)
+            self._ranger_valeurs(bilan)
             for tid, a in avant.items():
                 apres = self._etat(tid)
                 if apres != a:
@@ -293,6 +296,51 @@ class EcrireConversion:
                 self.cx.execute("UPDATE type SET encart = ? WHERE objet_id = ?", (json.dumps(net, ensure_ascii=False), tid))
                 bilan["encarts_nettoyes"].append(types[tid]["code"])
             effectif[tid] = net
+
+    def _calculs_en_proprietes(self, noter, bilan: dict) -> None:
+        """Les lignes calculées d'un encart deviennent des propriétés calculées du modèle (Kothor, 20/12, PR 8) : la
+        Durée d'une faction, l'Âge à la mort d'un personnage, la Date d'un événement ou d'une période, sous le nom de
+        leur ligne ; une ligne calculée que l'appli ne connaît plus (« Modèle ») sort de l'encart."""
+        types = modeles._types(self.cx)
+        for tid in sorted(types, key=lambda t: len(modeles._ascendance(types, t))):  # les parents d'abord
+            propre = modeles.encart_propre(self.cx, tid)
+            if not propre:
+                continue
+            garde = []
+            for e in propre:
+                calcul = e.get("sorte") if not modeles.hors_encart(e) else None
+                if calcul and calcul not in modeles.LIGNES_CALCULEES:
+                    continue
+                garde.append(e)
+                if calcul and calcul not in proprietes_calculees.effectives(self.cx, tid):
+                    noter(tid)
+                    nom = e.get("libelle") or modeles.LIGNES_CALCULEES[calcul]
+                    self.cx.execute("INSERT INTO propriete_calculee (type_id, calcul, libelle) VALUES (?,?,?)",
+                                    (tid, calcul, nom))
+                    bilan["calculs"].append({"modele": types[tid]["code"], "nom": nom})
+            if garde != propre:
+                noter(tid)
+                self.cx.execute("UPDATE type SET encart = ? WHERE objet_id = ?",
+                                (json.dumps(garde, ensure_ascii=False), tid))
+
+    def _ranger_valeurs(self, bilan: dict) -> None:
+        """Une valeur rangée dans le champ d'un autre modèle (fiche changée de modèle : la date d'une Réforme agraire
+        dans le champ « début » d'Événement) passe dans le champ du même code de son propre modèle (« Début ou
+        date » d'Événement prolongé) : la frise et les calculs la lisent comme son début."""
+        types = modeles._types(self.cx)
+        champs: dict[tuple[str, str], str] = {}
+        for cid, tid, code in self.cx.execute("SELECT id, type_id, code FROM champ WHERE objet_id IS NULL"):
+            champs[(tid, code)] = cid
+        for vid, o, tid, code, chez in self.cx.execute(
+                "SELECT v.id, o.id, o.type_id, c.code, c.type_id FROM valeur v JOIN champ c ON c.id = v.champ_id "
+                "JOIN objet o ON o.id = v.objet_id WHERE c.objet_id IS NULL AND o.type_id IS NOT NULL").fetchall():
+            haut = modeles._ascendance(types, tid) if tid in types else []
+            if chez in haut:
+                continue
+            cid = next((champs[(t, code)] for t in haut if (t, code) in champs), None)
+            if cid:
+                self.cx.execute("UPDATE valeur SET champ_id = ? WHERE id = ?", (cid, vid))
+                bilan["valeurs_rangees"] += 1
 
     def _borner_debut_fin(self, noter, bilan: dict) -> None:
         """Le début et la fin d'une Entité valent au plus 1 (la spéciale imposée par la famille)."""
