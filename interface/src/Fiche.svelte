@@ -14,7 +14,7 @@
   import { GREGORIEN, creerCalendrier, convertirSaisie, calendrierActif, formaterSaisie, lireDateSaisie, modeleSaisie } from "./calendriers.js";
   import { choisirUnivers } from "./univers.svelte.js";
   import { noterOuverture } from "./recentes.js";
-  import { TYPES_VALEUR, NOMBRES } from "./modeles.js";
+  import { TYPES_VALEUR, TYPES_MODELE, NOMBRES } from "./modeles.js";
   const LIGNES_DEFILE = 10; // une liste qui défile dans l'encart montre au moins 10 lignes à la fois
 
   const INVERSE = "~";
@@ -51,6 +51,10 @@
   // bloc « Propriétés » (Kothor, 18/12 : tout devient propriété) : ce que le modèle déclare, dans son ordre, champs
   // et liens (« fiches · tag X ») mêlés ; un lien que le modèle ne déclare pas reste à part (« Autres liens »)
   let proprietes = $derived(f?.proprietes ?? []);
+  // les propriétés choix (Kothor, 21/12) : leurs options, et si une fiche peut en choisir plusieurs
+  let defsChoix = $derived(Object.fromEntries([...champsType.filter((c) => c.nature === "choix"),
+    ...proprietes.filter((p) => p.nature === "champ" && p.type === "choix")].map((c) => [c.code, c])));
+  const optionsDe = (v) => String(v ?? "").split(",").map((x) => x.trim()).filter(Boolean);
   let liensDeclares = $derived(new Set(proprietes.filter((p) => p.nature === "lien").map((p) => p.cle)));
   // (la valeur d'un double type, « fiches ou date », fait partie de la ligne de son lien)
   let champsDeclares = $derived(new Set([...proprietes.filter((p) => p.nature === "champ").map((p) => p.code),
@@ -480,6 +484,29 @@
                value={form.champs[code] ?? ""} placeholder={modeleSaisie(calendrierNomme(form.calendriers[code]))} inputmode="numeric"
                oninput={(e) => saisirDate(e, calendrierNomme(form.calendriers[code]), (v) => (form.champs[code] = v))} />
       </span>
+    {:else if nature === "choix"}
+      <!-- une option de la liste du modèle ; plusieurs (« 0 ou plus ») : en pastilles, × pour en retirer une -->
+      {@const d = defsChoix[code] ?? { options: [], multiple: false }}
+      {@const choisies = optionsDe(form.champs[code])}
+      {#if d.multiple}
+        <span class="saisie-choix" class:a-remplir={obligatoire && !choisies.length}>
+          {#each choisies as o (o)}<span class="tag-filtre option-choix">{o}<button type="button" class="x" title="Retirer cette option"
+            onclick={() => (form.champs[code] = choisies.filter((x) => x !== o).join(", "))}>×</button></span>{/each}
+          {#if d.options.some((o) => !choisies.includes(o))}
+            <select id={"champ-" + code} value="" aria-label="Ajouter une option"
+                    onchange={(e) => { const v = e.currentTarget.value; if (v) form.champs[code] = d.options.filter((o) => o === v || choisies.includes(o)).join(", "); e.currentTarget.value = ""; }}>
+              <option value="">+ option…</option>
+              {#each d.options.filter((o) => !choisies.includes(o)) as o (o)}<option value={o}>{o}</option>{/each}
+            </select>
+          {/if}
+        </span>
+      {:else}
+        <select id={"champ-" + code} class:a-remplir={obligatoire && !choisies.length} bind:value={form.champs[code]}>
+          <option value="">—</option>
+          {#each d.options as o (o)}<option value={o}>{o}</option>{/each}
+          {#if choisies.length && !d.options.includes(form.champs[code])}<option value={form.champs[code]}>{form.champs[code]}</option>{/if}
+        </select>
+      {/if}
     {:else if nature === "booléen"}
       <!-- case à cocher : « oui » si cochée, rien sinon -->
       <span><input id={"champ-" + code} type="checkbox" checked={(form.champs[code] ?? "") === "oui"}
@@ -495,7 +522,7 @@
   <div class="ligne-saisie" data-propriete={"champ:" + code}>
     <label for={"champ-" + code}>{libelle || code}{#if nombre}<span class="nombre-propriete">{NOMBRES[nombre]}</span>{/if}</label>
     {@render champSaisi(code, nature, obligatoire)}
-    <span class="discret">{TYPES_VALEUR[nature] ?? nature}</span>
+    <span class="discret">{TYPES_MODELE[nature] ?? nature}</span>
     {#if propre}<button type="button" class="x" title="Retirer cette propriété de la fiche (à l'enregistrement)"
       onclick={() => retirerPropriete(code)}>×</button>{:else}<span></span>{/if}
     {#if nature === "date"}{@render aideDate(form.champs[code], calendrierNomme(form.calendriers[code]), obligatoire)}{/if}
@@ -641,7 +668,7 @@
           <dt>{e.libelle}</dt>
           <dd>
             <div class={longue ? "defile" : ""} style={longue ? `max-height: ${visibles * 1.5}em` : ""}>
-            {#each e.valeurs as v, i}{#if i}<br />{/if}{#each v as seg, j}{#if j}{" · "}{/if}{#if seg.pastille !== undefined}<Pastille univers={seg.texte} pastille={seg.pastille} />{/if}{#if seg.id}<a href={"#/objet/" + seg.id}>{seg.date ? dateFr(seg.texte) : seg.texte}</a>{:else}{seg.date ? dateFr(seg.texte) : nombreFr(seg.texte)}{/if}{/each}{/each}
+            {#each e.valeurs as v, i}{#if i}<br />{/if}{#each v as seg, j}{#if j && !seg.option}{" · "}{/if}{#if seg.option}<span class="tag-filtre option-choix">{seg.texte}</span>{:else}{#if seg.pastille !== undefined}<Pastille univers={seg.texte} pastille={seg.pastille} />{/if}{#if seg.id}<a href={"#/objet/" + seg.id}>{seg.date ? dateFr(seg.texte) : seg.texte}</a>{:else}{seg.date ? dateFr(seg.texte) : nombreFr(seg.texte)}{/if}{/if}{/each}{/each}
             </div>
             {#if longue}<span class="discret defile-compte">{e.valeurs.length} au total, faire défiler</span>{/if}
             {#if e.reste}<span class="discret"> et {e.reste} autre{e.reste > 1 ? "s" : ""}</span>{/if}
@@ -735,7 +762,8 @@
       {#each proprietesPage as p (p.cle)}
         <dt class:a-remplir={p.manque}>{p.libelle}</dt>
         <dd>
-          {#if p.nature === "champ"}{#if p.valeur}{@render valeurChamp(p.valeur)}{/if}
+          {#if p.nature === "champ" && p.type === "choix"}{#each optionsDe(p.valeur) as o (o)}<span class="tag-filtre option-choix">{o}</span>{/each}
+          {:else if p.nature === "champ"}{#if p.valeur}{@render valeurChamp(p.valeur)}{/if}
           {:else}{#if p.ou_valeur?.valeur}{@render valeurChamp(p.ou_valeur.valeur)}{/if}{@render liens({ type_relation: p.code, objets: p.objets }, false, sensDe(p))}{#if p.total > p.objets.length}<button class="lien" onclick={() => { tout = true; charger(); }}>… et {p.total - p.objets.length} autres</button>{/if}{/if}
           {#if p.manque}{@render aRemplir(manque(p))}{/if}
         </dd>

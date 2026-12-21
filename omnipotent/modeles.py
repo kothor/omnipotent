@@ -601,14 +601,15 @@ def modele(cx: sqlite3.Connection, type_code: str) -> dict:
                                   limites, trop(k), minimums, peu(k))})
     place, cases = ",".join("?" * len(_ascendance(types, tid))), _booleens(cx)
     declares = {c for (c,) in cx.execute("SELECT code FROM champ WHERE type_id = ? AND objet_id IS NULL", (tid,))}
-    for code, libelle, nature in cx.execute(  # le champ d'un double type fait partie de la ligne de son lien
-            f"SELECT code, min(libelle), min(nature) FROM champ WHERE type_id IN ({place}) AND objet_id IS NULL "
+    for code, libelle, nature, opts, multiple in cx.execute(  # le champ d'un double type : ligne de son lien
+            f"SELECT code, min(libelle), min(nature), min(options), max(multiple) FROM champ WHERE type_id IN ({place}) "
+            "AND objet_id IS NULL "
             "AND lien_id IS NULL GROUP BY code "
             "ORDER BY code", _ascendance(types, tid)):
         k = ("#champ", code)
         proprietes.append({"lien": CHAMP + code, "nature": "champ", "code": code, "sens": None,
                            "libelle": libelle, "valeur": nature, "base": "", "calcule": False, "symetrique": False,
-                           "declaree": code in declares,
+                           "declaree": code in declares, "options": json.loads(opts or "[]"), "multiple": bool(multiple),
                            **_juger(types, propres, tid, famille, k, lambda t, k=k: autres.get((t, k), 0), totaux,
                                   limites, trop(k), minimums, peu(k), sans_manque=k in cases)})
     for tr, d in sorted(trs.items(), key=lambda x: x[1]["code"]):
@@ -649,8 +650,9 @@ def modele(cx: sqlite3.Connection, type_code: str) -> dict:
                 x["maximum_impose"], x["maximum_impose_de"] = 1, types[racine]["code"]
     if racine == tid:
         proprietes += [speciales.ligne_virtuelle(speciales.PAR_ROLE[r], famille_) for r in imposes]
-    from omnipotent import proprietes_calculees
+    from omnipotent import choix, proprietes_calculees
     proprietes_calculees.lignes(cx, tid, types, proprietes)
+    choix.completer_lignes(cx, famille, proprietes)
     parent = types[tid]["parent"]
     return {
         "type": types[tid]["code"],

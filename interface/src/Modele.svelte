@@ -9,7 +9,7 @@
   // dans l'encart des fiches (à droite, dans l'ordre choisi en glissant les lignes). Un sous-modèle prend l'encart
   // de son parent tant qu'on ne change pas le sien.
   import { api } from "./api.js";
-  import { TYPES_VALEUR, dansEncart, basculerEncart, deplacerEncart, attenteVide,
+  import { TYPES_VALEUR, TYPES_MODELE, noterChoix, refusOption, dansEncart, basculerEncart, deplacerEncart, attenteVide,
     appliquerAttente, noterEncart, nombreEnAttente, resumeAttente, corpsEnregistrement, noterOrdre, noterTag,
     noterNouveauTag, noterNouvelle, nomPris, noterRetrait, chainesTags, ancienAxe, basculerDetail, detailsOrdonnes, entreeEncart, sortieEncart,
     NOMBRES, choixNombre, nombreDe, nombreImpossible, noterNombre, noterRetraitLien, noterCibles, typeLigne, liste,
@@ -29,6 +29,7 @@
   let envoi = $state(false);
   let nouvelle = $state(null);   // « + Ajouter une propriété » ouvert : {nom, type, nombre, tags (pour « fiches »)}
   let editeCibles = $state(null); // ligne de lien dont on règle le filtre « fiches · tag X »
+  let ajoutOption = $state(""); // une option tapée dans « + option » (ligne choix ouverte : editeCibles)
   let ajoutees = $state([]);     // propriétés ajoutées pendant la visite (montrées même sans fiche)
   let ouverts = $state({});      // {propriété: {total, fiches} | "chargement"} : fiches en défaut dépliées
   let glisse = $state(null);     // propriété qu'on fait glisser (changer l'ordre, ou la mettre dans l'encart)
@@ -192,6 +193,28 @@
     }
     attente = noterValeur(attente, p, null);
   }
+  // une propriété choix (Kothor, 21/12) : × d'une option refusé dès le clic si des fiches l'ont choisie
+  function retirerOption(p, o) {
+    const n = p.options_fiches?.[o] ?? 0;
+    if (n > 0) {
+      refusClic = `${fichesQui(n, ["a", "ont"])} choisi « ${o} » : le retirer d'abord ${n > 1 ? "de ces fiches" : "de cette fiche"}`;
+      return;
+    }
+    attente = noterChoix(attente, p, { options: (p.options ?? []).filter((x) => x !== o) });
+  }
+  function ajouterOption(p, nom, fini = false) {
+    const refus = refusOption(p, nom);
+    if (refus) { refusClic = refus; return; }
+    attente = noterChoix(attente, p, { options: [...(p.options ?? []), nom.trim().split(/\s+/).join(" ")] });
+    ajoutOption = "";
+    if (fini) editeCibles = null;
+  }
+  function ajouterOptionNouvelle(nom) {
+    const refus = refusOption(nouvelle, nom);
+    if (refus) { erreur = refus; return; }
+    nouvelle = { ...nouvelle, options: [...nouvelle.options, nom.trim().split(/\s+/).join(" ")] };
+    ajoutOption = ""; erreur = "";
+  }
   function retirer(p) {
     if (p.sert_a?.length) {  // un calcul la lit (Naissance, pour Lieu de naissance) : Kothor, 20/12
       refusClic = `« ${p.libelle} » sert au calcul de ${p.sert_a.map((x) => `« ${x} »`).join(", ")} : on ne peut pas la retirer`;
@@ -284,7 +307,7 @@
 
   // « + Ajouter une propriété » : nom, type, nombre (et le modèle visé) ; déclarée ici à « Enregistrer ». Chaque
   // modèle a ses propres propriétés : un nom pris ailleurs n'est jamais repris (Kothor, 20/12).
-  function nouvelleVide() { return { nom: "", type: "texte", nombre: "1", tags: [], revers: "" }; }
+  function nouvelleVide() { return { nom: "", type: "texte", nombre: "1", tags: [], revers: "", options: [] }; }
   function changerType(type) {
     nouvelle = { ...nouvelle, type, nombre: type === "fiches" ? "0+" : estFiches(type) ? "0-1" : type === "booléen" ? null : "1" };
   }
@@ -328,7 +351,8 @@
   function creerPropriete() {
     if (refusNouvelle) { erreur = refusNouvelle; return false; }
     const nom = (nouvelle.nom ?? "").trim();
-    const r = noterNouvelle(attente, vue.liens, nom, nouvelle.type, nouvelle.nombre, nouvelle.tags, nouvelle.revers);
+    const r = noterNouvelle(attente, vue.liens, nom, nouvelle.type, nouvelle.nombre, nouvelle.tags, nouvelle.revers,
+                            nouvelle.options);
     if (r.erreur) { erreur = r.erreur; return false; }
     attente = r.attente;
     nouvelle = null; erreur = ""; message = "";
@@ -509,7 +533,7 @@
         <span class="type-ligne">
           <span class="type-fiches">
             <select value={nouvelle.type} aria-label="Type de la nouvelle propriété" onchange={(e) => changerType(e.currentTarget.value)}>
-              {#each Object.entries(TYPES_VALEUR) as [v, t] (v)}<option value={v}>{t}</option>{/each}
+              {#each Object.entries(TYPES_MODELE) as [v, t] (v)}<option value={v}>{t}</option>{/each}
               <option value="fiches">fiches</option>
               {#each OU_VALEURS as v (v)}<option value={"fiches ou " + v}>fiches ou {TYPES_VALEUR[v]}</option>{/each}
             </select>
@@ -517,13 +541,19 @@
               {#each nouvelle.tags as id (id)}<span class="tag-filtre">{nomsDeTags[id] ?? id}<button type="button" class="x"
                 title="Retirer ce modèle" onclick={() => (nouvelle.tags = nouvelle.tags.filter((x) => x !== id))}>×</button></span>{/each}
               <span class="choix-tag"><Recherche placeholder="+ modèle…" source={chercherTagFiltre(nouvelle.tags)} onchoisir={(c) => (nouvelle.tags = [...nouvelle.tags, c.cle])} /></span>
+            {:else if nouvelle.type === "choix"}
+              <!-- ses options, en pastilles ; Entrée dans « + option » en ajoute une -->
+              {#each nouvelle.options as o (o)}<span class="tag-filtre option-choix">{o}<button type="button" class="x"
+                title="Retirer cette option" onclick={() => (nouvelle.options = nouvelle.options.filter((x) => x !== o))}>×</button></span>{/each}
+              <input class="ajout-option" bind:value={ajoutOption} placeholder="+ option" aria-label="Nouvelle option"
+                     onkeydown={(e) => { if (e.key === "Enter") { e.preventDefault(); ajouterOptionNouvelle(ajoutOption); } }} />
             {/if}
           </span>
         </span>
         <span class="nombre-choix">
           {#if nouvelle.type !== "booléen"}
             <select bind:value={nouvelle.nombre} aria-label="Nombre de la nouvelle propriété">
-              {#each estFiches(nouvelle.type) ? Object.keys(NOMBRES) : ["0-1", "1"] as v (v)}<option value={v}>{NOMBRES[v]}</option>{/each}
+              {#each estFiches(nouvelle.type) || nouvelle.type === "choix" ? Object.keys(NOMBRES) : ["0-1", "1"] as v (v)}<option value={v}>{NOMBRES[v]}</option>{/each}
             </select>
           {:else}<span class="discret">—</span>{/if}
         </span>
@@ -595,6 +625,28 @@
               {:else}
                 <button class="lien plus-tag" disabled={envoi} title="Seules les fiches de ce modèle (ou de ses sous-modèles) pourront y être mises"
                         onclick={() => (editeCibles = p.lien)}>+ modèle</button>
+              {/if}
+            </span>
+          {:else if p.nature === "champ" && p.valeur === "choix"}
+            <!-- une propriété choix (Kothor, 21/12) : ses options en pastilles ; sur le modèle qui la déclare, × pour
+                 en retirer une (refusé si des fiches l'ont choisie) et « + option » -->
+            {@const ici = p.declaree || p.nouvelle}
+            <span class="type-fiches">
+              <span title="Type de la propriété">choix</span>
+              {#each (p.options ?? []) as o (o)}<span class="tag-filtre option-choix"
+                  title={`${nombre(p.options_fiches?.[o] ?? 0)} fiche(s) l'ont choisie`}>{o}{#if ici}<button class="x" disabled={envoi}
+                  title="Retirer cette option" onclick={() => retirerOption(p, o)}>×</button>{/if}</span>{/each}
+              {#if ici}
+                {#if editeCibles === p.lien}
+                  <!-- svelte-ignore a11y_autofocus -->
+                  <input class="ajout-option" bind:value={ajoutOption} autofocus placeholder="Nouvelle option" aria-label="Nouvelle option"
+                         onkeydown={(e) => { if (e.key === "Enter") { e.preventDefault(); ajouterOption(p, ajoutOption); }
+                                             else if (e.key === "Escape") { editeCibles = null; ajoutOption = ""; } }}
+                         onblur={() => { if (ajoutOption.trim()) ajouterOption(p, ajoutOption, true); else editeCibles = null; }} />
+                {:else}
+                  <button class="lien plus-tag" disabled={envoi} title="Ajouter une option à la liste"
+                          onclick={() => { editeCibles = p.lien; ajoutOption = ""; }}>+ option</button>
+                {/if}
               {/if}
             </span>
           {:else if ouFichesPossible(p)}

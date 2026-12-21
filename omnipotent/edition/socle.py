@@ -5,7 +5,7 @@ import re
 import sqlite3
 import uuid
 
-from omnipotent import calculs, calendriers, formes, modeles, ordre_modele, proprietes_calculees, tags
+from omnipotent import calculs, calendriers, choix, formes, modeles, ordre_modele, proprietes_calculees, tags
 from omnipotent.edition.commun import (
     ESPACE,
     INVERSE,
@@ -67,6 +67,11 @@ class Socle:
         calculs_ = proprietes_calculees.propres(self.cx, o)  # fiche d'un type : ses propriétés calculées (Âge à la mort…)
         if calculs_:
             etat["calculs"] = calculs_
+        choix_ = {c: [json.loads(opts or "[]"), bool(m)] for c, opts, m in self.cx.execute(
+            "SELECT code, options, multiple FROM champ WHERE type_id = ? AND objet_id IS NULL AND nature = ?",
+            (o, choix.NATURE))}
+        if choix_:  # fiche d'un type : les options de ses propriétés choix
+            etat["choix"] = choix_
         encart_ = modeles.encart_propre(self.cx, o)  # fiche d'un type : l'encart de son modèle, s'il en a un
         if encart_ is not None:
             etat["encart"] = [[modeles.cle_entree(e), e.get("libelle", "")] for e in encart_]
@@ -245,6 +250,14 @@ class Socle:
             if coche:
                 self.cx.execute("INSERT INTO valeur (objet_id, champ_id, texte) VALUES (?,?,?)",
                                 (o, champ["id"], formes.OUI))
+        elif champ["nature"] == choix.NATURE:  # une option de la liste, ou plusieurs (« 0 ou plus »)
+            opts = json.loads(champ["options"]) if champ["options"] else []
+            try:
+                texte = choix.valeur(opts, bool(champ["multiple"]), valeur, champ["libelle"])
+            except choix.ErreurChoix as e:
+                raise ErreurEdition(str(e)) from None
+            if texte:
+                self.cx.execute("INSERT INTO valeur (objet_id, champ_id, texte) VALUES (?,?,?)", (o, champ["id"], texte))
         elif champ["nature"] == "date":  # « 1917-11-07 », ou dans un calendrier : « Julien:1917-10-25 »
             try:
                 secondes, precision = calendriers.lire_date(self.cx, valeur)

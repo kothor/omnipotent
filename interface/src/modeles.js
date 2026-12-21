@@ -115,6 +115,9 @@ export function aAjouter(liens, ajoutees = [], texte = "", regle = null) {
 // Glisser une propriété dans un bloc : permis si la règle change et que le parent ne l'impose pas autrement.
 // Le type d'une valeur (champ) tel qu'on l'affiche à côté de son nom dans le modèle.
 export const TYPES_VALEUR = { texte: "texte", nombre: "nombre", date: "date", "booléen": "oui / non" };
+// les types d'une propriété du modèle : ceux d'une valeur, et « choix » (une liste d'options définie sur le modèle,
+// Kothor 21/12) ; pas pour une propriété propre à une fiche (elle n'a pas de liste)
+export const TYPES_MODELE = { ...TYPES_VALEUR, choix: "choix" };
 
 export function deposable(p, regle) {
   // Une règle verrouillée par la famille reste dans son bloc (elle peut seulement aller dans l'encart), et une
@@ -239,7 +242,7 @@ export function nomPris(attente, liens, nom) {
     return `Le modèle a déjà une propriété « ${n} » : choisir un autre nom.`;
   return "";
 }
-export function noterNouvelle(attente, liens, nom, type, nombre = null, tags = [], revers = "") {
+export function noterNouvelle(attente, liens, nom, type, nombre = null, tags = [], revers = "", options = []) {
   const n = String(nom ?? "").trim().split(/\s+/).join(" ");
   if (!n) return { erreur: "Donner un nom à la propriété." };
   const refus = nomPris(attente, liens, n);
@@ -247,6 +250,7 @@ export function noterNouvelle(attente, liens, nom, type, nombre = null, tags = [
   const x = { nom: n, type };
   if (nombre) x.nombre = nombre;
   if (estFiches(type) && tags.length) x.tags = tags;
+  if (type === "choix") x.options = [...options];  // une propriété choix : sa liste d'options (Kothor, 21/12)
   // lien double (Kothor, 18/12) : son nom sur l'autre fiche, facultatif ; il faut savoir quelles fiches (le tag)
   const r = String(revers ?? "").trim().split(/\s+/).join(" ");
   if (estFiches(type) && r) {
@@ -352,7 +356,9 @@ export function appliquerAttente(m, attente, noms = {}) {
     let q = { ...p, propre_enregistree: p.propre ?? null, minimum_propre_enregistre: p.minimum_propre ?? null,
       maximum_propre_enregistre: p.maximum_propre ?? null, cibles_enregistrees: p.cibles ?? null,
       ou_valeur_enregistree: p.ou_valeur_propre ? p.ou_valeur : null,
-      revers_enregistre: reversActuel(p), nom_enregistre: p.libelle };
+      revers_enregistre: reversActuel(p), nom_enregistre: p.libelle, options_enregistrees: p.options ?? [],
+      multiple_enregistre: !!p.multiple };
+    if (p.lien in (attente.choix ?? {})) q = { ...q, ...attente.choix[p.lien], enAttente: true };  // options changées
     if (p.lien in (attente.noms ?? {})) q = { ...q, libelle: attente.noms[p.lien], enAttente: true };  // renommée ici
     if (p.lien in (attente.valeurs ?? {})) {  // double type ajouté ou enlevé ici
       const v = attente.valeurs[p.lien];
@@ -406,7 +412,8 @@ export function appliquerAttente(m, attente, noms = {}) {
     if (estFiches(x.type)) return { ...commun, lien: "nouveau:" + x.nom, nature: "lien", sens: "sortant",
       ou_valeur: x.type.startsWith("fiches ou ") ? x.type.slice("fiches ou ".length) : null, ou_valeur_propre: true,
       maximum: ["0-1", "1"].includes(x.nombre) ? 1 : null, cibles: x.tags?.length ? { tags: tagsDe(x.tags), propre: true } : null };
-    return { ...commun, lien: "champ:" + x.nom, nature: "champ", sens: null, valeur: x.type, maximum: null };
+    return { ...commun, lien: "champ:" + x.nom, nature: "champ", sens: null, valeur: x.type, maximum: null,
+      options: x.options ?? [], multiple: ["0+", "1+"].includes(x.nombre) };
   });
   return { ...m, liens: [...liens.filter((p) => !retraits.has(p.lien)), ...nouvelles], encart, ordre };
 }
@@ -463,14 +470,14 @@ export const nombreEnAttente = (attente) => Object.keys(attente.regles).length +
   + (attente.encart !== undefined ? 1 : 0) + (attente.ordre !== undefined ? 1 : 0) + Object.keys(attente.tags ?? {}).length
   + (attente.proprietes ?? []).length + (attente.retraits ?? []).length + ciblesEnAttente(attente)
   + Object.keys(attente.revers ?? {}).length + Object.keys(attente.noms ?? {}).length
-  + Object.keys(attente.fiches ?? {}).length;
+  + Object.keys(attente.fiches ?? {}).length + Object.keys(attente.choix ?? {}).length;
 
 // Ce qui attend « Enregistrer », en clair (barre du bas) : « 2 règles, l'encart ».
 export function resumeAttente(attente) {
   const r = [];
   // une propriété dont le nombre (règle, au plus, au moins) ou le filtre a changé compte une fois
   const n = new Set([...Object.keys(attente.regles), ...Object.keys(attente.limites ?? {}), ...Object.keys(attente.minimums ?? {}),
-    ...Object.keys(attente.cibles ?? {}), ...Object.keys(attente.valeurs ?? {})]).size;
+    ...Object.keys(attente.cibles ?? {}), ...Object.keys(attente.valeurs ?? {}), ...Object.keys(attente.choix ?? {})]).size;
   if (n) r.push(`${n} propriété${n > 1 ? "s" : ""} changée${n > 1 ? "s" : ""}`);
   if (attente.encart !== undefined) r.push("l'encart");
   if (attente.ordre !== undefined) r.push("l'ordre des lignes");
@@ -505,6 +512,7 @@ export function corpsEnregistrement(attente) {
   if (Object.keys(attente.revers ?? {}).length) corps.revers = attente.revers;
   if (Object.keys(attente.noms ?? {}).length) corps.noms = attente.noms;
   if (Object.keys(attente.fiches ?? {}).length) corps.fiches = attente.fiches;
+  if (Object.keys(attente.choix ?? {}).length) corps.choix = attente.choix;
   return corps;
 }
 
@@ -517,6 +525,9 @@ export const NOMBRES = { "0-1": "0 ou 1", "1": "exactement 1", "0+": "0 ou plus"
 export function choixNombre(p) {
   if (p.calcule) return [];  // calculée : rien à saisir, donc pas de nombre
   if (p.nature === "speciale") return ["0-1"];
+  // un choix : une option ou plusieurs ; « une ou plusieurs » se règle sur le modèle qui le déclare
+  if (p.nature === "champ" && p.valeur === "choix") return p.declaree || p.nouvelle ? ["0-1", "1", "0+", "1+"]
+    : p.multiple ? ["0+", "1+"] : ["0-1", "1"];
   if (p.nature === "champ") return p.valeur === "booléen" ? [] : ["0-1", "1"];
   return ["0-1", "1", "0+", "1+"];
 }
@@ -528,6 +539,7 @@ export const nonDeclaree = (p) => p.nature !== "champ" && p.nature !== "calcul" 
 // Le nombre d'une ligne (clé de ``NOMBRES``), "" : ancienne interdiction, null : case à cocher. Un lien que des
 // fiches ont sans que le modèle l'écrive vaut « 0 ou plus » d'office (Kothor, 18/12 : « pas déclarée » ne sert à rien).
 export function nombreDe(p) {
+  if (p.nature === "champ" && p.multiple) return p.regle === "obligatoire" ? "1+" : "0+";
   if (p.nature === "champ") return p.valeur === "booléen" ? null : p.regle === "obligatoire" ? "1" : "0-1";
   if (p.regle === "interdit") return "";
   if (nonDeclaree(p)) return "0+";
@@ -558,12 +570,39 @@ export function noterNombre(attente, p, v, aParent = false) {
     return { ...attente, proprietes };
   }
   if (propre === (p.propre_enregistree ?? null)) delete regles[p.lien]; else regles[p.lien] = propre;
+  if (p.nature === "champ" && p.valeur === "choix")  // « 0 ou plus », « 1 ou plus » : plusieurs options par fiche
+    return noterChoix({ ...attente, regles, limites, minimums }, p, { multiple: v.endsWith("+") });
   if (p.nature !== "champ") {
     const voulu = v === "0-1" || v === "1" ? 1 : null;
     const maxi = voulu === (p.maximum_impose ?? null) ? null : voulu;
     if (maxi === (p.maximum_propre_enregistre ?? null)) delete limites[p.lien]; else limites[p.lien] = maxi;
   }
   return { ...attente, regles, limites, minimums };
+}
+
+// Une propriété choix (Kothor, 21/12) : sa liste d'options (``options``) ou « une ou plusieurs » (``multiple``) changés
+// sur le modèle qui la déclare ; revenir à l'enregistré retire le changement. Une nouvelle, pas encore enregistrée :
+// ses options partent avec elle.
+export function noterChoix(attente, p, change) {
+  if (p.nouvelle) {
+    const proprietes = (attente.proprietes ?? []).map((x) => (x.nom === p.code && change.options ? { ...x, options: change.options } : x));
+    return { ...attente, proprietes };
+  }
+  const choix = { ...(attente.choix ?? {}) };
+  const d = { options: p.options_enregistrees ?? p.options ?? [], multiple: p.multiple_enregistre ?? !!p.multiple,
+    ...choix[p.lien], ...change };
+  const memes = d.options.length === (p.options_enregistrees ?? []).length
+    && d.options.every((o, i) => o === p.options_enregistrees[i]) && d.multiple === !!p.multiple_enregistre;
+  if (memes) delete choix[p.lien]; else choix[p.lien] = d;
+  return { ...attente, choix };
+}
+// Une option de plus (refus en clair : vide, virgule, déjà là), ou une option retirée (refus : des fiches l'ont).
+export function refusOption(p, nom) {
+  const n = String(nom ?? "").trim().split(/\s+/).join(" ");
+  if (!n) return "Taper le nom de l'option.";
+  if (n.includes(",")) return "Une option ne contient pas de virgule (elle sépare les options choisies).";
+  if ((p.options ?? []).some((o) => simple(o) === simple(n))) return `« ${n} » est déjà une option.`;
+  return "";
 }
 
 // × sur un lien déclaré ici : il ne l'est plus (règle, limite et filtre posés ici retirés).
@@ -589,7 +628,7 @@ export function noterCibles(attente, p, ids) {
 export function typeLigne(p, nomTag = (id) => id) {
   if (p.nature === "speciale") return { texte: p.valeur };
   if (p.calcul) return { texte: "calcul · " + p.calcul };  // propriété calculée (Kothor, 20/12, PR 8)
-  if (p.nature === "champ") return { texte: TYPES_VALEUR[p.valeur] ?? p.valeur ?? "" };
+  if (p.nature === "champ") return { texte: TYPES_MODELE[p.valeur] ?? p.valeur ?? "" };
   if (p.nature === "classement") return { texte: "classement" };
   const ou = p.speciale_imposee && p.ou_valeur ? " ou " + (TYPES_VALEUR[p.ou_valeur] ?? p.ou_valeur) : "";
   if (p.cibles?.tags?.length) return { texte: "fiches de " + p.cibles.tags.map((t) => t.libelle ?? nomTag(t.id)).join(", ") + ou };

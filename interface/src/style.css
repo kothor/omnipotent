@@ -752,3 +752,11 @@ ul.recentes .discret { display: block; font-size: .82em; }
 .ligne-propriete:hover .type-fiches select.plus-valeur, .ligne-propriete:focus-within .type-fiches select.plus-valeur { visibility: visible; }
 .cadenas-modele { margin-left: 0.3em; }
 .aide-speciales { margin: 0.4rem 0.8rem; font-size: 0.85rem; }
+/* propriété choix (Kothor, 21/12) : les options en pastilles neutres, comme les tags ; sans × (encart, lecture),
+   la pastille reste équilibrée */
+.tag-filtre.option-choix:not(:has(button)) { padding-right: 10px; }
+.option-choix + .option-choix { margin-left: 4px; }
+.type-fiches .option-choix + .option-choix { margin-left: 0; }
+.ajout-option { width: 12em; padding: 1px 10px; border-radius: 12px; border-style: dashed; font-size: 0.9em; }
+.saisie-choix { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-width: 0; }
+.saisie-choix.a-remplir select { border-color: var(--attention); }
