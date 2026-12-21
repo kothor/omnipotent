@@ -48,7 +48,7 @@ def test_changer_un_calcul_garde_sa_place(cx):
 def test_refus(cx):
     e = ed.Edition(cx, "Kothor")
     code = e.creer_calcul("Faction", "Niveau", "remonter", ["Élément parent"])
-    with pytest.raises(ed.ErreurEdition, match="1 entrée"):
+    with pytest.raises(ed.ErreurEdition, match="au moins une entrée"):
         e.enregistrer_modele("Faction", calculs={"sorte:" + code: {"recette": "remonter", "entrees": []}})
     with pytest.raises(ed.ErreurEdition, match="pas un calcul déclaré"):
         e.modifier_calcul("Faction", "Inconnu", "remonter", ["Élément parent"])
@@ -70,10 +70,11 @@ def test_ecran():
       const p = { lien: "sorte:region", reglage: { recette: "reprendre", entrees: ["Naissance › Géographie"], tags: [] } };
       const r = reglageDe(p);
       const meme = noterCalcul(attenteVide(), p, r);
-      const autre = noterCalcul(attenteVide(), p, { ...r, suite: "Date" });
+      const autre = noterCalcul(attenteVide(), p, { ...r, entrees: ["Naissance › Date", "Mort › Géographie"] });
       console.log(JSON.stringify(r), nombreEnAttente(meme), JSON.stringify(corpsEnregistrement(autre).calculs));
     """
     sortie = subprocess.run(["node", "--input-type=module", "-e", script], cwd=SRC, capture_output=True, text=True,
                             check=True).stdout.strip()
-    assert sortie == ('{"recette":"reprendre","entrees":["Naissance"],"suite":"Géographie","tags":[]} 0 '
-                      '{"sorte:region":{"recette":"reprendre","entrees":["Naissance › Date"],"tags_calcul":[]}}')
+    assert sortie == ('{"recette":"reprendre","entrees":["Naissance › Géographie"],"suite":"","tags":[]} 0 '
+                      '{"sorte:region":{"recette":"reprendre","entrees":["Naissance › Date","Mort › Géographie"],'
+                      '"tags_calcul":[]}}')

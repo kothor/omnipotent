@@ -178,27 +178,36 @@ def _decrire(cx: sqlite3.Connection, tid: str, d: dict, proprietes: list[dict], 
             formule = f"la fiche de {dans}{suite} à la date la plus {quand}"
         return (texte + (f" · tag {filtre}" if filtre else ""), noms, formule,
                 fiches(d["entrees"][0]) if d["entrees"] else 0)
-    if d["recette"] == "remonter":
-        chemin = d["entrees"][0] if d["entrees"] else []
-        etapes = [nom_etape(cx, e, tid, proprietes) if not k else nom_etape(cx, e) for k, e in enumerate(chemin)]
+    def etapes_de(chemin: list[str]) -> list[str]:
+        return [nom_etape(cx, e, tid, proprietes) if not k else nom_etape(cx, e) for k, e in enumerate(chemin)]
+    if d["recette"] == "remonter":  # une entrée ou plus (Kothor, 21/12) : chacune remonte
         arret = ""
         if d.get("tags"):
             from omnipotent import tags as tags_
             arret = " ou ".join(f"« {tags_.nom_court(cx, t)} »" for t in d["tags"])
-        texte = "remonter " + " › ".join(etapes) + (f" · jusqu'au tag {arret}" if arret else "")
-        formule = (f"suivre « {' › '.join(etapes)} », puis « {etapes[-1] if etapes else '?'} » encore et encore, "
-                   + (f"jusqu'à une fiche qui a le tag {arret}" if arret else "jusqu'en haut"))
-        return texte, etapes[:1], formule, fiches(chemin) if chemin else 0
+        parties = []
+        for chemin in d["entrees"] or [[]]:
+            etapes = etapes_de(chemin)
+            parties.append(f"suivre « {' › '.join(etapes)} », puis « {etapes[-1] if etapes else '?'} » encore et encore")
+        texte = "remonter " + " + ".join(" › ".join(etapes_de(c)) for c in d["entrees"]) \
+            + (f" · jusqu'au tag {arret}" if arret else "")
+        formule = " ; et ".join(parties) + ", " + (f"jusqu'à une fiche qui a le tag {arret}" if arret else "jusqu'en haut")
+        premieres = list(dict.fromkeys(etapes_de(c)[0] for c in d["entrees"] if c))
+        return texte, premieres, formule, max((fiches(c) for c in d["entrees"]), default=0)
     if d["recette"] == "de-a":
         if d["entrees"] == DEBUT_FIN and not debut and date:  # un événement : sa date
             return f"sa {date['libelle']}", [date["libelle"]], f"la date tapée dans « {date['libelle']} »", date["fiches"]
         return f"de {a} à {b}", noms, f"les dates de « {a} » à « {b} »", fiches(d["entrees"][0]) if d["entrees"] else 0
-    chemin = d["entrees"][0] if d["entrees"] else []
-    etapes = [nom_etape(cx, e, tid, proprietes) if not k else nom_etape(cx, e) for k, e in enumerate(chemin)]
-    formule = f"« {etapes[-1]} »" if etapes else "?"
-    for n in reversed(etapes[:-1]):
-        formule += f" de la fiche mise dans « {n} »"
-    return " › ".join(etapes), etapes[:1], formule, fiches(chemin)
+    formules = []  # Reprendre : une entrée ou plus, leurs valeurs à la suite
+    for chemin in d["entrees"] or [[]]:
+        etapes = etapes_de(chemin)
+        f = f"« {etapes[-1]} »" if etapes else "?"
+        for n in reversed(etapes[:-1]):
+            f += f" de la fiche mise dans « {n} »"
+        formules.append(f)
+    premieres = list(dict.fromkeys(etapes_de(c)[0] for c in d["entrees"] if c))
+    return (" + ".join(" › ".join(etapes_de(c)) for c in d["entrees"]), premieres, ", puis ".join(formules),
+            max((fiches(c) for c in d["entrees"]), default=0))
 
 
 def _entrees_formule(cx: sqlite3.Connection, chemin: list[str], sortant: bool, code: str) -> tuple[list[str], str]:
@@ -214,14 +223,24 @@ def _entrees_formule(cx: sqlite3.Connection, chemin: list[str], sortant: bool, c
     return [noms[0]], formule
 
 
-def qui_lisent(cx: sqlite3.Connection, code: str) -> list[str]:
-    """Les calculs qui lisent ce lien (sortant) : liens calculés dont le chemin passe par lui (« Naissance » →
-    [« Lieu de naissance »]) et propriétés calculées dont une entrée passe par lui."""
-    res = [modeles.libelle_lien(cx, c) for c, chemin in cx.execute(
+def qui_lisent(cx: sqlite3.Connection, code: str, sens: str | None = None) -> list[str]:
+    """Les calculs qui lisent ce lien : liens calculés dont le chemin passe par lui (« Naissance » →
+    [« Lieu de naissance »]) et propriétés calculées dont une entrée passe par lui, à n'importe quelle étape.
+    ``sens`` : « sortant » (le lien lui-même) ou « entrant » (son revers, « ~code ») ; None : les deux. Un code
+    « champ:… » : une propriété tapée."""
+    cles = {"sortant": (code,), "entrant": (modeles.INVERSE + code,)}.get(sens, (code, modeles.INVERSE + code))
+    res = [] if sens == "entrant" else [modeles.libelle_lien(cx, c) for c, chemin in cx.execute(
         "SELECT code, calcul FROM type_relation WHERE calcul IS NOT NULL ORDER BY code") if code in json.loads(chemin)]
     for libelle, entrees in cx.execute("SELECT libelle, entrees FROM propriete_calculee WHERE entrees IS NOT NULL "
                                        "ORDER BY libelle"):
-        if libelle not in res and any(e in (code, modeles.INVERSE + code)
-                                      for chemin in json.loads(entrees) for e in chemin):
+        if libelle not in res and any(e in cles for chemin in json.loads(entrees) for e in chemin):
             res.append(libelle)
     return res
+
+
+def refus_lu(cx: sqlite3.Connection, nom: str, code: str, sens: str | None = None) -> str:
+    """Le refus quand on veut retirer ce qu'un calcul lit (Kothor, 21/12 : un changement du modèle visé ne doit pas
+    casser un calcul) ; vide : rien ne le lit."""
+    calculs = qui_lisent(cx, code, sens)
+    return (f"« {nom} » sert au calcul de " + ", ".join(f"« {c} »" for c in calculs)
+            + " : on ne peut pas la retirer (changer ou retirer le calcul d'abord)") if calculs else ""

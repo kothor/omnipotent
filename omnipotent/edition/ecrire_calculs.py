@@ -14,8 +14,8 @@ from omnipotent.edition.commun import ErreurEdition, ascendance, resoudre_type
 from omnipotent.proprietes_calculees import AVEC_TAGS, RECETTES, ROLE
 
 # combien d'entrées chaque recette lit (None : une ou plus)
-NOMBRE_ENTREES = {"ecart": 2, "de-a": 2, "reprendre": 1, "compter": None, "plus-ancien": None, "plus-recent": None,
-                  "remonter": 1}
+NOMBRE_ENTREES = {"ecart": 2, "de-a": 2, "reprendre": None, "compter": None, "plus-ancien": None, "plus-recent": None,
+                  "remonter": None}
 NOMS_RECETTE = {"de-à": "de-a", "de a": "de-a", "écart": "ecart", "plus ancien": "plus-ancien",
                 "le plus ancien": "plus-ancien", "plus récent": "plus-recent", "plus-récent": "plus-recent",
                 "le plus récent": "plus-recent"}

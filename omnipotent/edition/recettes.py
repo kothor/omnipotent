@@ -174,8 +174,20 @@ def calculer(cx: sqlite3.Connection, o: str, definition: dict, periode: dict) ->
     if recette in SUR_DES_FICHES:
         return _sur_des_fiches(cx, definition, entrees)
     if recette == "remonter" and definition["entrees"]:  # on part d'avant la dernière étape (la fiche elle-même
-        # si l'entrée n'en a qu'une) : une Géographie qui est déjà une Macro-région compte
-        return _remonter(cx, definition, suivre(cx, o, definition["entrees"][0][:-1], periode))
-    if recette == "reprendre" and entrees:
-        return [[{k: v[k] for k in ("texte", "id", "date") if k in v and (k != "id" or v[k])}] for v in entrees[0]]
+        # si l'entrée n'en a qu'une) : une Géographie qui est déjà une Macro-région compte ; plusieurs entrées
+        # (Kothor, 21/12) : chacune remonte, une fiche atteinte deux fois compte une fois
+        res = []
+        for chemin in definition["entrees"]:
+            for v in _remonter(cx, {**definition, "entrees": [chemin]}, suivre(cx, o, chemin[:-1], periode)):
+                if v not in res:
+                    res.append(v)
+        return res
+    if recette == "reprendre" and entrees:  # plusieurs entrées : leurs valeurs à la suite, sans doublon
+        res = []
+        for valeurs in entrees:
+            for v in valeurs:
+                x = [{k: v[k] for k in ("texte", "id", "date") if k in v and (k != "id" or v[k])}]
+                if x not in res:
+                    res.append(x)
+        return res
     return []

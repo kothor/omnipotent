@@ -34,6 +34,11 @@ class EcrireCatalogue:
             if n:
                 raise ErreurEdition(f"« {code_} » sert encore à {n} lien(s) : les retirer ou les retyper d'abord "
                                     f"(« delier {code_} » + filtre, « retyper {code_} AUTRE »)")
+            from omnipotent import proprietes_calculees
+            calculs = proprietes_calculees.qui_lisent(self.cx, code_)
+            if calculs:  # même sans lien : le calcul n'aurait plus rien à lire (Kothor, 21/12)
+                raise ErreurEdition(f"« {code_} » sert au calcul de " + ", ".join(f"« {c} »" for c in calculs)
+                                    + " : changer ou retirer le calcul d'abord")
             encarts = [x[0] for x in self.cx.execute(
                 "SELECT t.code FROM type t WHERE t.encart IS NOT NULL AND (instr(t.encart, ?) OR instr(t.encart, ?))",
                 (f'"{code_}"', f'"{INVERSE}{code_}"'))]

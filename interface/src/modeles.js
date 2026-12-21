@@ -268,14 +268,10 @@ export function entreesCalcul(reglage) {
 }
 
 // Un calcul enregistré qu'on change (Kothor, 21/12) : son réglage tel que l'écran le montre (``p.reglage`` vient du
-// serveur, entrées par leur nom), et l'attente qui garde le nouveau ; revenu à l'enregistré, il n'est plus en attente.
+// serveur, entrées par leur nom, chacune un chemin « A › B »), et l'attente qui garde le nouveau ; revenu à l'enregistré, il n'est plus en attente.
 export function reglageDe(p) {
   const r = p?.reglage ?? { recette: "compter", entrees: [], tags: [] };
   const entrees = [...(r.entrees ?? [])];
-  if (EN_CHEMIN.includes(r.recette) && entrees.length) {
-    const [premiere, ...suite] = entrees[0].split(" › ");
-    return { recette: r.recette, entrees: [premiere], suite: suite.join(" › "), tags: [...(r.tags ?? [])] };
-  }
   return { recette: r.recette, entrees: entrees.length ? entrees : [""], suite: "", tags: [...(r.tags ?? [])] };
 }
 export function noterCalcul(attente, p, reglage) {

@@ -64,13 +64,13 @@ class EcrireModeles:
         if regle not in (None, "interdit"):
             return
         k = modeles.lire_cle(self.cx, cle)
-        if k[0].startswith("#") or k[1] != "sortant" or k not in modeles._regles_propres(self.cx).get(tid, {}):
+        if k[0].startswith("#") or k not in modeles._regles_propres(self.cx).get(tid, {}):
             return
         code = self.cx.execute("SELECT code FROM type_relation WHERE id = ?", (k[0],)).fetchone()[0]
-        calculs = proprietes_calculees.qui_lisent(self.cx, code)
-        if calculs:
-            raise ErreurEdition(f"« {modeles.libelle_lien(self.cx, code)} » sert au calcul de "
-                                + ", ".join(f"« {c} »" for c in calculs) + " : on ne peut pas la retirer")
+        # un lien qui arrive sur la fiche (« ~code ») se lit aussi (Kothor, 21/12)
+        refus = proprietes_calculees.refus_lu(self.cx, modeles.libelle_lien(self.cx, cle), code, k[1])
+        if refus:
+            raise ErreurEdition(refus)
 
     def _jamais_interdite(self, cle: str, regle: str | None) -> None:
         """Une propriété (champ) déclarée est « exactement 1 » (obligatoire) ou « 0 ou 1 » (facultative, Kothor

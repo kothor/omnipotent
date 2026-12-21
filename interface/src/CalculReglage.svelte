@@ -3,6 +3,7 @@
   // recette du menu, ce qu'elle lit (des propriétés du modèle, par leur nom) et, pour Compter et Le plus ancien /
   // récent, des tags qui ne gardent que certaines fiches (l'un ou l'autre). Un aperçu sur deux fiches du modèle se
   // met à jour à chaque changement ; rien n'est écrit avant « Enregistrer ».
+  import { untrack } from "svelte";
   import { api } from "./api.js";
   import { dateFr } from "./format.js";
   import Recherche from "./Recherche.svelte";
@@ -16,23 +17,36 @@
     && (AVEC_TAGS.includes(reglage.recette) ? p.nature === "lien" : ["lien", "champ", "speciale"].includes(p.nature)))
     .map((p) => p.libelle).filter((x, i, t) => x && t.indexOf(x) === i).sort((a, b) => a.localeCompare(b, "fr")));
 
+  // une entrée est un chemin (Kothor, 21/12 : « remonter plus, pas que de 1 niveau ») : « Naissance › Géographie ›
+  // Élément parent » ; chaque « › » propose les propriétés des fiches où mène le chemin jusque-là
+  const SEP = " › ";
+  const etapes = (e) => (e ? e.split(SEP) : [""]);
+  if (reglage.suite) reglage = { ...reglage, entrees: entreesCalcul(reglage).concat(reglage.entrees.slice(1)), suite: "" };
+
   function changerRecette(r) {
     const n = r === "ecart" || r === "de-a" ? 2 : 1;
-    reglage = { recette: r, entrees: Array.from({ length: n }, (_, i) => reglage.entrees[i] ?? ""), suite: "",
+    const garder = r === "ecart" || r === "de-a" ? n : Math.max(1, reglage.entrees.length);
+    reglage = { recette: r, entrees: Array.from({ length: garder }, (_, i) => reglage.entrees[i] ?? ""), suite: "",
       tags: AVEC_TAGS.includes(r) ? reglage.tags : [] };
   }
-  const changer = (i, v) => (reglage = { ...reglage, entrees: reglage.entrees.map((x, j) => (j === i ? v : x)),
-    suite: i === 0 ? "" : reglage.suite });
+  const changer = (i, v) => (reglage = { ...reglage, entrees: reglage.entrees.map((x, j) => (j === i ? v : x)) });
+  // l'étape k de l'entrée i prend la valeur v (vide : le chemin s'arrête avant)
+  const changerEtape = (i, k, v) => changer(i, [...etapes(reglage.entrees[i]).slice(0, k), ...(v ? [v] : [])].join(SEP));
 
-  // « Reprendre » : ce qu'on lit sur la fiche liée (étape suivante), proposé selon la première propriété
-  let suites = $state([]);
+  // ce qu'on peut lire au bout d'un chemin, gardé une fois demandé
+  let suites = $state({});
+  const prefixes = $derived([...new Set(reglage.entrees.flatMap((e) => {
+    const t = etapes(e).filter((x) => x);
+    return t.map((_, k) => t.slice(0, k + 1).join(SEP));
+  }))]);
   $effect(() => {
-    const e = ["reprendre", "remonter"].includes(reglage.recette) ? reglage.entrees[0] : "";
-    if (!e) { suites = []; return; }
-    let fini = false;
-    api.suiteCalcul(type, e).then((r) => { if (!fini) suites = r; }).catch(() => (suites = []));
-    return () => { fini = true; };
+    for (const p of prefixes) {
+      if (untrack(() => p in suites)) continue;
+      suites[p] = [];
+      api.suiteCalcul(type, p).then((r) => (suites[p] = r)).catch(() => {});
+    }
   });
+  const suitesDe = (i, k) => suites[etapes(reglage.entrees[i]).slice(0, k).join(SEP)] ?? [];
 
   function chercherTag(texte) {
     const q = texte.toLocaleLowerCase("fr");
@@ -72,33 +86,46 @@
     {/each}
   </div>
   <h4>Réglage</h4>
-  {#snippet liste(i, valeurs = choix)}
-    <select value={reglage.entrees[i]} aria-label="Propriété lue" onchange={(e) => changer(i, e.currentTarget.value)}>
+  {#snippet liste(i, valeurs, valeur)}
+    <select value={valeur} aria-label="Propriété lue" onchange={(e) => changerEtape(i, 0, e.currentTarget.value)}>
       <option value="">choisir…</option>
       {#each valeurs as v (v)}<option value={v}>{v}</option>{/each}
     </select>
   {/snippet}
+  <!-- une entrée : sa première propriété, puis « › » autant d'étapes qu'on veut -->
+  {#snippet chemin(i)}
+    {@const t = etapes(reglage.entrees[i])}
+    {@render liste(i, choix, t[0])}
+    {#each t.slice(1) as x, k (k)}
+      <span class="chemin">›</span>
+      <select value={x} aria-label="Ce qu'on lit sur la fiche liée" onchange={(e) => changerEtape(i, k + 1, e.currentTarget.value)}>
+        <option value="">rien de plus</option>
+        {#each [...new Set([x, ...suitesDe(i, k + 1)])] as v (v)}<option value={v}>{v}</option>{/each}
+      </select>
+    {/each}
+    {#if t[0] && suitesDe(i, t.length).length}
+      <span class="chemin">›</span>
+      <select value="" aria-label="Lire encore sur la fiche liée" onchange={(e) => changerEtape(i, t.length, e.currentTarget.value)}>
+        <option value="">rien de plus</option>
+        {#each suitesDe(i, t.length) as v (v)}<option value={v}>{v}</option>{/each}
+      </select>
+    {/if}
+  {/snippet}
+  {#snippet plusieurs()}
+    {#each reglage.entrees as _, i (i)}
+      {#if i}<span>+</span>{/if}
+      <span class="entree">{@render chemin(i)}{#if i}<button type="button" class="x" title="Ne plus lire cette propriété"
+        onclick={() => (reglage = { ...reglage, entrees: reglage.entrees.filter((_, j) => j !== i) })}>×</button>{/if}</span>
+    {/each}
+    <button type="button" class="plus" onclick={() => (reglage = { ...reglage, entrees: [...reglage.entrees, ""] })}>+ autre propriété</button>
+  {/snippet}
   <div class="ligne-reglage">
     {#if SUR_DES_FICHES.includes(reglage.recette)}
-      {RECETTES[reglage.recette].debut}
-      {#each reglage.entrees as _, i (i)}
-        {#if i}<span>+</span>{/if}
-        <span class="entree">{@render liste(i)}{#if i}<button type="button" class="x" title="Ne plus lire cette propriété"
-          onclick={() => (reglage = { ...reglage, entrees: reglage.entrees.filter((_, j) => j !== i) })}>×</button>{/if}</span>
-      {/each}
-      <button type="button" class="plus" onclick={() => (reglage = { ...reglage, entrees: [...reglage.entrees, ""] })}>+ autre propriété</button>
+      {RECETTES[reglage.recette].debut} {@render plusieurs()}
     {:else if reglage.recette === "reprendre" || reglage.recette === "remonter"}
-      {reglage.recette === "reprendre" ? "Reprendre" : "Remonter"} {@render liste(0)}
-      {#if suites.length}
-        <span class="chemin">›</span>
-        <select value={reglage.suite} aria-label="Ce qu'on lit sur la fiche liée"
-                onchange={(e) => (reglage = { ...reglage, suite: e.currentTarget.value })}>
-          <option value="">rien de plus</option>
-          {#each suites as v (v)}<option value={v}>{v}</option>{/each}
-        </select>
-      {/if}
+      {reglage.recette === "reprendre" ? "Reprendre" : "Remonter"} {@render plusieurs()}
     {:else}
-      {RECETTES[reglage.recette].debut} {@render liste(0)} {RECETTES[reglage.recette].milieu} {@render liste(1)}
+      {RECETTES[reglage.recette].debut} {@render chemin(0)} {RECETTES[reglage.recette].milieu} {@render chemin(1)}
     {/if}
   </div>
   {#if AVEC_TAGS.includes(reglage.recette)}
@@ -110,13 +137,12 @@
       <span class="choix-tag"><Recherche placeholder={reglage.tags.length ? "+ tag" : "+ tag (facultatif)"} source={chercherTag}
         onchoisir={(c) => (reglage = { ...reglage, tags: [...reglage.tags, c.cle] })} /></span>
     </div>
-    {#if reglage.recette === "remonter"}<p class="discret">On suit {reglage.suite || reglage.entrees[0] || "la propriété"}
+    {#if reglage.recette === "remonter"}<p class="discret">On suit {[...new Set(reglage.entrees.map((e) => etapes(e).at(-1)).filter((x) => x))].join(" et ") || "la propriété"}
       encore et encore : {reglage.tags.length ? "on s'arrête à la première fiche qui a l'un de ces tags" : "sans tag, jusqu'en haut"}.</p>
     {:else if reglage.tags.length > 1}<p class="discret">Une fiche est gardée si elle a l'un de ces tags.</p>{/if}
   {/if}
-  {#if reglage.recette === "reprendre" && reglage.entrees[0]}
-    <p class="discret">D'abord la propriété de la fiche ({reglage.entrees[0]}){#if reglage.suite}, puis ce qu'on lit sur
-      la fiche liée ({reglage.suite}){/if}.</p>
+  {#if reglage.recette === "reprendre" && reglage.entrees.some((e) => e.includes(SEP))}
+    <p class="discret">« › » : ce qu'on lit sur la fiche mise dans la propriété d'avant.</p>
   {/if}
   {#if apercu}
     <p class="apercu-calcul">

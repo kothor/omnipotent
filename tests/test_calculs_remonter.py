@@ -68,8 +68,6 @@ def test_une_boucle_ne_bloque_pas(cx):
 
 def test_refus(cx):
     e = ed.Edition(cx, "Kothor")
-    with pytest.raises(ed.ErreurEdition, match="1 entrée"):
-        e.creer_calcul("Faction", "X", "remonter", ["Élément parent", "Élément parent"])
     with pytest.raises(ed.ErreurEdition, match="pas des fiches"):
         e.creer_calcul("Faction", "X", "remonter", ["Début"])
 
