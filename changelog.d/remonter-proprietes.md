@@ -1,1 +1,0 @@
-- Propriétés communes remontées sur le parent (demandé par Kothor) : `modele PARENT --remonter` déclare une seule fois sur un modèle ce que tous ses sous-modèles déclarent pareil (propriétés et leurs valeurs, liens, nombres, classements, tags, calculs, encart) ; ils en héritent.
