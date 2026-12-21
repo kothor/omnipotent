@@ -151,12 +151,13 @@ class EcrireRemonter:
                 cx.execute(f"DELETE FROM tag_modele WHERE terme_id=? AND type_id IN ({marques})", (terme, *enfants))
                 bilan["tags"].append(cx.execute("SELECT libelle FROM terme WHERE id=?", (terme,)).fetchone()[0])
             # propriétés calculées (Date d'une période…)
-            for calcul, libelle in sorted(_identiques(par_enfant(
-                    "SELECT type_id, calcul, libelle FROM propriete_calculee WHERE type_id IN ({marques})"))):
+            for calcul, libelle, recette, entrees, tags_ in sorted(_identiques(par_enfant(
+                    "SELECT type_id, calcul, libelle, recette, entrees, tags FROM propriete_calculee "
+                    "WHERE type_id IN ({marques})")), key=lambda x: tuple(str(v) for v in x)):
                 if cx.execute("SELECT 1 FROM propriete_calculee WHERE type_id=? AND calcul=?", (tid, calcul)).fetchone():
                     continue
-                cx.execute("INSERT INTO propriete_calculee (type_id, calcul, libelle) VALUES (?,?,?)",
-                           (tid, calcul, libelle))
+                cx.execute("INSERT INTO propriete_calculee (type_id, calcul, libelle, recette, entrees, tags) "
+                           "VALUES (?,?,?,?,?,?)", (tid, calcul, libelle, recette, entrees, tags_))
                 cx.execute(f"DELETE FROM propriete_calculee WHERE calcul=? AND type_id IN ({marques})",
                            (calcul, *enfants))
                 bilan["calculs"].append(libelle)

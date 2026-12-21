@@ -19,23 +19,28 @@ import sqlite3
 from omnipotent import modeles
 
 # les recettes du menu, et leur nom à l'écran
-RECETTES = {"ecart": "Écart en années", "de-a": "De … à …", "reprendre": "Reprendre"}
+RECETTES = {"ecart": "Écart en années", "de-a": "De … à …", "reprendre": "Reprendre", "compter": "Compter",
+            "plus-ancien": "Le plus ancien", "plus-recent": "Le plus récent"}
+# recettes qui lisent des fiches (une entrée ou plus) et peuvent n'en garder qu'avec un tag (Kothor, 21/12, PR 2)
+SUR_DES_FICHES = ("compter", "plus-ancien", "plus-recent")
 ROLE = "role:"
 DEBUT_FIN = [[ROLE + "debut"], [ROLE + "fin"]]
 # la recette des calculs d'avant les recettes (colonne vide) : leur code le dit
 D_ORIGINE = {"duree": "ecart", "periode": "de-a"}
 
 
-def _definition(code: str, libelle: str, recette: str | None, entrees: str | None) -> dict:
+def _definition(code: str, libelle: str, recette: str | None, entrees: str | None, tags: str | None = None) -> dict:
     if not recette and code in D_ORIGINE:
-        return {"code": code, "libelle": libelle, "recette": D_ORIGINE[code], "entrees": DEBUT_FIN}
-    return {"code": code, "libelle": libelle, "recette": recette, "entrees": json.loads(entrees or "[]")}
+        return {"code": code, "libelle": libelle, "recette": D_ORIGINE[code], "entrees": DEBUT_FIN, "tags": []}
+    return {"code": code, "libelle": libelle, "recette": recette, "entrees": json.loads(entrees or "[]"),
+            "tags": json.loads(tags or "[]")}
 
 
 def definitions(cx: sqlite3.Connection, type_id: str) -> dict[str, dict]:
-    """{code : {code, libelle, recette, entrees}} des propriétés calculées que ce modèle déclare lui-même."""
+    """{code : {code, libelle, recette, entrees, tags}} des propriétés calculées que ce modèle déclare lui-même
+    (``tags`` : ids des tags dont une fiche lue doit avoir l'un, pour Compter et Le plus ancien / récent)."""
     return {r[0]: _definition(*r) for r in cx.execute(
-        "SELECT calcul, libelle, recette, entrees FROM propriete_calculee WHERE type_id = ? ORDER BY calcul",
+        "SELECT calcul, libelle, recette, entrees, tags FROM propriete_calculee WHERE type_id = ? ORDER BY calcul",
         (type_id,))}
 
 
@@ -148,6 +153,22 @@ def _decrire(cx: sqlite3.Connection, tid: str, d: dict, proprietes: list[dict], 
     if d["recette"] == "ecart":
         return (f"durée de {a} à {b}", noms, f"le nombre d'années entre « {a} » et « {b} »",
                 fiches(d["entrees"][1]) if len(d["entrees"]) > 1 else 0)
+    if d["recette"] in SUR_DES_FICHES:
+        liste = " + ".join(noms) or "?"
+        filtre = ""
+        if d.get("tags"):
+            from omnipotent import tags as tags_
+            filtre = " ou ".join(f"« {tags_.nom_court(cx, t)} »" for t in d["tags"])
+        suite = f" qui ont le tag {filtre}" if filtre else ""
+        dans = " et ".join(f"« {n} »" for n in noms)
+        if d["recette"] == "compter":
+            texte, formule = f"nombre de {liste}", f"le nombre de fiches dans {dans}{suite}"
+        else:
+            quand = "ancienne" if d["recette"] == "plus-ancien" else "récente"
+            texte = f"{'le plus ancien' if d['recette'] == 'plus-ancien' else 'le plus récent'} de {liste}"
+            formule = f"la fiche de {dans}{suite} à la date la plus {quand}"
+        return (texte + (f" · tag {filtre}" if filtre else ""), noms, formule,
+                fiches(d["entrees"][0]) if d["entrees"] else 0)
     if d["recette"] == "de-a":
         if d["entrees"] == DEBUT_FIN and not debut and date:  # un événement : sa date
             return f"sa {date['libelle']}", [date["libelle"]], f"la date tapée dans « {date['libelle']} »", date["fiches"]

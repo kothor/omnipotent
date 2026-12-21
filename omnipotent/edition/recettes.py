@@ -5,12 +5,14 @@ Une entrée est un chemin : on part de la fiche, chaque étape de lien mène aux
 dernière étape donne les valeurs : une propriété (« champ:début »), le Début ou la Fin d'une fiche (« role:debut »),
 ou des fiches. Une fiche lue là où il faut une date donne sa date (celle de l'événement, ou de son début).
 Plusieurs valeurs (Kothor, 21/12) : l'écart et « de … à … » prennent la date la plus ancienne pour le début et la
-plus récente pour la fin ; « reprendre » les montre toutes.
+plus récente pour la fin ; « reprendre » les montre toutes ; « compter », « le plus ancien / récent » lisent les
+fiches de toutes leurs entrées (une fiche lue deux fois compte une fois), et seulement celles qui ont l'un des tags
+choisis, s'il y en a (les tags servent seulement à identifier des fiches, Kothor 21/12).
 """
 
 import sqlite3
 
-from omnipotent import modeles
+from omnipotent import modeles, tags
 from omnipotent.edition.commun import nom_principal
 from omnipotent.edition.lecture import (
     _date_effective,
@@ -19,7 +21,7 @@ from omnipotent.edition.lecture import (
     duree_en_annees,
     texte_duree,
 )
-from omnipotent.proprietes_calculees import ROLE
+from omnipotent.proprietes_calculees import ROLE, SUR_DES_FICHES
 
 
 def _champ(cx: sqlite3.Connection, x: str, code: str) -> list[dict]:
@@ -71,6 +73,12 @@ def suivre(cx: sqlite3.Connection, o: str, chemin: list[str], periode: dict) -> 
     return [{"texte": nom_principal(cx, y), "id": y, "date": False} for y in courant] + res
 
 
+def _cle_date(texte: str) -> tuple[int, int, int]:
+    """Pour comparer des dates de précision différente (« 1871 », « 1871-05-10 ») : mois et jour absents = 0."""
+    annee, mois, jour = _date_parts(texte)
+    return annee, mois or 0, jour or 0
+
+
 def _dates(cx: sqlite3.Connection, valeurs: list[dict]) -> list[str]:
     """Les dates d'une liste de valeurs : une fiche donne la sienne (celle de l'événement, ou de son début)."""
     res = []
@@ -85,11 +93,38 @@ def _bornes(cx: sqlite3.Connection, debuts: list[dict], fins: list[dict]) -> tup
     """(la date la plus ancienne des débuts, la plus récente des fins, la fin est une date) ; une fin qui n'est pas une
     date (« en cours ») est gardée telle quelle."""
     d, f = _dates(cx, debuts), _dates(cx, fins)
-    debut = min(d, key=_date_parts) if d else None
+    debut = min(d, key=_cle_date) if d else None
     if f:
-        return debut, max(f, key=_date_parts), True
+        return debut, max(f, key=_cle_date), True
     autre = next((v["texte"] for v in fins if not v.get("id") and v["texte"]), None)
     return debut, autre, False
+
+
+def _avec_un_tag(cx: sqlite3.Connection, ids: list[str], termes: list[str]) -> list[str]:
+    """Les fiches de ``ids`` qui ont l'un des tags (posé, entraîné, ou du modèle), dans le même ordre."""
+    if not ids or not termes:
+        return ids
+    gardees: set[str] = set()
+    for t in termes:
+        condition, params = tags.sql_a_le_tag(cx, "o", t)
+        gardees |= {r[0] for r in cx.execute(f"SELECT o.id FROM objet o WHERE o.id IN ({','.join('?' * len(ids))}) "
+                                              f"AND {condition}", (*ids, *params))}
+    return [x for x in ids if x in gardees]
+
+
+def _sur_des_fiches(cx: sqlite3.Connection, definition: dict, entrees: list[list[dict]]) -> list[list[dict]]:
+    """Compter, Le plus ancien, Le plus récent (Kothor, 21/12, PR 2) : les fiches au bout de toutes les entrées (une
+    fiche lue deux fois compte une fois), gardées si elles ont l'un des tags."""
+    ids = list(dict.fromkeys(v["id"] for valeurs in entrees for v in valeurs if v.get("id")))
+    ids = _avec_un_tag(cx, ids, definition.get("tags") or [])
+    if definition["recette"] == "compter":
+        return [[{"texte": f"{len(ids):,}".replace(",", "\u202f")}]] if ids else []
+    datees = [(d, x) for x in ids if (d := _date_effective(cx, x)) and _date_parts(d) is not None]
+    if not datees:
+        return []
+    choix = min if definition["recette"] == "plus-ancien" else max
+    date, x = choix(datees, key=lambda p: _cle_date(p[0]))
+    return [[{"texte": date, "date": True, "id": x}, {"texte": nom_principal(cx, x), "id": x}]]
 
 
 def calculer(cx: sqlite3.Connection, o: str, definition: dict, periode: dict) -> list[list[dict]]:
@@ -105,6 +140,8 @@ def calculer(cx: sqlite3.Connection, o: str, definition: dict, periode: dict) ->
         if not (debut or fin):
             return []
         return [[{"texte": debut or "?", "date": bool(debut)}] + ([{"texte": fin, "date": fin_date}] if fin else [])]
+    if recette in SUR_DES_FICHES:
+        return _sur_des_fiches(cx, definition, entrees)
     if recette == "reprendre" and entrees:
         return [[{k: v[k] for k in ("texte", "id", "date") if k in v and (k != "id" or v[k])}] for v in entrees[0]]
     return []
