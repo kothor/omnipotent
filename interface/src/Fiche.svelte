@@ -218,8 +218,8 @@
     }
     const ligne = cadre()?.querySelector(`[data-propriete="${CSS.escape(o.propriete ?? "")}"] input`);
     if (ligne) { setTimeout(() => { ligne.scrollIntoView({ block: "center" }); ligne.focus(); }); return; }
-    const code = o.nature === "axe" ? "axe:" + o.code : o.propriete;
-    filtreLien = o.nature === "axe" ? (axes.some((a) => a.code === o.code) ? code : "")
+    const code = o.nature === "axe" ? (o.code === "univers" ? "axe:univers" : "tags") : o.propriete;
+    filtreLien = o.nature === "axe" ? code
       : (saisissables.some((t) => t.code === code) ? code : "");
     setTimeout(() => { const x = cadre()?.querySelector(".outils input"); x?.scrollIntoView({ block: "center" }); x?.focus(); });
   }
@@ -305,19 +305,30 @@
   // seulement, comme le reste (un second clic sur la croix d'un élément barré le garde).
   const basculer = (liste, v) => (liste.includes(v) ? liste.splice(liste.indexOf(v), 1) : liste.push(v));
   const cleLien = (relation, cible) => `${relation}|${cible}`;
+  // plus de racines (Kothor, 18/12) : les classements sont des tags, sauf l'univers qui reste à part
+  const groupe = (axe) => (axe === "univers" ? axes.find((a) => a.code === axe)?.libelle ?? "Univers" : "Tags");
   function classer(axe, terme) {
     const ref = `${axe}:${terme}`;
     if (f.classements_detail.some((c) => c.ref.replace(" (calculé)", "") === ref)) {
-      avisLien = `« ${terme} » est déjà dans « ${axes.find((a) => a.code === axe)?.libelle ?? axe} » : rien d'ajouté.`;
+      avisLien = axe === "univers" ? `« ${terme} » est déjà dans « ${groupe(axe)} » : rien d'ajouté.`
+        : `La fiche a déjà le tag « ${terme} » : rien d'ajouté.`;
       return;
     }
     avisLien = "";
-    if (!form.aClasser.some((c) => c.ref === ref))
-      form.aClasser.push({ ref, axe: axes.find((a) => a.code === axe)?.libelle ?? axe, terme });
+    if (!form.aClasser.some((c) => c.ref === ref)) form.aClasser.push({ ref, axe: groupe(axe), terme });
   }
-  // un axe choisi dans la liste : seuls ses termes sont proposés, et Entrée sur un texte en crée un nouveau
-  let axeFiltre = $derived(filtreLien.startsWith("axe:") ? filtreLien.slice(4) : "");
-  const nouveauTerme = (texte) => classer(axeFiltre, texte);
+  // « Tags » ou un univers choisi dans la liste : seuls ses termes sont proposés ; avec « Tags », Entrée sur un
+  // nom inconnu crée le tag à l'enregistrement (« nouveau:Nom »)
+  const TOUS_LES_TAGS = "*tags";
+  let axeFiltre = $derived(filtreLien === "tags" ? TOUS_LES_TAGS : filtreLien.startsWith("axe:") ? filtreLien.slice(4) : "");
+  async function nouveauTerme(texte) {
+    if (axeFiltre !== TOUS_LES_TAGS) return classer(axeFiltre, texte);
+    const exact = (await api.chercherTermes(texte, TOUS_LES_TAGS))
+      .find((t) => t.terme.localeCompare(texte, "fr", { sensitivity: "base" }) === 0);
+    if (exact) return classer(exact.axe_code, exact.terme);
+    const ref = "nouveau:" + texte;
+    if (!form.aClasser.some((c) => c.ref === ref)) form.aClasser.push({ ref, axe: "Tags", terme: texte, nouveau: true });
+  }
   // un terme (ou la page d'un terme sans filtre de lien) classe la fiche ; une autre fiche est liée
   function choisir(r) {
     if (r.terme) classer(r.axe_code, r.terme);
@@ -430,7 +441,7 @@
     if ((form.note ?? "") !== (f.note ?? "")) r.push("note");
     n(champs, "champ", "champs");
     n((form.alias.trim() ? 1 : 0) + form.aRetirerAlias.length, "autre nom", "autres noms");
-    n(form.aClasser.length + form.aDeclasser.length, "classement", "classements");
+    n(form.aClasser.length + form.aDeclasser.length, "tag", "tags");
     n(form.aLier.length, "lien ajouté", "liens ajoutés");
     n(form.aDelier.length, "lien retiré", "liens retirés");
     n(form.aJoindre.length, "image ajoutée", "images ajoutées");
@@ -795,11 +806,11 @@
   <!-- une seule zone pour les classements (termes d'axes : Champ, Univers…) et les liens que le modèle ne déclare pas,
        dans les deux sens : un lien arrivant d'une autre fiche se retire aussi d'ici en mode Modifier -->
   {#if classementsPage.length || sortantesPage.length || entrantesPage.length || liensManquants.length || edition}
-    <h2>Autres liens et classements</h2>
-    {#if edition}<p class="discret">Liens que le modèle ne déclare pas (ils restent en attendant d'être rangés en propriétés), et classements.</p>{/if}
+    <h2>Autres liens et tags</h2>
+    {#if edition}<p class="discret">Liens que le modèle ne déclare pas (ils restent en attendant d'être rangés en propriétés), et tags.</p>{/if}
     <!-- classements et liens présentés de la même façon : « Axe : terme, terme » comme « Lien : fiche, fiche » -->
     <ul class="relations">
-      {#each Object.entries(Object.groupBy(edition ? f.classements_detail : classementsPage, (c) => c.axe)) as [axe, liste]}
+      {#each Object.entries(Object.groupBy(edition ? f.classements_detail : classementsPage, (c) => c.axe_code === "univers" ? c.axe : "Tags")) as [axe, liste]}
         <li class="classement"><strong>{axe}</strong> :
           {#each liste as c, i}{@const retire = edition && form.aDeclasser?.includes(c.ref.replace(" (calculé)", ""))}{#if i}{", "}{/if}<span class:a-retirer={retire} title={c.calcule ? "calculé automatiquement" : "classement"}>{c.terme}{#if c.calcule}<span class="discret">{" "}(calculé)</span>{/if}</span>{#if edition}{@render croix(retire, () => declasser(c.ref))}{/if}{/each}
         </li>
@@ -824,7 +835,7 @@
     {#if edition}
       {#if form.aClasser.length || form.aLier.some((x) => !liensDeclares.has(x.relation))}
         <p class="a-ajouter-liste">À ajouter :
-          {#each form.aClasser as c}<span class="puce a-ajouter">{c.axe} : {c.terme}<button class="x" title="Ne pas ajouter" onclick={() => retirerClassementAjoute(c)}>×</button></span>{/each}
+          {#each form.aClasser as c}<span class="puce a-ajouter">{c.axe} : {c.terme}{#if c.nouveau}<span class="discret">{" "}(nouveau tag)</span>{/if}<button class="x" title="Ne pas ajouter" onclick={() => retirerClassementAjoute(c)}>×</button></span>{/each}
           <!-- (un lien d'une propriété du modèle est montré sur sa ligne, dans « Propriétés du modèle ») -->
           {#each form.aLier.filter((x) => !liensDeclares.has(x.relation)) as x}<span class="puce a-ajouter">{#if x.possibles.length < 2}{libelleLien(x.relation)}{:else}<select class="type-a-choisir" class:a-choisir={!x.relation} bind:value={x.relation} onchange={() => typeChoisi(x)} title={x.relation ? "Type de lien (deviné, modifiable)" : "Plusieurs types de lien possibles : choisir avant d'enregistrer"}>
               {#if !x.relation}<option value="">Type de lien ?</option>{/if}
@@ -834,16 +845,15 @@
       {/if}
       <div class="outils">
         <!-- facultatif : restreint ce qui est proposé ; choisir un terme ou une fiche l'ajoute aussitôt à « À ajouter » -->
-        <select bind:value={filtreLien} title="Facultatif : ne proposer qu'un axe de classement, ou les fiches que ce type de lien relie d'habitude">
-          <option value="">Tout (classements et liens)</option>
-          <optgroup label="Classements">
-            {#each axes as a}<option value={"axe:" + a.code}>{a.libelle}</option>{/each}
-          </optgroup>
+        <select bind:value={filtreLien} title="Facultatif : ne proposer que les tags, ou les fiches que ce type de lien relie d'habitude">
+          <option value="">Tout (tags et liens)</option>
+          <option value="tags">Tags</option>
+          {#each axes.filter((a) => a.code === "univers") as a}<option value={"axe:" + a.code}>{a.libelle}</option>{/each}
           <optgroup label="Liens">
             {#each saisissables as t}<option value={t.code}>{t.libelle} ({t.inverse ? "← " + t.code.slice(1) : t.code})</option>{/each}
           </optgroup>
         </select>
-        <Recherche placeholder={axeFiltre ? "Terme (Entrée : nouveau terme)…" : "Ajouter un classement ou un lien vers…"}
+        <Recherche placeholder={axeFiltre === TOUS_LES_TAGS ? "Tag (Entrée : nouveau tag)…" : axeFiltre ? "Univers…" : "Ajouter un tag ou un lien vers…"}
                    type={cibles} termes={filtreLien && !axeFiltre ? null : axeFiltre} fiches={!axeFiltre}
                    onchoisir={choisir} onvalider={axeFiltre ? nouveauTerme : null} />
       </div>

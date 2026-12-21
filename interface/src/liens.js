@@ -34,7 +34,7 @@ export function nouveauLien(types, filtre, cible) {
   return { relation, cible, possibles, aChoisir: !relation };
 }
 
-// Zone unique « Liens et classements » : une recherche propose termes de classement et fiches. Les termes
+// Zone unique « Liens et tags » : une recherche propose tags (et univers) et fiches. Les termes
 // d'abord ; une fiche qui est la page d'un terme (« classement ») devient ce terme (elle n'est pas proposée
 // deux fois). Chaque résultat a une clé unique « cle ».
 export function fusionnerResultats(termes, fiches) {
@@ -43,7 +43,7 @@ export function fusionnerResultats(termes, fiches) {
   const terme = (t) => {
     if (vus.has(t.ref)) return;
     vus.add(t.ref);
-    res.push({ ...t, cle: "terme:" + t.ref, nom: t.terme, quoi: "classement · " + t.axe });
+    res.push({ ...t, cle: "terme:" + t.ref, nom: t.terme, quoi: t.axe_code === "univers" ? "univers" : "tag" });
   };
   termes.forEach(terme);
   for (const f of fiches) {

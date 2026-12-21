@@ -119,9 +119,8 @@ class NouveauModele(BaseModel):
 
 
 class NouveauTag(BaseModel):
-    """« + Nouveau tag » : son nom, sous quel tag ou axe (id ; None : tag racine), sa définition."""
+    """« + Nouveau tag » : son nom, sa définition (un tag est à plat : plus de racines)."""
     nom: str
-    sous: str | None = None
     definition: str | None = None
 
 
@@ -577,7 +576,7 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
 
     @app.post("/api/tag/creer")
     def creer_tag(d: NouveauTag):
-        return {"id": ecrire(lambda e: e.creer_tag(d.nom, d.sous or None, d.definition or None))}
+        return {"id": ecrire(lambda e: e.creer_tag(d.nom, d.definition or None))}
 
     @app.get("/api/axes/{code}/termes")
     def termes(code: str):

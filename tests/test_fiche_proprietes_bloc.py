@@ -1,6 +1,6 @@
 """Fiche : un bloc « Propriétés » dans l'ordre du modèle, liens compris (Kothor, 18/12 : tout devient propriété).
 Les fiches liées s'y montrent en pastilles, « + une fiche · tag X… » ne propose que les fiches qui ont l'un des tags ;
-un lien que le modèle ne déclare pas reste à part (« Autres liens et classements »)."""
+un lien que le modèle ne déclare pas reste à part (« Autres liens et tags »)."""
 
 from pathlib import Path
 
@@ -87,7 +87,7 @@ def test_ecran_de_la_fiche():
     assert "tags={p.tags.map((t) => t.id).join(\",\")}" in fiche and "onchoisir={(r) => lierPropriete(p, r)}" in fiche
     assert '"+ une fiche"' in fiche and "NOMBRES[p.nombre]" in fiche
     assert "peutAjouter(p)" in fiche  # plus de « + » quand le nombre est atteint
-    assert "<h2>Propriétés</h2>" in fiche and "<h2>Autres liens et classements</h2>" in fiche
+    assert "<h2>Propriétés</h2>" in fiche and "<h2>Autres liens et tags</h2>" in fiche
     assert "!declare(g, \"\")" in fiche  # un lien déclaré n'est plus répété dans « Autres liens »
     assert 'type="button" class="x"' in fiche  # les × du formulaire ne l'envoient pas
     recherche = (SRC / "Recherche.svelte").read_text(encoding="utf-8")

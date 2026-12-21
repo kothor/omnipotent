@@ -1,0 +1,1 @@
+- Écrans sans racines (demandé par Kothor) : sur la fiche, tous les tags sur une ligne « Tags », un choix « Tags » dans la zone d'ajout, et un nom inconnu tapé avec Entrée crée le tag ; dans les listes, une colonne « Tags » et un filtre « Tag » (qui compte aussi les tags entraînés et ceux du modèle) ; « + Nouveau tag » crée un tag à plat, sans « Sous le tag ».

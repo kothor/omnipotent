@@ -119,17 +119,17 @@ def test_termes_et_fiches_dans_la_meme_recherche():
         ("u1", "Ukraine"),
         ("terme:champ:Volonté", "Volonté"),  # page d'un terme trouvée par la recherche : devient le terme
     ]
-    assert r[0]["quoi"] == "classement · Champ" and r[2]["terme"] == "Volonté" and r[2]["axe_code"] == "champ"
+    assert r[0]["quoi"] == "tag" and r[2]["terme"] == "Volonté" and r[2]["axe_code"] == "champ"
 
 
 def test_une_seule_zone_dans_la_fiche():
     fiche = (SRC / "Fiche.svelte").read_text(encoding="utf-8")
-    assert fiche.count("<h2>Autres liens et classements</h2>") == 1
+    assert fiche.count("<h2>Autres liens et tags</h2>") == 1
     assert "<h2>Classements</h2>" not in fiche and "<h2>Relations entrantes</h2>" not in fiche
     assert "<h2>Relations</h2>" not in fiche
     assert "<button onclick={classer}>Classer</button>" not in fiche  # plus de seconde zone d'ajout
     # classements présentés comme les liens (« Axe : terme, terme »), en lecture comme en mode Modifier
-    zone = fiche[fiche.index("<h2>Autres liens et classements</h2>"):]
+    zone = fiche[fiche.index("<h2>Autres liens et tags</h2>"):]
     assert zone.index('<li class="classement">') < zone.index("{#each sortantesPage")
     assert '<dl class="champs">' not in zone[:zone.index("{#each sortantesPage")]
     # les liens entrants sont retirables en mode Modifier (« ~code »)

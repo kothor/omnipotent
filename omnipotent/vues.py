@@ -86,11 +86,8 @@ def colonnes_disponibles(cx: sqlite3.Connection, type_code: str) -> list[dict]:
                 "ORDER BY u.n DESC", types):
             libelle = r[1] if sens == "sortant" else (r[2] or f"{r[1]} (depuis {r[0].split(':', 1)[0]})")
             res.append({"sorte": "lien", "code": r[0], "sens": sens, "libelle": libelle, "usages": r[3]})
-    for r in cx.execute(
-            "SELECT a.code, a.libelle, count(*) FROM classement c JOIN terme t ON t.id = c.terme_id "
-            f"JOIN axe a ON a.id = t.axe_id JOIN objet o ON o.id = c.objet_id WHERE o.type_id IN ({marques}) "
-            "AND a.code != ? GROUP BY a.id ORDER BY a.libelle", (*types, AXE_UNIVERS)):  # univers : colonne à part
-        res.append({"sorte": "axe", "code": r[0], "libelle": r[1] or r[0]})
+    # plus de racines (Kothor, 18/12) : une seule colonne « Tags », les tags posés sur la fiche (univers à part)
+    res.append({"sorte": "tags", "libelle": "Tags"})
     # propriétés obligatoires du modèle : marquées, et proposées même si aucune fiche ne les a encore
     obligatoires = {_cle(c): c for c in _obligatoires(cx, type_code)}
     for c in res:
@@ -199,6 +196,14 @@ def _condition(cx, types: list[str], f: dict, memo: dict | None = None) -> tuple
         if op == "egal":
             return (existe + " AND (v.texte = ? COLLATE NOCASE OR v.nombre = ?))", [*ids, valeur, valeur])
         return (existe + " AND v.texte LIKE ? ESCAPE '\\')", [*ids, like])
+    if sorte == "tags":  # « a le tag X » : posé, entraîné par un tag posé, ou obligatoire pour son modèle
+        if op in ("a", "na_pas") and valeur:
+            tid = tags.par_nom(cx, valeur)
+            if not tid:
+                raise ed.ErreurEdition(f"tag inconnu : « {valeur} »")
+            cond, p = tags.sql_a_le_tag(cx, "o", tid)
+            return (("NOT " + cond) if op == "na_pas" else cond, p)
+        return ("1", [])  # pas encore de tag choisi : le filtre ne retire rien
     if sorte == "axe":
         existe = ("EXISTS (SELECT 1 FROM classement c JOIN terme t ON t.id = c.terme_id JOIN axe a ON a.id = t.axe_id "
                   "WHERE c.objet_id = o.id AND a.code = ?")
@@ -322,6 +327,12 @@ def tableau(cx: sqlite3.Connection, type_code: str, colonnes: list[dict] | None 
                                 f"JOIN axe a ON a.id = t.axe_id WHERE a.code = ? AND c.objet_id IN ({marques}) "
                                 "ORDER BY t.libelle", [c["code"], *ids]):
                 valeurs.setdefault(r[0], []).append(r[1])
+        elif c["sorte"] == "tags":
+            for r in cx.execute("SELECT c.objet_id, t.libelle FROM classement c JOIN terme t ON t.id = c.terme_id "
+                                f"JOIN axe a ON a.id = t.axe_id WHERE a.code != ? AND c.objet_id IN ({marques}) "
+                                "ORDER BY t.libelle", [AXE_UNIVERS, *ids]):
+                if r[1] not in valeurs.setdefault(r[0], []):
+                    valeurs[r[0]].append(r[1])
         elif c["sorte"] == "lien":
             ici, autre = ("source_id", "cible_id") if c.get("sens", "sortant") == "sortant" else ("cible_id", "source_id")
             for r in cx.execute(f"SELECT r.{ici}, r.{autre} FROM relation r JOIN type_relation t "
