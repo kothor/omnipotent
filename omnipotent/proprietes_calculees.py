@@ -49,14 +49,20 @@ def lignes(cx: sqlite3.Connection, tid: str, types: dict, proprietes: list[dict]
     date = next((x for x in proprietes if x["nature"] == "champ" and x["code"] == "début"), None)
     for calcul, (libelle, de) in sorted(effectives(cx, tid).items()):
         d, f = (debut or {}).get("libelle", "Début"), (fin or {}).get("libelle", "Fin")
+        # ``entrees`` : ce que le calcul lit sur la fiche, vu du modèle (Kothor, 21/12 : la case Type ne montre que
+        # ça) ; ``formule`` : le calcul exact, montré au clic
         if calcul == "duree":
             texte, n = f"durée de {d} à {f}", (fin or {}).get("fiches", 0)
+            entrees, formule = [d, f], f"le nombre d'années entre « {d} » et « {f} »"
         elif debut or not date:
             texte, n = f"de {d} à {f}", (debut or {}).get("fiches", 0)
+            entrees, formule = [d, f], f"les dates de « {d} » à « {f} »"
         else:  # un événement : sa date
             texte, n = f"sa {date['libelle']}", date["fiches"]
+            entrees, formule = [date["libelle"]], f"la date tapée dans « {date['libelle']} »"
         proprietes.append({"lien": modeles.SORTE + calcul, "nature": "calcul", "code": calcul, "sens": None, "libelle": libelle,
                            "base": "", "calcule": True, "symetrique": False, "calcul": texte,
+                           "entrees": entrees, "formule": formule,
                            "declaree": de == tid, "propre": "facultatif" if de == tid else None,
                            "herite_de": types[de]["code"] if de != tid else None, "fiches": n, **_SANS_REGLE})
     chemins = {code: json.loads(c) for code, c in cx.execute(
@@ -70,8 +76,22 @@ def lignes(cx: sqlite3.Connection, tid: str, types: dict, proprietes: list[dict]
         if chemin:
             etapes = " › ".join(modeles.libelle_lien(cx, c) for c in chemin)
             x["calcul"] = etapes if x["sens"] == "sortant" else f"revers de « {modeles.libelle_lien(cx, x['code'])} »"
+            x["entrees"], x["formule"] = _entrees_formule(cx, chemin, x["sens"] == "sortant", x["code"])
         if x["nature"] == "lien" and x["sens"] == "sortant" and x["code"] in sert:
             x["sert_a"] = sert[x["code"]]
+
+
+def _entrees_formule(cx: sqlite3.Connection, chemin: list[str], sortant: bool, code: str) -> tuple[list[str], str]:
+    """Un lien calculé, vu du modèle : la propriété qu'il lit sur la fiche (la première étape ; dans l'autre sens, le
+    revers de la dernière) et sa formule en clair : « Géographie » de la fiche mise dans « Mort »."""
+    noms = [modeles.libelle_lien(cx, c) for c in chemin]
+    if not sortant:
+        return ([modeles.libelle_lien(cx, modeles.INVERSE + chemin[-1])],
+                f"les fiches dont « {modeles.libelle_lien(cx, code)} » est celle-ci")
+    formule = f"« {noms[-1]} »"
+    for n in reversed(noms[:-1]):
+        formule += f" de la fiche mise dans « {n} »"
+    return [noms[0]], formule
 
 
 def qui_lisent(cx: sqlite3.Connection, code: str) -> list[str]:

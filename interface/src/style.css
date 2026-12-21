@@ -420,7 +420,6 @@ ul.arbre-modeles { list-style: none; padding: 0; line-height: 1.7; }
 .ligne-propriete.brouillon-propriete { background: color-mix(in srgb, var(--bord) 22%, transparent); outline: 1px dashed var(--bord); }
 .brouillon-propriete input.nom-nouvelle { width: 100%; }
 .brouillon-propriete input.revers-nouvelle { width: 100%; }
-.proprietes-modele > .refus-nom { margin: 2px 0 6px 30px; }
 .ligne-propriete .poignee { color: var(--bord); margin-right: 6px; }
 .ligne-propriete:hover .poignee { color: var(--discret); }
 .ligne-propriete.cible-avant { box-shadow: inset 0 2px 0 var(--accent); }
@@ -430,7 +429,6 @@ ul.arbre-modeles { list-style: none; padding: 0; line-height: 1.7; }
   border-radius: 9px; background: var(--nature-champ-fond); color: var(--nature-champ-texte); vertical-align: 1px; }
 .ligne-propriete .origine { color: var(--discret); font-size: 0.85em; min-width: 0; overflow-wrap: anywhere; }
 .ligne-propriete .origine .revers-ligne { display: block; width: 100%; box-sizing: border-box; margin-top: 2px; font-size: 1em; padding: 1px 4px; }
-.ligne-propriete .origine .refus-nom { display: block; }
 .ligne-propriete .sorte-lien { display: block; color: var(--discret); font-size: 0.9em; }
 /* lien simple : le champ du nom sur l'autre fiche n'apparaît qu'au survol de la ligne (comme « + modèle ») */
 .ligne-propriete:not(:hover):not(:focus-within) .origine .revers-ligne.vide { display: none; }
@@ -760,3 +758,13 @@ ul.recentes .discret { display: block; font-size: .82em; }
 .ajout-option { width: 12em; padding: 1px 10px; border-radius: 12px; border-style: dashed; font-size: 0.9em; }
 .saisie-choix { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-width: 0; }
 .saisie-choix.a-remplir select { border-color: var(--attention); }
+/* case Type d'une ligne de modèle, une seule forme (Kothor, 20-21/12) : un mot gris, puis des pastilles neutres
+   (modèles, « date », options, entrées d'un calcul), toutes pareilles ; seul le × distingue ce qu'on peut retirer */
+.type-ligne .mot-type { color: var(--discret); }
+.type-ligne .tag-filtre, .type-ligne .tag-filtre a.lien-tag { color: var(--texte); background: var(--fond);
+  border-color: var(--bord); }
+.type-ligne .tag-filtre.sans-x, .type-ligne .tag-filtre:not(:has(button)) { padding-right: 10px; }
+.type-ligne .formule { flex-basis: 100%; color: var(--texte); font-style: italic; }
+/* un nom de propriété qu'on peut renommer d'un clic : ✎ au survol de la ligne (Kothor, 21/12 : sans pointillé) */
+.ligne-propriete .renommable .crayon { visibility: hidden; font-size: 0.85em; opacity: 0.8; margin-left: 4px; }
+.ligne-propriete:hover .renommable .crayon { visibility: visible; }

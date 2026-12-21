@@ -193,4 +193,4 @@ def test_retirer_la_valeur_refuse_des_le_clic(cx):
     ed.Edition(cx, "Kothor").modifier(_personnage(cx), champs={"Baptême": "1900"})
     assert _ligne(cx, "Personnage", "Baptême")["ou_valeur_fiches"] == 1
     page = (SRC / "Modele.svelte").read_text(encoding="utf-8")
-    assert "if (p.ou_valeur_fiches > 0) {" in page and "{:else if refusClic}{refusClic}" in page
+    assert "if (p.ou_valeur_fiches > 0) {" in page and "refusClic || " in page and "⚠ {refusBarre}" in page

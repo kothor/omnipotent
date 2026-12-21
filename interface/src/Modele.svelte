@@ -29,7 +29,8 @@
   let envoi = $state(false);
   let nouvelle = $state(null);   // « + Ajouter une propriété » ouvert : {nom, type, nombre, tags (pour « fiches »)}
   let editeCibles = $state(null); // ligne de lien dont on règle le filtre « fiches · tag X »
-  let ajoutOption = $state(""); // une option tapée dans « + option » (ligne choix ouverte : editeCibles)
+  let ajoutOption = $state("");
+  let formuleOuverte = $state(null); // ligne calculée dont la formule exacte est montrée (clic sur « calcul de ») // une option tapée dans « + option » (ligne choix ouverte : editeCibles)
   let ajoutees = $state([]);     // propriétés ajoutées pendant la visite (montrées même sans fiche)
   let ouverts = $state({});      // {propriété: {total, fiches} | "chargement"} : fiches en défaut dépliées
   let glisse = $state(null);     // propriété qu'on fait glisser (changer l'ordre, ou la mettre dans l'encart)
@@ -347,6 +348,8 @@
   });
   const refusLigne = $derived(Object.values(refusLignes)[0] ?? "");
   const refusNouvelle = $derived(refusNom || refusRevers);
+  // ce qui empêche d'enregistrer, dit dans la barre du bas (un refus au clic d'abord)
+  const refusBarre = $derived(refusClic || (remplie && refusNouvelle) || refusLigne);
   // la propriété du formulaire passe dans l'attente (une ligne « à enregistrer ») ; false : refusée (erreur dite)
   function creerPropriete() {
     if (refusNouvelle) { erreur = refusNouvelle; return false; }
@@ -387,7 +390,9 @@
   </div>
 {/snippet}
 
-{#if erreur}<p class="erreur">{erreur}</p>{/if}
+<!-- toutes les erreurs de la page vont dans la barre d'Enregistrer, en bas (Kothor, 20/12) ; ici, seulement un modèle
+     qui ne se charge pas (pas de barre) -->
+{#if erreur && !m}<p class="erreur">{erreur}</p>{/if}
 {#if m}
   <!-- les modèles parents : un clic ouvre l'aperçu à droite -->
   {@const codes = [...m.ascendance].reverse()}
@@ -570,7 +575,6 @@
         <span class="x-ligne"><button class="lien retirer-propriete" title="Ne pas ajouter cette propriété"
           onclick={() => { nouvelle = null; erreur = ""; }}>×</button></span><span></span>
       </div>
-      {#if refusNouvelle}<p class="erreur refus-nom">{refusNouvelle}</p>{/if}
     {/if}
     {#each lignes as p, i (p.lien)}
       {@const c = couleur(p, !!m.parent)}
@@ -595,13 +599,13 @@
             oninput={(e) => { attente = noterNom(attente, p, e.currentTarget.value); message = ""; }}
             onkeydown={(e) => { if (e.key === "Enter" || e.key === "Escape") { if (e.key === "Escape") attente = noterNom(attente, p, p.nom_enregistre); renommeProp = null; } }}
             onblur={() => (renommeProp = null)} />{:else if renommable(p, !!m.parent)}<button class="nom-propriete renommable" disabled={envoi}
-            title="Cliquer pour renommer" onclick={() => (renommeProp = p.lien)}>{p.libelle}</button>{:else}<span class="nom-propriete">{p.libelle}</span>{/if}{#if p.precision}&nbsp;<span class="discret">({p.precision})</span>{/if}</span>
+            title="Cliquer pour renommer" onclick={() => (renommeProp = p.lien)}>{p.libelle}<span class="crayon" aria-hidden="true"> ✎</span></button>{:else}<span class="nom-propriete">{p.libelle}</span>{/if}{#if p.precision}&nbsp;<span class="discret">({p.precision})</span>{/if}</span>
         <span class="type-ligne">
           {#if p.nature === "lien" && !p.verrouillee && !p.speciale_imposee && !p.nouvelle && !p.calcul}
             <!-- « fiches », puis les tags qu'elles doivent avoir, en pastilles, et « + tag » (Kothor, 18/12 : plus
                  intuitif qu'un clic sur le type) ; retirer le dernier tag posé ici reprend celui du parent -->
             <span class="type-fiches">
-              <span>fiches</span>
+              <span class="mot-type">{t.mot}</span>
               {#each (p.cibles?.tags ?? []) as x (x.id)}
                 <span class="tag-filtre" class:herite={!p.cibles?.propre}
                       title={p.cibles?.propre ? "Seules les fiches de ce modèle (ou d'un autre de la ligne), sous-modèles compris" : `Hérité de ${p.cibles?.de ?? "parent"} : ici, on peut seulement resserrer (choisir un sous-modèle)`}><a class="lien-tag" href={x.modele ? "#/modele/" + encodeURIComponent(x.modele) : "#/tag/" + encodeURIComponent(x.id)}>{x.libelle}</a>{#if p.cibles?.propre}<button class="x" disabled={envoi}
@@ -610,7 +614,7 @@
               {#if !p.cibles?.tags?.length && p.vers?.length}{#each p.vers as v (v)}<span class="tag-filtre herite deduit" title="Aucun modèle choisi : modèle des fiches liées aujourd'hui"><a class="lien-tag" href={"#/modele/" + encodeURIComponent(v)}>{nomType(v)}</a></span>{/each}{/if}
               {#if !p.cibles?.tags?.length && !p.vers?.length}<span class="toutes" title="Aucun modèle : n'importe quelle fiche">toutes</span>{/if}
               <!-- double type : « ou date » (× si posé ici) ; au survol, « + ou … » pour l'ajouter -->
-              {#if p.ou_valeur}<span class="ou-valeur" title="Une valeur tapée peut remplacer une fiche (elle compte dans le nombre)">ou {TYPES_VALEUR[p.ou_valeur] ?? p.ou_valeur}{#if p.ou_valeur_propre}<button class="x" disabled={envoi}
+              {#if p.ou_valeur}<span class="mot-type">ou</span><span class="tag-filtre ou-valeur" title="Une valeur tapée peut remplacer une fiche (elle compte dans le nombre)">{TYPES_VALEUR[p.ou_valeur] ?? p.ou_valeur}{#if p.ou_valeur_propre}<button class="x" disabled={envoi}
                   title="N'accepter que des fiches (refusé si des fiches ont une valeur)" onclick={() => retirerValeur(p)}>×</button>{/if}</span>
               {:else if !p.calcule}
                 <select class="plus-valeur" disabled={envoi} title="Accepter aussi une valeur tapée à la place d'une fiche"
@@ -632,7 +636,7 @@
                  en retirer une (refusé si des fiches l'ont choisie) et « + option » -->
             {@const ici = p.declaree || p.nouvelle}
             <span class="type-fiches">
-              <span title="Type de la propriété">choix</span>
+              <span class="mot-type" title="Type de la propriété">choix</span>
               {#each (p.options ?? []) as o (o)}<span class="tag-filtre option-choix"
                   title={`${nombre(p.options_fiches?.[o] ?? 0)} fiche(s) l'ont choisie`}>{o}{#if ici}<button class="x" disabled={envoi}
                   title="Retirer cette option" onclick={() => retirerOption(p, o)}>×</button>{/if}</span>{/each}
@@ -653,8 +657,8 @@
             <!-- une valeur qui accepte aussi une fiche (Kothor, 20/12) : au survol, « + ou fiches de… » -->
             {@const choisis = attente.fiches?.[p.lien] ?? []}
             <span class="type-fiches">
-              <span title="Type de la propriété">{t.texte}</span>
-              {#if choisis.length}<span>ou fiches de</span>{/if}
+              <span class="mot-type" title="Type de la propriété">{t.mot}</span>
+              {#if choisis.length}<span class="mot-type">ou fiches de</span>{/if}
               {#each choisis as id (id)}<span class="tag-filtre">{nomsDeTags[id] ?? id}<button class="x" disabled={envoi}
                   title="Retirer ce modèle" onclick={() => (attente = noterFiches(attente, p, choisis.filter((y) => y !== id)))}>×</button></span>{/each}
               {#if editeCibles === p.lien}
@@ -666,7 +670,18 @@
                         onclick={() => (editeCibles = p.lien)}>{choisis.length ? "+ modèle" : "+ ou fiches de…"}</button>
               {/if}
             </span>
-          {:else}<span title="Type de la propriété">{t.texte}</span>{/if}
+          {:else}
+            <!-- même forme partout (Kothor, 20-21/12) : un mot gris, puis des pastilles neutres sans × ; un calcul ne
+                 montre que ce qu'il lit sur la fiche, sa formule exacte au clic sur « calcul de » -->
+            <span class="type-fiches">
+              {#if t.formule}<button class="lien mot-type" title="Voir la formule exacte"
+                onclick={() => (formuleOuverte = formuleOuverte === p.lien ? null : p.lien)}>{t.mot}</button>
+              {:else}<span class="mot-type" title="Type de la propriété">{t.mot}</span>{/if}
+              {#each t.pastilles as x, i (i)}<span class="tag-filtre sans-x">{x}</span>{/each}
+              {#if t.ou}<span class="mot-type">ou</span><span class="tag-filtre sans-x">{t.ou}</span>{/if}
+              {#if t.formule && formuleOuverte === p.lien}<span class="formule">= {t.formule}</span>{/if}
+            </span>
+          {/if}
         </span>
         <span class="nombre-choix" role="presentation" onpointerenter={() => (dansChamp = p.lien)} onpointerleave={() => (dansChamp = null)}>
           {#if choix.length}
@@ -686,7 +701,7 @@
                    title="Son nom sur les fiches d'en face : un autre nom, lien double ; le même, lien symétrique ; vide, lien simple"
                    oninput={(e) => { attente = noterRevers(attente, p, e.currentTarget.value); message = ""; }} />
             {#if p.revers_attente !== undefined}<span class="sorte-lien">{sorteLien(p.libelle, p.revers_attente)}</span>{/if}
-{/if}{#if refusLignes[p.lien]}<span class="erreur refus-nom">{refusLignes[p.lien]}</span>{/if}</span>
+{/if}</span>
         <span class="nombre">{nombre(p.fiches)}</span>
         <span class="case-encart">
           <input type="checkbox" checked={dansEncart(encart, p.lien) >= 0 || couvert(p)}
@@ -738,7 +753,7 @@
 
   <!-- toujours visible en bas de l'écran : rien n'est écrit avant « Enregistrer » (comme pour les fiches) -->
   <div class="barre-edition barre-modele" class:a-enregistrer={nAttente > 0}>
-    <span class="discret" class:erreur={!!refusClic || (!!erreur && nAttente > 0)}>{#if envoi}Enregistrement…{:else if refusClic}{refusClic}{:else if erreur && nAttente}Pas enregistré : {erreur}{:else if nAttente}À enregistrer : {[...resumeAttente(attente), ...(remplie ? [`la propriété « ${nouvelle.nom.trim()} »`] : [])].join(", ")}{:else if message}{message}{:else}Aucun changement pour l'instant{/if}</span>
+    <span class="discret" class:erreur={!!refusBarre || !!erreur}>{#if envoi}Enregistrement…{:else if refusBarre}⚠ {refusBarre}{:else if erreur}{nAttente ? "Pas enregistré : " : ""}{erreur}{:else if nAttente}À enregistrer : {[...resumeAttente(attente), ...(remplie ? [`la propriété « ${nouvelle.nom.trim()} »`] : [])].join(", ")}{:else if message}{message}{:else}Aucun changement pour l'instant{/if}</span>
     <button class="principal" disabled={!nAttente || envoi || (remplie && !!refusNouvelle) || !!refusLigne} title={refusLigne || (remplie && refusNouvelle ? refusNouvelle : "")} onclick={enregistrer}>Enregistrer</button>
     <!-- Annuler oublie aussi les lignes ajoutées qui n'apprennent rien (Enregistrer reste grisé : rien à envoyer) -->
     <button disabled={(!nAttente && !ajoutees.length) || envoi} onclick={annuler}>Annuler</button>

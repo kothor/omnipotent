@@ -132,7 +132,7 @@ def test_ecran_choix():
               "const b = m.noterChoix(a, vue(a), {options: ['Région', 'Île'], multiple: false});"
               "console.log(JSON.stringify([m.choixNombre(p), m.choixNombre(h), m.nombreDe(vue(a)),"
               " m.corpsEnregistrement(a).choix, m.nombreEnAttente(b), m.refusOption(p, 'île'),"
-              " m.refusOption(p, 'A, B'), m.typeLigne(p).texte]));")
+              " m.refusOption(p, 'A, B'), m.typeLigne(p).mot]));")
     r = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True, check=True)
     assert json.loads(r.stdout) == [
         ["0-1", "1", "0+", "1+"], ["0-1", "1"], "0+",
