@@ -1,6 +1,7 @@
 # Journal des changements
 
 ## v0.0.2 (en cours)
+- Calculs à la main : compter, le plus ancien, le plus récent (demandé par Kothor) : un modèle peut déclarer un calcul qui compte les fiches d'une ou plusieurs propriétés (ex. le nombre d'événements d'une faction), ou montre la plus ancienne / la plus récente ; au choix, seulement les fiches qui ont un tag (`modele Faction --calcul "Guerres=compter" --entree Événements --seulement-tag Guerre`). Un tag qui sert à un calcul ne peut plus être supprimé du catalogue.
 - Calculs en recettes (demandé par Kothor) : une propriété calculée suit désormais une recette (« Écart en années », « De … à … », « Reprendre ») au lieu d'un calcul fixé dans le code ; Âge à la mort, Durée et Date deviennent des recettes, sans changement à l'écran ; la commande `modele M --calcul NOM=RECETTE --entree …` en crée une sans code, `--retirer-calcul NOM` la retire.
 - Propriétés communes remontées sur le parent (demandé par Kothor) : `modele PARENT --remonter` déclare une seule fois sur un modèle ce que tous ses sous-modèles déclarent pareil (propriétés et leurs valeurs, liens, nombres, classements, tags, calculs, encart) ; ils en héritent.
 - Tags par leur nom dans les commandes (demandé par Kothor) : un tag se désigne par son nom seul (« --classe Guerre », « --classer Marine », « modele Parti --tag Politique=obligatoire », « terme Guerre --definition … ») ; « terme Marine --creer » crée un tag à plat ; l'ancienne forme « sorte:Guerre » marche encore, et un univers se désigne par son nom ou « univers:Nom ».
