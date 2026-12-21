@@ -52,13 +52,22 @@ function duree(ans) {
   return ans >= 1e6 ? `${texte} d'années` : `${texte} ans`;
 }
 
-// horodatage UTC (« 2026-12-12T18:24:00Z ») → heure locale lisible
+// La seule façon d'écrire une heure : « 22h02 » (Kothor, 21/12), en heure locale.
+export function heure(iso) {
+  const d = new Date(iso);
+  if (!iso || isNaN(d)) return iso ?? "";
+  return `${d.getHours()}h${String(d.getMinutes()).padStart(2, "0")}`;
+}
+
+// La seule façon d'écrire un moment (modification, copie, essai…) : « 20 déc. 2026 à 22h02 ».
 export function horodatage(iso) {
   const d = new Date(iso);
-  if (isNaN(d)) return iso;
-  return d.toLocaleDateString("fr", { day: "numeric", month: "short", year: "numeric" }) + " à "
-    + d.toLocaleTimeString("fr", { hour: "2-digit", minute: "2-digit" });
+  if (!iso || isNaN(d)) return iso ?? "";
+  return d.toLocaleDateString("fr", { day: "numeric", month: "short", year: "numeric" }) + " à " + heure(iso);
 }
+
+// La seule façon d'écrire un compte : « 15 407 » (espace fine dès 1 000).
+export const nombre = (n) => (n === undefined || n === null ? "" : Number(n).toLocaleString("fr"));
 
 // Ce qui a changé entre deux photos d'une fiche (historique) : [{ quoi, avant, apres }]
 const NOMS_PARTIES = { noms: "noms", etat_redaction: "état", champs: "champs", classements: "classements",
@@ -138,8 +147,4 @@ export function jourDe(iso, maintenant = new Date()) {
 }
 
 // Heure locale d'un horodatage UTC : « 14 h 02 »
-export function heureDe(iso) {
-  const d = new Date(iso);
-  if (isNaN(d)) return "";
-  return `${d.getHours()} h ${String(d.getMinutes()).padStart(2, "0")}`;
-}
+export const heureDe = (iso) => heure(iso);

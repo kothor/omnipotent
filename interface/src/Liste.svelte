@@ -5,7 +5,7 @@
   import { untrack } from "svelte";
   import { api } from "./api.js";
   import { aller } from "./route.svelte.js";
-  import { dateFr, sorte } from "./format.js";
+  import { dateFr, sorte, nombre } from "./format.js";
   import { univers } from "./univers.svelte.js";
   import Pastille from "./Pastille.svelte";
   import { suivreChangements } from "./changements.js";
@@ -215,7 +215,7 @@
   {:else}{v}{/if}
 {/snippet}
 
-<h1>{page.libelle ?? type} <span class="discret">{page.total} fiches</span>
+<h1>{page.libelle ?? type} <span class="discret">{nombre(page.total)} fiches</span>
   {#if !tousTypes}<a class="lien-modele" href={"#/modele/" + encodeURIComponent(type)} title="Liens obligatoires, facultatifs, interdits pour ce type">⚙ Modèle</a>{/if}</h1>
 
 <div class="onglets">
@@ -345,7 +345,7 @@
 {#if page.total > 100}
   <div class="pagination">
     <button disabled={decalage === 0} onclick={() => pager(-100)}>← Précédentes</button>
-    <span>{decalage + 1}–{Math.min(decalage + 100, page.total)} sur {page.total}</span>
+    <span>{decalage + 1}–{nombre(Math.min(decalage + 100, page.total))} sur {nombre(page.total)}</span>
     <button disabled={decalage + 100 >= page.total} onclick={() => pager(100)}>Suivantes →</button>
   </div>
 {/if}

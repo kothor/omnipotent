@@ -1,4 +1,5 @@
 <script>
+  import { nombre } from "./format.js";
   // Liste déroulante en haut de la barre de gauche (Kothor, 16/12) : sur quel type d'objet on travaille. Fiches
   // (un modèle ouvre ses fiches), Modèles (il ouvre son réglage), Tags. Le choix suit l'adresse. Plus de mode
   // « Propriétés » : une propriété appartient à son modèle ou à sa fiche, elle se règle là (Kothor, 17/12).
@@ -34,7 +35,7 @@
     <div class="menu" role="listbox">
       {#each CHOIX as [c, libelle] (c)}
         <button class="ligne" class:actif={c === mode} role="option" aria-selected={c === mode} title={AIDES[c]}
-                onclick={() => choisir(c)}>{libelle}{#if comptes[c] != null}<span>{comptes[c].toLocaleString("fr")}</span>{/if}</button>
+                onclick={() => choisir(c)}>{libelle}{#if comptes[c] != null}<span>{nombre(comptes[c])}</span>{/if}</button>
       {/each}
     </div>
   {/if}
