@@ -32,9 +32,9 @@ def options_masse(c: argparse.ArgumentParser, filtre: bool = True) -> None:
         g = c.add_argument_group("filtre (fiches visées ; pour les liens : la fiche qui porte le lien)")
         g.add_argument("--type", dest="types", action="append", default=[], metavar="CODE",
                        help="type, sous-types compris (répétable)")
-        g.add_argument("--classe", dest="classes", action="append", default=[], metavar="AXE:TERME",
-                       help="classée ainsi (répétable : toutes)")
-        g.add_argument("--sauf-classe", dest="sauf_classes", action="append", default=[], metavar="AXE:TERME")
+        g.add_argument("--classe", dest="classes", action="append", default=[], metavar="TAG",
+                       help="a ce tag, désigné par son nom seul (« Guerre ») ; aussi par un tag qui l'entraîne ou son modèle (répétable : toutes)")
+        g.add_argument("--sauf-classe", dest="sauf_classes", action="append", default=[], metavar="TAG")
         g.add_argument("--nom-contient", metavar="TEXTE",
                        help="un des noms contient ce texte (majuscules indifférentes)")
         g.add_argument("--ids", metavar="FICHIER",
