@@ -32,7 +32,9 @@
     return c;
   });
   // listes de la page, sans ce que l'encart montre déjà
-  let datesDansEncart = $derived(cache.sorte.has("periode") || evenements.some(([, g]) => cache.lien.has(g.type_relation)));
+  // l'encart montre ses propriétés telles quelles (« Naissance de … ») : les dates restent sous le titre, sauf
+  // si la ligne calculée « Date » est dans l'encart
+  let datesDansEncart = $derived(cache.sorte.has("periode"));
   let champsPage = $derived(f ? f.champs.filter((c) => !cache.champ.has(c.champ)
     && !(cache.sorte.has("periode") && ["début", "fin"].includes(c.champ))) : []);
   // les tags (classements posés à la main, sauf univers) sont montrés en chaînes dans « Tags », pas répétés ici

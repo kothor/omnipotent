@@ -518,14 +518,6 @@ aside.encart-modele .vide { margin: 4px 0; }
   aside.encart-modele { grid-column: 1; grid-row: 1; position: static; max-width: 420px; }
   .modele-et-encart .blocs-modele { grid-row: 2; }
 }
-ol.lignes-encart button.deplier { padding: 0 2px; margin-left: auto; }
-ol.lignes-encart button.deplier + button.x { margin-left: 0; }
-ol.lignes-encart li.details-encart { display: block; cursor: default; padding: 4px 8px 8px 22px; background: var(--fond); border-top: none; }
-ol.lignes-encart li.details-encart p { margin: 0 0 4px; font-size: 0.8em; }
-ol.lignes-encart li.details-encart label { display: flex; align-items: center; gap: 6px; font-size: 0.88em; padding: 1px 0; cursor: pointer; }
-ol.lignes-encart li.details-encart input { accent-color: var(--accent); }
-ol.lignes-encart li.details-encart .rang { margin-left: auto; font-variant-numeric: tabular-nums; }
-ol.lignes-encart li.details-encart button { margin-top: 4px; font-size: 0.85em; }
 /* éléments spéciaux (Univers, Calendrier, Ligne temporelle, Source…) : à part, sous les modèles ordinaires */
 aside .speciaux, .arbre-modeles h2.speciaux {
   margin: 14px 0 4px; padding-top: 8px; border-top: 1px solid var(--bord);
