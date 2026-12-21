@@ -1,6 +1,7 @@
 # Journal des changements
 
 ## v0.0.2 (en cours)
+- Calculs = propriétés (demandé par Kothor) : Âge à la mort, Durée, Date et Lieu de naissance / de mort sont des propriétés calculées du modèle (« calcul · … », Nombre « calculée ») ; plus de « Lignes calculées » ni de « Modèle » dans l'encart ; une date tapée à la place de la Naissance (ou d'un autre début ou fin) est lue par la fiche, l'encart, la frise et les calculs ; plus de contour épais sur les lignes héritées ; un lien dont un calcul se sert ne se retire pas.
 - Encart : seulement des propriétés (demandé par Kothor) : les tags (Sorte, Forme) sortent de l'encart, ils restent sur la ligne « Tags » de la fiche ; l'univers est toujours en tête de l'encart, à part ; les encarts recopiés de leur parent (Guerre, Grève, Monde, Périodes…) redeviennent hérités.
 - Début et Fin hérités par tous les modèles d'Entité (demandé par Kothor) : un modèle d'Entité qui n'avait pas encore de début ou de fin les reçoit (Lieu : « Début », et « Fin du lieu » qui remonte de Terre émergée), en orange 🔒, à renommer.
 - Début et Fin imposés aux entités (demandé par Kothor) : chaque modèle d'Entité (Personnage, Faction, Lieu, Période…) a une seule propriété de début et une seule de fin de vie, sous son propre nom (Naissance et Mort, Apparition et Disparition…), « 0 ou 1 », un événement ou une date ; elle ne se retire pas. Les anciennes cases de date début/fin de Période et d'Événement prolongé y sont rangées par la conversion des liens.
