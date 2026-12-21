@@ -649,6 +649,8 @@ def modele(cx: sqlite3.Connection, type_code: str) -> dict:
                 x["maximum_impose"], x["maximum_impose_de"] = 1, types[racine]["code"]
     if racine == tid:
         proprietes += [speciales.ligne_virtuelle(speciales.PAR_ROLE[r], famille_) for r in imposes]
+    from omnipotent import proprietes_calculees
+    proprietes_calculees.lignes(cx, tid, types, proprietes)
     parent = types[tid]["parent"]
     return {
         "type": types[tid]["code"],
@@ -911,7 +913,11 @@ def deduire(cx: sqlite3.Connection) -> dict[str, dict[str, str]]:
 # Une entrée désigne une propriété du modèle (``lien``, ``inverse``, ``axe``, ``champ``) ou une ligne calculée
 # (``sorte``) ; ``libelle``, ``max`` (lignes visibles) et ``compte`` (nombre de fiches seulement) sont gardés.
 SORTE = "sorte:"
-LIGNES_CALCULEES = {"periode": "Dates", "duree": "Durée", "modele": "Modèle"}  # voir edition.encart
+# tables où un modèle a ses réglages (``modele --fondre`` les vide sur le modèle fondu)
+TABLES_DE_MODELE = ("type_relation_admis", "axe_type", "regle_lien", "regle_propriete", "limite_propriete", "cible_lien")
+# propriétés calculées (Kothor, 20/12, PR 8) : table ``propriete_calculee`` ; leur nom par défaut. L'encart les montre
+# par la clé « sorte:<calcul> » ; « Modèle » (le modèle de la fiche) n'est plus une ligne de l'encart.
+LIGNES_CALCULEES = {"periode": "Date", "duree": "Durée"}  # voir edition.encart
 AXE_UNIVERS = "univers"  # rangé comme une ligne « univers » (avec les pastilles et l'héritage des lignes)
 
 
@@ -962,10 +968,15 @@ def encart_effectif(cx: sqlite3.Connection, type_id: str) -> tuple[list[dict], s
     return [], None
 
 
-def libelle_propriete(cx: sqlite3.Connection, cle: str) -> str:
-    """Nom d'une propriété tel que l'écran des modèles l'affiche."""
+def libelle_propriete(cx: sqlite3.Connection, cle: str, type_id: str | None = None) -> str:
+    """Nom d'une propriété tel que l'écran des modèles l'affiche (``type_id`` : le nom qu'a une propriété calculée
+    dans ce modèle)."""
     if cle.startswith(SORTE):
-        return LIGNES_CALCULEES.get(cle[len(SORTE):], cle[len(SORTE):])
+        calcul = cle[len(SORTE):]
+        from omnipotent import proprietes_calculees
+        if type_id and calcul in (c := proprietes_calculees.effectives(cx, type_id)):
+            return c[calcul][0]
+        return LIGNES_CALCULEES.get(calcul, calcul)
     if cle.startswith(AXE):
         r = cx.execute("SELECT libelle FROM axe WHERE code=?", (cle[len(AXE):],)).fetchone()
         return r[0] if r else cle[len(AXE):].capitalize()
@@ -986,7 +997,7 @@ def encart_du_modele(cx: sqlite3.Connection, type_code: str) -> dict:
         for e in entrees:
             cle = None if hors_encart(e) else cle_entree(e)
             if cle:
-                nom = libelle_propriete(cx, cle)
+                nom = libelle_propriete(cx, cle, tid)
                 lien = "lien" in e or "inverse" in e
                 ligne = {"cle": cle, "libelle": e.get("libelle") or nom, "propriete": nom, "lien": lien}
                 if lien:  # ce que la ligne montre de chaque fiche liée (None : l'affichage par défaut)
@@ -996,8 +1007,7 @@ def encart_du_modele(cx: sqlite3.Connection, type_code: str) -> dict:
 
     entrees, ou = encart_effectif(cx, tid)
     res = {"lignes": lignes_de(entrees), "propre": ou == tid, "couverts": couverts(cx, entrees),
-           "herite_de": types[ou]["code"] if ou and ou != tid else None,
-           "calculees": [{"cle": SORTE + k, "libelle": v} for k, v in LIGNES_CALCULEES.items()]}
+           "herite_de": types[ou]["code"] if ou and ou != tid else None}
     parent = types[tid]["parent"]
     if parent:  # ce que « Reprendre celui du parent » donnerait, pour le montrer avant « Enregistrer »
         entrees_p, ou_p = encart_effectif(cx, parent)
@@ -1024,9 +1034,10 @@ def nouvel_encart(cx: sqlite3.Connection, type_id: str, lignes: list) -> list[di
             raise ErreurModele(f"« {libelle_propriete(cx, cle)} » est un tag : il est sur la ligne « Tags » de la "
                                "fiche, pas dans l'encart")
         if cle.startswith(SORTE):
-            if cle[len(SORTE):] not in LIGNES_CALCULEES:
-                raise ErreurModele(f"ligne calculée inconnue : « {cle} » (au choix : "
-                                   f"{', '.join(SORTE + k for k in LIGNES_CALCULEES)})")
+            from omnipotent import proprietes_calculees
+            if cle[len(SORTE):] not in (c := proprietes_calculees.effectives(cx, type_id)):
+                raise ErreurModele(f"« {cle} » n'est pas une propriété calculée de ce modèle"
+                                   + (f" (il a : {', '.join(SORTE + k for k in sorted(c))})" if c else ""))
         else:
             k = lire_cle(cx, cle)
             cle = texte_cle(_types_relation(cx), k) or cle  # orthographe exacte du code
@@ -1034,7 +1045,7 @@ def nouvel_encart(cx: sqlite3.Connection, type_id: str, lignes: list) -> list[di
                 raise ErreurModele(f"« {libelle_propriete(cx, cle)} » est interdit dans ce modèle : "
                                    "pas dans l'encart")
         e = dict(avant.get(cle) or entree_cle(cle))
-        e["libelle"] = (libelle or "").strip() or e.get("libelle") or libelle_propriete(cx, cle)
+        e["libelle"] = (libelle or "").strip() or e.get("libelle") or libelle_propriete(cx, cle, type_id)
         details = ... if isinstance(x, str) else x.get("details", ...)
         if details is not ...:
             if not ("lien" in e or "inverse" in e):

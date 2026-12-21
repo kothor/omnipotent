@@ -3,6 +3,7 @@ en retirer une."""
 
 import json
 
+from omnipotent import proprietes_calculees
 from omnipotent.cibles import simple as _simple
 from omnipotent.edition.commun import ErreurEdition, ascendance, resoudre_type
 from omnipotent.tags import tags_de_modeles
@@ -489,6 +490,16 @@ class EcrireProprietes:
                 self._verifier_nom_libre(tid, nom, sauf=r[1])
             if not essai:
                 self.cx.execute("UPDATE champ SET libelle = ? WHERE id = ?", (nom, r[0]))
+            return
+        if cle.startswith(modeles.SORTE):  # une propriété calculée (Âge à la mort…)
+            ancien = proprietes_calculees.propres(self.cx, tid).get(cle[len(modeles.SORTE):])
+            if ancien is None:
+                raise ErreurEdition(f"« {cle} » {ailleurs}")
+            if _simple(nom) != _simple(ancien):
+                self._verifier_nom_libre(tid, nom, sauf=ancien)
+            if not essai:
+                self.cx.execute("UPDATE propriete_calculee SET libelle = ? WHERE type_id = ? AND calcul = ?",
+                                (nom, tid, cle[len(modeles.SORTE):]))
             return
         try:
             tr, sens = modeles.lire_cle(self.cx, cle)

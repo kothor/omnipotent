@@ -139,7 +139,6 @@
     if (peutEntrer(p)) reglerEncart(entreeEncart(encart, p, rang));
   }
   const rangDe = (p) => (p ? lignes.findIndex((x) => x.lien === p.lien) : -1);
-  const calculees = $derived((vue?.encart?.calculees ?? []).filter((c) => dansEncart(encart, c.cle) < 0));
   const nombre = (n) => n.toLocaleString("fr");
   const chemin = $derived(m ? [...(m.ascendance_libelles ?? m.ascendance)].reverse() : []);
 
@@ -175,7 +174,7 @@
 
   // × : une propriété déclarée ici (un champ) ou un lien déclaré ici, ou une ajoutée pas encore enregistrée
   function retirable(p) {
-    if (p.verrouillee || p.speciale_imposee) return false;
+    if (p.verrouillee || p.speciale_imposee || p.nature === "calcul" || p.calcule) return false;
     if (p.nouvelle) return true;
     if (p.nature === "champ") return !!p.declaree;
     return p.nature === "lien" && couleur(p, !!m.parent).classe === "propre"
@@ -194,6 +193,10 @@
     attente = noterValeur(attente, p, null);
   }
   function retirer(p) {
+    if (p.sert_a?.length) {  // un calcul la lit (Naissance, pour Lieu de naissance) : Kothor, 20/12
+      refusClic = `« ${p.libelle} » sert au calcul de ${p.sert_a.map((x) => `« ${x} »`).join(", ")} : on ne peut pas la retirer`;
+      return;
+    }
     if (!p.nouvelle && p.fiches > 0) {
       refusClic = `${fichesQui(p.fiches, ["l'a", "l'ont"])} : la retirer d'abord des fiches`;
       return;
@@ -455,11 +458,7 @@
     {:else}
       <p class="discret vide">Vide : tout va dans le corps de la page. Glisser des lignes ici, ou les cocher dans la colonne « Encart ».</p>
     {/if}
-    {#if calculees.length}
-      <p class="discret calculees">Lignes calculées :
-        {#each calculees as c (c.cle)}<button class="lien" disabled={envoi} onclick={() => reglerEncart([...encart, { cle: c.cle, libelle: c.libelle }])}>+ {c.libelle}</button>{/each}
-      </p>
-    {/if}
+
     <p class="discret aide-encart">Glisser une ligne pour la déplacer ; cliquer sur son nom pour le changer. On peut aussi y glisser une ligne des propriétés, ou l'en sortir en la glissant vers la liste.</p>
   </aside>
 
@@ -547,7 +546,7 @@
       {@const c = couleur(p, !!m.parent)}
       {@const t = typeLigne(p, (id) => nomsDeTags[id] ?? id)}
       {@const choix = choixNombre(p)}
-      <div class={"ligne-propriete liste " + c.classe} class:durcie={c.durcie} class:glissee={glisse?.lien === p.lien}
+      <div class={"ligne-propriete liste " + c.classe} class:glissee={glisse?.lien === p.lien}
            class:en-attente={p.enAttente} class:verrouillee={!!p.verrouillee}
            draggable={!envoi && dansChamp !== p.lien && p.nature !== "speciale"} role="listitem"
            title={p.verrouillee ? `Règle fondamentale de la famille ${p.verrouillee} : son nombre ne change pas (elle change de place ou va dans l'encart)`
@@ -568,7 +567,7 @@
             onblur={() => (renommeProp = null)} />{:else if renommable(p, !!m.parent)}<button class="nom-propriete renommable" disabled={envoi}
             title="Cliquer pour renommer" onclick={() => (renommeProp = p.lien)}>{p.libelle}</button>{:else}<span class="nom-propriete">{p.libelle}</span>{/if}{#if p.precision}&nbsp;<span class="discret">({p.precision})</span>{/if}</span>
         <span class="type-ligne">
-          {#if p.nature === "lien" && !p.verrouillee && !p.speciale_imposee && !p.nouvelle}
+          {#if p.nature === "lien" && !p.verrouillee && !p.speciale_imposee && !p.nouvelle && !p.calcul}
             <!-- « fiches », puis les tags qu'elles doivent avoir, en pastilles, et « + tag » (Kothor, 18/12 : plus
                  intuitif qu'un clic sur le type) ; retirer le dernier tag posé ici reprend celui du parent -->
             <span class="type-fiches">
@@ -626,6 +625,7 @@
               {#if actuel === ""}<option value="" disabled>— interdite</option>{/if}
               {#each choix as v (v)}<option value={v} disabled={!!nombreImpossible(p, v)}>{NOMBRES[v]}{nombreImpossible(p, v) ? ` (${nombreImpossible(p, v)})` : ""}</option>{/each}
             </select>
+          {:else if p.calcule}<span class="discret calculee" title="Elle se calcule toute seule : rien à saisir">calculée</span>
           {:else}<span class="discret" title="Une case vide veut dire « non » : jamais en défaut">—</span>{/if}
         </span>
         <span class="origine">{origine(p)}{#if reversModifiable(p, !!m.parent)}
@@ -678,7 +678,7 @@
     {#if exclues.length}
       <p class="discret exclues">🔒 Pas prévu par la famille {exclues[0].verrouillee} : {exclues.map((p) => p.libelle).join(", ")}.</p>
     {/if}
-    <p class="discret legende-couleurs">Vert : déclarée ici · orange : héritée (contour : durcie ici) · sans couleur : déduite des fiches (des fiches l'ont, « 0 ou plus » d'office). Un lien double est déclaré des deux côtés : l'Origine donne son nom de l'autre côté.</p>
+    <p class="discret legende-couleurs">Vert : déclarée ici · orange : héritée · sans couleur : déduite des fiches (des fiches l'ont, « 0 ou plus » d'office). Un lien double est déclaré des deux côtés : l'Origine donne son nom de l'autre côté.</p>
   </section>
 
   </div>

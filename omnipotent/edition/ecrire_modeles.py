@@ -3,7 +3,7 @@
 import json
 import uuid
 
-from omnipotent import familles, modeles, ordre_modele
+from omnipotent import familles, modeles, ordre_modele, proprietes_calculees
 from omnipotent.edition.commun import (
     INCHANGE,
     ErreurEdition,
@@ -42,6 +42,7 @@ class EcrireModeles:
                 self._verifier_verrou(tid, lien, regle)
                 self._verifier_speciale_imposee(tid, lien, regle=regle)
                 self._jamais_interdite(lien, regle)
+                self._verifier_pas_dans_un_calcul(tid, lien, regle)
                 imp = modeles.imposee(types, propres, tid, modeles.lire_cle(self.cx, lien))
                 if regle is not None and imp and regle != imp[0]:
                     raise ErreurEdition(
@@ -56,6 +57,20 @@ class EcrireModeles:
             self._retirer_conflits(tid)
             return tid
         return self._transaction(faire)
+
+    def _verifier_pas_dans_un_calcul(self, tid: str, cle: str, regle: str | None) -> None:
+        """Un lien dont un calcul se sert (Naissance, pour Lieu de naissance) ne se retire pas du modèle qui le déclare
+        (Kothor, 20/12, PR 8) : le calcul n'aurait plus rien à lire."""
+        if regle not in (None, "interdit"):
+            return
+        k = modeles.lire_cle(self.cx, cle)
+        if k[0].startswith("#") or k[1] != "sortant" or k not in modeles._regles_propres(self.cx).get(tid, {}):
+            return
+        code = self.cx.execute("SELECT code FROM type_relation WHERE id = ?", (k[0],)).fetchone()[0]
+        calculs = proprietes_calculees.qui_lisent(self.cx, code)
+        if calculs:
+            raise ErreurEdition(f"« {modeles.libelle_lien(self.cx, code)} » sert au calcul de "
+                                + ", ".join(f"« {c} »" for c in calculs) + " : on ne peut pas la retirer")
 
     def _jamais_interdite(self, cle: str, regle: str | None) -> None:
         """Une propriété (champ) déclarée est « exactement 1 » (obligatoire) ou « 0 ou 1 » (facultative, Kothor
@@ -561,6 +576,14 @@ class EcrireModeles:
                 neuve = next((limites[t][k] for t in nouvelle[1:] if k in limites.get(t, {})), None)
                 if neuve != vieille:
                     self._ecrire_limite(tid, k, borne, vieille)
+        # propriétés calculées (Âge à la mort…) : celles des anciens parents
+        effectives = proprietes_calculees.effectives(self.cx, tid)
+        for t in perdus:
+            for calcul, libelle in proprietes_calculees.propres(self.cx, t).items():
+                if calcul not in effectives:
+                    self.cx.execute("INSERT INTO propriete_calculee (type_id, calcul, libelle) VALUES (?,?,?)",
+                                    (tid, calcul, libelle))
+                    effectives[calcul] = (libelle, tid)
         # tags : ceux que les anciens parents posaient
         from omnipotent import tags
         tags_propres = tags.propres(self.cx)

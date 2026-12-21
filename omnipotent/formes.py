@@ -97,6 +97,14 @@ def _liens(cx: sqlite3.Connection, o: str, role: str) -> int:
                       "AND t.symetrique = 0 AND x.supprime_le IS NULL", (o, role)).fetchone()[0]
 
 
+def _tapees(cx: sqlite3.Connection, o: str, role: str) -> int:
+    """Dates tapées à la place de l'événement de début ou de fin (« fiches ou date » de Naissance, Début… : le champ
+    porte le lien qu'il double, ``champ.lien_id``, Kothor 20/12)."""
+    return cx.execute("SELECT count(*) FROM valeur v JOIN champ ch ON ch.id = v.champ_id JOIN type_relation t "
+                      "ON t.id = ch.lien_id WHERE v.objet_id = ? AND t.role_temps = ? AND v.date_giga IS NOT NULL",
+                      (o, role)).fetchone()[0]
+
+
 def _valeurs(cx: sqlite3.Connection, o: str, code: str) -> int:
     return cx.execute("SELECT count(*) FROM valeur v JOIN champ ch ON ch.id = v.champ_id WHERE v.objet_id = ? "
                       "AND ch.code = ?", (o, code)).fetchone()[0]
@@ -107,7 +115,7 @@ def forme(cx: sqlite3.Connection, o: str) -> str | None:
     tid = cx.execute("SELECT type_id FROM objet WHERE id=?", (o,)).fetchone()
     if not tid or not a_le_champ(cx, tid[0], DEBUT):
         return None
-    if _liens(cx, o, ROLES[DEBUT]):
+    if _liens(cx, o, ROLES[DEBUT]) or _tapees(cx, o, ROLES[DEBUT]):
         return "prolongé"
     return "ponctuel" if _valeurs(cx, o, DEBUT) else None
 
@@ -123,7 +131,8 @@ def defauts(cx: sqlite3.Connection, o: str, deja: set[str] = frozenset()) -> lis
         return []
     from omnipotent.edition import libelles_types
     modele, libelle_modele = r[1], libelles_types(cx).get(r[1], r[1])
-    debut, fin = _liens(cx, o, ROLES[DEBUT]), _liens(cx, o, ROLES[FIN])
+    debut = _liens(cx, o, ROLES[DEBUT]) + _tapees(cx, o, ROLES[DEBUT])  # un événement ou une date tapée
+    fin = _liens(cx, o, ROLES[FIN]) + _tapees(cx, o, ROLES[FIN])
     res = []
 
     def ecart(propriete: str, libelle: str, regle: str, message: str) -> None:
@@ -138,9 +147,10 @@ def defauts(cx: sqlite3.Connection, o: str, deja: set[str] = frozenset()) -> lis
     # puis une fin ou « en cours »
     if not debut:
         ecart("forme:debut", "Début", "obligatoire",
-              "Pas d'événement de début : une entité (famille Entité) est datée par ses événements de début et "
-              "de fin")
+              "Pas d'événement de début (ni de date tapée) : une entité (famille Entité) est datée par son début et "
+              "sa fin")
     elif not fin and not en_cours(cx, o) and a_le_champ(cx, r[0], EN_COURS):
         ecart("forme:fin", "Fin", "obligatoire",
-              "Fin manquante : relier l'événement de fin, ou cocher « en cours » s'il n'est pas fini")
+              "Fin manquante : relier l'événement de fin ou taper sa date, ou cocher « en cours » s'il n'est pas "
+              "fini")
     return res

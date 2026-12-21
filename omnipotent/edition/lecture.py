@@ -7,7 +7,6 @@ import sqlite3
 from omnipotent import calendriers, fichiers, formes, modeles, tableaux, tags
 from omnipotent.edition.catalogue import (
     libelle_famille,
-    libelles_types,
 )
 from omnipotent.edition.changements import (
     resumer_changement,
@@ -35,9 +34,14 @@ def _valeur_affichee(v: sqlite3.Row) -> str:
     return ""
 
 
-def _date_champ(cx: sqlite3.Connection, o: str, code: str) -> str | None:
-    v = cx.execute("SELECT v.* FROM valeur v JOIN champ c ON c.id = v.champ_id WHERE v.objet_id = ? AND c.code = ? "
-                   "AND v.date_giga IS NOT NULL ORDER BY v.id LIMIT 1", (o, code)).fetchone()
+def _date_champ(cx: sqlite3.Connection, o: str, code: str, tapee: bool = True) -> str | None:
+    """La date « début » (ou « fin ») tapée sur la fiche : son champ de ce code, ou (``tapee``) la date tapée à la
+    place de son événement de début (ou de fin) : le « ou date » de Naissance, Apparition… (Kothor, 20/12)."""
+    role = formes.ROLES.get(code) if tapee else None
+    v = cx.execute("SELECT v.* FROM valeur v JOIN champ c ON c.id = v.champ_id LEFT JOIN type_relation t "
+                   "ON t.id = c.lien_id WHERE v.objet_id = ? AND (c.code = ? AND c.lien_id IS NULL OR t.role_temps = ?) "
+                   "AND v.date_giga IS NOT NULL ORDER BY c.lien_id IS NULL DESC, v.id LIMIT 1",
+                   (o, code, role)).fetchone()
     return _valeur_affichee(v) if v else None
 
 
@@ -158,8 +162,8 @@ def encart(cx: sqlite3.Connection, o: str, f: dict) -> list[dict]:
     d'entrées, chacune d'une sorte : ``lien`` (fiches liées par ce type de lien ; un lien daté —
     naissance, apparition… — donne « date · lieu »), ``inverse`` (fiches qui lient celle-ci ;
     ``compte`` : leur nombre seulement), ``axe`` (classements sur cet axe), ``champ``, ``periode``
-    (dates de la fiche), ``duree`` (années entre début et fin), ``univers``, ``modele`` (le modèle de
-    la fiche). Elle se règle dans l'écran des modèles (colonne « Dans l'encart »). ``max`` : nombre de
+    (dates de la fiche), ``duree`` (années entre début et fin) : propriétés calculées du modèle ; ``univers``
+    (toujours en tête). Elle se règle dans l'écran des modèles (colonne « Dans l'encart »). ``max`` : nombre de
     lignes visibles (4 par défaut) ; la liste est donnée en entier (jusqu'à ENCART_PLAFOND) et
     l'interface fait défiler le reste. Renvoie [{libelle, valeurs: [[{texte, id?, date?}…]…], max, reste}] ;
     une entrée vide n'est pas montrée.
@@ -203,6 +207,12 @@ def encart(cx: sqlite3.Connection, o: str, f: dict) -> list[dict]:
                                        + [{"texte": x["nom"], "id": x["id"]} for x in vus[:2]])
                     else:
                         valeurs.append([{"texte": nom_principal(cx, autre_id), "id": autre_id}])
+            if sortant and not e.get("compte"):  # « fiches ou date » : la valeur tapée à la place d'une fiche
+                for v in cx.execute("SELECT v.* FROM valeur v JOIN champ c ON c.id = v.champ_id JOIN type_relation t "
+                                    "ON t.id = c.lien_id WHERE v.objet_id = ? AND t.code = ? AND c.lien_sens = "
+                                    "'sortant' ORDER BY v.id", (o, e["lien"])).fetchall():
+                    valeurs.append([{"texte": _valeur_affichee(v), "date": v["date_giga"] is not None}])
+                    total += 1
         elif "axe" in e:
             termes = [c["terme"] for c in f["classements_detail"] if c["axe_code"] == e["axe"]]
             total = len(termes)
@@ -224,9 +234,6 @@ def encart(cx: sqlite3.Connection, o: str, f: dict) -> list[dict]:
             if bornes:
                 valeurs = [[{"texte": texte_duree(bornes)}]]
             total = len(valeurs)
-        elif e.get("sorte") == "modele":  # le modèle de la fiche (« Guerre », « Parti politique »…)
-            valeurs = [[{"texte": libelles_types(cx).get(f["type"], f["type"])}]]
-            total = 1
         elif e.get("sorte") == "univers":
             valeurs = [[{"texte": u, "pastille": f.get("pastilles", {}).get(u)}] for u in f["univers"]]
             total = len(valeurs)
@@ -404,7 +411,7 @@ def fiche(cx: sqlite3.Connection, o: str, limite_relations: int | None = 50, ent
                     r[0] for r in cx.execute("SELECT code FROM type_relation WHERE role_temps=?", (f"lieu-{role}",))}]:
                 del sortantes[libelle]
     # dates de la fiche : les siennes (événement), sinon celles de ses événements de début et de fin
-    periode = {"debut": _date_champ(cx, o, "début"), "fin": _date_champ(cx, o, "fin")}
+    periode = {"debut": _date_champ(cx, o, "début", False), "fin": _date_champ(cx, o, "fin", False)}
     periode["propre"] = bool(periode["debut"] or periode["fin"])  # dates de l'événement lui-même
     # sinon celles de ses événements de début et de fin ; jamais en plus de ses propres dates : un événement
     # daté qui clôt une période (« Fin de période : … (1867–1917) ») ne prend pas la date de cette période
@@ -412,6 +419,8 @@ def fiche(cx: sqlite3.Connection, o: str, limite_relations: int | None = 50, ent
         if not periode["propre"] and not periode[role]:
             evenement = next((g for g in sortantes.values() if g.get("role") == role), None)
             periode[role] = next((x["date"] for x in evenement["objets"] if x.get("date")), None) if evenement else None
+        if not periode["propre"] and not periode[role]:  # la date tapée à la place de l'événement (Naissance…)
+            periode[role] = _date_champ(cx, o, "début" if role == "debut" else "fin")
     if not periode["fin"] and formes.en_cours(cx, o):  # pas fini (événement prolongé, période…)
         periode["fin"], periode["en_cours"] = "en cours", True
     # univers de la fiche : les plus précis (« Divergence : Thanarchy » plutôt que « Univers réels »)
