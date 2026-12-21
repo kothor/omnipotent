@@ -408,9 +408,9 @@
 {#if m}
   <!-- les modèles parents : un clic ouvre l'aperçu à droite -->
   {@const codes = [...m.ascendance].reverse()}
-  <p class="chemin discret">{#each chemin as c, i}{i ? " › " : ""}{#if i < chemin.length - 1}<a href={"#/modele/" + encodeURIComponent(codes[i])}>{c}</a>{:else}{c}{/if}{/each}</p>
+  <p class="chemin-objet">Modèle · {#each chemin as c, i}{i ? " › " : ""}{#if i < chemin.length - 1}<a href={"#/modele/" + encodeURIComponent(codes[i])}>{c}</a>{:else}{c}{/if}{/each}</p>
   <div class="titre-bascule">
-    <h2 class="titre-modele">{m.libelle ?? m.type}</h2>
+    <h1 class="titre-modele">{m.libelle ?? m.type}</h1>
     {#if m.tag_du_modele}<button class="bascule" onclick={() => basculerVers("tag", m.tag_du_modele, apercu)}
       title="Ouvrir le tag du même nom (posé d'office sur ce modèle, ses sous-modèles et leurs fiches)">Passer au tag correspondant</button>{/if}
   </div>
@@ -738,9 +738,9 @@
         </span>
         <span>
           {#if p.defauts && p.estime}
-            <span class="alerte discret" title="Estimation : la liste et le compte exact viennent après « Enregistrer »">⚠ ~{nombre(p.defauts)} en défaut</span>
+            <span class="alerte discret" title="Estimation : la liste et le compte exact viennent après « Enregistrer »">⚠ ~{nombre(p.defauts)} en défaut</span>
           {:else if p.defauts}
-            <button class="lien alerte" onclick={() => basculer(p)}>⚠ {nombre(p.defauts)} en défaut {ouverts[p.lien] ? "▾" : "▸"}</button>
+            <button class="lien alerte" onclick={() => basculer(p)}>⚠ {nombre(p.defauts)} en défaut {ouverts[p.lien] ? "▾" : "▸"}</button>
           {/if}
         </span>
         {#if ouverts[p.lien]}

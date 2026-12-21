@@ -499,8 +499,10 @@
         <button class="bouton-nouveau" onclick={() => aller(BOUTON_NOUVEAU[mode][1],
           mode === "modeles" ? modeleRegle ?? "" : mode === "tags" && route.page === "tag" ? route.param
           : mode === "fiches" && route.page === "type" ? route.param : "")}>{BOUTON_NOUVEAU[mode][0]}</button>
+      {:else}
+        <button class="bouton-nouveau" disabled title="Fixées par l'appli : on ne peut pas en créer">+ Nouvelle propriété</button>
       {/if}
-      <Recherche placeholder="Chercher une fiche… (Entrée : tous les résultats)" autofocus parUnivers
+      <Recherche placeholder="Chercher une fiche…" autofocus parUnivers
                  onchoisir={(r) => aller("objet", r.id)} onvalider={(t) => aller("chercher", t)} />
       {#if calendrier.liste.length}
         <label class="calendrier-actif" title="Toutes les dates s'affichent dans ce calendrier (les données ne changent pas)">
