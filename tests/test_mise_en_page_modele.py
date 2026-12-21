@@ -89,3 +89,18 @@ def test_plus_de_lignes_deduites(cx):
                     and x["fiches"] and not (x.get("propre") or x.get("herite_de") or x.get("verrouillee")
                                              or x.get("imposee") or x.get("speciale_imposee"))]
         assert deduites == [], (m, deduites)
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node absent")
+def test_un_lien_calcule_se_renomme(cx):
+    """Lieu de naissance, Lieu de mort (liens calculés déclarés sur Personnage) : ✎ comme les autres (Kothor, 21/12) ;
+    le calcul suit le code du lien, pas son nom."""
+    p = _ligne(cx, "Personnage", "Personnages:Lieu de mort")
+    assert p["calcule"]
+    script = (f"const m = await import({json.dumps((SRC / 'modeles.js').as_uri())});"
+              f"console.log(JSON.stringify(m.renommable({json.dumps(p)}, true)));")
+    r = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True, check=True)
+    assert json.loads(r.stdout) is True
+    ed.Edition(cx, "Claude").enregistrer_modele("Personnage", noms={"Personnages:Lieu de mort": "Lieu du décès"})
+    p = _ligne(cx, "Personnage", "Personnages:Lieu de mort")
+    assert p["libelle"] == "Lieu du décès" and p["calcule"]

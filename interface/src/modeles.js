@@ -751,7 +751,10 @@ export function noterRevers(attente, p, nom) {
 
 // --- Renommer une propriété déclarée ici, d'un clic sur son nom (Kothor, 19/12) --------------------------------
 export const renommable = (p, aParent) => !p.nouvelle && !p.verrouillee
-  && (p.nature === "champ" || p.nature === "calcul" ? !!p.declaree : reversModifiable(p, aParent));
+  && (p.nature === "champ" || p.nature === "calcul" ? !!p.declaree : reversModifiable(p, aParent)
+    // un lien calculé déclaré ici (Lieu de naissance, Lieu de mort) se renomme aussi : son calcul suit le code,
+    // pas le nom (Kothor, 21/12)
+    || (p.nature === "lien" && !!p.calcule && p.sens === "sortant" && couleur(p, aParent).classe === "propre"));
 
 export function noterNom(attente, p, nom) {
   const noms = { ...(attente.noms ?? {}) };
