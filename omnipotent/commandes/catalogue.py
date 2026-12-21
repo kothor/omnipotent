@@ -117,6 +117,10 @@ def ajouter_commandes(sous) -> None:
                    help="chaque lien que des fiches utilisent devient une propriété déclarée de son modèle (le plus "
                         "général qui couvre ces fiches, des deux côtés) ; type utilisé sous plusieurs racines coupé "
                         "en un type par racine ; « interdit » écrits retirés (bilan ; --appliquer pour le faire)")
+    c.add_argument("--remonter", action="store_true",
+                   help="ce que TOUS les sous-modèles directs de TYPE déclarent pareil (propriétés et leurs valeurs, "
+                        "liens, nombres, classements, tags, calculs, encart) est déclaré une seule fois sur TYPE, "
+                        "dont ils héritent (bilan ; --appliquer pour le faire)")
     c.add_argument("--reprendre-axe", metavar="AXE",
                    help="les termes de l'axe deviennent des sous-modèles de TYPE, et leurs fiches y passent "
                         "(bilan ; --appliquer pour le faire)")
@@ -304,6 +308,18 @@ def _modele(cx, a) -> tuple[object, str]:
         return b, "\n".join(lignes)
     if not a.type:
         raise ed.ErreurEdition("préciser le type (ou --deduire)")
+    if a.remonter:
+        b = ed.Edition(cx, a.auteur).remonter_proprietes(a.type, a.appliquer)
+        lignes = [f"Remonté sur {b['modele']} depuis {', '.join(b['sous_modeles'])} :"]
+        for cle, titre in (("liens", "liens"), ("champs", "propriétés"), ("classements", "classements"),
+                           ("tags", "tags"), ("calculs", "calculs")):
+            if b[cle]:
+                lignes.append(f"{len(b[cle])} {titre} : " + ", ".join(b[cle]))
+        if b["encart"]:
+            lignes.append("l'encart (le même partout)")
+        lignes.append(f"{b['fiches']} fiches dont une valeur change de propriété (même valeur)")
+        lignes.append("Fait." if a.appliquer else "Rien n'est écrit (relancer avec --appliquer).")
+        return b, "\n".join(lignes)
     if a.deplacer:
         parent = None if a.deplacer.casefold() == "racine" else a.deplacer
         ed.Edition(cx, a.auteur).deplacer_modele(a.type, parent, famille=a.famille)
