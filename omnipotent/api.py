@@ -71,14 +71,14 @@ class Limites(BaseModel):
 
 
 class Encart(BaseModel):
-    lignes: list[str | dict[str, str | list[str] | None]] | None  # propriétés de l'encart dans l'ordre ({cle, libelle?, details?}) ; None : hérité
+    lignes: list[str | dict[str, str | None]] | None  # propriétés de l'encart dans l'ordre ({cle, libelle?}) ; None : hérité
 
 
 class EnregistrementModele(BaseModel):
     """« Enregistrer » de l'écran des modèles : tout ce qui attendait, d'un bloc. ``encart`` absent : inchangé ;
     null : reprendre celui du parent."""
     regles: dict[str, str | None] = {}
-    encart: list[str | dict[str, str | list[str] | None]] | None = None
+    encart: list[str | dict[str, str | None]] | None = None
     limites: dict[str, int | None] = {}   # « au plus N » (None : plus de limite propre)
     minimums: dict[str, int | None] = {}  # « au moins N » (0 facultative, 1 obligatoire…)
     ordre: list[str] | None = None  # ordre des lignes dans les blocs (clés) ; absent : inchangé ; null : celui du parent
@@ -673,10 +673,6 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
     def limiter(code: str, d: Limites):
         ecrire(lambda e: e.limiter(code, d.limites, d.minimums))
         return modele(code)
-
-    @app.get("/api/modeles/{code}/encart/details")
-    def details_encart(code: str, cle: str):
-        return modeles.details_ligne(cx(), code, cle)
 
     @app.post("/api/modeles/{code}/encart")
     def regler_encart(code: str, d: Encart):

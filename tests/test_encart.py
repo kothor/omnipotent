@@ -33,8 +33,8 @@ def test_encart_dans_le_catalogue_des_types(cx):
 
 def test_encart_personnage(cx):
     lignes = _lignes(ed.fiche(cx, ed.resoudre(cx, "Talike Panipo")))
-    assert lignes["Naissance"][0].startswith("1888-11-07")
-    assert lignes["Mort"][0].startswith("1934")
+    assert lignes["Naissance"] == ["Naissance de Panipo"]  # la propriété telle quelle : la fiche liée
+    assert lignes["Mort"] == ["Mort de Talike Panipo"]
     assert lignes["Âge à la mort"] == ["45 ou 46 ans"]  # mort connue à l'année seulement
     assert "Redopulil" in lignes["Culture"] and lignes["Espèce"] == ["Kogika"]
 

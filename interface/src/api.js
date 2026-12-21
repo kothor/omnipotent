@@ -56,7 +56,6 @@ export const api = {
   suiteCalcul: (type, entree) => appel("GET", `/api/modeles/${encodeURIComponent(type)}/calcul/suite?${q({ entree })}`),
   refusRevers: (type, corps) => appel("POST", `/api/modeles/${encodeURIComponent(type)}/refus-revers`, corps),
   limiterModele: (type, corps) => appel("POST", `/api/modeles/${encodeURIComponent(type)}/limites`, corps),  // {limites?, minimums?}
-  detailsEncart: (type, cle) => appel("GET", `/api/modeles/${encodeURIComponent(type)}/encart/details?${q({ cle })}`),
   encartModele: (type, lignes) => appel("POST", `/api/modeles/${encodeURIComponent(type)}/encart`, { lignes }),
   creer: (d) => appel("POST", "/api/objets", d),
   modifier: (id, d) => appel("PATCH", `/api/objets/${encodeURIComponent(id)}`, d),
