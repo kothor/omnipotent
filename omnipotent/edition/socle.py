@@ -67,6 +67,11 @@ class Socle:
         calculs_ = proprietes_calculees.propres(self.cx, o)  # fiche d'un type : ses propriétés calculées (Âge à la mort…)
         if calculs_:
             etat["calculs"] = calculs_
+            recettes_ = {c: [r, json.loads(e or "[]")] + ([json.loads(t)] if t else []) for c, r, e, t in self.cx.execute(
+                "SELECT calcul, recette, entrees, tags FROM propriete_calculee WHERE type_id = ? AND recette IS NOT NULL",
+                (o,))}  # 3e élément, seulement s'il y en a : les tags qui filtrent les fiches lues
+            if recettes_:  # recette écrite (Kothor, 21/12) : seulement si elle l'est, l'état d'avant ne change pas
+                etat["recettes"] = recettes_
         choix_ = {c: [json.loads(opts or "[]"), bool(m)] for c, opts, m in self.cx.execute(
             "SELECT code, options, multiple FROM champ WHERE type_id = ? AND objet_id IS NULL AND nature = ?",
             (o, choix.NATURE))}

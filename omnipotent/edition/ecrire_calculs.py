@@ -1,0 +1,157 @@
+"""Créer et retirer une propriété calculée (Kothor, 21/12, fil « Définir ses propres calculs ») : une recette du menu
+(omnipotent/proprietes_calculees.py) et ce qu'elle lit, désigné par les noms que le modèle affiche (« Naissance »,
+« Naissance › Date »). Sans code : `modele M --calcul NOM=RECETTE --entree … [--seulement-tag TAG]` ; l'écran
+viendra ensuite. Compter et Le plus ancien / récent lisent des fiches (une entrée ou plus, chacune finit sur des
+fiches) et peuvent n'en garder qu'avec l'un des tags choisis."""
+
+import json
+import re
+import unicodedata
+
+from omnipotent import modeles, proprietes_calculees, tags
+from omnipotent.cibles import simple as _simple
+from omnipotent.edition.commun import ErreurEdition, ascendance, resoudre_type
+from omnipotent.proprietes_calculees import RECETTES, ROLE, SUR_DES_FICHES
+
+# combien d'entrées chaque recette lit (None : une ou plus)
+NOMBRE_ENTREES = {"ecart": 2, "de-a": 2, "reprendre": 1, "compter": None, "plus-ancien": None, "plus-recent": None}
+NOMS_RECETTE = {"de-à": "de-a", "de a": "de-a", "écart": "ecart", "plus ancien": "plus-ancien",
+                "le plus ancien": "plus-ancien", "plus récent": "plus-recent", "plus-récent": "plus-recent",
+                "le plus récent": "plus-recent"}
+SEPARATEUR = re.compile(r"\s*(?:›|>)\s*")
+
+
+def _code(nom: str) -> str:
+    sans = unicodedata.normalize("NFKD", nom).encode("ascii", "ignore").decode().lower()
+    return re.sub(r"[^a-z0-9]+", "-", sans).strip("-") or "calcul"
+
+
+class EcrireCalculs:
+    def _etape(self, type_code: str, nom: str, premiere: bool) -> str:  # premiere : une entrée d'une seule étape
+        """La clé de la propriété ``nom`` du modèle ``type_code`` : le Début ou la Fin de la fiche (« role:… ») quand
+        c'en est un (Naissance, Apparition, la Date d'un événement…)."""
+        if _simple(nom) in (_simple("Début"), _simple("Fin")):
+            return ROLE + ("debut" if _simple(nom) == _simple("Début") else "fin")
+        lignes = [x for x in modeles.modele(self.cx, type_code)["liens"]
+                  if _simple(x["libelle"]) == _simple(nom) and x["nature"] in ("lien", "champ")
+                  and (x.get("propre") or x.get("herite_de") or x.get("speciale_imposee") or x.get("declaree")
+                       or x.get("fiches"))]
+        if not lignes and _simple(nom) == _simple("Date"):  # la date de la fiche, quelle que soit sa propriété
+            return ROLE + "debut"
+        if not lignes:
+            raise ErreurEdition(f"« {nom} » n'est pas une propriété de {type_code}")
+        lignes.sort(key=lambda x: (not (x.get("propre") or x.get("herite_de") or x.get("speciale_imposee")
+                                        or x.get("declaree")), -(x.get("fiches") or 0)))
+        x = lignes[0]
+        role = (x.get("speciale") or {}).get("code") if x.get("speciale_imposee") else None
+        if x["lien"] in (modeles.CHAMP + "début", modeles.CHAMP + "fin"):
+            role = "debut" if x["lien"].endswith("début") else "fin"
+        if role in ("debut", "fin") and premiere:
+            return ROLE + role
+        return x["lien"]
+
+    def _vers(self, cle: str) -> list[str]:
+        """Les modèles des fiches où mène un lien (les plus nombreux d'abord), pour lire l'étape suivante."""
+        sortant = not cle.startswith(modeles.INVERSE)
+        autre = "cible_id" if sortant else "source_id"
+        return [r[0] for r in self.cx.execute(
+            f"SELECT t.code, count(*) n FROM relation r JOIN type_relation tr ON tr.id = r.type_relation_id "
+            f"JOIN objet o ON o.id = r.{autre} JOIN type t ON t.objet_id = o.type_id WHERE tr.code = ? "
+            "GROUP BY t.code ORDER BY n DESC LIMIT 5", (cle.removeprefix(modeles.INVERSE),))]
+
+    def _chemin(self, type_code: str, texte: str, fiches: bool = False) -> list[str]:
+        """« Naissance › Géographie » → les clés des étapes, chacune lue sur le modèle des fiches où mène la
+        précédente ; ``fiches`` : le chemin doit finir sur des fiches (Compter, Le plus ancien / récent)."""
+        noms = [n for n in SEPARATEUR.split(texte.strip()) if n]
+        if not noms:
+            raise ErreurEdition("entrée vide")
+        chemin, modeles_ici = [], [type_code]
+        for k, nom in enumerate(noms):
+            erreur = None
+            for m in modeles_ici:
+                try:
+                    cle = self._etape(m, nom, premiere=len(noms) == 1 and not fiches)
+                    break
+                except ErreurEdition as e:
+                    erreur = erreur or e
+            else:
+                raise erreur or ErreurEdition(f"« {nom} » : aucune fiche n'y mène")
+            if k < len(noms) - 1 and (cle.startswith((ROLE, modeles.CHAMP))):
+                raise ErreurEdition(f"« {nom} » est une valeur : le chemin s'arrête là")
+            if fiches and k == len(noms) - 1 and cle.startswith((ROLE, modeles.CHAMP)):
+                raise ErreurEdition(f"« {nom} » est une valeur, pas des fiches : choisir une propriété qui mène à "
+                                    "des fiches")
+            chemin.append(cle)
+            modeles_ici = self._vers(cle) if not (cle.startswith((ROLE, modeles.CHAMP))) else []
+        return chemin
+
+    def creer_calcul(self, type_code: str, nom: str, recette: str, entrees: list[str],
+                     seulement_tags: list[str] | None = None) -> str:
+        """Déclare sur le modèle une propriété calculée ``nom`` (recette du menu, entrées par leur nom) ; valable pour
+        ses sous-modèles. ``seulement_tags`` (Compter, Le plus ancien / récent) : ne garder que les fiches qui ont l'un
+        de ces tags. Renvoie son code (clé « sorte:<code> » de l'encart)."""
+        nom = " ".join(nom.split())
+        recette = " ".join(recette.strip().lower().split())
+        recette = NOMS_RECETTE.get(recette, recette)
+        if recette not in RECETTES:
+            raise ErreurEdition(f"recette inconnue : « {recette} » (au choix : {', '.join(RECETTES)})")
+        seulement_tags = [t for t in (seulement_tags or []) if t.strip()]
+        if seulement_tags and recette not in SUR_DES_FICHES:
+            raise ErreurEdition(f"« {RECETTES[recette]} » ne lit pas des fiches : pas de tag à choisir "
+                                f"(seulement pour {', '.join(RECETTES[r] for r in SUR_DES_FICHES)})")
+        if NOMBRE_ENTREES[recette] is None:
+            if not entrees:
+                raise ErreurEdition(f"« {RECETTES[recette]} » lit au moins une entrée (--entree)")
+        elif len(entrees) != NOMBRE_ENTREES[recette]:
+            raise ErreurEdition(f"« {RECETTES[recette]} » lit {NOMBRE_ENTREES[recette]} entrée"
+                                f"{'s' if NOMBRE_ENTREES[recette] > 1 else ''} (--entree), pas {len(entrees)}")
+        if not nom:
+            raise ErreurEdition("donner un nom au calcul")
+
+        def faire() -> str:
+            tid = resoudre_type(self.cx, type_code)
+            code_type = self.cx.execute("SELECT code FROM type WHERE objet_id = ?", (tid,)).fetchone()[0]
+            self._verifier_nom_libre(tid, nom)
+            chemins = [self._chemin(code_type, e, fiches=recette in SUR_DES_FICHES) for e in entrees]
+            try:
+                termes = list(dict.fromkeys(tags.tag_id(self.cx, t) for t in seulement_tags))
+            except tags.ErreurTag as e:
+                raise ErreurEdition(str(e)) from e
+            pris = {r[0] for r in self.cx.execute("SELECT calcul FROM propriete_calculee")}
+            code, n = _code(nom), 2
+            while code in pris or code in proprietes_calculees.D_ORIGINE:
+                code, n = f"{_code(nom)}-{n}", n + 1
+            avant = self._etat(tid)
+            self.cx.execute("INSERT INTO propriete_calculee (type_id, calcul, libelle, recette, entrees, tags) "
+                            "VALUES (?,?,?,?,?,?)", (tid, code, nom, recette, json.dumps(chemins, ensure_ascii=False),
+                                                     json.dumps(termes) if termes else None))
+            self._historiser(tid, "modification", avant, self._etat(tid))
+            return code
+        return self._transaction(faire)
+
+    def retirer_calcul(self, type_code: str, nom: str) -> None:
+        """Le modèle ne déclare plus la propriété calculée ``nom`` (déclarée sur lui) ; elle sort aussi de l'encart de
+        ses sous-modèles."""
+        def faire() -> None:
+            tid = resoudre_type(self.cx, type_code)
+            code = next((c for c, n in proprietes_calculees.propres(self.cx, tid).items()
+                         if _simple(n) == _simple(nom) or c == nom), None)
+            if code is None:
+                ailleurs = proprietes_calculees.effectives(self.cx, tid)
+                de = next((t for c, (n, t) in ailleurs.items() if _simple(n) == _simple(nom)), None)
+                raise ErreurEdition(f"« {nom} » n'est pas un calcul déclaré sur ce modèle" + (
+                    f" : la retirer sur {self.cx.execute('SELECT code FROM type WHERE objet_id = ?', (de,)).fetchone()[0]}"
+                    if de else ""))
+            touches = [t for (t,) in self.cx.execute("SELECT objet_id FROM type") if tid in ascendance(self.cx, t)]
+            avants = {t: self._etat(t) for t in touches}
+            self.cx.execute("DELETE FROM propriete_calculee WHERE type_id = ? AND calcul = ?", (tid, code))
+            for t in touches:
+                encart = modeles.encart_propre(self.cx, t)
+                if encart and any(e.get("sorte") == code for e in encart):
+                    self.cx.execute("UPDATE type SET encart = ? WHERE objet_id = ?", (json.dumps(
+                        [e for e in encart if e.get("sorte") != code], ensure_ascii=False), t))
+            for t, avant in avants.items():
+                apres = self._etat(t)
+                if apres != avant:
+                    self._historiser(t, "modification", avant, apres)
+        self._transaction(faire)

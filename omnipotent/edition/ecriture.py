@@ -1,5 +1,6 @@
 """``Edition`` : toutes les écritures, assemblées à partir des fichiers par domaine."""
 
+from omnipotent.edition.ecrire_calculs import EcrireCalculs
 from omnipotent.edition.ecrire_catalogue import EcrireCatalogue
 from omnipotent.edition.ecrire_choix import EcrireChoix
 from omnipotent.edition.ecrire_conversion import EcrireConversion
@@ -8,11 +9,12 @@ from omnipotent.edition.ecrire_liens import EcrireLiens
 from omnipotent.edition.ecrire_modeles import EcrireModeles
 from omnipotent.edition.ecrire_proprietes import EcrireProprietes
 from omnipotent.edition.ecrire_proprietes_fiche import EcrireProprietesFiche
+from omnipotent.edition.ecrire_remonter import EcrireRemonter
 from omnipotent.edition.ecrire_tags import EcrireTags
 from omnipotent.edition.socle import Socle
 
 
 class Edition(EcrireFiches, EcrireLiens, EcrireCatalogue, EcrireModeles, EcrireProprietes, EcrireProprietesFiche,
-              EcrireTags, EcrireConversion, EcrireChoix, Socle):
+              EcrireTags, EcrireConversion, EcrireChoix, EcrireCalculs, EcrireRemonter, Socle):
     """Modifications d'un auteur, chacune dans une transaction, avec historique."""
 

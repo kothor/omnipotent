@@ -91,6 +91,20 @@ def ajouter_commandes(sous) -> None:
     c.add_argument("--retirer-propriete", action="append", default=[], metavar="CODE",
                    help="le modèle ne déclare plus cette propriété (déclarée sur lui) ; refusé si une fiche y a une "
                         "valeur ; répétable")
+    c.add_argument("--calcul", metavar="NOM=RECETTE",
+                   help="déclarer une propriété calculée NOM : « ecart » (années entre deux dates), « de-a » (deux "
+                        "dates bout à bout), « reprendre » (une valeur d'une fiche liée), « compter » (nombre de "
+                        "fiches), « plus-ancien » / « plus-recent » (la fiche à la date la plus ancienne / récente) ; "
+                        "ce qu'elle lit : --entree")
+    c.add_argument("--entree", action="append", default=[], metavar="PROPRIETE",
+                   help="avec --calcul : une propriété du modèle par son nom (« Naissance », « Début »), ou un chemin "
+                        "« Naissance › Géographie » (« > » marche aussi) ; écart et de … à … : deux --entree ; compter, "
+                        "plus-ancien, plus-recent : une ou plus, qui mènent à des fiches")
+    c.add_argument("--seulement-tag", action="append", default=[], metavar="TAG",
+                   help="avec --calcul compter / plus-ancien / plus-recent : ne garder que les fiches qui ont ce tag "
+                        "(répétable : l'un ou l'autre)")
+    c.add_argument("--retirer-calcul", action="append", default=[], metavar="NOM",
+                   help="le modèle ne déclare plus cette propriété calculée (et elle sort de l'encart) ; répétable")
     c.add_argument("--convertir-propriete", metavar="CODE=NATURE",
                    help="la propriété texte CODE devient « choix » (ses valeurs deviennent les options), « choix "
                         "multiple » (valeurs coupées aux virgules) ou « booléen » (Yes / No → case à cocher) ; valeurs "
@@ -117,6 +131,10 @@ def ajouter_commandes(sous) -> None:
                    help="chaque lien que des fiches utilisent devient une propriété déclarée de son modèle (le plus "
                         "général qui couvre ces fiches, des deux côtés) ; type utilisé sous plusieurs racines coupé "
                         "en un type par racine ; « interdit » écrits retirés (bilan ; --appliquer pour le faire)")
+    c.add_argument("--remonter", action="store_true",
+                   help="ce que TOUS les sous-modèles directs de TYPE déclarent pareil (propriétés et leurs valeurs, "
+                        "liens, nombres, classements, tags, calculs, encart) est déclaré une seule fois sur TYPE, "
+                        "dont ils héritent (bilan ; --appliquer pour le faire)")
     c.add_argument("--reprendre-axe", metavar="AXE",
                    help="les termes de l'axe deviennent des sous-modèles de TYPE, et leurs fiches y passent "
                         "(bilan ; --appliquer pour le faire)")
@@ -304,6 +322,18 @@ def _modele(cx, a) -> tuple[object, str]:
         return b, "\n".join(lignes)
     if not a.type:
         raise ed.ErreurEdition("préciser le type (ou --deduire)")
+    if a.remonter:
+        b = ed.Edition(cx, a.auteur).remonter_proprietes(a.type, a.appliquer)
+        lignes = [f"Remonté sur {b['modele']} depuis {', '.join(b['sous_modeles'])} :"]
+        for cle, titre in (("liens", "liens"), ("champs", "propriétés"), ("classements", "classements"),
+                           ("tags", "tags"), ("calculs", "calculs")):
+            if b[cle]:
+                lignes.append(f"{len(b[cle])} {titre} : " + ", ".join(b[cle]))
+        if b["encart"]:
+            lignes.append("l'encart (le même partout)")
+        lignes.append(f"{b['fiches']} fiches dont une valeur change de propriété (même valeur)")
+        lignes.append("Fait." if a.appliquer else "Rien n'est écrit (relancer avec --appliquer).")
+        return b, "\n".join(lignes)
     if a.deplacer:
         parent = None if a.deplacer.casefold() == "racine" else a.deplacer
         ed.Edition(cx, a.auteur).deplacer_modele(a.type, parent, famille=a.famille)
@@ -320,6 +350,13 @@ def _modele(cx, a) -> tuple[object, str]:
         ed.Edition(cx, a.auteur).renommer_champ(a.type, code.strip(), nom)
     for code in a.retirer_propriete:
         ed.Edition(cx, a.auteur).retirer_propriete(a.type, code)
+    for nom in a.retirer_calcul:
+        ed.Edition(cx, a.auteur).retirer_calcul(a.type, nom)
+    if a.calcul:
+        nom, egal, recette = a.calcul.rpartition("=")
+        if not egal:
+            raise ed.ErreurEdition(f"--calcul attend NOM=RECETTE, reçu « {a.calcul} »")
+        ed.Edition(cx, a.auteur).creer_calcul(a.type, nom, recette, a.entree, a.seulement_tag)
     if a.regle:
         regles = {}
         for x in a.regle:
@@ -440,6 +477,9 @@ def _texte_conversion(b: dict, appliquer: bool) -> str:
             f"{x['lien']} sur {x['modele']}" for x in b["completees"]))
     if b.get("calculs"):
         lignes.append("Propriétés calculées : " + ", ".join(f"{x['nom']} sur {x['modele']}" for x in b["calculs"]))
+    if b.get("recettes"):
+        lignes.append("Recette écrite : " + ", ".join(f"{x['nom']} sur {x['modele']} ({x['recette']})"
+                                                     for x in b["recettes"]))
     if b.get("visees"):
         lignes.append(f"Modèle visé ajouté ({len(b['visees'])}) : "
                       + ", ".join(f"{x['nom']} sur {x['modele']}" for x in b["visees"][:20]))
