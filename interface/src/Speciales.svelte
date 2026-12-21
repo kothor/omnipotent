@@ -17,6 +17,7 @@
 </script>
 
 <section class="speciales">
+  <p class="chemin-objet">Liste fixée par l'appli</p>
   <h1>Propriétés spéciales</h1>
   <p class="discret">Les propriétés dont l'appli se sert elle-même (frise, carte, lignées, sous-éléments). La liste est
     fixe ; on la consulte ici. Elles viennent des familles de modèles (🔒 : imposée par la famille) ; sur un modèle, on
@@ -39,7 +40,6 @@
 </section>
 
 <style>
-  .speciales { padding: 1rem 1.6rem; }
   .table-speciales { border-collapse: collapse; width: 100%; }
   .table-speciales th { text-align: left; font-weight: normal; font-size: 0.8rem; color: var(--discret);
     padding: 0.4rem 0.6rem; border-bottom: 1px solid var(--bord); }

@@ -109,8 +109,8 @@ aside .mode-barre.modeles { background: var(--mode-modeles-fond); color: var(--m
 .choix-objet .menu .ligne.actif { font-weight: 600; }
 .choix-objet .menu .ligne span { color: var(--discret); font-size: 0.85em; }
 /* pages d'un tag et d'une valeur */
-.detail-objet { max-width: 1240px; }
-.detail-objet .chemin-objet { margin-bottom: 0; }
+.detail-objet { max-width: none; }
+
 .detail-objet .carte { border: 1px solid var(--bord); background: var(--panneau); border-radius: 8px; padding: 14px 18px; margin: 14px 0; }
 .detail-objet .carte h3 { margin: 0 0 8px; }
 .detail-objet table { border-collapse: collapse; width: 100%; }
@@ -161,7 +161,7 @@ aside .choix-hasard p { margin: 2px 0; font-size: 0.85em; }
 .principal-zone > main { flex: 1; }
 .principal-zone > * { flex-shrink: 0; }  /* la zone défile : rien ne s'y écrase (frise du bas comprise) */
 .barre { display: flex; gap: 8px; align-items: center; padding: 10px 20px; border-bottom: 1px solid var(--bord); flex-wrap: wrap; position: sticky; top: 0; background: var(--fond); z-index: 5; }
-.barre .recherche { flex: 1; min-width: 260px; }
+.barre .recherche { flex: 1; min-width: 160px; }
 .barre .bouton-nouveau { white-space: nowrap; min-width: 10.5em; }
 .barre .calendrier-actif { display: flex; gap: 6px; align-items: center; font-size: 0.9em; color: var(--discret); }
 main { padding: 16px 28px 60px; max-width: 1300px; }
@@ -382,11 +382,11 @@ table.modele .nature { display: inline-block; min-width: 6.5em; font-size: 0.75e
 table.modele .nature.classement { background: var(--nature-classement-fond); color: var(--nature-classement-texte); }
 table.modele .nature.champ { background: var(--nature-champ-fond); color: var(--nature-champ-texte); }
 ul.arbre-modeles { list-style: none; padding: 0; line-height: 1.7; }
-.detail-modele .titre-modele { margin: 0 0 4px; font-size: 1.6em; }
+
 /* « Passer au tag / modèle correspondant » : à droite du titre (Kothor, 18/12) */
 .titre-bascule { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
 .titre-bascule .bascule { font-size: 13px; padding: 3px 10px; white-space: nowrap; }
-.detail-modele .chemin { margin: 0; }
+
 .bloc-regle { margin: 14px 0; padding: 8px 14px 10px; border: 1px solid var(--bord); border-left: 4px solid var(--bord);
   border-radius: 6px; background: var(--panneau); }
 .bloc-regle.obligatoire { border-left-color: var(--attention); }
@@ -485,7 +485,7 @@ ul.arbre-modeles { list-style: none; padding: 0; line-height: 1.7; }
 /* écran des modèles : l'encart des fiches à droite des trois blocs (au-dessus sur un écran étroit) */
 .modele-et-encart { display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 0 20px; align-items: start; }
 .modele-et-encart .blocs-modele { grid-column: 1; grid-row: 1; min-width: 0; }
-aside.encart-modele { grid-column: 2; grid-row: 1; position: sticky; top: 8px; height: auto; margin-top: 14px; padding: 10px 12px;
+aside.encart-modele { grid-column: 2; grid-row: 1; position: sticky; top: calc(53px + 8px); height: auto; margin-top: 14px; padding: 10px 12px;
   border: 1px solid var(--bord); border-radius: 8px; background: var(--panneau); }
 aside.encart-modele .encart-origine { margin: 0 0 8px; font-size: 0.82em; }
 aside.encart-modele .encart-univers { margin: -4px 0 8px; font-size: 0.82em; }
@@ -693,7 +693,7 @@ ul.recentes .discret { display: block; font-size: .82em; }
 .ligne-propriete.liste .nom { display: flex; align-items: center; min-width: 0; }
 .ligne-propriete.liste .nom .nom-propriete { min-width: 0; overflow-wrap: anywhere; }
 .ligne-propriete.liste { grid-template-columns: minmax(200px, 1.4fr) minmax(140px, 1fr) 128px minmax(120px, 1fr) 56px 48px 22px 104px; }
-.ligne-propriete.liste .alerte { white-space: nowrap; }
+.ligne-propriete.liste .alerte { white-space: normal; text-align: left; }
 /* le type : même mise en page pour tous (Kothor, 18/12), comme la colonne Origine ; celui d'un lien se clique */
 .ligne-propriete .type-ligne { color: var(--discret); font-size: 0.85em; min-width: 0; overflow-wrap: anywhere; }
 .ligne-propriete .type-ligne button.lien { color: inherit; font: inherit; text-align: left; padding: 0; }
@@ -771,3 +771,11 @@ ul.recentes .discret { display: block; font-size: .82em; }
   cursor: pointer; padding: 0 4px; font-size: 0.95em; }
 .ligne-propriete:hover button.crayon { visibility: visible; }
 .ligne-propriete button.crayon:hover { color: var(--accent); }
+
+/* haut de page commun (prototype) : petite ligne grise, titre, boutons d'action à droite */
+.chemin-objet { margin: 8px 0 0; font-size: 0.85em; color: var(--discret); }
+.titre-bascule { justify-content: space-between; }
+.titre-bascule h1, .detail-modele .titre-bascule h1 { margin: 2px 0 12px; }
+.titre-bascule .bascule { font-size: inherit; padding: 4px 10px; }
+.entete-fiche h1 { margin-top: 2px; }
+.chemin-objet + h1 { margin-top: 2px; }
