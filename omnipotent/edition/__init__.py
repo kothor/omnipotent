@@ -59,6 +59,7 @@ from omnipotent.edition.commun import (
     resoudre_type,
     type_de,
 )
+from omnipotent.edition.ecrire_citations import ROLES as ROLES_CITATION
 from omnipotent.edition.ecriture import Edition
 from omnipotent.edition.frise import frise
 from omnipotent.edition.lecture import (
@@ -116,6 +117,7 @@ __all__ = [
     "NATURES_CHAMP",
     "NATURE_BOOLEEN",
     "PASTILLE",
+    "ROLES_CITATION",
     "ROLES_TEMPS",
     "SANS_UNIVERS",
     "STATUTS",

@@ -36,6 +36,8 @@ ENFANTS = [
 # sous-listes d'une ligne enfant : (table enfant, table de la sous-liste, colonne de jointure)
 SOUS_LISTES = [("relation", "relation_qualificatif", "relation_id"),
                ("perception", "perception_qualificatif", "perception_id")]
+# propriétés qui peuvent porter des citations (en plus de la fiche entière)
+TABLES_CITEES = ("relation", "valeur")
 CLES_ENTIERES = {"nom", "valeur", "classement", "piece_jointe", "relation", "perception", "verdict"}
 
 
@@ -111,8 +113,10 @@ def ecrire(cx: sqlite3.Connection, dossier: str | Path, seulement: set[str] | No
                 if parent == table:
                     ligne[sous_table] = sorted(r[0] for r in cx.execute(
                         f"SELECT terme_id FROM {sous_table} WHERE {jointure}=?", (ident,)))
-            if table == "relation":
-                ligne["citations"] = _citations(cx, "relation", ident)
+            if table in TABLES_CITEES:  # citations d'une propriété (lien, valeur) : rangées avec elle
+                cites = _citations(cx, table, ident)
+                if cites or table == "relation":  # une valeur sans citation : fichier inchangé
+                    ligne["citations"] = cites
             enfants.setdefault(proprietaire, {}).setdefault(table, []).append(ligne)
     citations: dict[str, list] = {}
     condition = ou("cible_id", "cible_table='objet'")
@@ -204,14 +208,14 @@ def _inserer_enfants(cx, contenu: dict) -> list:
         for ligne in lignes:
             ligne = dict(ligne)
             sous = {s: ligne.pop(s, []) for p, s, _ in SOUS_LISTES if p == table}
-            cites = ligne.pop("citations", []) if table == "relation" else []
+            cites = ligne.pop("citations", []) if table in TABLES_CITEES else []
             ident = _inserer(cx, table, {**ligne, cles[table]: objet["id"]})
             for p, s, jointure in SOUS_LISTES:
                 if p == table:
                     for terme in sous[s]:
                         _inserer(cx, s, {jointure: ident, "terme_id": terme})
             for c in cites:
-                _inserer(cx, "citation", {**c, "cible_table": "relation", "cible_id": str(ident)})
+                _inserer(cx, "citation", {**c, "cible_table": table, "cible_id": str(ident)})
     return entrees
 
 
@@ -313,6 +317,8 @@ def _vider_objets(cx, table: str) -> None:
     eux-mêmes : les liens des autres objets vers eux restent)."""
     cx.execute("DELETE FROM citation WHERE cible_table='relation' AND cible_id IN "
                f"(SELECT CAST(id AS TEXT) FROM relation WHERE source_id IN (SELECT id FROM {table}))")
+    cx.execute("DELETE FROM citation WHERE cible_table='valeur' AND cible_id IN "
+               f"(SELECT CAST(id AS TEXT) FROM valeur WHERE objet_id IN (SELECT id FROM {table}))")
     cx.execute(f"DELETE FROM citation WHERE cible_table='objet' AND cible_id IN (SELECT id FROM {table})")
     cx.execute(f"DELETE FROM historique WHERE ligne_id IN (SELECT id FROM {table})")
     for enfant, cle in ENFANTS:

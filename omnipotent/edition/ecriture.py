@@ -3,6 +3,7 @@
 from omnipotent.edition.ecrire_calculs import EcrireCalculs
 from omnipotent.edition.ecrire_catalogue import EcrireCatalogue
 from omnipotent.edition.ecrire_choix import EcrireChoix
+from omnipotent.edition.ecrire_citations import EcrireCitations
 from omnipotent.edition.ecrire_conversion import EcrireConversion
 from omnipotent.edition.ecrire_fiches import EcrireFiches
 from omnipotent.edition.ecrire_liens import EcrireLiens
@@ -14,7 +15,7 @@ from omnipotent.edition.ecrire_tags import EcrireTags
 from omnipotent.edition.socle import Socle
 
 
-class Edition(EcrireFiches, EcrireLiens, EcrireCatalogue, EcrireModeles, EcrireProprietes, EcrireProprietesFiche,
+class Edition(EcrireFiches, EcrireLiens, EcrireCitations, EcrireCatalogue, EcrireModeles, EcrireProprietes, EcrireProprietesFiche,
               EcrireTags, EcrireConversion, EcrireChoix, EcrireCalculs, EcrireRemonter, Socle):
     """Modifications d'un auteur, chacune dans une transaction, avec historique."""
 

@@ -95,12 +95,13 @@ sautée et comptée « Sautés »).
 | `modele CIBLE --fondre M1,M2… [--sous PARENT]` | fond des modèles en un (créé au besoin) ; chaque fiche reçoit `sorte:<son ancien modèle>` ; règles communes reprises, règle perdue = refus sans `--forcer` |
 | `pointer-citations SOURCE --colonne C --cle K [--date D] [--repli R] [--correspondances F] [--fichier LEGENDE]` | donne aux citations d'une source le repère de leur ligne dans le jeu de données joint (`K=valeur`) : extrait (passages « ») cherché dans C ; plusieurs lignes : date de la fiche dans D, sinon même valeur de R ; ambigu = sauté ; plusieurs jeux joints : `--fichier` dit lequel (repère `[LEGENDE] K=valeur`) |
 | `fusionner GARDEE FONDUE…` ou `--paires FICHIER` | fond des fiches en double : la gardée garde titre, type et valeurs, reçoit les autres noms (alias), la note (« Note de la fiche fondue »), champs et classements manquants, sources, fichiers et liens ; la fondue va à la corbeille ; paire refusée par le modèle (ex. 2 apparitions) = sautée : fondre d'abord les événements liés |
+| `citation FICHE --source S [--sur PROPRIÉTÉ[=VALEUR]] [--identifiant ENDROIT] [--extrait X] [--traduction X] [--commentaire X] [--sens confirme\|contredit\|nuance]` | ajoute une citation à la fiche ou à une de ses propriétés (une valeur, un lien : « Naissance », « Membre de=Armée… ») ; une adresse déjà connue sous une autre écriture (`%28`, `www.`, mobile, ancre) retombe sur la même source ; citation identique = rien d'ajouté ; `citation FICHE N [--sur P] --retirer` ou `--sens`, `--identifiant`… pour la changer ; `fusionner SOURCE_GARDÉE SOURCE_DOUBLON` reporte les citations |
 | `modifier [filtre] --dater-pages-notion` | écrit sur la provenance « Export Notion » de chaque fiche le jour de création de sa page Notion (lu dans l'identifiant) ; sans critère : toutes les fiches |
 
 Filtre commun (critères cumulés ; pour les liens, il porte sur la fiche qui porte le lien) : `--type CODE`
 (sous-types compris), `--classe TAG`, `--sauf-classe TAG` (un tag se désigne par son **nom seul**, ex. `--classe Guerre` ; il compte aussi les fiches dont un tag l'entraîne ou dont le modèle l'a ; `axe:terme` marche encore), `--nom-contient TEXTE` (contenu dans un nom),
 `--ids FICHIER` (un id par ligne ou 1re colonne d'un TSV : **un journal précédent convient**), `--vides` (ni note,
-ni champ, ni lien, ni classement, ni source, ni image), `--forme ponctuel|prolongé` (une date seule ; ou une fin, un
+ni champ, ni lien, ni classement, ni source, ni image), `--sans-source` (aucune citation, ni sur la fiche ni sur ses propriétés ; provenance Notion non comptée), `--forme ponctuel|prolongé` (une date seule ; ou une fin, un
 événement de début ou de fin). Exemples :
 
 ```

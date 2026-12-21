@@ -47,12 +47,25 @@ def ajouter_commandes(sous) -> None:
                         "le jour de création de sa page Notion, lu dans l'identifiant de la page")
     contenu(c)
     options_masse(c)
-    c = ajouter("citation", "changer une citation d'une fiche (localisation, extrait, traduction, commentaire)")
+    c = ajouter("citation", "ajouter une citation à une fiche ou à une de ses propriétés (--source), ou en changer "
+                            "une (numéro) : endroit, extrait, traduction, commentaire, sens ; --retirer")
     c.add_argument("objet")
-    c.add_argument("rang", type=int, help="numéro de la citation dans la fiche (1 = la première, comme « lire »)")
-    for champ in ed.Edition.CHAMPS_CITATION:
-        c.add_argument(f"--{champ}", help="nouveau texte (vide : l'effacer)")
+    c.add_argument("rang", type=int, nargs="?",
+                   help="numéro de la citation à changer (1 = la première, comme « lire ») ; sans : en ajouter une")
+    c.add_argument("--source", dest="sources", action="append", default=[], metavar="ADRESSE|SOURCE",
+                   help="ajouter une citation de cette source : adresse web (même page écrite autrement = même "
+                        "source) ou nom de la fiche Source (répétable)")
+    c.add_argument("--sur", metavar="PROPRIÉTÉ[=VALEUR]",
+                   help="la citation appuie cette propriété de la fiche (« Naissance », « Membre de=Armée "
+                        "insurrectionnelle ») et non la fiche entière")
+    c.add_argument("--localisation", "--identifiant", dest="localisation", metavar="ENDROIT",
+                   help="où chercher dans la source : page, chapitre, case, ligne, adresse précise (vide : l'effacer)")
+    for champ in ("extrait", "traduction", "commentaire"):
+        c.add_argument(f"--{champ}", help="texte (vide : l'effacer)")
+    c.add_argument("--sens", dest="role", choices=ed.ROLES_CITATION,
+                   help="la citation confirme, contredit ou nuance (défaut : confirme)")
     c.add_argument("--ajout-commentaire", help="ajoute ce texte à la fin du commentaire")
+    c.add_argument("--retirer", action="store_true", help="retirer la citation n° RANG")
     c.add_argument("--auteur", default="Claude")
     for nom, aide in (("supprimer", "mettre une fiche à la corbeille (restaurable), ou toutes celles d'un filtre"),
                       ("restaurer", "sortir une fiche de la corbeille")):
@@ -135,7 +148,17 @@ def executer(a, cx) -> tuple[object, str] | None:
               f"Liens calculés : {n} fiche(s) changée(s)." if n else "Liens calculés : tout était déjà juste.")
         return None  # déjà affiché (JSON sur une ligne)
     elif a.commande == "citation":
-        o = e.modifier_citation(a.objet, a.rang, a.ajout_commentaire,
-                                **{k: getattr(a, k) for k in ed.Edition.CHAMPS_CITATION})
-        texte = f"Citation n° {a.rang} modifiée (sur {o})"
+        sur = f" (propriété « {a.sur} »)" if a.sur else ""
+        if a.rang is None:
+            if a.retirer:
+                raise ed.ErreurEdition("--retirer : donner le numéro de la citation (« lire » les numérote)")
+            n = e.citer(a.objet, a.sources, a.extrait, a.sur, a.localisation, a.traduction, a.commentaire, a.role)
+            o = ed.resoudre(e.cx, a.objet)
+            texte = (f"{n} citation(s) ajoutée(s){sur}" if n else f"Rien d'ajouté : citation déjà présente{sur}")
+        else:
+            if a.sources:
+                raise ed.ErreurEdition("--source ajoute une citation : ne pas donner de numéro")
+            o = e.modifier_citation(a.objet, a.rang, a.ajout_commentaire, a.sur, a.retirer, a.role,
+                                    **{k: getattr(a, k) for k in ed.Edition.CHAMPS_CITATION})
+            texte = f"Citation n° {a.rang}{sur} " + ("retirée" if a.retirer else "modifiée") + f" (sur {o})"
     return {"id": o}, texte

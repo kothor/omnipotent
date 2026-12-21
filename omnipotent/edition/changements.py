@@ -183,6 +183,11 @@ def resumer_changement(cx: sqlite3.Connection, action: str, avant: str | dict | 
     src_b = {tuple(c) for c in b.get("citations", [])}
     res += [f"source ajoutée : {c[1] or _nom_ou_id(cx, c[0])}" for c in sorted(src_b - src_a, key=str)]
     res += [f"source retirée : {c[1] or _nom_ou_id(cx, c[0])}" for c in sorted(src_a - src_b, key=str)]
+    # citations d'une propriété : [propriété, valeur, source, endroit]
+    pro_a = {tuple(c) for c in a.get("citations_proprietes", [])}
+    pro_b = {tuple(c) for c in b.get("citations_proprietes", [])}
+    res += [f"source ajoutée sur {c[0]} ({c[1]}) : {_nom_ou_id(cx, c[2])}" for c in sorted(pro_b - pro_a, key=str)]
+    res += [f"source retirée sur {c[0]} ({c[1]}) : {_nom_ou_id(cx, c[2])}" for c in sorted(pro_a - pro_b, key=str)]
     annule = b.get("annulation")  # annulation d'un envoi (omnipotent.annulation) : on dit lequel
     tete = f"annulation de l'envoi « {annule['message']} » ({annule['version']}) : " if annule else ""
     if not res:
