@@ -20,7 +20,7 @@
   <p class="chemin-objet">Liste fixée par l'appli</p>
   <h1>Propriétés spéciales</h1>
   <p class="discret">Les propriétés dont l'appli se sert elle-même (frise, carte, lignées, sous-éléments). La liste est
-    fixe ; on la consulte ici. Elles viennent des familles de modèles (🔒 : imposée par la famille) ; sur un modèle, on
+    fixe ; on la consulte ici. Elles viennent des familles de modèles ; sur un modèle, on
     peut renommer une spéciale et régler son nombre, pas son type.</p>
   <table class="table-speciales">
     <thead><tr><th>Propriété</th><th>Type</th><th>À quoi elle sert</th><th>Imposée par</th>
@@ -28,7 +28,7 @@
     <tbody>
       {#each liste as s (s.code)}
         <tr class:choisie={s.code === choisie} {@attach enVue(s.code)}>
-          <td class="nom-speciale">{s.imposee_par.length ? "🔒 " : ""}{s.libelle}</td>
+          <td class="nom-speciale">{s.libelle}</td>
           <td>{typeDe(s)}</td>
           <td>{s.usage}{s.plusieurs ? " (plusieurs par modèle)" : ""}</td>
           <td>{#each s.imposee_par as c, i (c)}{#if i}{", "}{/if}<a href={"#/modele/" + encodeURIComponent(c)}>{c}</a>{:else}<span class="discret">—</span>{/each}</td>

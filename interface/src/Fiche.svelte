@@ -648,7 +648,7 @@
 {#if message}<p class="ok">{message}</p>{/if}
 
 {#if f}
-  <p class="chemin-objet">Fiche · {f.type_libelle ?? f.type}</p>
+  <p class="chemin-objet">Fiche · <a href={"#/modele/" + encodeURIComponent(f.type)} title="Ouvrir le modèle">{f.type_libelle ?? f.type}</a></p>
   <header class="entete-fiche">
     <h1 class="titre-fiche">{#each f.univers ?? [] as u}<Pastille univers={u} pastille={f.pastilles?.[u]} />{/each}{f.noms[0]?.texte ?? f.id}</h1>
     <div class="meta">

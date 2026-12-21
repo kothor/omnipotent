@@ -20,7 +20,8 @@ def _regle(css, selecteur):
 
 
 def test_meme_ligne_grise_au_dessus_de_chaque_titre():
-    assert '<p class="chemin-objet">Fiche · {f.type_libelle ?? f.type}</p>' in _lire("Fiche.svelte")
+    # le modèle de la fiche se clique (Kothor, 21/12)
+    assert '<p class="chemin-objet">Fiche · <a href={"#/modele/" + encodeURIComponent(f.type)}' in _lire("Fiche.svelte")
     modele = _lire("Modele.svelte")
     assert '<p class="chemin-objet">Modèle · {#each chemin' in modele
     assert '<h1 class="titre-modele">' in modele and '<h2 class="titre-modele">' not in modele
@@ -64,6 +65,8 @@ def test_barre_du_haut_sur_une_ligne():
 
 
 def test_proprietes_speciales_alignees_sur_les_autres_pages():
-    assert ".speciales { padding" not in _lire("Speciales.svelte")
+    speciales = _lire("Speciales.svelte")
+    assert ".speciales { padding" not in speciales
+    assert "🔒" not in speciales  # la colonne « Imposée par » le dit déjà (Kothor, 21/12)
     app = _lire("App.svelte")
     assert 'disabled title="Fixées par l\'appli : on ne peut pas en créer">+ Nouvelle propriété</button>' in app
