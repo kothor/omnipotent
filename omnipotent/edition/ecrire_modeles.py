@@ -586,8 +586,8 @@ class EcrireModeles:
         for t in perdus:
             for calcul, libelle in proprietes_calculees.propres(self.cx, t).items():
                 if calcul not in effectives:
-                    self.cx.execute("INSERT INTO propriete_calculee (type_id, calcul, libelle, recette, entrees) "
-                                    "SELECT ?, calcul, libelle, recette, entrees FROM propriete_calculee "
+                    self.cx.execute("INSERT INTO propriete_calculee (type_id, calcul, libelle, recette, entrees, "
+                                    "tags) SELECT ?, calcul, libelle, recette, entrees, tags FROM propriete_calculee "
                                     "WHERE type_id = ? AND calcul = ?", (tid, t, calcul))
                     effectives[calcul] = (libelle, tid)
         # tags : ceux que les anciens parents posaient
