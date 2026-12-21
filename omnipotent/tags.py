@@ -67,6 +67,17 @@ def nom_pris(cx: sqlite3.Connection, libelle: str, sauf: str | None = None) -> s
     return None
 
 
+def par_nom(cx: sqlite3.Connection, libelle: str) -> str | None:
+    """Le tag qui porte ce nom (majuscules et accents ignorés, comme ``nom_pris`` ; les univers ne sont pas des
+    tags), ou None : depuis la fin des racines (Kothor, 18/12), un tag se désigne par son nom seul."""
+    cle = cle_de_nom(libelle)
+    for tid, lib in cx.execute("SELECT t.id, t.libelle FROM terme t JOIN axe a ON a.id = t.axe_id "
+                               "WHERE a.code != ? COLLATE NOCASE", (AXE_UNIVERS,)):
+        if cle_de_nom(lib) == cle:
+            return tid
+    return None
+
+
 def nom(cx: sqlite3.Connection, terme_id: str) -> str:
     """id du terme → « axe:Libellé »."""
     r = cx.execute("SELECT a.code, t.libelle FROM terme t JOIN axe a ON a.id = t.axe_id WHERE t.id=?",

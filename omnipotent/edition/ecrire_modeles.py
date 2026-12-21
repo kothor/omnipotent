@@ -340,13 +340,13 @@ class EcrireModeles:
             return tid
         return self._transaction(faire)
 
-    def _creer_tag_a_plat(self, nom: str) -> str:
-        """Un tag créé depuis la page d'un modèle. Les tags sont à plat (Kothor, 17/12), mais un terme est rangé dans
-        un axe : celui-ci, « Tags » (AXE_TAGS), créé au besoin, ne se montre nulle part."""
+    def _creer_tag_a_plat(self, nom: str, definition: str | None = None) -> str:
+        """Un nouveau tag (page d'un modèle, fiche, « + Nouveau tag »). Les tags sont à plat (Kothor, 17/12), mais un
+        terme est rangé dans un axe : celui-ci, « Tags » (AXE_TAGS), créé au besoin, ne se montre nulle part."""
         if not nom:
             raise ErreurEdition("le nom du tag est obligatoire")
         existe = self.cx.execute("SELECT 1 FROM axe WHERE code = ?", (AXE_TAGS,)).fetchone()
-        return self.creer_terme(AXE_TAGS, nom, nouvel_axe=None if existe else "Tags")
+        return self.creer_terme(AXE_TAGS, nom, definition=definition, nouvel_axe=None if existe else "Tags")
 
     def _ecrire_regle(self, tid: str, k: tuple, regle: str | None) -> None:
         tr, sens = k

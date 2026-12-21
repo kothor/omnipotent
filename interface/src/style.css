@@ -684,6 +684,8 @@ ul.recentes .discret { display: block; font-size: .82em; }
 .proprietes-saisie .aide-date { grid-column: 2 / span 2; margin-top: -6px; font-size: .85em; color: var(--discret); }
 .proprietes-saisie .aide-date.erreur-date { color: var(--erreur); }
 .proprietes-saisie .aide-date.manque-date { color: var(--attention); }
+.proprietes-saisie .aide-fiches { grid-column: 1 / -1; margin: -6px 0 0; font-size: .85em; }
+.tags-saisie .pastilles-tags { margin: 0 0 8px; display: flex; flex-wrap: wrap; gap: 6px; }
 .edition input.date-impossible { border-color: var(--erreur); box-shadow: inset 3px 0 0 var(--erreur); }
 .proprietes-saisie p.discret { margin: 0; }
 /* Page Modèle : une seule liste « Propriétés » (Kothor, 18/12) */

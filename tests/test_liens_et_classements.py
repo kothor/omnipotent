@@ -119,23 +119,19 @@ def test_termes_et_fiches_dans_la_meme_recherche():
         ("u1", "Ukraine"),
         ("terme:champ:Volonté", "Volonté"),  # page d'un terme trouvée par la recherche : devient le terme
     ]
-    assert r[0]["quoi"] == "classement · Champ" and r[2]["terme"] == "Volonté" and r[2]["axe_code"] == "champ"
+    assert r[0]["quoi"] == "tag" and r[2]["terme"] == "Volonté" and r[2]["axe_code"] == "champ"
 
 
 def test_une_seule_zone_dans_la_fiche():
+    """Plus de zone « Autres liens » (Kothor, 21/12) : un lien que le modèle ne déclare pas est une propriété de
+    la fiche ; l'univers a son bloc, les tags le leur."""
     fiche = (SRC / "Fiche.svelte").read_text(encoding="utf-8")
-    assert fiche.count("<h2>Autres liens et classements</h2>") == 1
+    assert "<h2>Autres liens" not in fiche and "Autres liens et tags" not in fiche
     assert "<h2>Classements</h2>" not in fiche and "<h2>Relations entrantes</h2>" not in fiche
     assert "<h2>Relations</h2>" not in fiche
-    assert "<button onclick={classer}>Classer</button>" not in fiche  # plus de seconde zone d'ajout
-    # classements présentés comme les liens (« Axe : terme, terme »), en lecture comme en mode Modifier
-    zone = fiche[fiche.index("<h2>Autres liens et classements</h2>"):]
-    assert zone.index('<li class="classement">') < zone.index("{#each sortantesPage")
-    assert '<dl class="champs">' not in zone[:zone.index("{#each sortantesPage")]
-    # les liens entrants sont retirables en mode Modifier (« ~code »)
-    assert "{@render liens(g, edition, INVERSE)}" in fiche
+    assert "<legend>Univers</legend>" in fiche and 'termes="univers"' in fiche
+    # les liens non déclarés, dans « Propriétés de la fiche », retirables dans les deux sens (« ~code »)
+    assert "{@render saisieAutreLien(libelle, g, INVERSE)}" in fiche
     assert "const relation = sens + g.type_relation;" in fiche
-    # une seule recherche : termes et fiches
-    assert "onchoisir={choisir}" in fiche and "termes={" in fiche
     recherche = (SRC / "Recherche.svelte").read_text(encoding="utf-8")
     assert "api.chercherTermes" in recherche and "fusionnerResultats" in recherche

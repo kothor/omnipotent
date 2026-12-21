@@ -18,7 +18,13 @@
 
   function saisir() {
     clearTimeout(minuteur);
-    if (source) { resultats = texte.trim() ? source(texte.trim()) : []; actif = -1; return; }
+    // « source » peut répondre tout de suite ou plus tard (promesse) : seule la réponse au dernier texte compte
+    if (source) {
+      const t = texte.trim();
+      Promise.resolve(t ? source(t) : []).then((r) => { if (texte.trim() === t) { resultats = r; actif = -1; } })
+        .catch(() => (resultats = []));
+      return;
+    }
     if (texte.trim().length < 2) { resultats = []; return; }
     minuteur = setTimeout(async () => {
       try {
@@ -45,7 +51,11 @@
     else if (e.key === "Escape") { resultats = []; }
     else if (e.key === "Enter") {
       if (actif >= 0 && resultats[actif]) choisir(resultats[actif]);
-      else if (onvalider && texte.trim()) { if (onvalider(texte.trim()) === true) texte = ""; resultats = []; }
+      else if (onvalider && texte.trim()) {
+        const t = texte.trim();
+        Promise.resolve(onvalider(t)).then((ok) => { if (ok === true && texte.trim() === t) texte = ""; });
+        resultats = [];
+      }
       e.preventDefault();
     }
   }

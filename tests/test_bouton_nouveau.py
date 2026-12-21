@@ -24,21 +24,16 @@ def base(tmp_path):
     return b
 
 
-def test_creer_un_tag_racine_sous_un_axe_ou_sous_un_tag(base):
+def test_un_nouveau_tag_est_a_plat(base):
+    # plus de racines (Kothor, 18/12) : « + Nouveau tag » crée un tag à plat, ni racine ni sous-tag
     cx = ouvrir(base)
     e = ed.Edition(cx, "Kothor")
-    racine = e.creer_tag("Thème du récit")
-    assert racine == "axe:theme-du-recit"
-    sous_axe = e.creer_tag("Tragédie", racine, "Finit mal")
-    assert sous_axe == "terme:theme-du-recit:Tragédie"
-    sous_tag = e.creer_tag("Tragédie antique", sous_axe)
-    t = objets.tag(cx, sous_tag)
-    assert [c["libelle"] for c in t["chemin"]] == ["Thème du récit", "Tragédie"]
-    assert objets.tag(cx, sous_axe)["definition"] == "Finit mal"
+    tid = e.creer_tag("Tragédie", "Finit mal")
+    assert tid == "terme:tags:Tragédie"
+    assert objets.tag(cx, tid)["definition"] == "Finit mal"
+    assert not cx.execute("SELECT 1 FROM axe WHERE libelle = 'Tragédie'").fetchone()
     with pytest.raises(ed.ErreurEdition, match="existe déjà"):
-        e.creer_tag("Thème du récit")
-    with pytest.raises(ed.ErreurEdition, match="inconnu"):
-        e.creer_tag("X", "terme:rien:Rien")
+        e.creer_tag("tragedie")
 
 
 def test_api_creer_modele_tag(base):
@@ -46,8 +41,8 @@ def test_api_creer_modele_tag(base):
     r = client.post("/api/modeles", json={"nom": "Navire", "famille": "Entité"})
     assert r.status_code == 200, r.text
     assert familles.famille(ouvrir(base), "type:Navire") == familles.ENTITE
-    r = client.post("/api/tag/creer", json={"nom": "Marine", "sous": None})
-    assert r.status_code == 200 and r.json()["id"] == "axe:marine"
+    r = client.post("/api/tag/creer", json={"nom": "Marine"})
+    assert r.status_code == 200 and r.json()["id"] == "terme:tags:Marine"
 
 
 def test_bouton_suit_le_mode_et_la_barre_ne_cree_plus():

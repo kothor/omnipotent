@@ -1,7 +1,5 @@
 """Écritures sur les tags : en créer un, tags d'un modèle (obligatoire, interdit, facultatif) et règles entre tags."""
 
-import unicodedata
-
 from omnipotent import modeles, tags
 from omnipotent.edition.commun import ErreurEdition
 
@@ -11,37 +9,10 @@ DURETE = {"facultatif": 0, "obligatoire": 1, "interdit": 1}
 class EcrireTags:
     """Partie de ``Edition`` : les tags (voir omnipotent/tags.py)."""
 
-    def creer_tag(self, nom: str, sous: str | None = None, definition: str | None = None) -> str:
-        """Nouveau tag (bouton « + Nouveau tag ») : ``sous`` est l'id d'un tag parent (« terme:… ») ou d'un axe
-        (« axe:… ») ; sans ``sous``, un tag racine (un axe, sous lequel on range ensuite des tags). Renvoie son id."""
-        def faire() -> str:
-            libelle = " ".join((nom or "").split())
-            if not libelle:
-                raise ErreurEdition("le nom du tag est obligatoire")
-            if not sous:
-                if self.cx.execute("SELECT 1 FROM axe WHERE libelle = ? COLLATE NOCASE", (libelle,)).fetchone():
-                    raise ErreurEdition(f"le tag racine « {libelle} » existe déjà")
-                self._verifier_nom_de_tag(libelle)
-                base = unicodedata.normalize("NFKD", libelle.casefold()).encode("ascii", "ignore").decode()
-                code = "-".join("".join(c if c.isalnum() else " " for c in base).split()) or "tag"
-                code_, n = code, 2
-                while self.cx.execute("SELECT 1 FROM axe WHERE code = ? COLLATE NOCASE", (code_,)).fetchone():
-                    code_, n = f"{code}-{n}", n + 1
-                if code_.casefold() == tags.AXE_UNIVERS:
-                    raise ErreurEdition("les univers ne sont pas des tags")
-                self.cx.execute("INSERT INTO axe (id, code, libelle) VALUES (?,?,?)", (f"axe:{code_}", code_, libelle))
-                return f"axe:{code_}"
-            a = self.cx.execute("SELECT code FROM axe WHERE id = ?", (sous,)).fetchone()
-            if sous == f"axe:{tags.AXE_MODELE}" or (not a and tags.modele_du_tag(self.cx, sous)):
-                raise ErreurEdition("l'axe Modèle ne reçoit que les tags des modèles (créés avec eux)")
-            if a:
-                return self.creer_terme(a[0], libelle, None, definition)
-            t = self.cx.execute("SELECT a.code, t.libelle FROM terme t JOIN axe a ON a.id = t.axe_id WHERE t.id = ?",
-                                (sous,)).fetchone()
-            if not t:
-                raise ErreurEdition(f"tag parent inconnu : « {sous} »")
-            return self.creer_terme(t[0], libelle, t[1], definition)
-        return self._transaction(faire)
+    def creer_tag(self, nom: str, definition: str | None = None) -> str:
+        """Nouveau tag (bouton « + Nouveau tag ») : à plat, comme tous les tags depuis la fin des racines (Kothor,
+        18/12) ; ses entraînements se règlent ensuite sur sa page. Renvoie son id."""
+        return self._transaction(lambda: self._creer_tag_a_plat(" ".join((nom or "").split()), definition))
 
     def creer_tags_de_modeles(self) -> list[str]:
         """Donne son tag à chaque modèle qui n'en a pas (Kothor, 16/12) : même nom, dans l'axe « Modèle »

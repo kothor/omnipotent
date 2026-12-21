@@ -20,6 +20,7 @@ from omnipotent.edition.lecture import (
 from omnipotent.edition.univers import (
     condition_univers,
 )
+from omnipotent.organisation import AXE_UNIVERS
 
 
 def chercher(cx: sqlite3.Connection, texte: str, type_code: str | None = None, limite: int = 20,
@@ -93,6 +94,9 @@ def chercher(cx: sqlite3.Connection, texte: str, type_code: str | None = None, l
     return resultats
 
 
+TOUS_LES_TAGS = "*tags"
+
+
 def chercher_termes(cx: sqlite3.Connection, texte: str, axe: str | None = None, limite: int = 20) -> list[dict]:
     """Termes de classement (tous les axes, ou celui-ci) dont le nom contient le texte, accents et casse ignorés :
     le nom exact d'abord, puis ceux qui commencent par le texte, puis les autres. Sert à la zone unique « Liens
@@ -100,10 +104,17 @@ def chercher_termes(cx: sqlite3.Connection, texte: str, axe: str | None = None, 
     voulu = _sans_accents(texte.strip())
     if not voulu:
         return []
-    sql = ("SELECT a.code, a.libelle, t.libelle, t.objet_id FROM terme t JOIN axe a ON a.id = t.axe_id"
-           + (" WHERE a.code = ?" if axe else ""))
+    # les tags des modèles ne se posent pas sur une fiche (donnés d'office par leur modèle) ; ``TOUS_LES_TAGS`` :
+    # tous les tags, sans les univers (plus de racines, Kothor 18/12)
+    sql = "SELECT a.code, a.libelle, t.libelle, t.objet_id FROM terme t JOIN axe a ON a.id = t.axe_id WHERE "
+    if axe == TOUS_LES_TAGS:
+        sql, params = sql + "t.modele_id IS NULL AND a.code != ?", (AXE_UNIVERS,)
+    elif axe:
+        sql, params = sql + "a.code = ?", (axe,)
+    else:
+        sql, params = sql + "t.modele_id IS NULL", ()
     trouves = []
-    for code, axe_libelle, terme, objet_id in cx.execute(sql, (axe,) if axe else ()):
+    for code, axe_libelle, terme, objet_id in cx.execute(sql, params):
         nom = _sans_accents(terme)
         if voulu in nom:
             trouves.append(((nom != voulu, not nom.startswith(voulu), len(nom), nom, code),

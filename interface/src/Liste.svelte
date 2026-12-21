@@ -20,6 +20,8 @@
     champ: [["contient", "contient"], ["egal", "est égal à"], ["avant", "avant (date)"], ["apres", "à partir de (date)"], ["vide", "est vide"], ["non_vide", "n'est pas vide"]],
     lien: [["contient", "contient une fiche nommée"], ["vide", "n'a aucun lien"], ["non_vide", "a au moins un lien"]],
     axe: [["a", "a le terme"], ["na_pas", "n'a pas le terme"], ["vide", "n'a aucun terme"], ["non_vide", "a un terme"]],
+    // plus de racines (Kothor, 18/12) : un seul filtre « Tag » ; compte aussi les tags entraînés et ceux du modèle
+    tags: [["a", "a le tag"], ["na_pas", "n'a pas le tag"]],
     univers: [["a", "est dans l'univers"], ["na_pas", "n'est pas dans l'univers"], ["vide", "n'a pas d'univers"]],
     etat: [["egal", "est"]],
     type: [["contient", "contient"]],
@@ -131,6 +133,20 @@
     }
   });
 
+  // noms de tous les tags, proposés dans le filtre « Tag » ; la liste ne se recharge que sur un nom exact
+  let nomsTags = $state([]);
+  let tagsDemandes = false;
+  $effect(() => {
+    if (tagsDemandes || !def.filtres.some((f) => f.sorte === "tags")) return;
+    tagsDemandes = true;
+    api.tags().then((t) => (nomsTags = [...new Set(t.map((x) => x.libelle))].sort((a, b) => a.localeCompare(b, "fr"))));
+  });
+  const memeTag = (a, b) => a.localeCompare(b, "fr", { sensitivity: "base" }) === 0;
+  function tagTape(f) {
+    const exact = nomsTags.find((n) => memeTag(n, (f.valeur ?? "").trim()));
+    if (exact || !(f.valeur ?? "").trim()) changer();
+  }
+
   function ajouterFiltre() {
     const c = dispo.find((d) => d.sorte === "champ") ?? dispo[0];
     def.filtres.push({ sorte: c.sorte, code: c.code, sens: c.sens, op: OPERATEURS[c.sorte][0][0], valeur: "" });
@@ -187,7 +203,7 @@
   {#if v === null || v === undefined}
   {:else if c.sorte === "lien"}
     {#each v.objets as o, i}{#if i}{", "}{/if}<a href={"#/objet/" + o.id} onclick={(e) => e.stopPropagation()}>{o.nom}</a>{/each}{#if v.total > v.objets.length}<span class="discret">{" "}+{v.total - v.objets.length}</span>{/if}
-  {:else if c.sorte === "axe"}
+  {:else if c.sorte === "axe" || c.sorte === "tags"}
     {#each v as t}<span class="puce">{t}</span>{/each}
   {:else if c.sorte === "univers"}
     {#each v as u}<span class="puce univers">{u}</span>{/each}
@@ -250,7 +266,7 @@
     </div>
     <div>
       <h3>Disponibles</h3>
-      {#each [["champ", "Champs"], ["lien", "Liens"], ["axe", "Classements"], ["etat", "Autres"]] as [s, titre]}
+      {#each [["champ", "Champs"], ["lien", "Liens"], ["tags", "Tags"], ["etat", "Autres"]] as [s, titre]}
         {@const liste = dispo.filter((d) => (s === "etat" ? ["etat", "type", "divergence"].includes(d.sorte) : d.sorte === s) && !def.colonnes.some((x) => cle(x) === cle(d)))}
         {#if liste.length}
           <p class="discret groupe">{titre}</p>
@@ -276,6 +292,8 @@
             <select bind:value={f.valeur} onchange={changer}><option></option><option>brouillon</option><option>à relire</option><option>validée</option></select>
           {:else if f.sorte === "divergence"}
             <select bind:value={f.valeur} onchange={changer}><option></option><option>oui</option><option>non</option><option>sans date</option></select>
+          {:else if f.sorte === "tags"}
+            <input class="tag-filtre-saisie" bind:value={f.valeur} oninput={() => tagTape(f)} list="liste-noms-tags" placeholder="nom du tag…" />
           {:else if ["univers", "axe"].includes(f.sorte)}
             <!-- les termes possibles, au lieu de devoir les taper exactement -->
             <select bind:value={f.valeur} onchange={changer}>
@@ -290,6 +308,10 @@
         <button class="x" onclick={() => retirerFiltre(i)} title="Retirer ce filtre">×</button>
       </div>
     {/each}
+    {#if def.filtres.some((f) => f.sorte === "tags")}
+      <datalist id="liste-noms-tags">{#each nomsTags as n}<option value={n}></option>{/each}</datalist>
+      <p class="discret">« a le tag » compte aussi les fiches dont un tag l'entraîne, et celles dont le modèle l'a obligatoire.</p>
+    {/if}
     <button class="lien" onclick={ajouterFiltre}>+ Ajouter un filtre</button>
     <span class="discret">Tous les filtres s'appliquent ensemble.</span>
   </div>
