@@ -1,0 +1,1 @@
+- Calculs en recettes (demandé par Kothor) : une propriété calculée suit désormais une recette (« Écart en années », « De … à … », « Reprendre ») au lieu d'un calcul fixé dans le code ; Âge à la mort, Durée et Date deviennent des recettes, sans changement à l'écran ; la commande `modele M --calcul NOM=RECETTE --entree …` en crée une sans code, `--retirer-calcul NOM` la retire.

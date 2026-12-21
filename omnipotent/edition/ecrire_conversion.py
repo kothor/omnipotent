@@ -33,7 +33,7 @@ class EcrireConversion:
         def faire() -> dict:
             bilan = {"coupes": [], "interdits": 0, "declarees": [], "plus_bas": [], "conflits": [],
                      "renommees": [], "fiches": 0, "modeles": 0, "dates": [], "bornees": [], "ou_date": [], "completees": [], "encarts_nettoyes": [], "encarts_herites": [],
-                     "calculs": [], "valeurs_rangees": 0, "visees": []}
+                     "calculs": [], "recettes": [], "valeurs_rangees": 0, "visees": []}
             avant: dict[str, dict] = {}
 
             def noter(tid: str) -> None:
@@ -52,6 +52,7 @@ class EcrireConversion:
             self._borner_debut_fin(noter, bilan)
             self._ranger_encarts(noter, bilan)
             self._calculs_en_proprietes(noter, bilan)
+            self._ecrire_recettes(noter, bilan)
             self._ranger_valeurs(bilan)
             self._viser_declarees(noter, bilan)
             for tid, a in avant.items():
@@ -323,6 +324,21 @@ class EcrireConversion:
                 noter(tid)
                 self.cx.execute("UPDATE type SET encart = ? WHERE objet_id = ?",
                                 (json.dumps(garde, ensure_ascii=False), tid))
+
+    def _ecrire_recettes(self, noter, bilan: dict) -> None:
+        """Les calculs d'avant les recettes (Âge à la mort, Durée, Date : colonne vide) reçoivent leur recette écrite
+        (Kothor, 21/12) : « Écart en années » ou « De … à … », de Début à Fin ; le calcul ne change pas."""
+        types = modeles._types(self.cx)
+        for tid, code, libelle in self.cx.execute("SELECT type_id, calcul, libelle FROM propriete_calculee WHERE "
+                                                  "recette IS NULL ORDER BY type_id, calcul").fetchall():
+            if code not in proprietes_calculees.D_ORIGINE:
+                continue
+            noter(tid)
+            self.cx.execute("UPDATE propriete_calculee SET recette = ?, entrees = ? WHERE type_id = ? AND calcul = ?",
+                            (proprietes_calculees.D_ORIGINE[code], json.dumps(proprietes_calculees.DEBUT_FIN),
+                             tid, code))
+            bilan["recettes"].append({"modele": types[tid]["code"], "nom": libelle,
+                                      "recette": proprietes_calculees.RECETTES[proprietes_calculees.D_ORIGINE[code]]})
 
     def _ranger_valeurs(self, bilan: dict) -> None:
         """Une valeur rangée dans le champ d'un autre modèle (fiche changée de modèle : la date d'une Réforme agraire
