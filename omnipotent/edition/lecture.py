@@ -24,6 +24,11 @@ from omnipotent.edition.univers import (
 from omnipotent.temps import formater_date
 
 
+def _citations_proprietes(cx: sqlite3.Connection, o: str) -> list[dict]:
+    from omnipotent.edition.citations import citations_proprietes  # citations.py lit aussi ce fichier
+    return citations_proprietes(cx, o)
+
+
 def _valeur_affichee(v: sqlite3.Row) -> str:
     if v["date_giga"] is not None:
         return formater_date(v["date_giga"], v["date_reste"], v["date_precision"])
@@ -301,7 +306,8 @@ def fiche(cx: sqlite3.Connection, o: str, limite_relations: int | None = 50, ent
     # pour une source : les fiches qui la citent (directement, ou par un de leurs liens)
     citant = ("SELECT DISTINCT o.id FROM citation c LEFT JOIN relation r ON c.cible_table = 'relation' "
               "AND r.id = CAST(c.cible_id AS INTEGER) JOIN objet o ON o.id = CASE c.cible_table "
-              "WHEN 'objet' THEN c.cible_id ELSE r.source_id END WHERE c.source_id=? AND o.supprime_le IS NULL")
+              "WHEN 'objet' THEN c.cible_id WHEN 'valeur' THEN (SELECT v.objet_id FROM valeur v "
+              "WHERE v.id = CAST(c.cible_id AS INTEGER)) ELSE r.source_id END WHERE c.source_id=? AND o.supprime_le IS NULL")
     cite_total = cx.execute(f"SELECT count(*) FROM ({citant})", (o,)).fetchone()[0]
     cite_par = [{"id": r[0], "nom": nom_principal(cx, r[0]), "type": type_de(cx, r[0])}
                 for r in cx.execute(citant + (" LIMIT ?" if limite_relations else ""),
@@ -415,6 +421,7 @@ def fiche(cx: sqlite3.Connection, o: str, limite_relations: int | None = 50, ent
         "relations": sortantes, "relations_entrantes": entrantes,
         "note": note[0] if note else "", "note_affichee": note_affichee(cx, note[0] if note else ""),
         "citations": citations,
+        "citations_proprietes": _citations_proprietes(cx, o),
         "historique": historique, "modifie_le": obj["modifie_le"], "supprime_le": obj["supprime_le"],
     }
     resultat["fichiers"] = fichiers_joints(cx, o, resultat["note"])
@@ -507,6 +514,14 @@ def fiche_en_texte(f: dict) -> str:
         for c in f["citations"]:
             tete = f"{c['rang']}." if c["rang"] else "-"
             lignes.append(f"{tete} {c['source']}" + (f" — {c['localisation']}" if c["localisation"] else "")
+                          + (f" [{c['role']}]" if c["role"] not in ("confirme", None) else ""))
+            lignes += [f"   {x}" for x in (c["extrait"], c["traduction"], c["commentaire"]) if x]
+    if f.get("citations_proprietes"):
+        lignes.append("\n## Sources des propriétés")
+        for c in f["citations_proprietes"]:
+            tete = f"{c['rang']}." if c["rang"] else "-"
+            lignes.append(f"{tete} {c['sur']} ({c['valeur']}) : {c['source']}"
+                          + (f" — {c['localisation']}" if c["localisation"] else "")
                           + (f" [{c['role']}]" if c["role"] not in ("confirme", None) else ""))
             lignes += [f"   {x}" for x in (c["extrait"], c["traduction"], c["commentaire"]) if x]
     if f["historique"]:
