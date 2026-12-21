@@ -1,0 +1,1 @@
+- Changer un calcul enregistré (demandé par Kothor) : sur la page d'un modèle, un clic sur « calcul de » d'un calcul déclaré ici rouvre son réglage, rempli ; « Enregistrer » le change, sans qu'il perde sa place dans l'encart. Sur la fiche, chaque calcul apparaît aussi dans les Propriétés, avec sa valeur.

@@ -1,5 +1,5 @@
 <script>
-  // Réglage d'une propriété calculée nouvelle, sous sa ligne dans l'écran du modèle (Kothor, 21/12, PR 3) : une
+  // Réglage d'une propriété calculée nouvelle (ou enregistrée, qu'on change), sous sa ligne dans l'écran du modèle (Kothor, 21/12, PR 3) : une
   // recette du menu, ce qu'elle lit (des propriétés du modèle, par leur nom) et, pour Compter et Le plus ancien /
   // récent, des tags qui ne gardent que certaines fiches (l'un ou l'autre). Un aperçu sur deux fiches du modèle se
   // met à jour à chaque changement ; rien n'est écrit avant « Enregistrer ».
@@ -9,6 +9,7 @@
   import { RECETTES, SUR_DES_FICHES, AVEC_TAGS, entreesCalcul } from "./modeles.js";
 
   let { type, liens, reglage = $bindable(), tousTags = [], nomsDeTags = {} } = $props();
+  const uid = $props.id();  // deux réglages ouverts (nouveau calcul, calcul changé) : des boutons radio à part
 
   // les propriétés qu'une recette peut lire : celles du modèle (des fiches seulement pour Compter et Le plus ancien)
   const choix = $derived((liens ?? []).filter((p) => !p.nouvelle && !p.calcul && p.nature !== "classement"
@@ -65,7 +66,7 @@
   <div class="recettes" role="radiogroup">
     {#each Object.entries(RECETTES) as [r, d] (r)}
       <label class="recette" class:choisie={reglage.recette === r}>
-        <input type="radio" name="recette-calcul" checked={reglage.recette === r} onchange={() => changerRecette(r)} />
+        <input type="radio" name={"recette-calcul-" + uid} checked={reglage.recette === r} onchange={() => changerRecette(r)} />
         <b>{d.nom}</b><span class="discret">{d.aide}</span>
       </label>
     {/each}

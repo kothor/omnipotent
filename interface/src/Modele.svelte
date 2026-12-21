@@ -13,7 +13,8 @@
     appliquerAttente, noterEncart, nombreEnAttente, resumeAttente, corpsEnregistrement, noterOrdre, noterTag,
     noterNouveauTag, noterNouvelle, nomPris, noterRetrait, chainesTags, ancienAxe, basculerDetail, detailsOrdonnes, entreeEncart, sortieEncart,
     NOMBRES, choixNombre, nombreDe, nombreImpossible, noterNombre, noterRetraitLien, noterCibles, typeLigne, liste,
-    montreeListe, exclueParFamille, reordonnerListe, couleur, origineListe, OU_VALEURS, estFiches, noterValeur, reversModifiable, noterRevers, renommable, noterNom, sorteLien, ouFichesPossible, noterFiches } from "./modeles.js";
+    montreeListe, exclueParFamille, reordonnerListe, couleur, origineListe, OU_VALEURS, estFiches, noterValeur, reversModifiable, noterRevers, renommable, noterNom, sorteLien, ouFichesPossible, noterFiches, reglageDe, noterCalcul } from "./modeles.js";
+  import { untrack } from "svelte";
   import Recherche from "./Recherche.svelte";
   import CalculReglage from "./CalculReglage.svelte";
   import ChaineTags from "./ChaineTags.svelte";
@@ -31,6 +32,18 @@
   let nouvelle = $state(null);   // « + Ajouter une propriété » ouvert : {nom, type, nombre, tags (pour « fiches »)}
   let editeCibles = $state(null); // ligne de lien dont on règle le filtre « fiches · tag X »
   let ajoutOption = $state("");
+  // un calcul déclaré ici qu'on change (Kothor, 21/12) : sa ligne (clé) et son réglage, montré sous elle
+  let calculOuvert = $state(null), reglageCalcul = $state(null);
+  $effect(() => {
+    const r = reglageCalcul, p = untrack(() => vue?.liens.find((x) => x.lien === calculOuvert));
+    if (r && p) untrack(() => { attente = noterCalcul(attente, { ...p, reglage: m.liens.find((x) => x.lien === p.lien)?.reglage }, r); });
+  });
+  function ouvrirCalcul(p) {
+    if (calculOuvert === p.lien) { calculOuvert = null; reglageCalcul = null; return; }
+    const enCours = attente.calculs?.[p.lien];
+    calculOuvert = p.lien;
+    reglageCalcul = reglageDe(enCours ? { reglage: { recette: enCours.recette, entrees: enCours.entrees, tags: enCours.tags_calcul } } : p);
+  }
   let formuleOuverte = $state(null); // ligne calculée dont la formule exacte est montrée (clic sur « calcul de ») // une option tapée dans « + option » (ligne choix ouverte : editeCibles)
   let ajoutees = $state([]);     // propriétés ajoutées pendant la visite (montrées même sans fiche)
   let ouverts = $state({});      // {propriété: {total, fiches} | "chargement"} : fiches en défaut dépliées
@@ -254,7 +267,7 @@
       m = await api.enregistrerModele(type, corpsEnregistrement(attente));
       attente = attenteVide();
       ajoutees = [];
-      ouverts = {}; deplie = null; editeCibles = null;
+      ouverts = {}; deplie = null; editeCibles = null; calculOuvert = null; reglageCalcul = null;
       message = "Modèle enregistré.";
       annoncerChangement(moi);
     } catch (e) { erreur = e.message; }
@@ -264,6 +277,7 @@
   function annuler() {
     attente = attenteVide();
     ajoutees = []; renomme = -1; deplie = null; erreur = ""; message = ""; nomsTags = {}; nouvelle = null; editeCibles = null;
+    calculOuvert = null; reglageCalcul = null;
   }
 
   // Quitter le modèle (autre modèle, autre page, fermer l'onglet) avec des changements pas enregistrés : on
@@ -692,7 +706,9 @@
             <!-- même forme partout (Kothor, 20-21/12) : un mot gris, puis des pastilles neutres sans × ; un calcul ne
                  montre que ce qu'il lit sur la fiche, sa formule exacte au clic sur « calcul de » -->
             <span class="type-fiches">
-              {#if t.formule}<button class="lien mot-type" title="Voir la formule exacte"
+              {#if p.nature === "calcul" && p.reglage}<button class="lien mot-type" disabled={envoi}
+                title="Changer ce que la propriété calcule" onclick={() => ouvrirCalcul(p)}>{t.mot}</button>
+              {:else if t.formule}<button class="lien mot-type" title="Voir la formule exacte"
                 onclick={() => (formuleOuverte = formuleOuverte === p.lien ? null : p.lien)}>{t.mot}</button>
               {:else}<span class="mot-type" title="Type de la propriété">{t.mot}</span>{/if}
               {#each t.pastilles as x, i (i)}<span class="tag-filtre sans-x">{#if t.modeles?.[i]}<a class="lien-tag" href={"#/modele/" + encodeURIComponent(t.modeles[i])}>{x}</a>{:else}{x}{/if}</span>{/each}
@@ -759,6 +775,10 @@
           </div>
         {/if}
       </div>
+      {#if calculOuvert === p.lien && reglageCalcul}
+        <!-- un calcul enregistré qu'on change : le même réglage qu'à sa création, rempli (Kothor, 21/12) -->
+        <CalculReglage {type} liens={vue.liens} bind:reglage={reglageCalcul} {tousTags} {nomsDeTags} />
+      {/if}
     {/each}
     {#if exclues.length}
       <p class="discret exclues">🔒 Pas prévu par la famille {exclues[0].verrouillee} : {exclues.map((p) => p.libelle).join(", ")}.</p>

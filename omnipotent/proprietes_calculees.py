@@ -99,6 +99,10 @@ def lignes(cx: sqlite3.Connection, tid: str, types: dict, proprietes: list[dict]
                            "base": "", "calcule": True, "symetrique": False, "calcul": texte, "recette": d["recette"],
                            "entrees": entrees, "formule": formule,
                            "seulement_tags": [tags_.nom_court(cx, t) for t in d.get("tags") or []],
+                           # ce que l'écran remet dans le réglage pour le changer (Kothor, 21/12) : les entrées par leur nom
+                           "reglage": {"recette": d["recette"], "tags": list(d.get("tags") or []),
+                                       "entrees": [nom_chemin(cx, c, tid, proprietes) for c in d["entrees"]]}
+                           if de == tid else None,
                            "declaree": de == tid, "propre": "facultatif" if de == tid else None,
                            "herite_de": types[de]["code"] if de != tid else None, "fiches": n, **_SANS_REGLE})
     chemins = {code: json.loads(c) for code, c in cx.execute(

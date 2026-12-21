@@ -267,6 +267,29 @@ export function entreesCalcul(reglage) {
   return e;
 }
 
+// Un calcul enregistré qu'on change (Kothor, 21/12) : son réglage tel que l'écran le montre (``p.reglage`` vient du
+// serveur, entrées par leur nom), et l'attente qui garde le nouveau ; revenu à l'enregistré, il n'est plus en attente.
+export function reglageDe(p) {
+  const r = p?.reglage ?? { recette: "compter", entrees: [], tags: [] };
+  const entrees = [...(r.entrees ?? [])];
+  if (EN_CHEMIN.includes(r.recette) && entrees.length) {
+    const [premiere, ...suite] = entrees[0].split(" › ");
+    return { recette: r.recette, entrees: [premiere], suite: suite.join(" › "), tags: [...(r.tags ?? [])] };
+  }
+  return { recette: r.recette, entrees: entrees.length ? entrees : [""], suite: "", tags: [...(r.tags ?? [])] };
+}
+export function noterCalcul(attente, p, reglage) {
+  const calculs = { ...(attente.calculs ?? {}) };
+  const x = { recette: reglage.recette, entrees: entreesCalcul(reglage),
+    tags_calcul: AVEC_TAGS.includes(reglage.recette) ? [...(reglage.tags ?? [])] : [] };
+  const avant = p.reglage ?? {};
+  const pareil = x.recette === avant.recette && JSON.stringify(x.entrees) === JSON.stringify(avant.entrees ?? [])
+    && JSON.stringify([...x.tags_calcul].sort()) === JSON.stringify([...(avant.tags ?? [])].sort());
+  if (pareil) delete calculs[p.lien];
+  else calculs[p.lien] = x;
+  return { ...attente, calculs };
+}
+
 export function noterNouvelle(attente, liens, nom, type, nombre = null, tags = [], revers = "", options = [], calcul = null) {
   const n = String(nom ?? "").trim().split(/\s+/).join(" ");
   if (!n) return { erreur: "Donner un nom à la propriété." };
@@ -391,6 +414,11 @@ export function appliquerAttente(m, attente, noms = {}) {
       multiple_enregistre: !!p.multiple };
     if (p.lien in (attente.choix ?? {})) q = { ...q, ...attente.choix[p.lien], enAttente: true };  // options changées
     if (p.lien in (attente.noms ?? {})) q = { ...q, libelle: attente.noms[p.lien], enAttente: true };  // renommée ici
+    if (p.lien in (attente.calculs ?? {})) {  // un calcul déclaré ici, changé : ce qu'il lit maintenant
+      const x = attente.calculs[p.lien];
+      q = { ...q, recette: x.recette, entrees: [...x.entrees], formule: null, enAttente: true,
+        seulement_tags: x.tags_calcul.map((id) => noms[id] ?? id), calcul: `${RECETTES[x.recette]?.nom ?? x.recette} · ${x.entrees.join(" + ")}` };
+    }
     if (p.lien in (attente.valeurs ?? {})) {  // double type ajouté ou enlevé ici
       const v = attente.valeurs[p.lien];
       q = { ...q, ou_valeur: v, ou_valeur_propre: !!v, enAttente: true };
@@ -504,7 +532,8 @@ export const nombreEnAttente = (attente) => Object.keys(attente.regles).length +
   + (attente.encart !== undefined ? 1 : 0) + (attente.ordre !== undefined ? 1 : 0) + Object.keys(attente.tags ?? {}).length
   + (attente.proprietes ?? []).length + (attente.retraits ?? []).length + ciblesEnAttente(attente)
   + Object.keys(attente.revers ?? {}).length + Object.keys(attente.noms ?? {}).length
-  + Object.keys(attente.fiches ?? {}).length + Object.keys(attente.choix ?? {}).length;
+  + Object.keys(attente.fiches ?? {}).length + Object.keys(attente.choix ?? {}).length
+  + Object.keys(attente.calculs ?? {}).length;
 
 // Ce qui attend « Enregistrer », en clair (barre du bas) : « 2 règles, l'encart ».
 export function resumeAttente(attente) {
@@ -526,6 +555,8 @@ export function resumeAttente(attente) {
   if (nr) r.push(`${nr} propriété${nr > 1 ? "s" : ""} renommée${nr > 1 ? "s" : ""}`);
   const nf = Object.keys(attente.fiches ?? {}).length;
   if (nf) r.push(`${nf} valeur${nf > 1 ? "s" : ""} qui accepte${nf > 1 ? "nt" : ""} aussi une fiche`);
+  const nc = Object.keys(attente.calculs ?? {}).length;
+  if (nc) r.push(`${nc} calcul${nc > 1 ? "s" : ""} changé${nc > 1 ? "s" : ""}`);
   return r;
 }
 
@@ -547,6 +578,7 @@ export function corpsEnregistrement(attente) {
   if (Object.keys(attente.noms ?? {}).length) corps.noms = attente.noms;
   if (Object.keys(attente.fiches ?? {}).length) corps.fiches = attente.fiches;
   if (Object.keys(attente.choix ?? {}).length) corps.choix = attente.choix;
+  if (Object.keys(attente.calculs ?? {}).length) corps.calculs = attente.calculs;
   return corps;
 }
 

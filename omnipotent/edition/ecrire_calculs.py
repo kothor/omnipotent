@@ -198,16 +198,44 @@ class EcrireCalculs:
             self._historiser(tid, "modification", avant, self._etat(tid))
         self._transaction(faire)
 
-    def _retirer_calcul(self, tid: str, nom: str) -> None:
-        """``retirer_calcul`` sans l'historique du modèle lui-même (celui de ses sous-modèles touchés est écrit)."""
+    def _code_propre(self, tid: str, nom: str) -> str:
+        """Le code d'un calcul que ce modèle déclare lui-même, donné par son nom ou son code."""
         code = next((c for c, n in proprietes_calculees.propres(self.cx, tid).items()
                      if _simple(n) == _simple(nom) or c == nom), None)
         if code is None:
             ailleurs = proprietes_calculees.effectives(self.cx, tid)
             de = next((t for c, (n, t) in ailleurs.items() if _simple(n) == _simple(nom) or c == nom), None)
             raise ErreurEdition(f"« {nom} » n'est pas un calcul déclaré sur ce modèle" + (
-                f" : la retirer sur {self.cx.execute('SELECT code FROM type WHERE objet_id = ?', (de,)).fetchone()[0]}"
+                f" : le changer sur {self.cx.execute('SELECT code FROM type WHERE objet_id = ?', (de,)).fetchone()[0]}"
                 if de else ""))
+        return code
+
+    def _modifier_calcul(self, type_code: str, nom: str, recette: str, entrees: list[str],
+                         seulement_tags: list[str] | None = None) -> str:
+        """``modifier_calcul`` sans historique : la recette, les entrées et les tags changent ; le code (donc la place
+        dans l'encart, le sien et celui des sous-modèles) et le nom restent."""
+        tid, recette_, chemins, termes = self._recette(type_code, recette, entrees, seulement_tags)
+        code = self._code_propre(tid, nom)
+        self.cx.execute("UPDATE propriete_calculee SET recette = ?, entrees = ?, tags = ? WHERE type_id = ? AND calcul = ?",
+                        (recette_, json.dumps(chemins, ensure_ascii=False), json.dumps(termes) if termes else None,
+                         tid, code))
+        return code
+
+    def modifier_calcul(self, type_code: str, nom: str, recette: str, entrees: list[str],
+                        seulement_tags: list[str] | None = None) -> str:
+        """Change ce que calcule une propriété calculée déclarée sur le modèle (Kothor, 21/12 : un calcul enregistré
+        doit rester modifiable) : mêmes recette, entrées et tags qu'à la création. Renvoie son code."""
+        def faire() -> str:
+            tid = resoudre_type(self.cx, type_code)
+            avant = self._etat(tid)
+            code = self._modifier_calcul(type_code, nom, recette, entrees, seulement_tags)
+            self._historiser(tid, "modification", avant, self._etat(tid))
+            return code
+        return self._transaction(faire)
+
+    def _retirer_calcul(self, tid: str, nom: str) -> None:
+        """``retirer_calcul`` sans l'historique du modèle lui-même (celui de ses sous-modèles touchés est écrit)."""
+        code = self._code_propre(tid, nom)
         touches = [t for (t,) in self.cx.execute("SELECT objet_id FROM type")
                    if t != tid and tid in ascendance(self.cx, t)]
         avants = {t: self._etat(t) for t in touches}

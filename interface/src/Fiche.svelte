@@ -68,7 +68,9 @@
     || (!!sens && proprietes.some((p) => p.nature === "lien" && p.symetrique && p.code === g.type_relation));
   // en lecture : une propriété vide n'est montrée que si elle manque (« à remplir ») ; ce que l'encart montre déjà
   // n'est pas répété
-  let proprietesPage = $derived(proprietes.filter((p) => p.nature === "champ"
+  // une propriété calculée (Kothor, 21/12 : visible même hors de l'encart) n'est montrée que si elle donne quelque chose
+  let proprietesPage = $derived(proprietes.filter((p) => p.nature === "calcul" ? !cache.sorte.has(p.code) && p.valeurs.length
+    : p.nature === "champ"
     ? !cache.champ.has(p.code) && (p.valeur || p.manque)
     : !(p.sens === "entrant" ? cache.inverse : cache.lien).has(p.code) && (p.objets.length || p.ou_valeur?.valeur || p.manque)));
   // les champs que le modèle ne déclare pas (propriétés de la fiche, anciens champs) : à la suite, en lecture
@@ -609,6 +611,10 @@
 {/snippet}
 
 <!-- la valeur d'un champ en lecture : lien web, date, ou texte -->
+<!-- ce que montre une ligne de l'encart ou une propriété calculée : une valeur par ligne, ses morceaux séparés par « · » -->
+{#snippet morceaux(valeurs)}
+{#each valeurs as v, i}{#if i}<br />{/if}{#each v as seg, j}{#if j && !seg.option}{" · "}{/if}{#if seg.option}<span class="tag-filtre option-choix">{seg.texte}</span>{:else}{#if seg.pastille !== undefined}<Pastille univers={seg.texte} pastille={seg.pastille} />{/if}{#if seg.id}<a href={"#/objet/" + seg.id}>{seg.date ? dateFr(seg.texte) : seg.texte}</a>{:else}{seg.date ? dateFr(seg.texte) : nombreFr(seg.texte)}{/if}{/if}{/each}{/each}
+{/snippet}
 {#snippet valeurChamp(v)}
   {#if /^https?:\/\//.test(v)}<a href={v} target="_blank" rel="noreferrer">{v}</a>{:else if /^-?\d+(-\d\d){0,2}$/.test(v)}{dateFr(v)}{:else}{v}{/if}
 {/snippet}
@@ -717,7 +723,7 @@
           <dt>{e.libelle}</dt>
           <dd>
             <div class={longue ? "defile" : ""} style={longue ? `max-height: ${visibles * 1.5}em` : ""}>
-            {#each e.valeurs as v, i}{#if i}<br />{/if}{#each v as seg, j}{#if j && !seg.option}{" · "}{/if}{#if seg.option}<span class="tag-filtre option-choix">{seg.texte}</span>{:else}{#if seg.pastille !== undefined}<Pastille univers={seg.texte} pastille={seg.pastille} />{/if}{#if seg.id}<a href={"#/objet/" + seg.id}>{seg.date ? dateFr(seg.texte) : seg.texte}</a>{:else}{seg.date ? dateFr(seg.texte) : nombreFr(seg.texte)}{/if}{/if}{/each}{/each}
+            {@render morceaux(e.valeurs)}
             </div>
             {#if longue}<span class="discret defile-compte">{e.valeurs.length} au total, faire défiler</span>{/if}
             {#if e.reste}<span class="discret"> et {e.reste} autre{e.reste > 1 ? "s" : ""}</span>{/if}
@@ -783,7 +789,7 @@
       {#if proprietes.length || champsSaisis.length}
         <fieldset class="proprietes-saisie"><legend>Propriétés du modèle</legend>
           <p class="discret">Déclarées par le modèle ({f.type} et ses parents), dans son ordre ; sous chaque nom, combien la fiche doit en avoir.</p>
-          {#each proprietes as p (p.cle)}
+          {#each proprietes.filter((p) => p.nature !== "calcul") as p (p.cle)}
             {#if p.nature === "champ"}{@render saisiePropriete(p.code, p.type, p.nombre === "1", false, p.libelle, p.nombre)}
             {:else}{@render saisieFiches(p)}{/if}
           {/each}
@@ -845,6 +851,7 @@
         <dt class:a-remplir={p.manque}>{p.libelle}</dt>
         <dd>
           {#if p.nature === "champ" && p.type === "choix"}{#each optionsDe(p.valeur) as o (o)}<span class="tag-filtre option-choix">{o}</span>{/each}
+          {:else if p.nature === "calcul"}<span title="Propriété calculée">{@render morceaux(p.valeurs)}</span>{#if p.total > p.valeurs.length}<span class="discret"> et {p.total - p.valeurs.length} autres</span>{/if}
           {:else if p.nature === "champ"}{#if p.valeur}{@render valeurChamp(p.valeur)}{/if}
           {:else}{#if p.ou_valeur?.valeur}{@render valeurChamp(p.ou_valeur.valeur)}{/if}{@render liens({ type_relation: p.code, objets: p.objets }, false, sensDe(p))}{#if p.total > p.objets.length}<button class="lien" onclick={() => { tout = true; charger(); }}>… et {p.total - p.objets.length} autres</button>{/if}{/if}
           {#if p.manque}{@render aRemplir(manque(p))}{/if}
