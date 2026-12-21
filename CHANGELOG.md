@@ -1,6 +1,7 @@
 # Journal des changements
 
 ## v0.0.2 (en cours)
+- Propriété « choix » (demandé par Kothor) : une propriété peut être une liste d'options définie sur le modèle (Type de Lieu, Rareté de Ticket…) ; sur la fiche, on choisit une option, ou plusieurs si la propriété est « 0 ou plus » / « 1 ou plus » ; les options se montrent en pastilles. Une option choisie par des fiches ne peut pas être retirée. Nouvelle option `modele M --convertir-propriete "CODE=choix"` (ou « choix multiple », « booléen ») pour transformer une propriété texte.
 - Calculs = propriétés (demandé par Kothor) : Âge à la mort, Durée, Date et Lieu de naissance / de mort sont des propriétés calculées du modèle (« calcul · … », Nombre « calculée ») ; plus de « Lignes calculées » ni de « Modèle » dans l'encart ; une date tapée à la place de la Naissance (ou d'un autre début ou fin) est lue par la fiche, l'encart, la frise et les calculs ; plus de contour épais sur les lignes héritées ; un lien dont un calcul se sert ne se retire pas.
 - Encart : seulement des propriétés (demandé par Kothor) : les tags (Sorte, Forme) sortent de l'encart, ils restent sur la ligne « Tags » de la fiche ; l'univers est toujours en tête de l'encart, à part ; les encarts recopiés de leur parent (Guerre, Grève, Monde, Périodes…) redeviennent hérités.
 - Début et Fin hérités par tous les modèles d'Entité (demandé par Kothor) : un modèle d'Entité qui n'avait pas encore de début ou de fin les reçoit (Lieu : « Début », et « Fin du lieu » qui remonte de Terre émergée), en orange 🔒, à renommer.
