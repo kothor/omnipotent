@@ -271,16 +271,28 @@ class Socle:
                             (o, champ["id"], valeur, _nombre(valeur)))
 
     def _terme(self, ref: str) -> str:
-        if ":" not in ref:
-            raise ErreurEdition(f"classement attendu sous la forme axe:terme, reçu « {ref} »")
-        axe, libelle = (x.strip() for x in ref.split(":", 1))
-        r = self.cx.execute(
-            "SELECT t.id FROM terme t JOIN axe a ON a.id = t.axe_id WHERE a.code = ? AND (t.libelle = ? COLLATE NOCASE "
-            "OR t.id IN (SELECT terme_id FROM synonyme WHERE texte = ? COLLATE NOCASE))", (axe, libelle, libelle)
-        ).fetchone()
-        if not r:
-            raise ErreurEdition(f"terme inconnu : « {libelle} » dans l'axe « {axe} » (liste : « termes {axe} »)")
-        return r[0]
+        """Un tag par son nom seul (« Guerre », Kothor 18/12 : plus de racines), un univers par son nom, ou
+        encore « axe:terme » (« univers:Thanarchy », « sorte:Guerre ») → id du terme."""
+        ref = " ".join((ref or "").split())
+        trouve = tags.par_nom(self.cx, ref)  # d'abord le nom entier (un nom peut contenir « : »)
+        if trouve:
+            return trouve
+        if ":" in ref:
+            axe, libelle = (x.strip() for x in ref.split(":", 1))
+            r = self.cx.execute(
+                "SELECT t.id FROM terme t JOIN axe a ON a.id = t.axe_id WHERE a.code = ? COLLATE NOCASE AND "
+                "(t.libelle = ? COLLATE NOCASE OR t.id IN (SELECT terme_id FROM synonyme WHERE texte = ? "
+                "COLLATE NOCASE))", (axe, libelle, libelle)).fetchone()
+            if r:
+                return r[0]
+            if self.cx.execute("SELECT 1 FROM axe WHERE code = ? COLLATE NOCASE", (axe,)).fetchone():
+                raise ErreurEdition(f"terme inconnu : « {libelle} » dans l'axe « {axe} » (liste : « termes {axe} »)")
+        r = self.cx.execute("SELECT t.id FROM terme t JOIN axe a ON a.id = t.axe_id WHERE a.code = ? COLLATE NOCASE "
+                            "AND t.libelle = ? COLLATE NOCASE", (tags.AXE_UNIVERS, ref)).fetchall()
+        if len(r) == 1:
+            return r[0][0]
+        raise ErreurEdition(f"tag inconnu : « {ref} » (créer : « terme \"{ref}\" --creer » ; "
+                            "un univers : « univers:Nom »)")
 
     def _source(self, ref: str) -> tuple[str, str | None]:
         """Une URL (crée au besoin la source « Page web ») ou un objet existant."""

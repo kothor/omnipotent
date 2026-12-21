@@ -1,0 +1,1 @@
+- Tags par leur nom dans les commandes (demandé par Kothor) : un tag se désigne par son nom seul (« --classe Guerre », « --classer Marine », « modele Parti --tag Politique=obligatoire », « terme Guerre --definition … ») ; « terme Marine --creer » crée un tag à plat ; l'ancienne forme « sorte:Guerre » marche encore, et un univers se désigne par son nom ou « univers:Nom ».
