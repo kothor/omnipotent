@@ -15,6 +15,7 @@
     NOMBRES, choixNombre, nombreDe, nombreImpossible, noterNombre, noterRetraitLien, noterCibles, typeLigne, liste,
     montreeListe, exclueParFamille, reordonnerListe, couleur, origineListe, OU_VALEURS, estFiches, noterValeur, reversModifiable, noterRevers, renommable, noterNom, sorteLien, ouFichesPossible, noterFiches } from "./modeles.js";
   import Recherche from "./Recherche.svelte";
+  import CalculReglage from "./CalculReglage.svelte";
   import ChaineTags from "./ChaineTags.svelte";
   import { garder } from "./route.svelte.js";
   import { garderApercu, basculerVers } from "./apercu.svelte.js";
@@ -180,8 +181,9 @@
 
   // × : une propriété déclarée ici (un champ) ou un lien déclaré ici, ou une ajoutée pas encore enregistrée
   function retirable(p) {
-    if (p.verrouillee || p.speciale_imposee || p.nature === "calcul" || p.calcule) return false;
+    if (p.verrouillee || p.speciale_imposee || p.calcule && p.nature !== "calcul") return false;
     if (p.nouvelle) return true;
+    if (p.nature === "calcul") return !!p.declaree;  // un calcul déclaré ici (Kothor, 21/12)
     if (p.nature === "champ") return !!p.declaree;
     return p.nature === "lien" && couleur(p, !!m.parent).classe === "propre"
       && (p.propre_enregistree != null || p.maximum_propre_enregistre != null || !!p.cibles_enregistrees?.propre);
@@ -223,6 +225,11 @@
   function retirer(p) {
     if (p.sert_a?.length) {  // un calcul la lit (Naissance, pour Lieu de naissance) : Kothor, 20/12
       refusClic = `« ${p.libelle} » sert au calcul de ${p.sert_a.map((x) => `« ${x} »`).join(", ")} : on ne peut pas la retirer`;
+      return;
+    }
+    if (p.nature === "calcul") {  // un calcul ne garde rien sur les fiches : il se retire toujours
+      attente = noterRetrait(attente, p);
+      message = "";
       return;
     }
     if (!p.nouvelle && p.fiches > 0) {
@@ -312,9 +319,10 @@
 
   // « + Ajouter une propriété » : nom, type, nombre (et le modèle visé) ; déclarée ici à « Enregistrer ». Chaque
   // modèle a ses propres propriétés : un nom pris ailleurs n'est jamais repris (Kothor, 20/12).
-  function nouvelleVide() { return { nom: "", type: "texte", nombre: "1", tags: [], revers: "", options: [] }; }
+  function nouvelleVide() { return { nom: "", type: "texte", nombre: "1", tags: [], revers: "", options: [],
+    calcul: { recette: "compter", entrees: [""], suite: "", tags: [] } }; }
   function changerType(type) {
-    nouvelle = { ...nouvelle, type, nombre: type === "fiches" ? "0+" : estFiches(type) ? "0-1" : type === "booléen" ? null : "1" };
+    nouvelle = { ...nouvelle, type, nombre: type === "fiches" ? "0+" : estFiches(type) ? "0-1" : type === "booléen" || type === "calcul" ? null : "1" };
   }
   // nom déjà pris : dit dès la frappe, « Enregistrer » grisé (Kothor, 18/12)
   const refusNom = $derived(nouvelle && vue ? nomPris(attente, vue.liens, nouvelle.nom) : "");
@@ -359,7 +367,7 @@
     if (refusNouvelle) { erreur = refusNouvelle; return false; }
     const nom = (nouvelle.nom ?? "").trim();
     const r = noterNouvelle(attente, vue.liens, nom, nouvelle.type, nouvelle.nombre, nouvelle.tags, nouvelle.revers,
-                            nouvelle.options);
+                            nouvelle.options, nouvelle.calcul);
     if (r.erreur) { erreur = r.erreur; return false; }
     attente = r.attente;
     nouvelle = null; erreur = ""; message = "";
@@ -545,6 +553,7 @@
               {#each Object.entries(TYPES_MODELE) as [v, t] (v)}<option value={v}>{t}</option>{/each}
               <option value="fiches">fiches</option>
               {#each OU_VALEURS as v (v)}<option value={"fiches ou " + v}>fiches ou {TYPES_VALEUR[v]}</option>{/each}
+              <option value="calcul">calcul</option>
             </select>
             {#if estFiches(nouvelle.type)}
               {#each nouvelle.tags as id (id)}<span class="tag-filtre">{nomsDeTags[id] ?? id}<button type="button" class="x"
@@ -560,7 +569,8 @@
           </span>
         </span>
         <span class="nombre-choix">
-          {#if nouvelle.type !== "booléen"}
+          {#if nouvelle.type === "calcul"}<span class="discret">calculée</span>
+          {:else if nouvelle.type !== "booléen"}
             <select bind:value={nouvelle.nombre} aria-label="Nombre de la nouvelle propriété">
               {#each estFiches(nouvelle.type) || nouvelle.type === "choix" ? Object.keys(NOMBRES) : ["0-1", "1"] as v (v)}<option value={v}>{NOMBRES[v]}</option>{/each}
             </select>
@@ -579,6 +589,10 @@
         <span class="x-ligne"><button class="lien retirer-propriete" title="Ne pas ajouter cette propriété"
           onclick={() => { nouvelle = null; erreur = ""; }}>×</button></span><span></span>
       </div>
+      {#if nouvelle.type === "calcul"}
+        <!-- une propriété calculée : sa recette et ce qu'elle lit, sous la ligne (Kothor, 21/12) -->
+        <CalculReglage {type} liens={vue.liens} bind:reglage={nouvelle.calcul} {tousTags} {nomsDeTags} />
+      {/if}
     {/if}
     {#each lignes as p, i (p.lien)}
       {@const c = couleur(p, !!m.parent)}

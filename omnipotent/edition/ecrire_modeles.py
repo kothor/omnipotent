@@ -305,6 +305,9 @@ class EcrireModeles:
                     for cle, nom in (revers or {}).items():
                         self._changer_revers(tid, cle, nom)
                     for cle in retirer or []:
+                        if cle.startswith(modeles.SORTE):  # une propriété calculée déclarée ici
+                            self._retirer_calcul(tid, cle[len(modeles.SORTE):])
+                            continue
                         if not cle.startswith(modeles.CHAMP):
                             raise ErreurEdition(f"seule une propriété se retire du modèle (« {cle} » refusé)")
                         self._retirer_propriete(tid, cle[len(modeles.CHAMP):])

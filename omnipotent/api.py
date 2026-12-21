@@ -95,6 +95,13 @@ class EnregistrementModele(BaseModel):
     choix: dict[str, dict[str, list[str] | bool | None]] = {}  # propriétés choix : {« champ:code » : {options, multiple}}
 
 
+class Calcul(BaseModel):
+    """Un calcul en cours de réglage sur l'écran du modèle : recette, entrées (noms), tags (ids)."""
+    recette: str = ""
+    entrees: list[str] = []
+    tags: list[str] = []
+
+
 class Revers(BaseModel):
     """Nom sur l'autre fiche d'un lien double, vérifié pendant la frappe (rien n'est écrit) ; ``cle`` : celui d'une
     propriété déjà déclarée."""
@@ -684,6 +691,22 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
         if d.cle:
             return {"refus": e.refus_changer_revers(code, d.cle, d.revers)}
         return {"refus": e.refus_revers(code, d.nom, d.tags, d.revers)}
+
+    @app.post("/api/modeles/{code}/calcul/apercu")
+    def apercu_calcul(code: str, d: Calcul):
+        """Ce que donnerait un calcul pas encore enregistré sur deux fiches du modèle ; ``refus`` : pourquoi il ne
+        marche pas (rien n'est écrit)."""
+        try:
+            return {"exemples": ed.Edition(cx(), "lecture").apercu_calcul(code, d.recette, d.entrees, d.tags)}
+        except ed.ErreurEdition as e:
+            return {"exemples": [], "refus": str(e)}
+
+    @app.get("/api/modeles/{code}/calcul/suite")
+    def suite_calcul(code: str, entree: str):
+        try:
+            return ed.Edition(cx(), "lecture").suite_calcul(code, entree)
+        except ed.ErreurEdition:
+            return []
 
     @app.post("/api/modeles/{code}/enregistrer")
     def enregistrer_modele(code: str, d: EnregistrementModele):

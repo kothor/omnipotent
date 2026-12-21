@@ -80,6 +80,7 @@ _SANS_REGLE = {"minimum": 0, "minimum_propre": None, "minimum_de": None, "minimu
 
 
 def lignes(cx: sqlite3.Connection, tid: str, types: dict, proprietes: list[dict]) -> None:
+    from omnipotent import tags as tags_
     """Les propriétés calculées (Kothor, 20/12, PR 8) dans la liste d'un modèle : celles de la table
     ``propriete_calculee`` (Âge à la mort, Durée, Date), et ce que lit un lien calculé (« Lieu de naissance » :
     Naissance › Géographie). ``calcul`` : ce que la colonne Type en dit."""
@@ -94,6 +95,7 @@ def lignes(cx: sqlite3.Connection, tid: str, types: dict, proprietes: list[dict]
         proprietes.append({"lien": modeles.SORTE + calcul, "nature": "calcul", "code": calcul, "sens": None, "libelle": libelle,
                            "base": "", "calcule": True, "symetrique": False, "calcul": texte, "recette": d["recette"],
                            "entrees": entrees, "formule": formule,
+                           "seulement_tags": [tags_.nom_court(cx, t) for t in d.get("tags") or []],
                            "declaree": de == tid, "propre": "facultatif" if de == tid else None,
                            "herite_de": types[de]["code"] if de != tid else None, "fiches": n, **_SANS_REGLE})
     chemins = {code: json.loads(c) for code, c in cx.execute(

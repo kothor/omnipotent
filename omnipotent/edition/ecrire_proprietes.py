@@ -147,6 +147,11 @@ class EcrireProprietes:
         if ou_valeur and (type_ != "fiches" or ou_valeur not in doubles.NATURES):
             raise ErreurEdition(f"double type inconnu : « {type_} ou {ou_valeur} » (au choix : des fiches ou "
                                 f"{', '.join(doubles.NATURES)})")
+        if type_ == "calcul":  # une propriété calculée : sa recette et ce qu'elle lit (Kothor, 21/12, PR 3)
+            _, recette, chemins, termes = self._recette(type_code, str(p.get("recette") or ""),
+                                                         list(p.get("entrees") or []), list(p.get("tags_calcul") or []))
+            self._ajouter_calcul(tid, nom, recette, chemins, termes)
+            return
         nombre = p.get("nombre")
         if nombre is not None and nombre not in NOMBRES:
             raise ErreurEdition(f"nombre inconnu : « {nombre} » (au choix : {', '.join(NOMBRES)})")
