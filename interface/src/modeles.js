@@ -242,12 +242,38 @@ export function nomPris(attente, liens, nom) {
     return `Le modèle a déjà une propriété « ${n} » : choisir un autre nom.`;
   return "";
 }
-export function noterNouvelle(attente, liens, nom, type, nombre = null, tags = [], revers = "", options = []) {
+// Propriétés calculées (Kothor, 21/12) : les recettes du menu, leur aide et les mots du réglage ; Compter et Le plus
+// ancien / récent lisent des fiches (une propriété ou plus) et peuvent ne garder que celles d'un tag.
+export const RECETTES = {
+  compter: { nom: "Compter", aide: "combien de fiches — ex. nombre d'événements d'une faction", debut: "Compter les fiches de" },
+  reprendre: { nom: "Reprendre", aide: "une propriété d'une fiche liée — ex. Lieu de naissance" },
+  ecart: { nom: "Écart en années", aide: "entre deux dates — ex. Âge à la mort, Durée", debut: "Années entre", milieu: "et" },
+  "de-a": { nom: "De … à …", aide: "deux dates mises bout à bout — ex. Date d'une période", debut: "De", milieu: "à" },
+  "plus-ancien": { nom: "Le plus ancien", aide: "la fiche liée à la date la plus ancienne — ex. premier événement",
+    debut: "La fiche la plus ancienne parmi" },
+  "plus-recent": { nom: "Le plus récent", aide: "la fiche liée à la date la plus récente — ex. dernier événement",
+    debut: "La fiche la plus récente parmi" },
+};
+export const SUR_DES_FICHES = ["compter", "plus-ancien", "plus-recent"];
+// ce qu'un réglage lit, comme le serveur l'attend : des noms (« Naissance › Géographie » pour Reprendre)
+export function entreesCalcul(reglage) {
+  const e = (reglage?.entrees ?? []).filter((x) => x);
+  if (reglage?.recette === "reprendre" && e.length && reglage.suite) return [`${e[0]} › ${reglage.suite}`];
+  return e;
+}
+
+export function noterNouvelle(attente, liens, nom, type, nombre = null, tags = [], revers = "", options = [], calcul = null) {
   const n = String(nom ?? "").trim().split(/\s+/).join(" ");
   if (!n) return { erreur: "Donner un nom à la propriété." };
   const refus = nomPris(attente, liens, n);
   if (refus) return { erreur: refus };
   const x = { nom: n, type };
+  if (type === "calcul") {
+    const entrees = entreesCalcul(calcul);
+    if (!entrees.length || entrees.length < (calcul?.entrees ?? []).length) return { erreur: "Choisir ce que le calcul lit." };
+    return { attente: { ...attente, proprietes: [...(attente.proprietes ?? []), { ...x, recette: calcul.recette, entrees,
+      tags_calcul: SUR_DES_FICHES.includes(calcul.recette) ? [...(calcul.tags ?? [])] : [] }] } };
+  }
   if (nombre) x.nombre = nombre;
   if (estFiches(type) && tags.length) x.tags = tags;
   if (type === "choix") x.options = [...options];  // une propriété choix : sa liste d'options (Kothor, 21/12)
@@ -409,6 +435,9 @@ export function appliquerAttente(m, attente, noms = {}) {
     const regle = (x.nombre ?? (estFiches(x.type) ? "0+" : "1")).startsWith("1") && x.type !== "booléen" ? "obligatoire" : "facultatif";
     const commun = { code: x.nom, libelle: x.nom, regle, propre: regle, nouvelle: true, enAttente: true, fiches: 0,
       defauts: regle === "obligatoire" ? m.fiches ?? 0 : 0, estime: true, minimum: regle === "obligatoire" ? 1 : 0 };
+    if (x.type === "calcul") return { ...commun, regle: "facultatif", propre: "facultatif", defauts: 0, minimum: 0,
+      lien: "nouveau-calcul:" + x.nom, nature: "calcul", sens: null, maximum: null, recette: x.recette,
+      entrees: [...x.entrees], seulement_tags: (x.tags_calcul ?? []).map((id) => noms[id] ?? id), calcul: `${RECETTES[x.recette]?.nom ?? x.recette} · ${x.entrees.join(" + ")}` };
     if (estFiches(x.type)) return { ...commun, lien: "nouveau:" + x.nom, nature: "lien", sens: "sortant",
       ou_valeur: x.type.startsWith("fiches ou ") ? x.type.slice("fiches ou ".length) : null, ou_valeur_propre: true,
       maximum: ["0-1", "1"].includes(x.nombre) ? 1 : null, cibles: x.tags?.length ? { tags: tagsDe(x.tags), propre: true } : null };
@@ -633,7 +662,9 @@ export function typeLigne(p, nomTag = (id) => id) {
   const r = (mot, pastilles = [], extra = {}) => ({ mot, pastilles, ou: null, ...extra,
     texte: [mot, pastilles.join(", ")].filter(Boolean).join(" ") + (extra.ou ? " ou " + extra.ou : "") });
   if (p.nature === "speciale") return r(p.valeur);
-  if (p.calcul) return { ...r("calcul de", p.entrees ?? []), formule: p.formule ?? p.calcul, texte: "calcul · " + p.calcul };
+  // un calcul qui ne garde que les fiches d'un tag : « tag X » en plus de ce qu'il lit (Kothor, 21/12)
+  if (p.calcul) return { ...r("calcul de", [...(p.entrees ?? []), ...(p.seulement_tags ?? []).map((t) => "tag " + t)]),
+    formule: p.formule ?? p.calcul, texte: "calcul · " + p.calcul };
   if (p.nature === "champ") return r(TYPES_MODELE[p.valeur] ?? p.valeur ?? "", p.valeur === "choix" ? p.options ?? [] : []);
   if (p.nature === "classement") return r("classement");
   // ``modeles`` : le modèle de chaque pastille (son nom ouvre sa page, en orange comme tous les liens)

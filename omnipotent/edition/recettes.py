@@ -57,7 +57,7 @@ def suivre(cx: sqlite3.Connection, o: str, chemin: list[str], periode: dict) -> 
             for x in courant:
                 if etape.startswith(ROLE):
                     role = etape[len(ROLE):]
-                    texte = periode.get(role) if x == o else _date_effective(
+                    texte = periode.get(role) if x == o and periode else _date_effective(
                         cx, x, "début" if role == "debut" else "fin")
                     if texte:
                         res.append({"texte": texte, "date": _date_parts(texte) is not None})
