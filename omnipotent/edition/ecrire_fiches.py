@@ -135,8 +135,8 @@ class EcrireFiches:
                     except ErreurEdition as e:  # seulement des liens à changer : pas une erreur
                         if str(e) != "rien à modifier" or not (lier or delier or joindre or detacher):
                             raise
-                for d in lier:
-                    self.lier(o, d["relation"], d["cible"], d.get("sources") or [], d.get("extrait"))
+                for d in lier:  # « nouveau:Nom » : propriété « fiches » de la fiche, type de lien trouvé ou créé
+                    self.lier(o, self._lien_a_poser(o, d["relation"]), d["cible"], d.get("sources") or [], d.get("extrait"))
                 for chemin in detacher:
                     self.detacher(o, chemin)
                 for d in joindre:  # {chemin, nom, legende} : fichiers déjà rangés (``fichiers.ranger``)

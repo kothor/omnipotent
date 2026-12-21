@@ -87,7 +87,7 @@ def test_ecran_de_la_fiche():
     assert "tags={p.tags.map((t) => t.id).join(\",\")}" in fiche and "onchoisir={(r) => lierPropriete(p, r)}" in fiche
     assert '"+ une fiche"' in fiche and "NOMBRES[p.nombre]" in fiche
     assert "peutAjouter(p)" in fiche  # plus de « + » quand le nombre est atteint
-    assert "<h2>Propriétés</h2>" in fiche and "<h2>Autres liens et tags</h2>" in fiche
+    assert "<h2>Propriétés</h2>" in fiche and '"Autres liens" : "Autres liens et tags"}</h2>' in fiche
     assert "!declare(g, \"\")" in fiche  # un lien déclaré n'est plus répété dans « Autres liens »
     assert 'type="button" class="x"' in fiche  # les × du formulaire ne l'envoient pas
     recherche = (SRC / "Recherche.svelte").read_text(encoding="utf-8")
