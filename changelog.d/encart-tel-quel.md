@@ -1,1 +1,0 @@
-- L'encart montre les propriétés telles quelles (demandé par Kothor) : une propriété qui lie des fiches montre leur nom (« Naissance de … »), plus de « date · lieu » ni de ▸ dans l'écran des modèles pour choisir quoi montrer ; une propriété calculée montre son résultat. Les dates de la fiche restent sous son titre.
