@@ -1,0 +1,1 @@
+- Mise en page de la page Modèle (demandé par Kothor) : la case Type a une seule forme (un mot gris, puis des pastilles toutes pareilles) ; une propriété calculée n'y montre que ce qu'elle lit (« calcul de Mort »), la formule exacte au clic ; ✎ au survol d'un nom qu'on peut renommer ; toutes les erreurs dans la barre du bas.

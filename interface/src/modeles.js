@@ -626,13 +626,21 @@ export function noterCibles(attente, p, ids) {
 // Ce que dit la colonne « Type » d'une ligne : « texte », « fiches · tag Événement, Faction » (« déduit » : aucun
 // filtre posé, pris des liens qui existent).
 export function typeLigne(p, nomTag = (id) => id) {
-  if (p.nature === "speciale") return { texte: p.valeur };
-  if (p.calcul) return { texte: "calcul · " + p.calcul };  // propriété calculée (Kothor, 20/12, PR 8)
-  if (p.nature === "champ") return { texte: TYPES_MODELE[p.valeur] ?? p.valeur ?? "" };
-  if (p.nature === "classement") return { texte: "classement" };
-  const ou = p.speciale_imposee && p.ou_valeur ? " ou " + (TYPES_VALEUR[p.ou_valeur] ?? p.ou_valeur) : "";
-  if (p.cibles?.tags?.length) return { texte: "fiches de " + p.cibles.tags.map((t) => t.libelle ?? nomTag(t.id)).join(", ") + ou };
-  return { texte: "fiches" + (p.vers?.length ? " · " + p.vers.join(", ") : "") + ou, deduit: true };
+  // Une seule forme pour la case Type (Kothor, 20-21/12) : un mot gris (``mot`` : « fiches de », « choix »,
+  // « calcul de »…), puis ce qu'elle vise en pastilles neutres (``pastilles``), et ``ou`` : la valeur qui peut remplacer
+  // une fiche (« date ») ; ``formule`` : le calcul exact (montré au clic) ; ``texte`` : le tout en une ligne.
+  const ou = p.ou_valeur ? TYPES_VALEUR[p.ou_valeur] ?? p.ou_valeur : null;
+  const r = (mot, pastilles = [], extra = {}) => ({ mot, pastilles, ou: null, ...extra,
+    texte: [mot, pastilles.join(", ")].filter(Boolean).join(" ") + (extra.ou ? " ou " + extra.ou : "") });
+  if (p.nature === "speciale") return r(p.valeur);
+  if (p.calcul) return { ...r("calcul de", p.entrees ?? []), formule: p.formule ?? p.calcul, texte: "calcul · " + p.calcul };
+  if (p.nature === "champ") return r(TYPES_MODELE[p.valeur] ?? p.valeur ?? "", p.valeur === "choix" ? p.options ?? [] : []);
+  if (p.nature === "classement") return r("classement");
+  // ``modeles`` : le modèle de chaque pastille (son nom ouvre sa page, en orange comme tous les liens)
+  if (p.cibles?.tags?.length) return r("fiches de", p.cibles.tags.map((t) => t.libelle ?? nomTag(t.id)),
+    { ou, modeles: p.cibles.tags.map((t) => t.modele ?? null) });
+  if (p.vers?.length) return r("fiches de", [...p.vers], { ou, deduit: true, modeles: [...p.vers] });
+  return r("fiches", [], { ou, deduit: true });
 }
 
 // Une ligne est montrée si c'est une propriété (champ), si elle est déclarée (ici ou chez un parent), si des fiches
@@ -743,7 +751,10 @@ export function noterRevers(attente, p, nom) {
 
 // --- Renommer une propriété déclarée ici, d'un clic sur son nom (Kothor, 19/12) --------------------------------
 export const renommable = (p, aParent) => !p.nouvelle && !p.verrouillee
-  && (p.nature === "champ" || p.nature === "calcul" ? !!p.declaree : reversModifiable(p, aParent));
+  && (p.nature === "champ" || p.nature === "calcul" ? !!p.declaree : reversModifiable(p, aParent)
+    // un lien calculé déclaré ici (Lieu de naissance, Lieu de mort) se renomme aussi : son calcul suit le code,
+    // pas le nom (Kothor, 21/12)
+    || (p.nature === "lien" && !!p.calcule && p.sens === "sortant" && couleur(p, aParent).classe === "propre"));
 
 export function noterNom(attente, p, nom) {
   const noms = { ...(attente.noms ?? {}) };

@@ -227,7 +227,7 @@ def test_nom_pris_dit_des_la_frappe_et_types_au_meme_style():
     ont la même mise en page (comme la colonne Origine)."""
     page = (SRC / "Modele.svelte").read_text(encoding="utf-8")
     assert "nomPris(attente, vue.liens, nouvelle.nom)" in page and "(remplie && !!refusNouvelle)" in page
-    assert 'class="erreur refus-nom"' in page
+    assert "refusBarre" in page  # dit dans la barre du bas (Kothor, 20/12)
     css = (SRC / "style.css").read_text(encoding="utf-8")
     assert ".type-ligne.deduit button.lien" not in css  # plus de gris italique pour un type déduit
     assert ".ligne-propriete .type-ligne { color: var(--discret); font-size: 0.85em;" in css
