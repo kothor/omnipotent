@@ -636,8 +636,10 @@ export function typeLigne(p, nomTag = (id) => id) {
   if (p.calcul) return { ...r("calcul de", p.entrees ?? []), formule: p.formule ?? p.calcul, texte: "calcul · " + p.calcul };
   if (p.nature === "champ") return r(TYPES_MODELE[p.valeur] ?? p.valeur ?? "", p.valeur === "choix" ? p.options ?? [] : []);
   if (p.nature === "classement") return r("classement");
-  if (p.cibles?.tags?.length) return r("fiches de", p.cibles.tags.map((t) => t.libelle ?? nomTag(t.id)), { ou });
-  if (p.vers?.length) return r("fiches de", [...p.vers], { ou, deduit: true });
+  // ``modeles`` : le modèle de chaque pastille (son nom ouvre sa page, en orange comme tous les liens)
+  if (p.cibles?.tags?.length) return r("fiches de", p.cibles.tags.map((t) => t.libelle ?? nomTag(t.id)),
+    { ou, modeles: p.cibles.tags.map((t) => t.modele ?? null) });
+  if (p.vers?.length) return r("fiches de", [...p.vers], { ou, deduit: true, modeles: [...p.vers] });
   return r("fiches", [], { ou, deduit: true });
 }
 

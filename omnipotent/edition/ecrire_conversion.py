@@ -33,7 +33,7 @@ class EcrireConversion:
         def faire() -> dict:
             bilan = {"coupes": [], "interdits": 0, "declarees": [], "plus_bas": [], "conflits": [],
                      "renommees": [], "fiches": 0, "modeles": 0, "dates": [], "bornees": [], "ou_date": [], "completees": [], "encarts_nettoyes": [], "encarts_herites": [],
-                     "calculs": [], "valeurs_rangees": 0}
+                     "calculs": [], "valeurs_rangees": 0, "visees": []}
             avant: dict[str, dict] = {}
 
             def noter(tid: str) -> None:
@@ -53,6 +53,7 @@ class EcrireConversion:
             self._ranger_encarts(noter, bilan)
             self._calculs_en_proprietes(noter, bilan)
             self._ranger_valeurs(bilan)
+            self._viser_declarees(noter, bilan)
             for tid, a in avant.items():
                 apres = self._etat(tid)
                 if apres != a:
@@ -393,6 +394,26 @@ class EcrireConversion:
             lieux.append(x)
         lieux = list(dict.fromkeys(lieux))
         return [t for t in lieux if not any(a in lieux for a in modeles._ascendance(types, t)[1:])], gene
+
+    def _viser_declarees(self, noter, bilan: dict) -> None:
+        """Une propriété « fiches » déclarée sans modèle visé (Espèce sur Personnage, déclarée avant la conversion) :
+        elle vise le modèle des fiches qu'elle relie déjà (Kothor, 21/12 : plus rien de « déduit des fiches »)."""
+        types = modeles._types(self.cx)
+        groupes, mes_tags = conversion.regroupent(self.cx), tags_de_modeles(self.cx)
+        for tid, tr, sens in self.cx.execute("SELECT type_id, type_relation_id, sens FROM regle_lien WHERE regle <> "
+                                             "'interdit' ORDER BY type_id, type_relation_id, sens").fetchall():
+            k = (tr, sens)
+            if cibles.effectif(types, cibles.propres(self.cx), tid, k)[0]:
+                continue
+            vises = conversion.autre_cote(self.cx, k, modeles._descendance(types, tid))
+            if not vises:
+                continue
+            noter(tid)
+            self._viser(types, groupes, tid, k, vises, mes_tags)
+            if cibles.effectif(types, cibles.propres(self.cx), tid, k)[0]:
+                bilan["visees"].append({"modele": types[tid]["code"], "nom": modeles.libelle_lien(
+                    self.cx, modeles.code_lien(self.cx.execute("SELECT code FROM type_relation WHERE id=?",
+                                                               (tr,)).fetchone()[0], sens))})
 
     def _viser(self, types: dict, groupes: set[str], tid: str, k: tuple, vises: dict[str, int],
                mes_tags: dict[str, str]) -> None:

@@ -406,7 +406,6 @@ ul.arbre-modeles { list-style: none; padding: 0; line-height: 1.7; }
 .ligne-propriete .nom-propriete { display: inline-block; padding: 1px 10px; border-radius: 12px; }
 .ligne-propriete .nom-propriete a { color: inherit; }
 /* renommer d'un clic sur le nom (Kothor, 19/12) */
-.ligne-propriete button.nom-propriete.renommable { border: none; font: inherit; cursor: text; }
 .ligne-propriete input.renommer-propriete { min-width: 0; width: 14em; padding: 1px 8px; border-radius: 12px; }
 .ligne-propriete.heritee .nom-propriete { background: var(--tag-herite-fond); color: var(--tag-herite-texte); }
 .ligne-propriete.propre .nom-propriete { background: var(--tag-propre-fond); color: var(--tag-propre-texte); }
@@ -761,10 +760,12 @@ ul.recentes .discret { display: block; font-size: .82em; }
 /* case Type d'une ligne de modèle, une seule forme (Kothor, 20-21/12) : un mot gris, puis des pastilles neutres
    (modèles, « date », options, entrées d'un calcul), toutes pareilles ; seul le × distingue ce qu'on peut retirer */
 .type-ligne .mot-type { color: var(--discret); }
-.type-ligne .tag-filtre, .type-ligne .tag-filtre a.lien-tag { color: var(--texte); background: var(--fond);
-  border-color: var(--bord); }
+.type-ligne .tag-filtre { color: var(--texte); background: var(--fond); border-color: var(--bord); }
+/* (le nom d'un modèle reste un lien orange, Kothor 21/12) */
 .type-ligne .tag-filtre.sans-x, .type-ligne .tag-filtre:not(:has(button)) { padding-right: 10px; }
 .type-ligne .formule { flex-basis: 100%; color: var(--texte); font-style: italic; }
 /* un nom de propriété qu'on peut renommer d'un clic : ✎ au survol de la ligne (Kothor, 21/12 : sans pointillé) */
-.ligne-propriete .renommable .crayon { visibility: hidden; font-size: 0.85em; opacity: 0.8; margin-left: 4px; }
-.ligne-propriete:hover .renommable .crayon { visibility: visible; }
+.ligne-propriete button.crayon { visibility: hidden; background: none; border: none; color: var(--discret);
+  cursor: pointer; padding: 0 4px; font-size: 0.95em; }
+.ligne-propriete:hover button.crayon { visibility: visible; }
+.ligne-propriete button.crayon:hover { color: var(--accent); }

@@ -161,6 +161,10 @@
 
   // Filtre « fiches · tag X » d'une ligne : ses tags propres (hérités ou déduits : on repart de rien pour resserrer)
   const idsFiltre = (p) => (p.cibles?.propre ? p.cibles.tags.map((t) => t.id) : []);
+  // ce à quoi « + modèle » ajoute : le filtre posé ici, ou, s'il n'y en a pas, les modèles montrés (ceux des fiches
+  // liées) : un 2e modèle s'ajoute au premier au lieu de le remplacer (Kothor, 21/12)
+  const idsBase = (p) => (p.cibles?.propre || p.cibles?.tags?.length ? idsFiltre(p)
+    : (p.vers ?? []).map((v) => tousTags.find((x) => x.modele === v)?.id).filter(Boolean));
   function reglerCibles(p, ids) { attente = noterCibles(attente, p, ids); message = ""; }
   function chercherTagFiltre(deja) {
     return (texte) => {
@@ -598,8 +602,8 @@
             aria-label={`Nouveau nom de ${p.libelle}`}
             oninput={(e) => { attente = noterNom(attente, p, e.currentTarget.value); message = ""; }}
             onkeydown={(e) => { if (e.key === "Enter" || e.key === "Escape") { if (e.key === "Escape") attente = noterNom(attente, p, p.nom_enregistre); renommeProp = null; } }}
-            onblur={() => (renommeProp = null)} />{:else if renommable(p, !!m.parent)}<button class="nom-propriete renommable" disabled={envoi}
-            title="Cliquer pour renommer" onclick={() => (renommeProp = p.lien)}>{p.libelle}<span class="crayon" aria-hidden="true"> ✎</span></button>{:else}<span class="nom-propriete">{p.libelle}</span>{/if}{#if p.precision}&nbsp;<span class="discret">({p.precision})</span>{/if}</span>
+            onblur={() => (renommeProp = null)} />{:else if renommable(p, !!m.parent)}<span class="nom-propriete renommable">{p.libelle}</span><button class="crayon" disabled={envoi}
+            title="Renommer" aria-label={`Renommer ${p.libelle}`} onclick={() => (renommeProp = p.lien)}>✎</button>{:else}<span class="nom-propriete">{p.libelle}</span>{/if}{#if p.precision}&nbsp;<span class="discret">({p.precision})</span>{/if}</span>
         <span class="type-ligne">
           {#if p.nature === "lien" && !p.verrouillee && !p.speciale_imposee && !p.nouvelle && !p.calcul}
             <!-- « fiches », puis les tags qu'elles doivent avoir, en pastilles, et « + tag » (Kothor, 18/12 : plus
@@ -623,8 +627,8 @@
                 </select>
               {/if}
               {#if editeCibles === p.lien}
-                <span class="choix-tag"><Recherche autofocus placeholder="Modèle…" source={chercherTagFiltre(idsFiltre(p))}
-                  onchoisir={(x) => { reglerCibles(p, [...idsFiltre(p), x.cle]); editeCibles = null; }} /><button class="x" title="Fermer"
+                <span class="choix-tag"><Recherche autofocus placeholder="Modèle…" source={chercherTagFiltre(idsBase(p))}
+                  onchoisir={(x) => { reglerCibles(p, [...idsBase(p), x.cle]); editeCibles = null; }} /><button class="x" title="Fermer"
                   onclick={() => (editeCibles = null)}>×</button></span>
               {:else}
                 <button class="lien plus-tag" disabled={envoi} title="Seules les fiches de ce modèle (ou de ses sous-modèles) pourront y être mises"
@@ -677,7 +681,7 @@
               {#if t.formule}<button class="lien mot-type" title="Voir la formule exacte"
                 onclick={() => (formuleOuverte = formuleOuverte === p.lien ? null : p.lien)}>{t.mot}</button>
               {:else}<span class="mot-type" title="Type de la propriété">{t.mot}</span>{/if}
-              {#each t.pastilles as x, i (i)}<span class="tag-filtre sans-x">{x}</span>{/each}
+              {#each t.pastilles as x, i (i)}<span class="tag-filtre sans-x">{#if t.modeles?.[i]}<a class="lien-tag" href={"#/modele/" + encodeURIComponent(t.modeles[i])}>{x}</a>{:else}{x}{/if}</span>{/each}
               {#if t.ou}<span class="mot-type">ou</span><span class="tag-filtre sans-x">{t.ou}</span>{/if}
               {#if t.formule && formuleOuverte === p.lien}<span class="formule">= {t.formule}</span>{/if}
             </span>
@@ -745,7 +749,7 @@
     {#if exclues.length}
       <p class="discret exclues">🔒 Pas prévu par la famille {exclues[0].verrouillee} : {exclues.map((p) => p.libelle).join(", ")}.</p>
     {/if}
-    <p class="discret legende-couleurs">Vert : déclarée ici · orange : héritée · sans couleur : déduite des fiches (des fiches l'ont, « 0 ou plus » d'office). Un lien double est déclaré des deux côtés : l'Origine donne son nom de l'autre côté.</p>
+    <p class="discret legende-couleurs">Vert : déclarée ici · orange : héritée. Un lien double est déclaré des deux côtés : l'Origine donne son nom de l'autre côté.</p>
   </section>
 
   </div>

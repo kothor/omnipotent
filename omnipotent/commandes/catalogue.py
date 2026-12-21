@@ -413,6 +413,9 @@ def _texte_conversion(b: dict, appliquer: bool) -> str:
             f"{x['lien']} sur {x['modele']}" for x in b["completees"]))
     if b.get("calculs"):
         lignes.append("Propriétés calculées : " + ", ".join(f"{x['nom']} sur {x['modele']}" for x in b["calculs"]))
+    if b.get("visees"):
+        lignes.append(f"Modèle visé ajouté ({len(b['visees'])}) : "
+                      + ", ".join(f"{x['nom']} sur {x['modele']}" for x in b["visees"][:20]))
     if b.get("valeurs_rangees"):
         lignes.append(f"Valeurs rangées dans le champ de leur modèle : {b['valeurs_rangees']}")
     if b.get("bornees"):

@@ -650,9 +650,10 @@ def modele(cx: sqlite3.Connection, type_code: str) -> dict:
                 x["maximum_impose"], x["maximum_impose_de"] = 1, types[racine]["code"]
     if racine == tid:
         proprietes += [speciales.ligne_virtuelle(speciales.PAR_ROLE[r], famille_) for r in imposes]
-    from omnipotent import choix, proprietes_calculees
+    from omnipotent import choix, deduites, proprietes_calculees
     proprietes_calculees.lignes(cx, tid, types, proprietes)
     choix.completer_lignes(cx, famille, proprietes)
+    deduites.retirer(cx, tid, proprietes, usages)
     parent = types[tid]["parent"]
     return {
         "type": types[tid]["code"],

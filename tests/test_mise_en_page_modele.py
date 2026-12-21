@@ -56,14 +56,36 @@ def test_case_type_une_seule_forme():
               " cibles: {tags: [{id: 't', libelle: 'Événement'}]}};"
               "const o = {lien: 'champ:T', nature: 'champ', valeur: 'choix', options: ['A', 'B']};"
               "const f = (t) => [t.mot, t.pastilles, t.ou, t.formule ?? null];"
+              "const v = m.typeLigne({nature: 'lien', vers: ['Espèce']});"
               "console.log(JSON.stringify([f(m.typeLigne(c)), f(m.typeLigne(n)), f(m.typeLigne(o)),"
-              " f(m.typeLigne({nature: 'lien', vers: []}))]));")
+              " f(m.typeLigne({nature: 'lien', vers: []})), v.modeles]));")
     r = subprocess.run(["node", "--input-type=module", "-e", script], capture_output=True, text=True, check=True)
     assert json.loads(r.stdout) == [["calcul de", ["Mort"], None, "F"], ["fiches de", ["Événement"], "date", None],
-                                    ["choix", ["A", "B"], None, None], ["fiches", [], None, None]]
+                                    ["choix", ["A", "B"], None, None], ["fiches", [], None, None], ["Espèce"]]
     page = (SRC / "Modele.svelte").read_text(encoding="utf-8")
     assert "formuleOuverte" in page and 'class="tag-filtre sans-x"' in page and 'class="crayon"' in page
     assert 'class="erreur refus-nom"' not in page and "{#if erreur && !m}" in page and "⚠ {refusBarre}" in page
     css = (SRC / "style.css").read_text(encoding="utf-8")
-    assert ".ligne-propriete:hover .renommable .crayon { visibility: visible; }" in css
+    assert ".ligne-propriete:hover button.crayon { visibility: visible; }" in css
+    assert 'class="nom-propriete renommable"' in page and "<button class=\"nom-propriete" not in page  # ✎ seul
+    assert "a.lien-tag { color" not in css and "déduite des fiches (des fiches" not in page  # liens orange
+    assert "idsBase(p), x.cle" in page  # un 2e modèle s'ajoute au premier
     assert "underline dotted" not in css.split("case Type d'une ligne de modèle")[1]  # pas de pointillé (Kothor)
+
+
+def test_plus_de_lignes_deduites(cx):
+    """Kothor, 21/12 : plus de « déduite des fiches » : une propriété déclarée sans modèle visé reçoit celui de ses
+    fiches (conversion) ; un lien que seuls des sous-modèles déclarent, ou le retour d'un lien sans réciproque, n'est
+    plus une ligne du modèle."""
+    e = ed.Edition(cx, "Claude")
+    tid = modeles._type_id(cx, "Personnage")
+    k = next((tr, s) for tr, s in cx.execute("SELECT type_relation_id, sens FROM regle_lien WHERE type_id = ? "
+                                             "AND sens = 'sortant'", (tid,)))
+    cx.execute("DELETE FROM cible_lien WHERE type_id = ? AND type_relation_id = ? AND sens = ?", (tid, *k))
+    assert e.convertir_liens()["visees"]
+    assert not e.convertir_liens(appliquer=True) or not e.convertir_liens()["visees"]  # relancer : rien
+    for m in ("Entité", "Personnage", "Faction", "Lieu"):
+        deduites = [x["lien"] for x in modeles.modele(cx, m)["liens"] if x["nature"] == "lien" and not x.get("calcule")
+                    and x["fiches"] and not (x.get("propre") or x.get("herite_de") or x.get("verrouillee")
+                                             or x.get("imposee") or x.get("speciale_imposee"))]
+        assert deduites == [], (m, deduites)
