@@ -1,9 +1,14 @@
 """Propriétés calculées (Kothor, 20/12, PR 8 du chantier « tout devient propriété ») : comme une formule de Notion,
 elles ne se saisissent pas, elles se lisent sur chaque fiche.
 
-- celles de la table ``propriete_calculee`` : « duree » (Âge à la mort, Durée : années du début à la fin) et
-  « periode » (Date : du début à la fin, ou la date d'un événement), déclarées sur un modèle, valables pour ses
-  sous-modèles ; l'encart les montre par la clé « sorte:<calcul> » (calcul dans ``edition.lecture.encart``) ;
+- celles de la table ``propriete_calculee`` : déclarées sur un modèle, valables pour ses sous-modèles ; l'encart les
+  montre par la clé « sorte:<code> ». Chacune suit une RECETTE choisie dans un menu (Kothor, 21/12, fil « Définir ses
+  propres calculs ») : « ecart » (années entre deux dates : Âge à la mort, Durée), « de-a » (deux dates bout à bout :
+  la Date d'une période), « reprendre » (une valeur d'une fiche liée : la Date de la Naissance). Ses ``entrees`` : ce
+  qu'elle lit, chacune un CHEMIN de propriétés (clés du modèle : « Personnages:Naissance », « champ:début »,
+  « ~code »), la dernière étape donnant la valeur ; « role:debut » / « role:fin » : le Début ou la Fin de la fiche
+  (Naissance, Apparition… ou la Date d'un événement, « ou date » compris). Le calcul se fait dans
+  ``edition.recettes`` ;
 - les liens calculés (« Lieu de naissance » = Naissance › Géographie, voir omnipotent/calculs.py) : des propriétés
   « fiches » que l'appli tient à jour.
 """
@@ -13,11 +18,42 @@ import sqlite3
 
 from omnipotent import modeles
 
+# les recettes du menu, et leur nom à l'écran
+RECETTES = {"ecart": "Écart en années", "de-a": "De … à …", "reprendre": "Reprendre"}
+ROLE = "role:"
+DEBUT_FIN = [[ROLE + "debut"], [ROLE + "fin"]]
+# la recette des calculs d'avant les recettes (colonne vide) : leur code le dit
+D_ORIGINE = {"duree": "ecart", "periode": "de-a"}
+
+
+def _definition(code: str, libelle: str, recette: str | None, entrees: str | None) -> dict:
+    if not recette and code in D_ORIGINE:
+        return {"code": code, "libelle": libelle, "recette": D_ORIGINE[code], "entrees": DEBUT_FIN}
+    return {"code": code, "libelle": libelle, "recette": recette, "entrees": json.loads(entrees or "[]")}
+
+
+def definitions(cx: sqlite3.Connection, type_id: str) -> dict[str, dict]:
+    """{code : {code, libelle, recette, entrees}} des propriétés calculées que ce modèle déclare lui-même."""
+    return {r[0]: _definition(*r) for r in cx.execute(
+        "SELECT calcul, libelle, recette, entrees FROM propriete_calculee WHERE type_id = ? ORDER BY calcul",
+        (type_id,))}
+
+
+def definition(cx: sqlite3.Connection, type_id: str, code: str) -> dict | None:
+    """La propriété calculée ``code`` telle que vaut pour ce modèle (déclarée sur lui ou un parent) ; une ligne
+    d'encart d'avant les recettes (« duree », « periode ») sans déclaration garde sa recette d'avant."""
+    for t in modeles._ascendance(modeles._types(cx), type_id):
+        d = definitions(cx, t).get(code)
+        if d:
+            return d
+    if code in D_ORIGINE:
+        return _definition(code, modeles.LIGNES_CALCULEES[code], None, None)
+    return None
+
 
 def propres(cx: sqlite3.Connection, type_id: str) -> dict[str, str]:
-    """{calcul (« duree », « periode ») : nom} des propriétés calculées que ce modèle déclare lui-même."""
-    return dict(cx.execute("SELECT calcul, libelle FROM propriete_calculee WHERE type_id = ? ORDER BY calcul",
-                           (type_id,)))
+    """{code : nom} des propriétés calculées que ce modèle déclare lui-même."""
+    return {code: d["libelle"] for code, d in definitions(cx, type_id).items()}
 
 
 def effectives(cx: sqlite3.Connection, type_id: str) -> dict[str, tuple[str, str]]:
@@ -48,20 +84,10 @@ def lignes(cx: sqlite3.Connection, tid: str, types: dict, proprietes: list[dict]
     debut, fin = ligne("debut"), ligne("fin")
     date = next((x for x in proprietes if x["nature"] == "champ" and x["code"] == "début"), None)
     for calcul, (libelle, de) in sorted(effectives(cx, tid).items()):
-        d, f = (debut or {}).get("libelle", "Début"), (fin or {}).get("libelle", "Fin")
-        # ``entrees`` : ce que le calcul lit sur la fiche, vu du modèle (Kothor, 21/12 : la case Type ne montre que
-        # ça) ; ``formule`` : le calcul exact, montré au clic
-        if calcul == "duree":
-            texte, n = f"durée de {d} à {f}", (fin or {}).get("fiches", 0)
-            entrees, formule = [d, f], f"le nombre d'années entre « {d} » et « {f} »"
-        elif debut or not date:
-            texte, n = f"de {d} à {f}", (debut or {}).get("fiches", 0)
-            entrees, formule = [d, f], f"les dates de « {d} » à « {f} »"
-        else:  # un événement : sa date
-            texte, n = f"sa {date['libelle']}", date["fiches"]
-            entrees, formule = [date["libelle"]], f"la date tapée dans « {date['libelle']} »"
+        d = definition(cx, de, calcul)
+        texte, entrees, formule, n = _decrire(cx, tid, d, proprietes, debut, fin, date)
         proprietes.append({"lien": modeles.SORTE + calcul, "nature": "calcul", "code": calcul, "sens": None, "libelle": libelle,
-                           "base": "", "calcule": True, "symetrique": False, "calcul": texte,
+                           "base": "", "calcule": True, "symetrique": False, "calcul": texte, "recette": d["recette"],
                            "entrees": entrees, "formule": formule,
                            "declaree": de == tid, "propre": "facultatif" if de == tid else None,
                            "herite_de": types[de]["code"] if de != tid else None, "fiches": n, **_SANS_REGLE})
@@ -71,14 +97,67 @@ def lignes(cx: sqlite3.Connection, tid: str, types: dict, proprietes: list[dict]
     for code, chemin in chemins.items():
         for etape in chemin:
             sert.setdefault(etape, []).append(modeles.libelle_lien(cx, code))
+    for libelle, entrees in cx.execute("SELECT libelle, entrees FROM propriete_calculee WHERE entrees IS NOT NULL"):
+        for etape in {e for chemin in json.loads(entrees) for e in chemin}:
+            if libelle not in sert.setdefault(etape, []):
+                sert[etape].append(libelle)
     for x in proprietes:
         chemin = chemins.get(x["code"]) if x["nature"] == "lien" else None
         if chemin:
             etapes = " › ".join(modeles.libelle_lien(cx, c) for c in chemin)
             x["calcul"] = etapes if x["sens"] == "sortant" else f"revers de « {modeles.libelle_lien(cx, x['code'])} »"
             x["entrees"], x["formule"] = _entrees_formule(cx, chemin, x["sens"] == "sortant", x["code"])
+            x["recette"] = "reprendre"  # un lien calculé : les fiches d'une fiche liée
         if x["nature"] == "lien" and x["sens"] == "sortant" and x["code"] in sert:
             x["sert_a"] = sert[x["code"]]
+
+
+def nom_etape(cx: sqlite3.Connection, etape: str, tid: str | None = None, proprietes: list[dict] | None = None) -> str:
+    """Le nom d'une étape d'un chemin, tel que le modèle l'affiche : « role:debut » → le nom de son Début (Naissance,
+    Apparition… ; sinon « Début » ; sur une fiche liée, sans ``proprietes`` : « Date »), une clé → le nom de la
+    propriété."""
+    if etape.startswith(ROLE):
+        role = etape[len(ROLE):]
+        ligne = next((x for x in proprietes or [] if x.get("speciale_imposee")
+                      and (x.get("speciale") or {}).get("code") == role), None)
+        if ligne:
+            return ligne["libelle"]
+        return {"debut": "Date" if proprietes is None else "Début", "fin": "Fin"}.get(role, role)
+    return modeles.libelle_propriete(cx, etape, tid)
+
+
+def nom_chemin(cx: sqlite3.Connection, chemin: list[str], tid: str | None = None,
+               proprietes: list[dict] | None = None) -> str:
+    """« Naissance › Date » : les étapes d'une entrée, par leur nom."""
+    return " › ".join(nom_etape(cx, e, tid, proprietes) if not k else nom_etape(cx, e) for k, e in enumerate(chemin))
+
+
+def _decrire(cx: sqlite3.Connection, tid: str, d: dict, proprietes: list[dict], debut: dict | None, fin: dict | None,
+             date: dict | None) -> tuple[str, list[str], str, int]:
+    """Une propriété calculée vue du modèle : ce que dit la colonne Type, ses entrées (Kothor, 21/12 : la case Type
+    ne montre qu'elles), sa formule en clair (au clic) et le nombre de fiches qui ont de quoi la calculer."""
+    def fiches(chemin: list[str]) -> int:
+        premiere = chemin[0] if chemin else ""
+        if premiere.startswith(ROLE):
+            ligne = debut if premiere == ROLE + "debut" else fin
+        else:
+            ligne = next((x for x in proprietes if x.get("lien") == premiere), None)
+        return (ligne or {}).get("fiches", 0)
+    noms = [nom_chemin(cx, c, tid, proprietes) for c in d["entrees"]]
+    a, b = (noms + ["?", "?"])[:2]
+    if d["recette"] == "ecart":
+        return (f"durée de {a} à {b}", noms, f"le nombre d'années entre « {a} » et « {b} »",
+                fiches(d["entrees"][1]) if len(d["entrees"]) > 1 else 0)
+    if d["recette"] == "de-a":
+        if d["entrees"] == DEBUT_FIN and not debut and date:  # un événement : sa date
+            return f"sa {date['libelle']}", [date["libelle"]], f"la date tapée dans « {date['libelle']} »", date["fiches"]
+        return f"de {a} à {b}", noms, f"les dates de « {a} » à « {b} »", fiches(d["entrees"][0]) if d["entrees"] else 0
+    chemin = d["entrees"][0] if d["entrees"] else []
+    etapes = [nom_etape(cx, e, tid, proprietes) if not k else nom_etape(cx, e) for k, e in enumerate(chemin)]
+    formule = f"« {etapes[-1]} »" if etapes else "?"
+    for n in reversed(etapes[:-1]):
+        formule += f" de la fiche mise dans « {n} »"
+    return " › ".join(etapes), etapes[:1], formule, fiches(chemin)
 
 
 def _entrees_formule(cx: sqlite3.Connection, chemin: list[str], sortant: bool, code: str) -> tuple[list[str], str]:
@@ -95,6 +174,13 @@ def _entrees_formule(cx: sqlite3.Connection, chemin: list[str], sortant: bool, c
 
 
 def qui_lisent(cx: sqlite3.Connection, code: str) -> list[str]:
-    """Les liens calculés dont le chemin passe par ce lien (sortant) : « Naissance » → [« Lieu de naissance »]."""
-    return [modeles.libelle_lien(cx, c) for c, chemin in cx.execute(
+    """Les calculs qui lisent ce lien (sortant) : liens calculés dont le chemin passe par lui (« Naissance » →
+    [« Lieu de naissance »]) et propriétés calculées dont une entrée passe par lui."""
+    res = [modeles.libelle_lien(cx, c) for c, chemin in cx.execute(
         "SELECT code, calcul FROM type_relation WHERE calcul IS NOT NULL ORDER BY code") if code in json.loads(chemin)]
+    for libelle, entrees in cx.execute("SELECT libelle, entrees FROM propriete_calculee WHERE entrees IS NOT NULL "
+                                       "ORDER BY libelle"):
+        if libelle not in res and any(e in (code, modeles.INVERSE + code)
+                                      for chemin in json.loads(entrees) for e in chemin):
+            res.append(libelle)
+    return res

@@ -161,8 +161,8 @@ def encart(cx: sqlite3.Connection, o: str, f: dict) -> list[dict]:
     La définition (colonne ``encart`` du type, ou du plus proche parent qui en a une) est une liste
     d'entrées, chacune d'une sorte : ``lien`` (fiches liées par ce type de lien ; un lien daté —
     naissance, apparition… — donne « date · lieu »), ``inverse`` (fiches qui lient celle-ci ;
-    ``compte`` : leur nombre seulement), ``axe`` (classements sur cet axe), ``champ``, ``periode``
-    (dates de la fiche), ``duree`` (années entre début et fin) : propriétés calculées du modèle ; ``univers``
+    ``compte`` : leur nombre seulement), ``axe`` (classements sur cet axe), ``champ``, ``sorte``
+    (une propriété calculée du modèle, par son code : « periode », « duree »… ; calculée selon sa recette) ; ``univers``
     (toujours en tête). Elle se règle dans l'écran des modèles (colonne « Dans l'encart »). ``max`` : nombre de
     lignes visibles (4 par défaut) ; la liste est donnée en entier (jusqu'à ENCART_PLAFOND) et
     l'interface fait défiler le reste. Renvoie [{libelle, valeurs: [[{texte, id?, date?}…]…], max, reste}] ;
@@ -225,20 +225,14 @@ def encart(cx: sqlite3.Connection, o: str, f: dict) -> list[dict]:
             if vals and cx.execute("SELECT 1 FROM champ c JOIN valeur v ON v.champ_id = c.id WHERE v.objet_id = ? "
                                    "AND c.code = ? AND c.nature = 'choix'", (o, e["champ"])).fetchone():
                 valeurs = [[{"texte": x, "option": True} for x in choix.lire(v)] for v in vals[:ENCART_PLAFOND]]
-        elif e.get("sorte") == "periode":
-            d, fin = f["periode"].get("debut"), f["periode"].get("fin")
-            if d or fin:
-                fin_date = not f["periode"].get("en_cours")  # « en cours » n'est pas une date
-                valeurs = [[{"texte": d or "?", "date": bool(d)}]
-                           + ([{"texte": fin, "date": fin_date}] if fin else [])]
-            total = len(valeurs)
-        elif e.get("sorte") == "duree":
-            bornes = duree_en_annees(f["periode"].get("debut"), f["periode"].get("fin"))
-            if bornes:
-                valeurs = [[{"texte": texte_duree(bornes)}]]
-            total = len(valeurs)
         elif e.get("sorte") == "univers":
             valeurs = [[{"texte": u, "pastille": f.get("pastilles", {}).get(u)}] for u in f["univers"]]
+            total = len(valeurs)
+        elif e.get("sorte"):  # une propriété calculée : sa recette (omnipotent/edition/recettes.py)
+            from omnipotent import proprietes_calculees
+            from omnipotent.edition import recettes
+            d = proprietes_calculees.definition(cx, f["_type_id"], e["sorte"])
+            valeurs = recettes.calculer(cx, o, d, f["periode"])[:ENCART_PLAFOND] if d else []
             total = len(valeurs)
         if valeurs:
             reste = max(0, total - len(valeurs))
