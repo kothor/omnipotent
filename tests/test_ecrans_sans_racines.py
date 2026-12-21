@@ -111,3 +111,14 @@ def test_fiche_tags_en_haut_et_type_fiches():
     assert "+ Créer le tag" in s
     assert "nouveau:" in s and 'x.type === "fiches"' in s
     assert '<option value="tags">Tags</option>' not in s
+
+
+def test_fiche_sans_zone_autres_liens():
+    """Kothor (21/12) : plus de zone « Autres liens » ; les liens que le modèle ne déclare pas sont des propriétés
+    de la fiche (lecture et modification), l'univers (un ou plusieurs) a son bloc sous les tags."""
+    s = (SRC / "Fiche.svelte").read_text(encoding="utf-8")
+    forme = s[s.index('<form id="form-edition"'):s.index("</form>")]
+    assert forme.index("<legend>Tags</legend>") < forme.index("<legend>Univers</legend>") < forme.index(
+        "Propriétés du modèle") < forme.index("{@render saisieAutreLien(libelle, g, \"\")}")
+    assert "Propriétés de la fiche</h3>" in s and "{#each sortantesPage as [libelle, g]}" in s
+    assert "<h2>Autres liens" not in s

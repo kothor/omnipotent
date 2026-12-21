@@ -48,5 +48,5 @@ def test_changements_pas_enregistres_dans_l_apercu():
 def test_deux_fiches_en_modification_a_la_fois():
     fiche = lire("Fiche.svelte")
     assert 'document.querySelector(apercu ? ".apercu-corps" : "main")' in fiche
-    assert 'cadre()?.querySelector(".outils input")' in fiche
+    assert 'cadre()?.querySelector(".univers-saisie input")' in fiche
     assert "document.getElementById(" not in fiche
