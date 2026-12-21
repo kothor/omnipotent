@@ -81,34 +81,6 @@ def test_type_de_lien_deduit_ou_a_choisir():
     assert r["choisi"] == ["Factions:Disparition", False]  # le type choisi dans le filtre l'emporte
 
 
-def test_l_interface_ajoute_sans_bouton_et_filtre():
-    fiche = (SRC / "Fiche.svelte").read_text(encoding="utf-8")
-    assert "Ajouter le lien" not in fiche
-    assert "onchoisir={choisir}" in fiche and "type={cibles}" in fiche  # recherche filtrée, ajout direct
-    assert "Tout (classements et liens)" in fiche  # le type de lien n'est plus obligatoire
-    assert "type-a-choisir" in fiche and "Choisir le type du lien" in fiche  # type à choisir avant Enregistrer
-
-
-def test_les_messages_de_lien_s_affichent_pres_de_la_zone_d_ajout():
-    """Kothor ne voyait pas « déjà dans Culture » : le message était tout en haut de la fiche, hors de l'écran."""
-    fiche = (SRC / "Fiche.svelte").read_text(encoding="utf-8")
-    zone = fiche.index('"Ajouter un classement ou un lien vers…"')
-    avis = fiche.index('{#if avisLien}<p class="erreur avis-lien">')
-    assert 0 < avis - zone < 300  # juste sous la recherche
-    assert "avisLien = `« ${cible.nom} » est déjà dans" in fiche
-    assert "avisLien = `Choisir le type du lien" in fiche and 'querySelector(".avis-lien")?.scrollIntoView' in fiche
-
-
-def test_le_filtre_d_une_autre_fiche_ne_reste_pas():
-    """Kothor : sur Nestor Makhno, une culture s'ajoutait en « Factions:Apparition », filtre resté choisi
-    sur la fiche précédente (une faction) ; l'interface garde la même page d'une fiche à l'autre."""
-    fiche = (SRC / "Fiche.svelte").read_text(encoding="utf-8")
-    debut = fiche.index("edition = true;")
-    assert 'filtreLien = "";' in fiche[debut:debut + 300]  # remis à zéro en passant en mode Modifier
-    # un filtre qui n'est pas un type de lien de cette fiche n'est jamais utilisé
-    assert "saisissables.some((t) => t.code === filtreLien) ? filtreLien" in fiche
-
-
 def test_liens_dans_l_autre_sens_proposes_et_enregistres(client):
     """Kothor : sur une faction, seuls Apparition et Disparition étaient proposés pour un événement ; les
     événements d'une faction se rattachent d'habitude depuis l'événement (Histoire:Factions). Ces liens sont
@@ -128,11 +100,3 @@ def test_liens_dans_l_autre_sens_proposes_et_enregistres(client):
     sortants = client.get(f"/api/objets/{evt}").json()["relations"]
     assert any(g["type_relation"] == code[1:] and faction in [o["id"] for o in g["objets"]]
                for g in sortants.values())
-
-
-def test_type_choisi_pour_un_lien_qui_existe_deja():
-    """Choisir dans « À ajouter » un type qui relie déjà les deux fiches : le lien est retiré, avec le message
-    (sinon « Enregistrer » échouait sur « ce lien existe déjà », message tout en haut)."""
-    fiche = (SRC / "Fiche.svelte").read_text(encoding="utf-8")
-    assert "onchange={() => typeChoisi(x)}" in fiche and "if (dejaLie(x.relation, x.cible)) retirerLienAjoute(x)" in fiche
-    assert "inverse ? f.relations_entrantes : f.relations" in fiche

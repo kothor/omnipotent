@@ -90,7 +90,7 @@ def test_interface():
     recherche = (SRC / "Recherche.svelte").read_text(encoding="utf-8")
     # le nom tapé qui n'existe pas (majuscules et accents ignorés) devient « + Créer le tag « … » », Entrée compris
     assert "+ Créer le tag « ${nom} »" in modele and 'sensitivity: "base"' in modele
-    assert "onvalider={validerTag}" in modele and "if (onvalider(texte.trim()) === true) texte = \"\";" in recherche
+    assert "onvalider={validerTag}" in modele and "if (ok === true && texte.trim() === t) texte = \"\";" in recherche
     # rien à choisir (tags à plat) : il attend « Enregistrer »
     assert "sous le tag" not in modele and "noterNouveauTag(attente, c.nomTag)" in modele
     assert "nouveau tag, créé à l'enregistrement" in modele

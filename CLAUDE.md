@@ -98,13 +98,14 @@ sautée et comptée « Sautés »).
 | `modifier [filtre] --dater-pages-notion` | écrit sur la provenance « Export Notion » de chaque fiche le jour de création de sa page Notion (lu dans l'identifiant) ; sans critère : toutes les fiches |
 
 Filtre commun (critères cumulés ; pour les liens, il porte sur la fiche qui porte le lien) : `--type CODE`
-(sous-types compris), `--classe AXE:TERME`, `--sauf-classe AXE:TERME`, `--nom-contient TEXTE` (contenu dans un nom),
+(sous-types compris), `--classe TAG`, `--sauf-classe TAG` (un tag se désigne par son **nom seul**, ex. `--classe Guerre` ; il compte aussi les fiches dont un tag l'entraîne ou dont le modèle l'a ; `axe:terme` marche encore), `--nom-contient TEXTE` (contenu dans un nom),
 `--ids FICHIER` (un id par ligne ou 1re colonne d'un TSV : **un journal précédent convient**), `--vides` (ni note,
 ni champ, ni lien, ni classement, ni source, ni image), `--forme ponctuel|prolongé` (une date seule ; ou une fin, un
 événement de début ou de fin). Exemples :
 
 ```
 python -m omnipotent modifier --declasser "univers:Thanarchy" --classe "univers:Univers réels"
+python -m omnipotent modifier --classe Guerre --etat "à relire"
 python -m omnipotent modifier --type Faction --nom-contient anarch --etat "à relire"
 python -m omnipotent delier "Histoire:Factions (événements)" --si "~Factions:Apparition" --si "~Factions:Disparition"
 python -m omnipotent supprimer --vides --appliquer
@@ -112,12 +113,12 @@ python -m omnipotent supprimer --vides --appliquer
 
 Façon de faire : lancer l'aperçu, lire le résumé (ouvrir le journal seulement en cas de doute), relancer avec
 `--appliquer`, puis `presence` et `envoyer "…" --auteur Claude` (`--massif` au-delà de 500 fiches). Les noms
-de types de lien : `types-relation` ; d'axes et termes : `termes` (les axes), `termes AXE` ; catalogue : un terme, `terme AXE TERME` (`--creer [--nouvel-axe LIBELLÉ]`, `--renommer X` : les fiches le
+de types de lien : `types-relation` ; d'axes et termes : `termes` (les axes), `termes AXE` ; catalogue : un tag par son nom, `terme NOM` (`--creer [--definition TEXTE]` : nouveau tag à plat), un univers ou un terme d'un axe, `terme AXE TERME` (`--creer [--nouvel-axe LIBELLÉ]`, `--renommer X` : les fiches le
 gardent, `--parent TERME|racine`, `--definition TEXTE`, `--supprimer` s'il ne sert plus) ; un type de lien, `type-lien CODE` (`--creer LIBELLE
 [--inverse X] [--symetrique] [--sans-reciproque] [--role R]`, `--libelle X --inverse Y` pour le renommer,
 `--supprimer` s'il ne sert à aucun lien) ; ligne temporelle d'un univers :
 `ligne UNIVERS --parente LIGNE --divergence DATE` (`--aucune` : plus de parente) ; famille d'un modèle (Événement :
 une date ; Entité : événements de début et de fin ; Article : aucune date ; la seule chose codée en dur d'un modèle,
 voir `omnipotent/familles.py`) : `modele RACINE --famille F`, `modele M --deplacer PARENT --famille F` (on n'hérite
-qu'au sein de sa famille ; champs, règles et encart hérités sont gardés ; la famille impose des règles verrouillées, `modeles.regles_de_famille` : Événement, date obligatoire, ni fin ni lien de début ou de fin ; Entité, aucune date). Racine qui ne fait que regrouper (Entité au-dessus de Faction, Personnage…) : `modele M --regroupe oui` (aucune fiche à elle ; nom affiché, recherche, liens proposés suivent la branche, `edition.commun.branche`). Nom affiché d'un champ : `modele M --renommer-champ CODE=NOM` (le code et les valeurs ne changent pas). Propriétés (champs) : une propriété appartient au modèle qui la déclare, vaut pour ses sous-modèles et est toujours obligatoire (ni facultative ni interdite ; une case à cocher vide n'est jamais en défaut) ; en créer une : `nouveau-champ` ou « + Ajouter une propriété » ; `modele M --retirer-propriete CODE` (refusé si une fiche y a une valeur). Propriété propre à une fiche (aucune autre fiche ne l'a) : `modifier FICHE --propriete NOM=TYPE --champ NOM=VALEUR`, `--retirer-propriete NOM` (avec sa valeur). Tags (un terme de classement, sauf univers) : `modele M --tag AXE:TERME=obligatoire` (seulement obligatoire : ni interdit ni facultatif ; répétable ; `herite` le retire ; il vaut aussi pour les sous-modèles ; un tag obligatoire vaut pour toutes les fiches du modèle, filtre `--classe` compris) ; règles entre tags : `terme AXE TERME --avec AXE:TERME=REGLE` (interdit vaut dans les deux sens ; obligatoire = le modèle reçoit aussi l'autre tag). Un cas que ces commandes ne couvrent pas :
+qu'au sein de sa famille ; champs, règles et encart hérités sont gardés ; la famille impose des règles verrouillées, `modeles.regles_de_famille` : Événement, date obligatoire, ni fin ni lien de début ou de fin ; Entité, aucune date). Racine qui ne fait que regrouper (Entité au-dessus de Faction, Personnage…) : `modele M --regroupe oui` (aucune fiche à elle ; nom affiché, recherche, liens proposés suivent la branche, `edition.commun.branche`). Nom affiché d'un champ : `modele M --renommer-champ CODE=NOM` (le code et les valeurs ne changent pas). Propriétés (champs) : une propriété appartient au modèle qui la déclare, vaut pour ses sous-modèles et est toujours obligatoire (ni facultative ni interdite ; une case à cocher vide n'est jamais en défaut) ; en créer une : `nouveau-champ` ou « + Ajouter une propriété » ; `modele M --retirer-propriete CODE` (refusé si une fiche y a une valeur). Propriété propre à une fiche (aucune autre fiche ne l'a) : `modifier FICHE --propriete NOM=TYPE --champ NOM=VALEUR`, `--retirer-propriete NOM` (avec sa valeur). Tags (un terme de classement, sauf univers) : `modele M --tag TAG=obligatoire` (seulement obligatoire : ni interdit ni facultatif ; répétable ; `herite` le retire ; il vaut aussi pour les sous-modèles ; un tag obligatoire vaut pour toutes les fiches du modèle, filtre `--classe` compris) ; règles entre tags : `terme TAG --avec TAG=REGLE` (interdit vaut dans les deux sens ; obligatoire = le modèle reçoit aussi l'autre tag). Un cas que ces commandes ne couvrent pas :
 script avec `Edition` (jamais de SQL brut), et penser à proposer une nouvelle commande.

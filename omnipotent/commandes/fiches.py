@@ -19,7 +19,8 @@ def ajouter_commandes(sous) -> None:
         c.add_argument("--note-fichier", help="remplace la note par le contenu d'un fichier")
         c.add_argument("--champ", action="append", default=[], metavar="CODE=VALEUR")
         c.add_argument("--creer-champ", action="store_true", help="déclarer un champ absent du type")
-        c.add_argument("--classer", action="append", default=[], metavar="AXE:TERME")
+        c.add_argument("--classer", action="append", default=[], metavar="TAG",
+                       help="poser un tag (son nom seul) ou un univers (« univers:Nom »)")
         c.add_argument("--etat", choices=["brouillon", "à relire", "validée"])
     c = ajouter("creer", "créer un objet", ecriture=True)
     c.add_argument("type")
@@ -39,7 +40,7 @@ def ajouter_commandes(sous) -> None:
                         "la remplir avec --champ NOM=VALEUR")
     c.add_argument("--retirer-propriete", action="append", default=[], metavar="NOM",
                    help="une seule fiche : retirer sa propriété propre, avec sa valeur")
-    c.add_argument("--declasser", action="append", default=[], metavar="AXE:TERME")
+    c.add_argument("--declasser", action="append", default=[], metavar="TAG")
     c.add_argument("--statut", choices=ed.STATUTS, help="statut canonique (réel, canon, hypothèse, prédiction)")
     c.add_argument("--dater-pages-notion", action="store_true",
                    help="sans fiche : écrire sur la provenance « Export Notion » de chaque fiche (du filtre, ou toutes) "

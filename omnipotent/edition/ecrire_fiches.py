@@ -94,7 +94,7 @@ class EcrireFiches:
                 champ = self._champ(o, code, False, "")
                 cx.execute("DELETE FROM valeur WHERE objet_id=? AND champ_id=?", (o, champ["id"]))
             for t in classer:
-                terme = self._terme(t)
+                terme = self._tag_a_poser(t)
                 if not cx.execute("SELECT 1 FROM classement WHERE objet_id=? AND terme_id=? AND provenance='manuel'",
                                   (o, terme)).fetchone():
                     self._verifier_classement(o, terme)
@@ -135,8 +135,8 @@ class EcrireFiches:
                     except ErreurEdition as e:  # seulement des liens à changer : pas une erreur
                         if str(e) != "rien à modifier" or not (lier or delier or joindre or detacher):
                             raise
-                for d in lier:
-                    self.lier(o, d["relation"], d["cible"], d.get("sources") or [], d.get("extrait"))
+                for d in lier:  # « nouveau:Nom » : propriété « fiches » de la fiche, type de lien trouvé ou créé
+                    self.lier(o, self._lien_a_poser(o, d["relation"]), d["cible"], d.get("sources") or [], d.get("extrait"))
                 for chemin in detacher:
                     self.detacher(o, chemin)
                 for d in joindre:  # {chemin, nom, legende} : fichiers déjà rangés (``fichiers.ranger``)
@@ -147,6 +147,16 @@ class EcrireFiches:
                 self._regroupees = None
             return o
         return self._transaction(faire)
+
+    def _tag_a_poser(self, ref: str) -> str:
+        """« axe:terme », ou « nouveau:Nom » (tapé sur la fiche, Kothor 21/12) : le tag de ce nom, créé à plat
+        s'il n'existe pas encore (plus de racines : un tag se désigne par son nom seul)."""
+        from omnipotent import tags
+        from omnipotent.edition.ecrire_modeles import NOUVEAU_TAG
+        if not ref.startswith(NOUVEAU_TAG):
+            return self._terme(ref)
+        nom = " ".join(ref[len(NOUVEAU_TAG):].split())
+        return tags.par_nom(self.cx, nom) or self._creer_tag_a_plat(nom)
 
     def supprimer(self, ref: str) -> str:
         """Met la fiche à la corbeille : masquée partout, mais gardée (liens et historique compris)."""

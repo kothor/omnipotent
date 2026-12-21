@@ -70,7 +70,7 @@ def test_sans_tag_la_racine_ne_devient_pas_un_tag(e):
 
 
 def test_une_racine_vide_disparait(e):
-    e.creer_tag("Racine vide")
+    e.cx.execute("INSERT INTO axe (id, code, libelle) VALUES ('axe:vide', 'vide', 'Racine vide')")
     b = e.racines_en_tags(appliquer=True)
     assert "Racine vide" in b["racines_supprimees"]
     assert not e.cx.execute("SELECT 1 FROM axe WHERE libelle='Racine vide'").fetchone()

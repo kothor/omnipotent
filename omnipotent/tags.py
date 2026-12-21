@@ -29,10 +29,15 @@ class ErreurTag(ValueError):
 
 # -- noms -------------------------------------------------------------------------------------------
 def tag_id(cx: sqlite3.Connection, ref: str) -> str:
-    """« axe:terme » (code de l'axe, libellé ou synonyme du terme) → id du terme ; ErreurTag sinon. Les univers ne
+    """Le nom seul d'un tag (« Guerre » : plus de racines, Kothor 18/12 ; majuscules et accents ignorés), ou encore
+    « axe:terme » (code de l'axe, libellé ou synonyme du terme) → id du terme ; ErreurTag sinon. Les univers ne
     sont pas des tags."""
-    if ":" not in (ref or ""):
-        raise ErreurTag(f"tag attendu sous la forme axe:terme, reçu « {ref} »")
+    ref = " ".join((ref or "").split())
+    trouve = par_nom(cx, ref)
+    if trouve:
+        return trouve
+    if ":" not in ref:
+        raise ErreurTag(f"tag inconnu : « {ref} » (créer : « terme \"{ref}\" --creer »)")
     axe, libelle = (x.strip() for x in ref.split(":", 1))
     if axe.casefold() == AXE_UNIVERS:
         raise ErreurTag("les univers ne sont pas des tags (ils restent à part)")
@@ -41,7 +46,7 @@ def tag_id(cx: sqlite3.Connection, ref: str) -> str:
         "COLLATE NOCASE OR t.id IN (SELECT terme_id FROM synonyme WHERE texte = ? COLLATE NOCASE))",
         (axe, libelle, libelle)).fetchone()
     if not r:
-        raise ErreurTag(f"tag inconnu : « {ref} » (liste : « termes {axe} » ; créer : « terme {axe} … --creer »)")
+        raise ErreurTag(f"tag inconnu : « {ref} » (créer : « terme \"{libelle}\" --creer »)")
     return r[0]
 
 
@@ -64,6 +69,17 @@ def nom_pris(cx: sqlite3.Connection, libelle: str, sauf: str | None = None) -> s
             (AXE_UNIVERS, AXE_UNIVERS)):
         if tid != sauf and cle_de_nom(lib) == cle:
             return lib
+    return None
+
+
+def par_nom(cx: sqlite3.Connection, libelle: str) -> str | None:
+    """Le tag qui porte ce nom (majuscules et accents ignorés, comme ``nom_pris`` ; les univers ne sont pas des
+    tags), ou None : depuis la fin des racines (Kothor, 18/12), un tag se désigne par son nom seul."""
+    cle = cle_de_nom(libelle)
+    for tid, lib in cx.execute("SELECT t.id, t.libelle FROM terme t JOIN axe a ON a.id = t.axe_id "
+                               "WHERE a.code != ? COLLATE NOCASE", (AXE_UNIVERS,)):
+        if cle_de_nom(lib) == cle:
+            return tid
     return None
 
 

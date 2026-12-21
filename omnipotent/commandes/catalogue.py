@@ -42,8 +42,8 @@ def ajouter_commandes(sous) -> None:
     c.add_argument("--auteur", default="Claude")
     c = ajouter("terme", "créer un terme de classement (--creer), le renommer, le ranger sous un autre, changer sa "
                 "définition, ou le retirer s'il ne sert plus (--supprimer) (catalogue)")
-    c.add_argument("axe", help="code de l'axe, ex. « univers »")
-    c.add_argument("terme", help="libellé du terme, ex. « Univers réels »")
+    c.add_argument("noms", nargs="+", metavar="[AXE] TERME",
+                   help="un tag par son nom seul (« Guerre ») ; ou l'axe puis le terme, ex. « univers \"Univers réels\" »")
     c.add_argument("--creer", action="store_true", help="créer le terme (et l'axe avec --nouvel-axe)")
     c.add_argument("--nouvel-axe", metavar="LIBELLÉ", help="avec --creer : créer l'axe s'il n'existe pas, avec ce nom")
     c.add_argument("--renommer", metavar="NOUVEAU", help="nouveau libellé (les fiches classées le gardent)")
@@ -51,7 +51,7 @@ def ajouter_commandes(sous) -> None:
     c.add_argument("--definition", help="ce que le terme recouvre (vide : aucune)")
     c.add_argument("--supprimer", action="store_true",
                    help="retirer le terme s'il ne sert plus (aucune fiche, aucun sous-terme, aucun modèle)")
-    c.add_argument("--avec", action="append", default=[], metavar="AXE:TERME=REGLE",
+    c.add_argument("--avec", action="append", default=[], metavar="TAG=REGLE",
                    help="un terme est un tag : avec quel autre tag il va dans un modèle (obligatoire : le modèle "
                         "reçoit aussi l'autre ; interdit : jamais ensemble ; facultatif ; aucune : plus de règle)")
     c.add_argument("--auteur", default="Claude")
@@ -78,7 +78,7 @@ def ajouter_commandes(sous) -> None:
     c.add_argument("--deplacer", metavar="PARENT", help="ranger le modèle TYPE sous PARENT (« racine » : à la racine) ; "
                    "chez un parent d'une autre famille, avec --famille ; ce qu'il tenait des anciens parents (champs, "
                    "règles, encart) est gardé")
-    c.add_argument("--tag", action="append", default=[], metavar="AXE:TERME=REGLE",
+    c.add_argument("--tag", action="append", default=[], metavar="TAG=REGLE",
                    help="tag du modèle, seulement obligatoire (le modèle, ses sous-modèles et toutes leurs fiches "
                         "l'ont) ; « herite » : le retirer ; répétable")
     c.add_argument("--famille", metavar="FAMILLE",
@@ -95,7 +95,7 @@ def ajouter_commandes(sous) -> None:
                    help="la propriété texte CODE devient « choix » (ses valeurs deviennent les options), « choix "
                         "multiple » (valeurs coupées aux virgules) ou « booléen » (Yes / No → case à cocher) ; valeurs "
                         "des fiches réécrites comme les options (bilan ; --appliquer pour le faire)")
-    c.add_argument("--fiches-tag", action="append", default=[], metavar="LIEN=AXE:TERME,…",
+    c.add_argument("--fiches-tag", action="append", default=[], metavar="LIEN=TAG,…",
                    help="propriété de lien : les fiches liées doivent avoir l'un de ces tags (le tag d'un modèle couvre "
                         "ses sous-modèles) ; un sous-modèle peut seulement resserrer ; « herite » : celui du parent ; "
                         "répétable")
@@ -190,6 +190,16 @@ def executer(a, cx) -> tuple[object, str]:
     elif a.commande == "nouveau-champ":
         o = e.creer_champ(a.type, a.code, a.nature)
         texte = f"Champ créé : {o} (catalogue : à envoyer)"
+    elif a.commande == "terme" and not _tag_par_nom(cx, a):
+        if len(a.noms) > 2:
+            raise ed.ErreurEdition("terme : le nom d'un tag seul, ou l'axe puis le terme (mettre un nom de plusieurs "
+                                   "mots entre guillemets)")
+        if not a.creer:  # tag inconnu
+            raise ed.ErreurEdition(f"tag inconnu : « {a.noms[0]} » (créer : « terme \"{a.noms[0]}\" --creer »)")
+        if a.renommer is not None or a.parent is not None or a.nouvel_axe or a.avec:
+            raise ed.ErreurEdition("un nouveau tag se crée à plat, avec seulement --definition (le reste ensuite)")
+        o = e.creer_tag(a.noms[0], a.definition)
+        texte = f"Tag créé : {o} (catalogue : à envoyer)"
     elif a.commande == "terme" and a.supprimer:
         if a.creer or a.avec or a.nouvel_axe or a.renommer is not None or a.parent is not None \
                 or a.definition is not None:
@@ -355,7 +365,7 @@ def _modele(cx, a) -> tuple[object, str]:
         for x in a.fiches_tag:
             lien, egal, refs = x.partition("=")
             if not egal or not lien.strip():
-                raise ed.ErreurEdition(f"--fiches-tag attend LIEN=AXE:TERME,…, reçu « {x} »")
+                raise ed.ErreurEdition(f"--fiches-tag attend LIEN=TAG,…, reçu « {x} »")
             herite = refs.strip().casefold() in ("herite", "hérité", "hérite")
             filtres[lien.strip()] = None if herite else [y.strip() for y in refs.split(",") if y.strip()]
         ed.Edition(cx, a.auteur).regler_cibles(a.type, filtres)
@@ -396,12 +406,29 @@ def _modele(cx, a) -> tuple[object, str]:
 
 
 
+def _tag_par_nom(cx, a) -> bool:
+    """« terme NOM » (Kothor, 18/12 : un tag se désigne par son nom seul) : remplit ``a.axe`` et ``a.terme`` d'après
+    le tag de ce nom. « terme AXE TERME » : tels quels. Faux si aucun tag n'a ce nom."""
+    from omnipotent import tags
+    if len(a.noms) == 2:
+        a.axe, a.terme = a.noms
+        return True
+    if len(a.noms) > 2:
+        return False
+    tid = tags.par_nom(cx, a.noms[0])
+    if not tid:
+        return False
+    a.axe, a.terme = cx.execute("SELECT a.code, t.libelle FROM terme t JOIN axe a ON a.id = t.axe_id WHERE t.id = ?",
+                                (tid,)).fetchone()
+    return True
+
+
 def _paires(valeurs: list[str], option: str) -> dict[str, str | None]:
-    """[« axe:terme=regle »…] → {« axe:terme »: regle} (« herite », « aucune » : None)."""
+    """[« tag=regle »…] (tag : son nom seul, ou « axe:terme ») → {tag: regle} (« herite », « aucune » : None)."""
     res = {}
     for x in valeurs:
         if "=" not in x:
-            raise ed.ErreurEdition(f"{option} attend AXE:TERME=REGLE, reçu « {x} »")
+            raise ed.ErreurEdition(f"{option} attend TAG=REGLE, reçu « {x} »")
         ref, regle = (y.strip() for y in x.rsplit("=", 1))
         res[ref] = None if regle.casefold() in ("herite", "hérité", "héritée", "aucune") else regle
     return res
