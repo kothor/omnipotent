@@ -11,7 +11,7 @@
   import { api } from "./api.js";
   import { TYPES_VALEUR, TYPES_MODELE, noterChoix, refusOption, dansEncart, basculerEncart, deplacerEncart, attenteVide,
     appliquerAttente, noterEncart, nombreEnAttente, resumeAttente, corpsEnregistrement, noterOrdre, noterTag,
-    noterNouveauTag, noterNouvelle, nomPris, noterRetrait, chainesTags, ancienAxe, basculerDetail, detailsOrdonnes, entreeEncart, sortieEncart,
+    noterNouveauTag, noterNouvelle, nomPris, noterRetrait, chainesTags, ancienAxe, entreeEncart, sortieEncart,
     NOMBRES, choixNombre, nombreDe, nombreImpossible, noterNombre, noterRetraitLien, noterCibles, typeLigne, liste,
     montreeListe, exclueParFamille, reordonnerListe, couleur, origineListe, OU_VALEURS, estFiches, noterValeur, reversModifiable, noterRevers, renommable, noterNom, sorteLien, ouFichesPossible, noterFiches, reglageDe, noterCalcul } from "./modeles.js";
   import { untrack } from "svelte";
@@ -56,7 +56,6 @@
   let renomme = $state(-1);      // ligne de l'encart dont on change le libellé
   let renommeProp = $state(null); // propriété dont on change le nom (clé), d'un clic sur son nom
   let dansChamp = $state(null);  // propriété dont la souris est sur sa liste « Nombre » (sa ligne ne se glisse plus)
-  let deplie = $state(null);     // ligne de lien de l'encart dépliée : {cle, modele, proprietes, choisis} ou "chargement"
 
   async function charger() {
     erreur = "";
@@ -139,9 +138,8 @@
     return true;
   }
   // début et fin sont montrés par la ligne calculée « Dates » quand elle est dans l'encart (comme sur la fiche)
-  // et un lien calculé (« Lieu de naissance ») par la ligne qui le montre déjà (« Naissance » : date et lieu)
   const couvreur = (p) => (["champ:début", "champ:fin"].includes(p.lien) && dansEncart(encart, "sorte:periode") >= 0
-    ? "Dates" : vue?.encart?.couverts?.[p.lien] ?? null);
+    ? "Dates" : null);
   const couvert = (p) => !!couvreur(p);
   // une ligne de propriété qu'on glisse peut entrer dans l'encart : pas déjà dedans, ni montrée par une autre,
   // ni interdite (comme la case « Encart »)
@@ -267,7 +265,7 @@
       m = await api.enregistrerModele(type, corpsEnregistrement(attente));
       attente = attenteVide();
       ajoutees = [];
-      ouverts = {}; deplie = null; editeCibles = null; calculOuvert = null; reglageCalcul = null;
+      ouverts = {}; editeCibles = null; calculOuvert = null; reglageCalcul = null;
       message = "Modèle enregistré.";
       annoncerChangement(moi);
     } catch (e) { erreur = e.message; }
@@ -276,7 +274,7 @@
 
   function annuler() {
     attente = attenteVide();
-    ajoutees = []; renomme = -1; deplie = null; erreur = ""; message = ""; nomsTags = {}; nouvelle = null; editeCibles = null;
+    ajoutees = []; renomme = -1; erreur = ""; message = ""; nomsTags = {}; nouvelle = null; editeCibles = null;
     calculOuvert = null; reglageCalcul = null;
   }
 
@@ -292,37 +290,6 @@
     const lacher = garder(demander), lacherApercu = apercu ? garderApercu(demander) : () => {};
     return () => { window.removeEventListener("beforeunload", avantFermeture); lacher(); lacherApercu(); };
   });
-
-  // Déplier une ligne de lien : ce qu'elle montre de chaque fiche liée. Les propriétés proposées viennent du
-  // serveur ; ce qui est coché tient compte d'un changement pas encore enregistré.
-  async function deplier(l) {
-    if (deplie && deplie !== "chargement" && deplie.cle === l.cle) { deplie = null; return; }
-    deplie = "chargement";
-    try {
-      const d = await api.detailsEncart(type, l.cle);
-      const ligne = encart.find((x) => x.cle === l.cle);
-      if (vue.encart.enAttente && ligne && ligne.details !== undefined) {
-        d.choisis = ligne.details ?? d.defaut ?? d.choisis;
-        d.par_defaut = ligne.details === null;
-      }
-      deplie = avecAutresChoisis(d);
-    } catch (e) { deplie = null; erreur = e.message; }
-  }
-
-  // une propriété « plus rare » cochée remonte avec les autres (sinon elle disparaîtrait de la liste)
-  function avecAutresChoisis(d) {
-    const montes = (d.autres ?? []).filter((x) => d.choisis.includes(x.cle));
-    if (!montes.length) return d;
-    return { ...d, proprietes: [...d.proprietes, ...montes], autres: d.autres.filter((x) => !d.choisis.includes(x.cle)) };
-  }
-
-  // ce que la ligne montre de chaque fiche liée (null : l'affichage par défaut) : en attente, comme le reste
-  function reglerDetails(cle, details) {
-    reglerEncart(encart.map((l) => (l.cle === cle ? { ...l, details } : l)));
-    if (deplie && deplie !== "chargement" && deplie.cle === cle) {
-      deplie = avecAutresChoisis({ ...deplie, choisis: details ?? deplie.defaut ?? [], par_defaut: details === null });
-    }
-  }
 
   function renommer(i, texte) {
     renomme = -1;
@@ -422,9 +389,9 @@
 {#if m}
   <!-- les modèles parents : un clic ouvre l'aperçu à droite -->
   {@const codes = [...m.ascendance].reverse()}
-  <p class="chemin discret">{#each chemin as c, i}{i ? " › " : ""}{#if i < chemin.length - 1}<a href={"#/modele/" + encodeURIComponent(codes[i])}>{c}</a>{:else}{c}{/if}{/each}</p>
+  <p class="chemin-objet">Modèle · {#each chemin as c, i}{i ? " › " : ""}{#if i < chemin.length - 1}<a href={"#/modele/" + encodeURIComponent(codes[i])}>{c}</a>{:else}{c}{/if}{/each}</p>
   <div class="titre-bascule">
-    <h2 class="titre-modele">{m.libelle ?? m.type}</h2>
+    <h1 class="titre-modele">{m.libelle ?? m.type}</h1>
     {#if m.tag_du_modele}<button class="bascule" onclick={() => basculerVers("tag", m.tag_du_modele, apercu)}
       title="Ouvrir le tag du même nom (posé d'office sur ce modèle, ses sous-modèles et leurs fiches)">Passer au tag correspondant</button>{/if}
   </div>
@@ -472,42 +439,9 @@
               <button class="libelle-encart" title="Cliquer pour changer le libellé" onclick={() => (renomme = i)}>{l.libelle}</button>
               {#if l.propriete && l.propriete !== l.libelle}<span class="discret propriete-encart">{l.propriete}</span>{/if}
             {/if}
-            {#if l.lien}
-              <button class="lien deplier" title="Choisir ce que la ligne montre de chaque fiche liée (date, lieu…)"
-                      onclick={() => deplier(l)}>{deplie?.cle === l.cle ? "▾" : "▸"}</button>
-            {/if}
             <button class="x" disabled={envoi} title="Retirer de l'encart (va dans le corps de la page)"
                     onclick={() => reglerEncart(encart.filter((x) => x.cle !== l.cle))}>×</button>
           </li>
-          {#if deplie && deplie !== "chargement" && deplie.cle === l.cle}
-            <li class="details-encart">
-              <p class="discret">Montrer de chaque fiche liée{deplie.modele ? ` (modèle « ${deplie.modele} »)` : ""} :</p>
-              {#each detailsOrdonnes(deplie.proprietes, deplie.choisis) as d (d.cle)}
-                <label class:obligatoire={d.regle === "obligatoire" && d.cle !== "nom"}>
-                  <input type="checkbox" checked={deplie.choisis.includes(d.cle)} disabled={envoi}
-                         onchange={() => reglerDetails(l.cle, basculerDetail(deplie.choisis, d.cle))} />
-                  {d.libelle}{#if d.regle === "obligatoire" && d.cle !== "nom"} <span class="discret">obligatoire</span>{/if}
-                  {#if deplie.choisis.includes(d.cle)}<span class="discret rang">{deplie.choisis.indexOf(d.cle) + 1}</span>{/if}
-                </label>
-              {/each}
-              {#if deplie.autres?.length}
-                {#if deplie.voirAutres}
-                  {#each deplie.autres as d (d.cle)}
-                    <label>
-                      <input type="checkbox" checked={false} disabled={envoi}
-                             onchange={() => reglerDetails(l.cle, basculerDetail(deplie.choisis, d.cle))} />
-                      {d.libelle} <span class="discret">{nombre(d.fiches)} fiches</span>
-                    </label>
-                  {/each}
-                {:else}
-                  <button class="lien" onclick={() => (deplie.voirAutres = true)}>▸ {deplie.autres.length} autres, plus rares</button>
-                {/if}
-              {/if}
-              {#if !deplie.par_defaut}
-                <button class="lien" disabled={envoi} onclick={() => reglerDetails(l.cle, null)}>↺ Affichage par défaut</button>
-              {/if}
-            </li>
-          {/if}
         {/each}
       </ol>
     {:else}
@@ -754,9 +688,9 @@
         </span>
         <span>
           {#if p.defauts && p.estime}
-            <span class="alerte discret" title="Estimation : la liste et le compte exact viennent après « Enregistrer »">⚠ ~{nombre(p.defauts)} en défaut</span>
+            <span class="alerte discret" title="Estimation : la liste et le compte exact viennent après « Enregistrer »">⚠ ~{nombre(p.defauts)} en défaut</span>
           {:else if p.defauts}
-            <button class="lien alerte" onclick={() => basculer(p)}>⚠ {nombre(p.defauts)} en défaut {ouverts[p.lien] ? "▾" : "▸"}</button>
+            <button class="lien alerte" onclick={() => basculer(p)}>⚠ {nombre(p.defauts)} en défaut {ouverts[p.lien] ? "▾" : "▸"}</button>
           {/if}
         </span>
         {#if ouverts[p.lien]}

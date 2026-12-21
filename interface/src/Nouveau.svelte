@@ -23,6 +23,7 @@
   }
 </script>
 
+<p class="chemin-objet">Fiches</p>
 <h1>Nouvelle fiche</h1>
 {#if erreur}<p class="erreur">{erreur}</p>{/if}
 <form class="edition" onsubmit={creer}>

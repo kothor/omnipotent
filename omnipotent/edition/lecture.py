@@ -193,20 +193,10 @@ def encart(cx: sqlite3.Connection, o: str, f: dict) -> list[dict]:
                 valeurs = [[{"texte": f"{total:,}".replace(",", "\u202f")}]] if total else []
                 total = len(valeurs)
             else:
-                for autre_id, role in rows[:ENCART_PLAFOND]:
-                    if e.get("details") is not None:  # réglé dans l'écran des modèles
-                        valeurs.append(_parties(cx, autre_id, e["details"]))
-                    elif sortant and role in ("debut", "fin"):
-                        date = _date_effective(cx, autre_id, "début")
-                        lieux = _lieux(cx, autre_id) + _lieux(cx, o, f"lieu-{role}")
-                        vus = []
-                        for x in lieux:
-                            if x not in vus:
-                                vus.append(x)
-                        valeurs.append([{"texte": date or "date inconnue", "id": autre_id, "date": bool(date)}]
-                                       + [{"texte": x["nom"], "id": x["id"]} for x in vus[:2]])
-                    else:
-                        valeurs.append([{"texte": nom_principal(cx, autre_id), "id": autre_id}])
+                # la propriété telle quelle : le nom de chaque fiche liée (Kothor, 21/12 : plus de « date · lieu »
+                # ni de détails à choisir ; ce qui se calcule passe par une propriété calculée)
+                valeurs = [[{"texte": nom_principal(cx, autre_id), "id": autre_id}]
+                           for autre_id, _ in rows[:ENCART_PLAFOND]]
             if sortant and not e.get("compte"):  # « fiches ou date » : la valeur tapée à la place d'une fiche
                 for v in cx.execute("SELECT v.* FROM valeur v JOIN champ c ON c.id = v.champ_id JOIN type_relation t "
                                     "ON t.id = c.lien_id WHERE v.objet_id = ? AND t.code = ? AND c.lien_sens = "
@@ -241,36 +231,6 @@ def encart(cx: sqlite3.Connection, o: str, f: dict) -> list[dict]:
             lignes.append({"libelle": e.get("libelle", ""), "valeurs": valeurs, "max": maxi,
                            "reste": reste, "cache": cache})
     return lignes
-
-
-def _parties(cx: sqlite3.Connection, x: str, details: list[str]) -> list[dict]:
-    """Ce qu'une ligne de l'encart montre d'une fiche liée ``x`` : son nom, ses champs (une date reste une
-    date), les fiches qu'elle lie, ses classements, dans l'ordre choisi. Le premier morceau mène à la fiche ;
-    sans rien à montrer, son nom."""
-    parties: list[dict] = []
-    for d in details:
-        if d == modeles.NOM:
-            parties.append({"texte": nom_principal(cx, x), "id": x})
-        elif d.startswith(modeles.CHAMP):
-            for v in cx.execute("SELECT v.* FROM valeur v JOIN champ c ON c.id = v.champ_id WHERE v.objet_id = ? "
-                                "AND c.code = ? ORDER BY v.id", (x, d[len(modeles.CHAMP):])):
-                parties.append({"texte": _valeur_affichee(v), "date": v["date_giga"] is not None})
-        elif d.startswith(modeles.AXE):
-            parties += [{"texte": r[0]} for r in cx.execute(
-                "SELECT t.libelle FROM classement c JOIN terme t ON t.id = c.terme_id JOIN axe a ON a.id = t.axe_id "
-                "WHERE c.objet_id = ? AND a.code = ? ORDER BY t.libelle", (x, d[len(modeles.AXE):]))]
-        else:
-            sortant = not d.startswith(modeles.INVERSE)
-            ici, autre = ("source_id", "cible_id") if sortant else ("cible_id", "source_id")
-            parties += [{"texte": nom_principal(cx, r[0]), "id": r[0]} for r in cx.execute(
-                f"SELECT r.{autre} FROM relation r JOIN type_relation t ON t.id = r.type_relation_id "
-                f"JOIN objet y ON y.id = r.{autre} WHERE r.{ici} = ? AND t.code = ? AND y.supprime_le IS NULL "
-                "ORDER BY r.ordre, r.id LIMIT 3", (x, d.removeprefix(modeles.INVERSE)))]
-    if not parties:
-        return [{"texte": nom_principal(cx, x), "id": x}]
-    if "id" not in parties[0]:
-        parties[0]["id"] = x
-    return parties
 
 
 LISTE_LONGUE = 6  # à partir de combien de fiches liées une liste s'affiche en tableau

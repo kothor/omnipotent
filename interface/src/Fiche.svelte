@@ -32,7 +32,9 @@
     return c;
   });
   // listes de la page, sans ce que l'encart montre déjà
-  let datesDansEncart = $derived(cache.sorte.has("periode") || evenements.some(([, g]) => cache.lien.has(g.type_relation)));
+  // l'encart montre ses propriétés telles quelles (« Naissance de … ») : les dates restent sous le titre, sauf
+  // si la ligne calculée « Date » est dans l'encart
+  let datesDansEncart = $derived(cache.sorte.has("periode"));
   let champsPage = $derived(f ? f.champs.filter((c) => !cache.champ.has(c.champ)
     && !(cache.sorte.has("periode") && ["début", "fin"].includes(c.champ))) : []);
   // les tags (classements posés à la main, sauf univers) sont montrés en chaînes dans « Tags », pas répétés ici
@@ -654,10 +656,10 @@
 {#if message}<p class="ok">{message}</p>{/if}
 
 {#if f}
+  <p class="chemin-objet">Fiche · <a href={"#/modele/" + encodeURIComponent(f.type)} title="Ouvrir le modèle">{f.type_libelle ?? f.type}</a></p>
   <header class="entete-fiche">
     <h1 class="titre-fiche">{#each f.univers ?? [] as u}<Pastille univers={u} pastille={f.pastilles?.[u]} />{/each}{f.noms[0]?.texte ?? f.id}</h1>
     <div class="meta">
-      <span class="badge">{f.type_libelle ?? f.type}</span>
       <span class="badge etat-{f.etat_redaction.replace(' ', '-')}">{f.etat_redaction}</span>
       {#if f.statut_canonique !== "réel"}<span class="badge">{f.statut_canonique}</span>{/if}
       <span class="discret">modifiée le {horodatage(f.modifie_le)}</span>
