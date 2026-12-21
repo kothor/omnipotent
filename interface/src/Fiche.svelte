@@ -818,7 +818,7 @@
             {:else if x.type === "booléen"}
               <span><input type="checkbox" aria-label="Valeur" checked={x.valeur === "oui"} onchange={(e) => (x.valeur = e.target.checked ? "oui" : "")} /></span>
             {:else}
-              <input aria-label="Valeur" bind:value={x.valeur} inputmode={x.type === "nombre" ? "decimal" : undefined} />
+              <input aria-label="Valeur" placeholder={x.type === "nombre" ? "Valeur (un nombre)" : "Valeur de la propriété"} bind:value={x.valeur} inputmode={x.type === "nombre" ? "decimal" : undefined} />
             {/if}
             <select aria-label="Type" bind:value={x.type} onchange={() => { x.valeur = ""; x.fiches = []; }}>
               {#each Object.entries(TYPES_PROPRIETE_FICHE) as [v, t] (v)}<option value={v}>{t}</option>{/each}

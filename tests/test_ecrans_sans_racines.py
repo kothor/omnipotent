@@ -122,3 +122,9 @@ def test_fiche_sans_zone_autres_liens():
         "Propriétés du modèle") < forme.index("{@render saisieAutreLien(libelle, g, \"\")}")
     assert "Propriétés de la fiche</h3>" in s and "{#each sortantesPage as [libelle, g]}" in s
     assert "<h2>Autres liens" not in s
+
+
+def test_valeur_d_une_nouvelle_propriete_se_voit():
+    """Kothor (21/12) : la case du milieu (texte, nombre) ne disait pas qu'on y écrit la valeur."""
+    s = (SRC / "Fiche.svelte").read_text(encoding="utf-8")
+    assert '"Valeur (un nombre)" : "Valeur de la propriété"' in s
