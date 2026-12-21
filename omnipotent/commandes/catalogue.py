@@ -91,6 +91,10 @@ def ajouter_commandes(sous) -> None:
     c.add_argument("--retirer-propriete", action="append", default=[], metavar="CODE",
                    help="le modèle ne déclare plus cette propriété (déclarée sur lui) ; refusé si une fiche y a une "
                         "valeur ; répétable")
+    c.add_argument("--convertir-propriete", metavar="CODE=NATURE",
+                   help="la propriété texte CODE devient « choix » (ses valeurs deviennent les options), « choix "
+                        "multiple » (valeurs coupées aux virgules) ou « booléen » (Yes / No → case à cocher) ; valeurs "
+                        "des fiches réécrites comme les options (bilan ; --appliquer pour le faire)")
     c.add_argument("--fiches-tag", action="append", default=[], metavar="LIEN=AXE:TERME,…",
                    help="propriété de lien : les fiches liées doivent avoir l'un de ces tags (le tag d'un modèle couvre "
                         "ses sous-modèles) ; un sous-modèle peut seulement resserrer ; « herite » : celui du parent ; "
@@ -237,6 +241,20 @@ def _modele(cx, a) -> tuple[object, str]:
                    f"tags qui ne classaient que la corbeille supprimés : {liste(b['tags_supprimes'])}")]
         if b["sautees"]:
             lignes.append("Sautées : " + "; ".join(b["sautees"]))
+        lignes.append("Fait." if a.appliquer else "Rien n'est écrit (relancer avec --appliquer).")
+        return b, "\n".join(lignes)
+    if a.convertir_propriete:
+        if not a.type:
+            raise ed.ErreurEdition("préciser le modèle (ex. : modele Lieu --convertir-propriete \"Type=choix multiple\")")
+        code, egal, nature = a.convertir_propriete.partition("=")
+        if not egal:
+            raise ed.ErreurEdition(f"--convertir-propriete attend CODE=NATURE, reçu « {a.convertir_propriete} »")
+        b = ed.Edition(cx, a.auteur).convertir_propriete(a.type, code.strip(), nature.strip(), a.appliquer)
+        lignes = [f"{b['modele']} · « {b['propriete']} » → {b['nature']}"]
+        if b["options"]:
+            lignes.append(f"{len(b['options'])} options : " + ", ".join(f"{o['option']} ({o['fiches']})" for o in b["options"]))
+        lignes.append(f"{len(b['fiches_changees'])} fiches dont la valeur est réécrite"
+                      + (" : " + ", ".join(b["fiches_changees"][:10]) if b["fiches_changees"] else ""))
         lignes.append("Fait." if a.appliquer else "Rien n'est écrit (relancer avec --appliquer).")
         return b, "\n".join(lignes)
     if a.convertir_liens:

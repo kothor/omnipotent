@@ -157,6 +157,8 @@ class EcrireProprietes:
             self.creer_champ(type_code, nom, type_, nom)
             if nombre in ("0-1", "0+") and type_ != "booléen":
                 self._ecrire_regle(tid, ("#champ", nom), "facultatif")
+            if type_ == "choix":  # sa liste d'options ; « 0 ou plus », « 1 ou plus » : plusieurs par fiche
+                self._regler_choix(tid, nom, p.get("options") or [], nombre in ("0+", "1+"))
             return
         revers = " ".join(str(p.get("revers") or "").split())
         cle = p.get("lien")

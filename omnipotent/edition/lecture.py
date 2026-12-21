@@ -4,7 +4,7 @@ import json
 import re
 import sqlite3
 
-from omnipotent import calendriers, fichiers, formes, modeles, tableaux, tags
+from omnipotent import calendriers, choix, fichiers, formes, modeles, tableaux, tags
 from omnipotent.edition.catalogue import (
     libelle_famille,
 )
@@ -222,6 +222,9 @@ def encart(cx: sqlite3.Connection, o: str, f: dict) -> list[dict]:
             total = len(vals)
             valeurs = [[{"texte": v, "date": bool(re.match(r"^-?\d+(-\d\d){0,2}$", v))
                          and e.get("nature") == "date"}] for v in vals[:ENCART_PLAFOND]]
+            if vals and cx.execute("SELECT 1 FROM champ c JOIN valeur v ON v.champ_id = c.id WHERE v.objet_id = ? "
+                                   "AND c.code = ? AND c.nature = 'choix'", (o, e["champ"])).fetchone():
+                valeurs = [[{"texte": x, "option": True} for x in choix.lire(v)] for v in vals[:ENCART_PLAFOND]]
         elif e.get("sorte") == "periode":
             d, fin = f["periode"].get("debut"), f["periode"].get("fin")
             if d or fin:

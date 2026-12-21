@@ -3,6 +3,7 @@ déclare (champs et liens « fiches · tag X »), dans l'ordre du modèle, chacu
 « exactement 1 », « 0 ou plus », « 1 ou plus ») et ce que la fiche y a. Un lien que le modèle ne déclare pas n'en
 fait pas partie : il reste montré à part (« Autres liens »), jusqu'à la conversion des données."""
 
+import json
 import sqlite3
 
 from omnipotent import cibles, modeles, ordre_modele, tags
@@ -54,8 +55,9 @@ def de_la_fiche(cx: sqlite3.Connection, o: str, f: dict) -> list[dict]:
     filtres, cases = cibles.propres(cx), modeles._booleens(cx)
     ascendance = modeles._ascendance(types, tid)
     cles = {k for t in ascendance for d in (propres, maximums, filtres) for k in d.get(t, {})}
-    champs = {code: (libelle, nature) for code, libelle, nature in cx.execute(
-        f"SELECT code, min(libelle), min(nature) FROM champ WHERE objet_id IS NULL AND lien_id IS NULL AND type_id IN "
+    champs = {code: (libelle, nature, json.loads(opts or "[]"), bool(multiple))
+              for code, libelle, nature, opts, multiple in cx.execute(
+        f"SELECT code, min(libelle), min(nature), min(options), max(multiple) FROM champ WHERE objet_id IS NULL AND lien_id IS NULL AND type_id IN "
         f"({','.join('?' * len(ascendance))}) GROUP BY code", ascendance)}
     valeurs = {c["champ"]: c["valeur"] for c in f["champs"]}
     from omnipotent import doubles
@@ -71,13 +73,15 @@ def de_la_fiche(cx: sqlite3.Connection, o: str, f: dict) -> list[dict]:
         maximum, ou_max = modeles._limite(types, maximums, tid, k)
         filtre, ou_filtre = cibles.effectif(types, filtres, tid, k)
         mini = modeles._minimum(types, propres, minimums, tid, k)[0]
-        un = 1 if k[0] == "#champ" else maximum  # un champ n'a qu'une valeur (« 0 ou 1 » ou « exactement 1 »)
+        # un champ n'a qu'une valeur (« 0 ou 1 » ou « exactement 1 ») ; un choix multiple, plusieurs options
+        un = (None if champs[k[1]][3] else 1) if k[0] == "#champ" else maximum
         ligne = {"cle": texte, "nombre": _nombre(regle, un, k in cases), "minimum": mini,
                  "modele": types.get(ou or ou_max or ou_filtre or tid, {}).get("code")}
         if k[0] == "#champ":
-            libelle, nature = champs[k[1]]
+            libelle, nature, opts, multiple = champs[k[1]]
             v = valeurs.get(k[1])
             ligne |= {"nature": "champ", "code": k[1], "libelle": libelle or k[1], "type": nature, "tags": [],
+                      "options": opts, "multiple": multiple,
                       "valeur": v, "manque": mini > 0 and k not in cases and not v}
         else:
             tr = trs[k[0]]

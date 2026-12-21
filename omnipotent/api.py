@@ -92,6 +92,7 @@ class EnregistrementModele(BaseModel):
     fiches: dict[str, list[str]] = {}  # « date ou fiches » : {« champ:code » : [modèles]}
     noms: dict[str, str] = {}  # propriétés déclarées ici renommées : {clé : nouveau nom}
     revers: dict[str, str] = {}  # nom sur l'autre fiche des propriétés « fiches » : {clé : nom} (vide : lien simple)
+    choix: dict[str, dict[str, list[str] | bool | None]] = {}  # propriétés choix : {« champ:code » : {options, multiple}}
 
 
 class Revers(BaseModel):
@@ -691,7 +692,8 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
         ordre = d.ordre if "ordre" in d.model_fields_set else ed.INCHANGE
         ecrire(lambda e: e.enregistrer_modele(code, d.regles, encart, d.limites, d.minimums, ordre, d.tags,
                                               d.proprietes, d.retirer, d.cibles, nouveaux_tags=d.nouveaux_tags,
-                                              valeurs=d.valeurs, revers=d.revers, noms=d.noms, fiches=d.fiches))
+                                              valeurs=d.valeurs, revers=d.revers, noms=d.noms, fiches=d.fiches,
+                                              choix=d.choix))
         return modele(code)
 
     @app.post("/api/modeles")

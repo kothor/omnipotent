@@ -78,7 +78,7 @@ def _sous_types(cx: sqlite3.Connection, type_id: str) -> list[str]:
 SANS_UNIVERS = "(sans univers)"
 
 
-NATURES_CHAMP = ("texte", "nombre", "date", "booléen")
+NATURES_CHAMP = ("texte", "nombre", "date", "booléen", "choix")
 
 
 # statut canonique d'une fiche : réel (arrivé dans notre monde), canon (inventé, vrai dans son univers),
