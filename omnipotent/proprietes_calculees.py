@@ -20,9 +20,12 @@ from omnipotent import modeles
 
 # les recettes du menu, et leur nom à l'écran
 RECETTES = {"ecart": "Écart en années", "de-a": "De … à …", "reprendre": "Reprendre", "compter": "Compter",
-            "plus-ancien": "Le plus ancien", "plus-recent": "Le plus récent"}
+            "plus-ancien": "Le plus ancien", "plus-recent": "Le plus récent", "remonter": "Remonter"}
 # recettes qui lisent des fiches (une entrée ou plus) et peuvent n'en garder qu'avec un tag (Kothor, 21/12, PR 2)
 SUR_DES_FICHES = ("compter", "plus-ancien", "plus-recent")
+# Remonter (Kothor, 21/12, PR 4) : suit la dernière étape de son entrée tant qu'elle mène plus haut (Élément parent),
+# jusqu'aux fiches qui ont l'un de ses tags (le tag d'un modèle : Macro-région…), ou tout en haut sans tag
+AVEC_TAGS = (*SUR_DES_FICHES, "remonter")
 ROLE = "role:"
 DEBUT_FIN = [[ROLE + "debut"], [ROLE + "fin"]]
 # la recette des calculs d'avant les recettes (colonne vide) : leur code le dit
@@ -171,6 +174,17 @@ def _decrire(cx: sqlite3.Connection, tid: str, d: dict, proprietes: list[dict], 
             formule = f"la fiche de {dans}{suite} à la date la plus {quand}"
         return (texte + (f" · tag {filtre}" if filtre else ""), noms, formule,
                 fiches(d["entrees"][0]) if d["entrees"] else 0)
+    if d["recette"] == "remonter":
+        chemin = d["entrees"][0] if d["entrees"] else []
+        etapes = [nom_etape(cx, e, tid, proprietes) if not k else nom_etape(cx, e) for k, e in enumerate(chemin)]
+        arret = ""
+        if d.get("tags"):
+            from omnipotent import tags as tags_
+            arret = " ou ".join(f"« {tags_.nom_court(cx, t)} »" for t in d["tags"])
+        texte = "remonter " + " › ".join(etapes) + (f" · jusqu'au tag {arret}" if arret else "")
+        formule = (f"suivre « {' › '.join(etapes)} », puis « {etapes[-1] if etapes else '?'} » encore et encore, "
+                   + (f"jusqu'à une fiche qui a le tag {arret}" if arret else "jusqu'en haut"))
+        return texte, etapes[:1], formule, fiches(chemin) if chemin else 0
     if d["recette"] == "de-a":
         if d["entrees"] == DEBUT_FIN and not debut and date:  # un événement : sa date
             return f"sa {date['libelle']}", [date["libelle"]], f"la date tapée dans « {date['libelle']} »", date["fiches"]

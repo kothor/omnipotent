@@ -253,12 +253,17 @@ export const RECETTES = {
     debut: "La fiche la plus ancienne parmi" },
   "plus-recent": { nom: "Le plus récent", aide: "la fiche liée à la date la plus récente — ex. dernier événement",
     debut: "La fiche la plus récente parmi" },
+  remonter: { nom: "Remonter", aide: "suivre une propriété jusqu'en haut, ou jusqu'à un tag — ex. macro-région d'un lieu",
+    debut: "Remonter" },
 };
 export const SUR_DES_FICHES = ["compter", "plus-ancien", "plus-recent"];
+// recettes qui prennent des tags : pour Remonter, ceux où s'arrêter (Macro-région…), Kothor 21/12
+export const AVEC_TAGS = [...SUR_DES_FICHES, "remonter"];
+const EN_CHEMIN = ["reprendre", "remonter"];  // une propriété, puis « › » ce qu'on lit sur la fiche liée
 // ce qu'un réglage lit, comme le serveur l'attend : des noms (« Naissance › Géographie » pour Reprendre)
 export function entreesCalcul(reglage) {
   const e = (reglage?.entrees ?? []).filter((x) => x);
-  if (reglage?.recette === "reprendre" && e.length && reglage.suite) return [`${e[0]} › ${reglage.suite}`];
+  if (EN_CHEMIN.includes(reglage?.recette) && e.length && reglage.suite) return [`${e[0]} › ${reglage.suite}`];
   return e;
 }
 
@@ -272,7 +277,7 @@ export function noterNouvelle(attente, liens, nom, type, nombre = null, tags = [
     const entrees = entreesCalcul(calcul);
     if (!entrees.length || entrees.length < (calcul?.entrees ?? []).length) return { erreur: "Choisir ce que le calcul lit." };
     return { attente: { ...attente, proprietes: [...(attente.proprietes ?? []), { ...x, recette: calcul.recette, entrees,
-      tags_calcul: SUR_DES_FICHES.includes(calcul.recette) ? [...(calcul.tags ?? [])] : [] }] } };
+      tags_calcul: AVEC_TAGS.includes(calcul.recette) ? [...(calcul.tags ?? [])] : [] }] } };
   }
   if (nombre) x.nombre = nombre;
   if (estFiches(type) && tags.length) x.tags = tags;

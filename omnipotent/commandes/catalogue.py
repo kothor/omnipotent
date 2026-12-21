@@ -94,7 +94,8 @@ def ajouter_commandes(sous) -> None:
     c.add_argument("--calcul", metavar="NOM=RECETTE",
                    help="déclarer une propriété calculée NOM : « ecart » (années entre deux dates), « de-a » (deux "
                         "dates bout à bout), « reprendre » (une valeur d'une fiche liée), « compter » (nombre de "
-                        "fiches), « plus-ancien » / « plus-recent » (la fiche à la date la plus ancienne / récente) ; "
+                        "fiches), « plus-ancien » / « plus-recent » (la fiche à la date la plus ancienne / récente), "
+                        "« remonter » (suivre une propriété jusqu'en haut, ou jusqu'au tag de --seulement-tag) ; "
                         "ce qu'elle lit : --entree")
     c.add_argument("--entree", action="append", default=[], metavar="PROPRIETE",
                    help="avec --calcul : une propriété du modèle par son nom (« Naissance », « Début »), ou un chemin "
@@ -102,7 +103,7 @@ def ajouter_commandes(sous) -> None:
                         "plus-ancien, plus-recent : une ou plus, qui mènent à des fiches")
     c.add_argument("--seulement-tag", action="append", default=[], metavar="TAG",
                    help="avec --calcul compter / plus-ancien / plus-recent : ne garder que les fiches qui ont ce tag "
-                        "(répétable : l'un ou l'autre)")
+                        "(répétable : l'un ou l'autre) ; remonter : s'arrêter aux fiches qui l'ont")
     c.add_argument("--retirer-calcul", action="append", default=[], metavar="NOM",
                    help="le modèle ne déclare plus cette propriété calculée (et elle sort de l'encart) ; répétable")
     c.add_argument("--convertir-propriete", metavar="CODE=NATURE",

@@ -1,0 +1,1 @@
+- Calculs à la main : « Remonter » (demandé par Kothor) : une recette de plus, qui suit une propriété encore et encore (Élément parent) jusqu'en haut, ou jusqu'à la première fiche qui a un tag choisi (ex. Région d'un lieu = Remonter Élément parent jusqu'au tag Macro-région). Rien n'est codé pour la géographie : la propriété et le tag se choisissent.

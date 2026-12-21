@@ -23,6 +23,8 @@ from omnipotent.edition.lecture import (
 )
 from omnipotent.proprietes_calculees import ROLE, SUR_DES_FICHES
 
+PLAFOND_REMONTER = 50  # étages au plus (une boucle dans les données ne bloque rien)
+
 
 def _champ(cx: sqlite3.Connection, x: str, code: str) -> list[dict]:
     return [{"texte": _valeur_affichee(v), "date": v["date_giga"] is not None} for v in cx.execute(
@@ -127,6 +129,35 @@ def _sur_des_fiches(cx: sqlite3.Connection, definition: dict, entrees: list[list
     return [[{"texte": date, "date": True, "id": x}, {"texte": nom_principal(cx, x), "id": x}]]
 
 
+def _remonter(cx: sqlite3.Connection, definition: dict, depart: list[dict]) -> list[list[dict]]:
+    """Remonter (Kothor, 21/12, PR 4) : depuis ``depart`` (l'entrée sans sa dernière étape), suivre cette étape
+    encore et encore ;
+    s'arrêter aux fiches qui ont l'un des tags (gardées), ou, sans tag, aux fiches tout en haut (sans rien au-dessus).
+    Une fiche atteinte par deux chemins compte une fois."""
+    etape = definition["entrees"][0][-1]
+    termes = definition.get("tags") or []
+    courant = list(dict.fromkeys(v["id"] for v in depart if v.get("id")))
+    trouvees, vues = [], set()
+    for _ in range(PLAFOND_REMONTER):
+        if not courant:
+            break
+        arrivees = set(_avec_un_tag(cx, courant, termes)) if termes else set()
+        suivant = []
+        for x in courant:
+            if x in vues:
+                continue
+            vues.add(x)
+            if x in arrivees:
+                trouvees.append(x)
+                continue
+            dessus = _liees(cx, x, etape)
+            if not dessus and not termes:
+                trouvees.append(x)
+            suivant += [y for y in dessus if y not in vues and y not in suivant]
+        courant = suivant
+    return [[{"texte": nom_principal(cx, x), "id": x}] for x in dict.fromkeys(trouvees)]
+
+
 def calculer(cx: sqlite3.Connection, o: str, definition: dict, periode: dict) -> list[list[dict]]:
     """Ce que montre la propriété calculée sur la fiche ``o`` (format des lignes de l'encart : une liste de valeurs,
     chacune une liste de morceaux {texte, date?, id?}) ; vide : rien à calculer."""
@@ -142,6 +173,9 @@ def calculer(cx: sqlite3.Connection, o: str, definition: dict, periode: dict) ->
         return [[{"texte": debut or "?", "date": bool(debut)}] + ([{"texte": fin, "date": fin_date}] if fin else [])]
     if recette in SUR_DES_FICHES:
         return _sur_des_fiches(cx, definition, entrees)
+    if recette == "remonter" and definition["entrees"]:  # on part d'avant la dernière étape (la fiche elle-même
+        # si l'entrée n'en a qu'une) : une Géographie qui est déjà une Macro-région compte
+        return _remonter(cx, definition, suivre(cx, o, definition["entrees"][0][:-1], periode))
     if recette == "reprendre" and entrees:
         return [[{k: v[k] for k in ("texte", "id", "date") if k in v and (k != "id" or v[k])}] for v in entrees[0]]
     return []

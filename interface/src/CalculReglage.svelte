@@ -6,19 +6,19 @@
   import { api } from "./api.js";
   import { dateFr } from "./format.js";
   import Recherche from "./Recherche.svelte";
-  import { RECETTES, SUR_DES_FICHES, entreesCalcul } from "./modeles.js";
+  import { RECETTES, SUR_DES_FICHES, AVEC_TAGS, entreesCalcul } from "./modeles.js";
 
   let { type, liens, reglage = $bindable(), tousTags = [], nomsDeTags = {} } = $props();
 
   // les propriétés qu'une recette peut lire : celles du modèle (des fiches seulement pour Compter et Le plus ancien)
   const choix = $derived((liens ?? []).filter((p) => !p.nouvelle && !p.calcul && p.nature !== "classement"
-    && (SUR_DES_FICHES.includes(reglage.recette) ? p.nature === "lien" : ["lien", "champ", "speciale"].includes(p.nature)))
+    && (AVEC_TAGS.includes(reglage.recette) ? p.nature === "lien" : ["lien", "champ", "speciale"].includes(p.nature)))
     .map((p) => p.libelle).filter((x, i, t) => x && t.indexOf(x) === i).sort((a, b) => a.localeCompare(b, "fr")));
 
   function changerRecette(r) {
     const n = r === "ecart" || r === "de-a" ? 2 : 1;
     reglage = { recette: r, entrees: Array.from({ length: n }, (_, i) => reglage.entrees[i] ?? ""), suite: "",
-      tags: SUR_DES_FICHES.includes(r) ? reglage.tags : [] };
+      tags: AVEC_TAGS.includes(r) ? reglage.tags : [] };
   }
   const changer = (i, v) => (reglage = { ...reglage, entrees: reglage.entrees.map((x, j) => (j === i ? v : x)),
     suite: i === 0 ? "" : reglage.suite });
@@ -26,7 +26,7 @@
   // « Reprendre » : ce qu'on lit sur la fiche liée (étape suivante), proposé selon la première propriété
   let suites = $state([]);
   $effect(() => {
-    const e = reglage.recette === "reprendre" ? reglage.entrees[0] : "";
+    const e = ["reprendre", "remonter"].includes(reglage.recette) ? reglage.entrees[0] : "";
     if (!e) { suites = []; return; }
     let fini = false;
     api.suiteCalcul(type, e).then((r) => { if (!fini) suites = r; }).catch(() => (suites = []));
@@ -86,8 +86,8 @@
           onclick={() => (reglage = { ...reglage, entrees: reglage.entrees.filter((_, j) => j !== i) })}>×</button>{/if}</span>
       {/each}
       <button type="button" class="plus" onclick={() => (reglage = { ...reglage, entrees: [...reglage.entrees, ""] })}>+ autre propriété</button>
-    {:else if reglage.recette === "reprendre"}
-      Reprendre {@render liste(0)}
+    {:else if reglage.recette === "reprendre" || reglage.recette === "remonter"}
+      {reglage.recette === "reprendre" ? "Reprendre" : "Remonter"} {@render liste(0)}
       {#if suites.length}
         <span class="chemin">›</span>
         <select value={reglage.suite} aria-label="Ce qu'on lit sur la fiche liée"
@@ -100,16 +100,18 @@
       {RECETTES[reglage.recette].debut} {@render liste(0)} {RECETTES[reglage.recette].milieu} {@render liste(1)}
     {/if}
   </div>
-  {#if SUR_DES_FICHES.includes(reglage.recette)}
+  {#if AVEC_TAGS.includes(reglage.recette)}
     {#if reglage.entrees.length > 1}<p class="discret">Une fiche présente dans plusieurs ne compte qu'une fois.</p>{/if}
     <div class="ligne-reglage">
-      seulement celles qui ont le tag
+      {reglage.recette === "remonter" ? "jusqu'au tag" : "seulement celles qui ont le tag"}
       {#each reglage.tags as id (id)}<span class="tag-filtre">{nomsDeTags[id] ?? id}<button type="button" class="x"
         title="Retirer ce tag" onclick={() => (reglage = { ...reglage, tags: reglage.tags.filter((x) => x !== id) })}>×</button></span>{/each}
       <span class="choix-tag"><Recherche placeholder={reglage.tags.length ? "+ tag" : "+ tag (facultatif)"} source={chercherTag}
         onchoisir={(c) => (reglage = { ...reglage, tags: [...reglage.tags, c.cle] })} /></span>
     </div>
-    {#if reglage.tags.length > 1}<p class="discret">Une fiche est gardée si elle a l'un de ces tags.</p>{/if}
+    {#if reglage.recette === "remonter"}<p class="discret">On suit {reglage.suite || reglage.entrees[0] || "la propriété"}
+      encore et encore : {reglage.tags.length ? "on s'arrête à la première fiche qui a l'un de ces tags" : "sans tag, jusqu'en haut"}.</p>
+    {:else if reglage.tags.length > 1}<p class="discret">Une fiche est gardée si elle a l'un de ces tags.</p>{/if}
   {/if}
   {#if reglage.recette === "reprendre" && reglage.entrees[0]}
     <p class="discret">D'abord la propriété de la fiche ({reglage.entrees[0]}){#if reglage.suite}, puis ce qu'on lit sur

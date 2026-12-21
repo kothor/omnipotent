@@ -11,10 +11,11 @@ import unicodedata
 from omnipotent import modeles, proprietes_calculees, tags
 from omnipotent.cibles import simple as _simple
 from omnipotent.edition.commun import ErreurEdition, ascendance, resoudre_type
-from omnipotent.proprietes_calculees import RECETTES, ROLE, SUR_DES_FICHES
+from omnipotent.proprietes_calculees import AVEC_TAGS, RECETTES, ROLE
 
 # combien d'entrées chaque recette lit (None : une ou plus)
-NOMBRE_ENTREES = {"ecart": 2, "de-a": 2, "reprendre": 1, "compter": None, "plus-ancien": None, "plus-recent": None}
+NOMBRE_ENTREES = {"ecart": 2, "de-a": 2, "reprendre": 1, "compter": None, "plus-ancien": None, "plus-recent": None,
+                  "remonter": 1}
 NOMS_RECETTE = {"de-à": "de-a", "de a": "de-a", "écart": "ecart", "plus ancien": "plus-ancien",
                 "le plus ancien": "plus-ancien", "plus récent": "plus-recent", "plus-récent": "plus-recent",
                 "le plus récent": "plus-recent"}
@@ -95,9 +96,9 @@ class EcrireCalculs:
             raise ErreurEdition(f"recette inconnue : « {recette} » (au choix : {', '.join(RECETTES)})")
         entrees = [e for e in entrees if e and e.strip()]
         seulement_tags = [t for t in (seulement_tags or []) if t and t.strip()]
-        if seulement_tags and recette not in SUR_DES_FICHES:
+        if seulement_tags and recette not in AVEC_TAGS:
             raise ErreurEdition(f"« {RECETTES[recette]} » ne lit pas des fiches : pas de tag à choisir "
-                                f"(seulement pour {', '.join(RECETTES[r] for r in SUR_DES_FICHES)})")
+                                f"(seulement pour {', '.join(RECETTES[r] for r in AVEC_TAGS)})")
         if NOMBRE_ENTREES[recette] is None:
             if not entrees:
                 raise ErreurEdition(f"« {RECETTES[recette]} » lit au moins une entrée (--entree)")
@@ -106,7 +107,7 @@ class EcrireCalculs:
                                 f"{'s' if NOMBRE_ENTREES[recette] > 1 else ''} (--entree), pas {len(entrees)}")
         tid = resoudre_type(self.cx, type_code)
         code_type = self.cx.execute("SELECT code FROM type WHERE objet_id = ?", (tid,)).fetchone()[0]
-        chemins = [self._chemin(code_type, e, fiches=recette in SUR_DES_FICHES) for e in entrees]
+        chemins = [self._chemin(code_type, e, fiches=recette in AVEC_TAGS) for e in entrees]
         termes = []
         for t in seulement_tags:
             if self.cx.execute("SELECT 1 FROM terme WHERE id = ?", (t,)).fetchone():
@@ -165,7 +166,7 @@ class EcrireCalculs:
         exemples = []
         for o in candidates:
             valeurs = recettes.calculer(self.cx, o, definition, {})
-            if valeurs:
+            if valeurs and [[m.get("id") for m in v] for v in valeurs] != [[o]]:  # la fiche elle-même : peu parlant
                 exemples.append({"id": o, "nom": nom_principal(self.cx, o), "valeurs": valeurs})
                 if len(exemples) >= combien:
                     break
