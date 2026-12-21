@@ -238,7 +238,7 @@ def _condition(cx, types: list[str], f: dict, memo: dict | None = None) -> tuple
 
 def tableau(cx: sqlite3.Connection, type_code: str, colonnes: list[dict] | None = None, tri: dict | None = None,
             filtres: list[dict] = (), recherche: str | None = None, decalage: int = 0, limite: int = 100,
-            univers: str | None = None, brouillons: bool = False) -> dict:
+            univers: str | None = None, brouillons: bool = False, etat: str | None = None) -> dict:
     """Une page du tableau : total, puis pour chaque fiche son nom et la valeur de chaque colonne.
 
     ``brouillons`` : ne montrer que les brouillons (vue « Mes brouillons ») ; sinon ils sont masqués, sauf
@@ -260,9 +260,13 @@ def tableau(cx: sqlite3.Connection, type_code: str, colonnes: list[dict] | None 
     where.append(cond)
     params += p
     avant_etat = " AND ".join(where)
-    nb_brouillons = cx.execute(f"SELECT count(*) FROM objet o WHERE {avant_etat} AND o.etat_redaction = 'brouillon'",
-                               params).fetchone()[0]
-    if brouillons:
+    par_etat = dict(cx.execute(f"SELECT o.etat_redaction, count(*) FROM objet o WHERE {avant_etat} "
+                               "GROUP BY o.etat_redaction", params).fetchall())
+    nb_brouillons = par_etat.get("brouillon", 0)
+    if etat:  # onglet d'un état (Validées, À relire, Brouillons)
+        where.append("o.etat_redaction = ?")
+        params.append(etat)
+    elif brouillons:
         where.append("o.etat_redaction = 'brouillon'")
     elif not any(f.get("sorte") == "etat" for f in filtres):
         where.append("o.etat_redaction != 'brouillon'")
@@ -349,7 +353,7 @@ def tableau(cx: sqlite3.Connection, type_code: str, colonnes: list[dict] | None 
     obligatoires = {_cle(c) for c in _obligatoires(cx, type_code)}
     colonnes = [{**{k: v for k, v in c.items() if k != "obligatoire"}, **({"obligatoire": True} if _cle(c) in obligatoires
                  else {})} for c in colonnes]
-    return {"total": total, "colonnes": colonnes, "lignes": resultat, "brouillons": nb_brouillons,
+    return {"total": total, "colonnes": colonnes, "lignes": resultat, "brouillons": nb_brouillons, "etats": par_etat,
             "libelle": univers if type_code == TOUS and univers else ed.libelles_types(cx).get(type_code, type_code)}
 
 

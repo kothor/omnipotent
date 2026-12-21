@@ -30,7 +30,10 @@
   const sansValeur = (op) => ["vide", "non_vide"].includes(op);
 
   let vues = $state([]);
-  const BROUILLONS = "brouillons";   // onglet « Mes brouillons » (pas une vue enregistrée)
+  const BROUILLONS = "brouillons";   // ancien onglet « Mes brouillons »
+  // un onglet par état de rédaction (Kothor, 21/12) : pas des vues enregistrées
+  const ETATS = [["validée", "Validées"], ["à relire", "À relire"], ["brouillon", "Brouillons"]];
+  const ongletEtat = (id) => ETATS.some(([e]) => "etat:" + e === id);
   let active = $state("");            // id de la vue enregistrée, "" pour « Toutes », BROUILLONS
   let def = $state({ colonnes: null, tri: null, filtres: [] });
   let dispo = $state([]);
@@ -51,7 +54,7 @@
   async function charger() {
     try {
       page = await api.tableau({ type, colonnes: def.colonnes, tri: def.tri, filtres: def.filtres.filter((f) => sansValeur(f.op) || (f.valeur ?? "").trim()),
-                                 recherche, decalage, limite: 100, univers: dansUnivers || univers.choix, brouillons: active === BROUILLONS });
+                                 recherche, decalage, limite: 100, univers: dansUnivers || univers.choix, etat: ongletEtat(active) ? active.slice(5) : null });
       if (def.colonnes === null) def.colonnes = page.colonnes;  // colonnes de départ, calculées par le serveur
       erreur = "";
     } catch (e) { erreur = e.message; }
@@ -61,7 +64,7 @@
     decalage = 0; recherche = ""; panneau = ""; modifiee = false; page = { total: 0, colonnes: [], lignes: [], brouillons: 0 };
     [vues, dispo] = await Promise.all([api.vues(type).catch(() => []), api.colonnes(type).catch(() => [])]);
     const memorisee = localStorage.getItem(memoire());
-    choisir(vues.some((v) => v.id === memorisee) || memorisee === BROUILLONS ? memorisee : "");
+    choisir(vues.some((v) => v.id === memorisee) || ongletEtat(memorisee) ? memorisee : "etat:validée");
   }
   $effect(() => { type; untrack(ouvrirType); });
   // un enregistrement ailleurs (aperçu, fiche…) : la même page de la liste se recharge (Kothor, 18/12)
@@ -85,7 +88,7 @@
   function changer() {
     decalage = 0;
     charger();
-    if (!active || active === BROUILLONS) { modifiee = true; return; }
+    if (!active || ongletEtat(active)) { modifiee = true; return; }
     clearTimeout(minuteurSauvegarde);
     const id = active, definition = $state.snapshot(def);
     minuteurSauvegarde = setTimeout(async () => {
@@ -219,12 +222,10 @@
   {#if !tousTypes}<a class="lien-modele" href={"#/modele/" + encodeURIComponent(type)} title="Liens obligatoires, facultatifs, interdits pour ce type">⚙ Modèle</a>{/if}</h1>
 
 <div class="onglets">
-  <button class:actif={active === ""} onclick={() => choisir("")}>Toutes</button>
+  {#each ETATS as [e, nom] (e)}
+    <button class:actif={active === "etat:" + e} onclick={() => choisir("etat:" + e)}>{nom} <span class="discret">{page.etats?.[e] ?? 0}</span></button>
+  {/each}
   {#each vues as v (v.id)}<button class:actif={active === v.id} onclick={() => choisir(v.id)}>{v.nom}</button>{/each}
-  {#if page.brouillons || active === BROUILLONS}
-    <button class:actif={active === BROUILLONS} onclick={() => choisir(BROUILLONS)}
-            title="Les fiches à l'état « brouillon », masquées des autres vues">Mes brouillons ({page.brouillons})</button>
-  {/if}
   {#if !tousTypes}<button class="lien" title="Nouvelle vue (reprend les colonnes, le tri et les filtres affichés)" onclick={() => { panneau = panneau === "nouvelle" ? "" : "nouvelle"; nomVue = ""; }}>+ Vue</button>{/if}
 </div>
 
@@ -233,7 +234,7 @@
   <button class:actif={panneau === "colonnes"} onclick={() => (panneau = panneau === "colonnes" ? "" : "colonnes")}>Colonnes</button>
   <button class:actif={panneau === "filtres"} onclick={() => { panneau = panneau === "filtres" ? "" : "filtres"; if (panneau && !def.filtres.length) ajouterFiltre(); }}>
     Filtres{#if def.filtres.length}{" "}({def.filtres.length}){/if}</button>
-  {#if active && active !== BROUILLONS}
+  {#if active && !ongletEtat(active)}
     <button class="lien" onclick={() => { panneau = "renommer"; nomVue = vues.find((v) => v.id === active)?.nom ?? ""; }}>Renommer la vue</button>
     <button class="lien" onclick={supprimerVue} title="Mettre la vue à la corbeille (restaurable)">Supprimer la vue</button>
   {:else if modifiee && !tousTypes}
@@ -338,9 +339,9 @@
   </tbody>
 </table>
 {#if !page.lignes.length && !erreur}<p class="discret">Aucune fiche.</p>{/if}
-{#if active !== BROUILLONS && page.brouillons && !def.filtres.some((f) => f.sorte === "etat")}
+{#if !ongletEtat(active) && page.brouillons && !def.filtres.some((f) => f.sorte === "etat")}
   <p class="discret">{page.brouillons} brouillon{page.brouillons > 1 ? "s" : ""} masqué{page.brouillons > 1 ? "s" : ""} :
-    <button class="lien" onclick={() => choisir(BROUILLONS)}>voir Mes brouillons</button></p>
+    <button class="lien" onclick={() => choisir("etat:brouillon")}>voir les brouillons</button></p>
 {/if}
 {#if page.total > 100}
   <div class="pagination">
