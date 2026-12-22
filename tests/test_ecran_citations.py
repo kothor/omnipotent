@@ -25,7 +25,7 @@ def test_sources_numerotees_modifiables():
     s = _lire("SourcesFiche.svelte")
     assert "dans l'ordre où elles apparaissent" in s
     assert "pastille-fiabilite" in s and "✎" in s and "✕" in s and "À ajouter" in s
-    assert "{#if edition && c.rang != null}" in s and "{#if edition}<button" in s  # outils en mode Modifier seulement
+    assert "{#if edition && c.rang != null}" in s  # outils en mode Modifier seulement
     assert "api." not in s and "confirm(" not in s
 
 
@@ -68,3 +68,20 @@ def test_autre_valeur_contredit_ou_nuance():
     citer = _lire("Citer.svelte")
     assert 's === "confirme" && !!valeurCitee.trim()' in citer and "sensVoulu()" in citer
     assert "!estLien" in citer
+
+
+def test_plus_de_source_pour_toute_la_fiche():
+    """Kothor 22/12 : une source se cite seulement sur un passage ou une propriété ; les sources d'une fiche sont
+    celles de ses citations (plus de « Source de ces changements » ni de « Citer … pour toute la fiche »)."""
+    fiche, sources = _lire("Fiche.svelte"), _lire("SourcesFiche.svelte")
+    assert "Source de ces changements" not in fiche and "form.source" not in fiche
+    assert "pour toute la fiche" not in sources
+
+
+def test_meme_facon_de_changer_avant_et_apres_enregistrer():
+    """Kothor 22/12 : en mode Modifier, une citation enregistrée et une citation à ajouter ont la même pastille sous
+    leur propriété ou passage, avec ✎ et ✕ ; une citation enregistrée peut changer de source (retirée et remplacée)."""
+    fiche, citer = _lire("Fiche.svelte"), _lire("Citer.svelte")
+    assert "{#snippet citationEnregistree(c, cible)}" in fiche and "{#snippet citationAjoutee(op)}" in fiche
+    assert fiche.count('class="pastille-citation') == 2
+    assert "op.remplace" in fiche and "remplace: citation" in citer

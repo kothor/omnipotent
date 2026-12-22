@@ -59,14 +59,13 @@
   {#if edition && aAjouter.length}
     <ul class="sources citations-a-ajouter">
       {#each aAjouter as op, i (i)}
-        <li class="a-ajouter"><span class="discret">À ajouter · {op.cible}{" · "}</span>{op.source}{#if op.d.identifiant}<span class="discret">{" · " + op.d.identifiant}</span>{/if}
-          <button type="button" class="lien" title="Changer cette citation" onclick={() => onchanger(op)}>✎</button>
-          <button type="button" class="x" title="Ne pas ajouter" onclick={() => onannuler(op)}>×</button></li>
+        <li class="a-ajouter"><span class="outils-citation"><button type="button" class="lien" title="Changer cette citation" onclick={() => onchanger(op)}>✎</button>
+          <button type="button" class="lien" title="Ne pas ajouter" onclick={() => onannuler(op)}>✕</button></span>
+          <span class="discret">À ajouter · {op.cible}{" · "}</span>{op.source}{#if op.d.identifiant}<span class="discret">{" · " + op.d.identifiant}</span>{/if}</li>
       {/each}
     </ul>
   {/if}
 {/if}
-{#if edition}<button type="button" class="lien citer-fiche" onclick={() => onciter(null)}>+ Citer une source pour toute la fiche</button>{/if}
 {#if nonRetenues.length}
   <h3 class="discret">Sources non retenues</h3>
   <ul class="sources">
