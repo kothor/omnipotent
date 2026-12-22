@@ -73,6 +73,13 @@ récents qui l'ont touchée (du plus récent au plus ancien, un `envoyer` entre 
 Une fiche créée par l'envoi va à la corbeille. L'historique garde le lot et ajoute « annulation de l'envoi … ».
 Pas de `git revert` à la main : il bloque tout au moindre recoupement et efface la trace du lot.
 
+## Chercher et lire plusieurs fiches : une seule commande
+
+`chercher "Nom A" "Nom B" …` ou `chercher --fichier noms.txt` (un par ligne, `-` : entrée standard) : une ligne par nom,
+`=` la fiche existe, `~` les plus proches (à regarder avant de créer), `0` rien (essayer une autre graphie ou un sigle).
+`lire A B …` : l'essentiel de chaque fiche ; `--entier` pour les extraits et l'historique, `--court` pour une seule.
+Accents, majuscules et ponctuation indifférents.
+
 ## Corrections de données en masse : commandes toutes faites
 
 Pour corriger beaucoup de fiches à la fois, **utiliser ces commandes plutôt qu'écrire un script** (moins de
