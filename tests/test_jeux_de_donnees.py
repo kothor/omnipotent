@@ -123,7 +123,8 @@ def test_interface_ouvre_le_tableau_a_la_ligne():
     app = (RACINE / "interface" / "src" / "App.svelte").read_text(encoding="utf-8")
     assert 'route.page === "tableau"' in app and "<Tableau " in app
     fiche = (RACINE / "interface" / "src" / "Fiche.svelte").read_text(encoding="utf-8")
-    assert '"#/tableau/" + c.tableau' in fiche and "Jeux de données" in fiche
+    sources = (RACINE / "interface" / "src" / "SourcesFiche.svelte").read_text(encoding="utf-8")
+    assert '"#/tableau/" + c.tableau' in sources and "Jeux de données" in fiche  # liste des sources : à part
     tableau = (RACINE / "interface" / "src" / "Tableau.svelte").read_text(encoding="utf-8")
     assert "api.jeuDeDonnees(" in tableau and "class:trouvee" in tableau
     images = (RACINE / "interface" / "src" / "Fichiers.svelte").read_text(encoding="utf-8")

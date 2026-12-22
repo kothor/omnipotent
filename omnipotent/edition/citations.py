@@ -131,8 +131,9 @@ def dedoublonner_citations(cx: sqlite3.Connection, source: str) -> int:
 
 # -- fiabilité d'une source --------------------------------------------------------------------------
 
-# Nom de la propriété « choix » du modèle Source qui dit la fiabilité ; ses options vont de la plus fiable à la
-# moins fiable (l'ordre se change dans l'appli, sur le modèle Source).
+# Code de la propriété « choix » du modèle Source qui dit la fiabilité (son nom affiché peut changer dans l'appli : le
+# code reste) ; ses options vont de la plus fiable à la moins fiable : niveaux et ordre se changent dans l'appli, sur
+# le modèle Source (rien de codé en dur, Kothor 22/12).
 FIABILITE = "Fiabilité"
 
 
@@ -141,8 +142,9 @@ def fiabilite(cx: sqlite3.Connection, source: str) -> tuple[int | None, str | No
     elle n'en a pas."""
     import json
     r = cx.execute("SELECT v.texte, c.options FROM valeur v JOIN champ c ON c.id = v.champ_id "
-                   "WHERE v.objet_id = ? AND c.libelle = ? COLLATE NOCASE AND c.nature = 'choix'",
-                   (source, FIABILITE)).fetchone()
+                   "WHERE v.objet_id = ? AND (c.code = ? COLLATE NOCASE OR c.libelle = ? COLLATE NOCASE) "
+                   "AND c.nature = 'choix' ORDER BY c.code = ? COLLATE NOCASE DESC",
+                   (source, FIABILITE, FIABILITE, FIABILITE)).fetchone()
     if not r or not r[0]:
         return None, None
     options = [o.casefold() for o in json.loads(r[1] or "[]")]
