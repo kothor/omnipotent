@@ -1,7 +1,8 @@
 <script>
-  // Panneau « Citer », à droite de la fiche (maquette acceptée par Kothor le 22/12) : appuyer une propriété, un
-  // passage du texte ou toute la fiche sur une source (cherchée parmi les sources, ou nouvelle : une adresse collée ou
-  // un fichier joint). Avec « citation » : changer une citation existante (sa source ne change pas).
+  // Panneau « Citer », à droite de la fiche (maquette acceptée par Kothor le 22/12), dans le mode Modifier seulement
+  // (Kothor, 22/12) : appuyer une propriété, un passage du texte ou toute la fiche sur une source (cherchée parmi les
+  // sources, ou nouvelle : une adresse collée ou un fichier joint). Avec « citation » : changer une citation existante
+  // (sa source ne change pas). Rien n'est écrit ici : « onfait » reçoit la citation, écrite par « Enregistrer ».
   import { api } from "./api.js";
   import Recherche from "./Recherche.svelte";
 
@@ -20,7 +21,6 @@
   let valeurs = $state([]);  // les valeurs de la propriété visée (une ligne par valeur ou fiche liée)
   let valeur = $state(citation?.valeur ?? "");
   let erreur = $state("");
-  let enCours = $state(false);
   let choixFichier;
 
   $effect(() => {
@@ -46,45 +46,31 @@
 
   const sur = () => (cible.sur ? (valeur ? `${cible.sur}=${valeur}` : cible.sur) : null);
 
-  async function valider() {
+  function valider() {
     erreur = "";
-    enCours = true;
     try {
-      if (citation) await changer();
-      else await citer();
-      onfait();
+      const op = citation ? changer() : citer();
+      if (op) onfait(op); else onfermer();
     } catch (e) {
       erreur = e.message;
-    } finally {
-      enCours = false;
     }
   }
 
-  async function citer() {
+  function citer() {
     if (!source) throw new Error("choisir une source (ou coller son adresse, ou joindre un fichier)");
-    let ref = source.id;
-    if (fichier) {  // une source « fichier » : une fiche Source qui porte le fichier
-      const s = await api.creer({ type: "Source", nom: fichier.name });
-      const r = await fetch(`/api/objets/${encodeURIComponent(s.id)}/fichiers?nom=${encodeURIComponent(fichier.name)}`,
-        { method: "POST", body: fichier });
-      if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail ?? "fichier refusé");
-      ref = s.id;
-      fichier = null;
-      source = { id: s.id, nom: s.nom ?? s.id };
-    }
-    await api.citer(id, {
-      source: ref, sur: sur(), passage: cible.passage ?? null, identifiant, extrait, traduction, commentaire,
-      sens: valeurCitee.trim() ? "contredit" : sens, valeur: valeurCitee.trim() || null,
-    });
+    if (cible.passage && valeurCitee.trim()) throw new Error("un passage du texte n'a pas de valeur à donner");
+    return { sorte: "citer", fichier, source: source.nom, cible: cible.libelle, d: {
+      source: fichier ? null : source.id, sur: sur(), passage: cible.passage ?? null, identifiant, extrait, traduction,
+      commentaire, sens: valeurCitee.trim() ? "contredit" : sens, valeur: valeurCitee.trim() || null } };
   }
 
-  async function changer() {
+  function changer() {
     const avant = { identifiant: citation.localisation?.startsWith("http") ? "" : citation.localisation ?? "",
       extrait: citation.extrait ?? "", traduction: citation.traduction ?? "", commentaire: citation.commentaire ?? "" };
     const d = { sur: citation.sur ? `${citation.sur}=${citation.valeur}` : null };
     for (const [k, v] of Object.entries({ identifiant, extrait, traduction, commentaire })) if (v !== avant[k]) d[k] = v;
     if (sens !== (citation.role ?? "confirme") && SENS.includes(sens)) d.sens = sens;
-    if (Object.keys(d).length > 1) await api.changerCitation(id, citation.rang, d);
+    return Object.keys(d).length > 1 ? { sorte: "changer", rang: citation.rang, citation, d } : null;
   }
 </script>
 
@@ -132,7 +118,7 @@
   {#if erreur}<p class="erreur">{erreur}</p>{/if}
   <div class="boutons">
     <button type="button" onclick={onfermer}>Annuler</button>
-    <button type="button" class="principal" disabled={enCours} onclick={valider}>{citation ? "Enregistrer" : "Citer"}</button>
+    <button type="button" class="principal" onclick={valider}>{citation ? "Changer" : "Citer"}</button>
   </div>
-  <p class="discret aide">La fiabilité se règle sur la fiche de la source. Si deux sources donnent des valeurs différentes, la plus fiable est retenue d'office.</p>
+  <p class="discret aide">Rien n'est écrit avant « Enregistrer », en bas de la fiche. La fiabilité se règle sur la fiche de la source. Si deux sources donnent des valeurs différentes, la plus fiable est retenue d'office.</p>
 </aside>

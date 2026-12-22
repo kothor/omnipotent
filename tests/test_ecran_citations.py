@@ -1,6 +1,7 @@
-"""Écran des citations (maquette acceptée par Kothor le 22/12) : « + Citer » au survol d'une propriété (liste et
-encart) et sur un passage sélectionné de la note, panneau « Citer » à droite, sources numérotées dans l'ordre
-d'apparition avec ✎ ✕ et la fiabilité, sources en désaccord avec « retenir celle-ci »."""
+"""Écran des citations (maquette acceptée par Kothor le 22/12) : en lecture, les numéros des sources, les sources dans
+l'ordre d'apparition et les désaccords ; dans le mode Modifier SEULEMENT (Kothor, 22/12) : « + Citer » sur une
+propriété et sur un passage sélectionné de la note, panneau « Citer » à droite, ✎ ✕, « retenir celle-ci », le tout
+écrit par « Enregistrer »."""
 
 from pathlib import Path
 
@@ -14,23 +15,27 @@ def _lire(nom):
 def test_panneau_citer():
     s = _lire("Citer.svelte")
     for champ in ("Identifiant", "Citation originale", "Citation traduite", "Commentaire", "Sens",
-                  "Valeur que donne la source", "joindre un fichier", "api.citer(", "api.changerCitation("):
+                  "Valeur que donne la source", "joindre un fichier", "Rien n'est écrit avant « Enregistrer »"):
         assert champ in s, champ
     assert 'api.chercher(t, "Source")' in s  # la source se cherche parmi les sources
+    assert "api.citer(" not in s and "api.changerCitation(" not in s  # rien d'écrit depuis le panneau
 
 
 def test_sources_numerotees_modifiables():
     s = _lire("SourcesFiche.svelte")
     assert "dans l'ordre où elles apparaissent" in s
-    assert "pastille-fiabilite" in s and "✎" in s and "✕" in s and "Retirer ?" in s
-    assert "confirm(" not in s  # pas de fenêtre du navigateur (standardisation, 21/12)
+    assert "pastille-fiabilite" in s and "✎" in s and "✕" in s and "À ajouter" in s
+    assert "{#if edition && c.rang != null}" in s and "{#if edition}<button" in s  # outils en mode Modifier seulement
+    assert "api." not in s and "confirm(" not in s
 
 
 def test_fiche_citer_partout():
     s = _lire("Fiche.svelte")
-    assert "+ Citer ce passage" in s and "onmouseup={selectionNote}" in s
+    assert "+ Citer le passage sélectionné" in s and "onselect={selectionNote}" in s  # la note du mode Modifier
     assert 'class="renvoi"' in s and "sources en désaccord" in s and "retenir celle-ci" in s
-    assert "{@render citations({ libelle: e.libelle" in s  # aussi dans l'encart
+    assert "{@render citations({ libelle: e.libelle" in s  # numéros aussi dans l'encart
+    assert "{#if edition}<button type=\"button\" class=\"lien citer-propriete\"" in s
+    assert "{#if citer && edition}" in s and "await appliquerCitations()" in s  # écrit par « Enregistrer »
     assert "<SourcesFiche" in s and "<Citer" in s
 
 
