@@ -81,7 +81,7 @@ class EcrireHierarchie:
     def _ranger_sous(self, mere: str, d: dict) -> list[str]:
         """Les sous-éléments changés dans le mode Modifier de la fiche mère, écrits par son « Enregistrer » (dans
         sa transaction) : ``detacher`` [enfants], ``deplacer`` [{enfant, nouvelle}], ``rattacher`` [enfants],
-        ``creer`` [{type, nom}]. Les retraits d'abord : « au plus 1 » parent compte la place libérée. Renvoie les
+        ``creer`` [{type, nom, mere}] (``mere`` : une fiche de son arbre, menu ⋯ ; absente : elle-même). Les retraits d'abord : « au plus 1 » parent compte la place libérée. Renvoie les
         fiches créées."""
         for enfant in d.get("detacher") or []:
             self.detacher_de(enfant, mere)
@@ -89,4 +89,11 @@ class EcrireHierarchie:
             self.deplacer_sous(x["enfant"], mere, x["nouvelle"])
         for enfant in d.get("rattacher") or []:
             self.rattacher(enfant, mere)
-        return [self.creer_sous(mere, x["type"], x["nom"]) for x in d.get("creer") or []]
+        sous = hierarchie.descendants(self.cx, mere)
+        res = []
+        for x in d.get("creer") or []:
+            m = resoudre(self.cx, x.get("mere") or mere)
+            if m != mere and m not in sous:
+                raise ErreurEdition(f"« {nom_principal(self.cx, m)} » n'est pas rangée sous « {nom_principal(self.cx, mere)} »")
+            res.append(self.creer_sous(m, x["type"], x["nom"]))
+        return res

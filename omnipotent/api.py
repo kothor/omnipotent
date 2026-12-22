@@ -139,6 +139,7 @@ class ParentModele(BaseModel):
 class SousElement(BaseModel):
     type: str
     nom: str
+    mere: str | None = None  # la fiche de l'arbre sous laquelle la créer (absente : la fiche enregistrée)
 
 
 class Deplacement(BaseModel):

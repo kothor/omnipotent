@@ -156,6 +156,13 @@ def test_api_tout_part_avec_enregistrer(tmp_path):
                                                              "sous_elements": {"rattacher": [con]}})
     assert rep.status_code == 400
     assert client.get(f"/api/objets/{soc}").json()["noms"][0]["texte"] == "SOC"
+    # créer sous une fiche de l'arbre (menu ⋯ d'une ligne) ; une fiche hors de l'arbre est refusée
+    assert client.post(f"/api/objets/{con}/enregistrer", json={"sous_elements": {
+        "creer": [{"type": "Faction", "nom": "Sous-section", "mere": soc}]}}).status_code == 200
+    assert "Sous-section" in [x["nom"] for x in client.get(f"/api/objets/{soc}/sous-elements").json()["enfants"]]
+    autre = _id(c, "Guerre dozoni rosum")
+    assert client.post(f"/api/objets/{con}/enregistrer", json={"sous_elements": {
+        "creer": [{"type": "Faction", "nom": "Hors arbre", "mere": autre}]}}).status_code == 400
     # plus d'écriture immédiate hors du mode Modifier
     assert client.post(f"/api/objets/{soc}/ranger", json={"enfant": kup}).status_code in (404, 405)
 
@@ -177,12 +184,14 @@ def test_ecran():
     fiche = (SRC / "Fiche.svelte").read_text(encoding="utf-8")
     assert "<SousElements" in fiche and "fil-parents" in fiche
     bloc = (SRC / "SousElements.svelte").read_text(encoding="utf-8")
-    for texte in ("Tout déplier", "Rattacher une fiche…", "+ Nouveau sous-élément", "Déplacer sous une autre fiche…",
+    for texte in ("Tout déplier", "Rattacher une fiche…", "+ Créer un sous-élément", "Déplacer sous une autre fiche…",
                   "Détacher", "Voir les", "à créer", "à rattacher"):
         assert texte in bloc, texte
     # les changements ne s'écrivent qu'avec « Enregistrer » : aucun appel d'écriture dans le bloc, boutons en mode Modifier
     assert "api.ranger" not in bloc and "api.creerSousElement" not in bloc and "{#if edition}" in bloc
     assert "sous_elements" in fiche and "form.sousElements" in fiche
+    # créer : seulement depuis le menu ⋯ d'une fiche de l'arbre, pas de bouton direct (Kothor, 22/12)
+    assert "+ Nouveau sous-élément" not in bloc and "ouvrirCreation(o)" in bloc
     # pas une 2e fois « Sous-éléments » dans le mode Modifier : les liens entrants au rôle parent n'y sont plus à plat
     assert "f.sous_elements?.types?.includes(g.type_relation)" in fiche
     assert "Élément parent" not in bloc.split("</script>")[0]  # aucun nom de lien en dur dans le code

@@ -313,7 +313,7 @@
     d.detacher = form.aDetacher;
     const se = form.sousElements;
     if (se.creer.length || se.rattacher.length || se.detacher.length || se.deplacer.length)
-      d.sous_elements = { creer: se.creer.map((x) => ({ type: x.type, nom: x.nom })), rattacher: se.rattacher.map((x) => x.id),
+      d.sous_elements = { creer: se.creer.map((x) => ({ type: x.type, nom: x.nom, mere: x.mere })), rattacher: se.rattacher.map((x) => x.id),
         detacher: se.detacher.map((x) => x.id), deplacer: se.deplacer.map((x) => ({ enfant: x.enfant, nouvelle: x.nouvelle.id })) };
     if (!enAttente.length && !d.sources.length) { edition = false; return; }  // rien de changé : on referme
     // tout part d'un bloc : si une partie est refusée, rien n'est écrit et le formulaire reste ouvert
