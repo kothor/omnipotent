@@ -1,1 +1,0 @@
-- Copie du texte des sources (demandé par Kothor) : dans le panneau « Citer », le texte de la source s'affiche à côté (chargé depuis la page la première fois, puis gardé sur la source avec la date, le lien et la version Wikipédia) ; sélectionner un passage remplit la citation et sa section. Une source peut aussi être un PDF ou un fichier texte.
