@@ -35,9 +35,18 @@ def _citations_proprietes(cx: sqlite3.Connection, o: str, note: str | None, cita
     return res
 
 
-def _desaccords(cites: list[dict]) -> list[dict]:
+def _desaccords(cx: sqlite3.Connection, cites: list[dict]) -> list[dict]:
+    """Les désaccords entre sources, avec le nombre de camps de chaque valeur (voir ``recoupement``)."""
+    from omnipotent.edition import recoupement
     from omnipotent.edition.citations import desaccords
-    return desaccords(cites)
+    res = desaccords(cites)
+    recoupement.camps_des_desaccords(cx, res, cites)
+    return res
+
+
+def _recoupements(cx: sqlite3.Connection, cites: list[dict]) -> list[dict]:
+    from omnipotent.edition import recoupement
+    return recoupement.recoupements(cx, cites)
 
 
 def _valeur_affichee(v: sqlite3.Row) -> str:
@@ -434,7 +443,8 @@ def fiche(cx: sqlite3.Connection, o: str, limite_relations: int | None = 50, ent
         "note": note[0] if note else "", "note_affichee": note_affichee(cx, note[0] if note else ""),
         "citations": citations,
         "citations_proprietes": cites_proprietes,
-        "desaccords": _desaccords(cites_proprietes),
+        "desaccords": _desaccords(cx, cites_proprietes),
+        "recoupements": _recoupements(cx, cites_proprietes),
         "historique": historique, "modifie_le": obj["modifie_le"], "supprime_le": obj["supprime_le"],
     }
     resultat["fichiers"] = fichiers_joints(cx, o, resultat["note"])
@@ -538,6 +548,12 @@ def fiche_en_texte(f: dict) -> str:
                           + (f" — {c['localisation']}" if c["localisation"] else "")
                           + (f" [{c['role']}]" if c["role"] not in ("confirme", None) else ""))
             lignes += [f"   {x}" for x in (c["extrait"], c["traduction"], c["commentaire"]) if x]
+        for r in f.get("recoupements", []):  # camps : sources qui ne remontent à aucune fiche commune
+            situees = f" dont {r['non_situees']} non située(s)" if r["non_situees"] else ""
+            lignes.append(f"   {r['sur']} ({r['valeur']}) : {r['sources']} source(s), {r['camps']} camp(s){situees}")
+        for d in f.get("desaccords", []):
+            autres = " ; ".join(f"{a['valeur']} ({a['camps']} camp(s))" for a in d["autres"])
+            lignes.append(f"   désaccord sur {d['sur']} : retenue {d['retenue']} ({d['camps']} camp(s)) ; autres : {autres}")
     if f["historique"]:
         lignes.append("\n## Derniers changements")
         lignes += [f"- {h['le']} {h['auteur']} : {h['resume']}" for h in f["historique"]]
