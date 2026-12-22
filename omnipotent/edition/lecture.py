@@ -448,6 +448,13 @@ def fiche(cx: sqlite3.Connection, o: str, limite_relations: int | None = 50, ent
         "historique": historique, "modifie_le": obj["modifie_le"], "supprime_le": obj["supprime_le"],
     }
     resultat["fichiers"] = fichiers_joints(cx, o, resultat["note"])
+    if not avec_encart:  # photo pour l'historique (Edition._etat) : seulement les données de la fiche, sans ce que
+        # l'écran calcule pour l'afficher (ordre des propriétés, encart, sous-éléments…) : ~0,6 s de moins par photo,
+        # soit des heures sur une correction en masse de milliers de fiches (Kothor, 22/12, régions recopiées)
+        resultat |= {"dates_calendriers": [], "encart": [], "defauts": [], "obligatoires": [], "tags": [],
+                     "proprietes": [], "pointent_ici": [], "parents": [], "sous_elements": {}}
+        del resultat["_type_id"]
+        return resultat
     resultat["dates_calendriers"] = calendriers.dates_de_la_fiche(cx, o)
     resultat["encart"] = encart(cx, o, resultat) if avec_encart else []
     resultat["defauts"] = modeles.defauts_fiche(cx, o)

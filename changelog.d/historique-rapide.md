@@ -1,0 +1,1 @@
+- Corrections en masse beaucoup plus rapides (demandé par Kothor) : la photo de chaque fiche gardée pour l'historique ne calcule plus ce qui ne sert qu'à l'affichage ; une correction de milliers de fiches passe de plusieurs heures à quelques minutes.
