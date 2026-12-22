@@ -32,3 +32,5 @@ def test_nouvelle_fiche_barre_du_bas():
     barre = page[page.index('class="barre-edition"'):]
     assert ">Créer</button>" in barre and ">Annuler</button>" in barre
     assert 'class="boutons"' not in page
+    # hors du formulaire (sa marge du bas décalait la barre tout en bas de la page) : comme sur la fiche
+    assert page.index("</form>") < page.index('class="barre-edition"') and 'form="form-nouveau"' in barre

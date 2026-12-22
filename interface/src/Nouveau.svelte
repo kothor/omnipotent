@@ -26,7 +26,7 @@
 <p class="chemin-objet">Fiches</p>
 <h1>Nouvelle fiche</h1>
 {#if erreur}<p class="erreur">{erreur}</p>{/if}
-<form class="edition" onsubmit={creer}>
+<form class="edition" id="form-nouveau" onsubmit={creer}>
   <label>Type
     <select bind:value={d.type} required>
       <option value="">Choisir…</option>
@@ -41,10 +41,11 @@
   <label>Source (URL ou fiche, facultatif) <input bind:value={d.source} placeholder="https://…" /></label>
   <label>Extrait <input bind:value={d.extrait} /></label>
   <p class="discret">Les champs, classements et liens s'ajoutent ensuite, depuis la fiche.</p>
-  <!-- même barre du bas que la modification d'une fiche, d'un modèle ou d'un tag (audit 21/12) -->
-  <div class="barre-edition">
-    <span class="discret">{d.type && d.nom.trim() ? "Prête à créer" : "Choisir le type et le nom"}</span>
-    <button type="submit" class="principal">Créer</button>
-    <button type="button" onclick={() => history.back()}>Annuler</button>
-  </div>
 </form>
+<!-- même barre du bas que la modification d'une fiche, d'un modèle ou d'un tag (audit 21/12) : hors du
+     formulaire, comme sur la fiche, pour rester collée tout en bas sans décalage (Kothor, 22/12) -->
+<div class="barre-edition">
+  <span class="discret">{d.type && d.nom.trim() ? "Prête à créer" : "Choisir le type et le nom"}</span>
+  <button type="submit" form="form-nouveau" class="principal">Créer</button>
+  <button type="button" onclick={() => history.back()}>Annuler</button>
+</div>
