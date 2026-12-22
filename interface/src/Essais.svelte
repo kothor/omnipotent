@@ -1,4 +1,5 @@
 <script>
+  import { horodatage } from "./format.js";
   // panneau « Tests » : ouvrir un environnement de test (la version actuelle, numéro 0), ou choisir une demande de
   // fusion ouverte et ouvrir sa version, sur une copie de la base.
   import { api } from "./api.js";
@@ -13,7 +14,7 @@
   if (relancer) essayer(relancer, true);
   else api.essaisPrs().then((r) => (liste = r)).catch((e) => (erreur = e.message));
 
-  const date = (iso) => iso ? new Date(iso).toLocaleString("fr", { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" }) : "";
+  const date = (iso) => (iso ? horodatage(iso) : "");
 
   async function essayer(pr, rafraichir = false) {
     erreur = "";

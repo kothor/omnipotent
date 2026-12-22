@@ -2,7 +2,7 @@
   // Page d'accueil : les dernières fiches changées (par qui : Kothor sur ce PC, Claude depuis le cloud…) et les
   // fiches ouvertes récemment dans ce navigateur.
   import { api } from "./api.js";
-  import { jourDe, heureDe } from "./format.js";
+  import { jourDe, heureDe, nombre } from "./format.js";
   import { fichesRecentes, oublierRecentes } from "./recentes.js";
 
   let { auteur = "", synchro = false } = $props();  // auteur : celui de ce PC (ses changements sont soulignés)
@@ -71,7 +71,7 @@
               <span class="quoi">
                 {#if c.existe}<a href={"#/objet/" + c.id}>{c.nom}</a>{:else}<span>{c.nom}</span>{/if}
                 <span class="discret">{c.type}{#if c.supprimee} · à la corbeille{/if}</span>
-                <span class="resume">{c.resume}{#if c.nombre > 1} <span class="nombre-changements" title="Changements de cette fiche dans la période affichée : son historique les détaille">{c.nombre} changements</span>{/if}</span>
+                <span class="resume">{c.resume}{#if c.nombre > 1} <span class="nombre-changements" title="Changements de cette fiche dans la période affichée : son historique les détaille">{nombre(c.nombre)} changements</span>{/if}</span>
               </span>
             </li>
           {/each}

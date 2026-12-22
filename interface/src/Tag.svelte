@@ -1,4 +1,5 @@
 <script>
+  import { nombre } from "./format.js";
   // Page d'un tag (mode « Tags ») : les tags qu'il ENTRAÎNE (ce qui reçoit ce tag reçoit aussi ceux-là ; sens
   // unique, ↔ quand c'est aussi vrai en retour). Même présentation que la bande « Tags » d'un modèle : « + Ajouter »
   // en haut, une pastille par tag, × pour retirer ; rien n'est écrit avant « Enregistrer » (Kothor, 16/12).
@@ -21,7 +22,7 @@
   const chargerTags = () => api.tags().then((tg) => (tousTags = tg.filter((x) => !x.axe))).catch(() => {});  // pour l'ajout seulement
   chargerTag();
   chargerTags();
-  const n = (x) => x.toLocaleString("fr");
+  const n = nombre;
   const lien = (tid) => "#/tag/" + encodeURIComponent(tid);
 
   // ce que la bande montre (Kothor, 16/12) : chaque tag entraîné ici (vert, retirable), suivi des tags qu'il entraîne
