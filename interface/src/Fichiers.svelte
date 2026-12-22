@@ -36,7 +36,7 @@
 
 {#if edition}
   <section class="fichiers">
-    <h3>Images</h3>
+    <h2>Images</h2>
     {#if actuels.length || ajoutes.length}
       <div class="galerie">
         {#each actuels as x (x.chemin)}
