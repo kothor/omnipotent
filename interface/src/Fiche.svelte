@@ -473,6 +473,7 @@
     n(de("changer"), "citation changée", "citations changées");
     n(de("retirer"), "citation retirée", "citations retirées");
     n(de("retenir"), "valeur retenue", "valeurs retenues");
+    n(de("copie"), "copie de source rechargée", "copies de sources rechargées");
     return r;
   });
   let enAttente = $derived([...enAttenteFiche, ...enAttenteCitations]);
@@ -558,7 +559,7 @@
     if (!deja) form.citations.push({ sorte: "retenir", rang: a.rang, sur });
   }
   async function appliquerCitations() {
-    const ordre = ["retirer", "changer", "citer", "retenir"];
+    const ordre = ["retirer", "changer", "citer", "retenir", "copie"];
     for (const op of [...form.citations].sort((a, b) => ordre.indexOf(a.sorte) - ordre.indexOf(b.sorte))) {
       if (op.sorte === "citer") {
         let source = op.d.source;
@@ -570,7 +571,9 @@
         await api.citer(id, { ...op.d, source });
       } else if (op.sorte === "changer") await api.changerCitation(id, op.rang, op.d);
       else if (op.sorte === "retirer") await api.changerCitation(id, op.citation.rang, { sur: surDe(op.citation), retirer: true });
-      else await api.changerCitation(id, op.rang, { sur: op.sur, retenir: true });
+      else if (op.sorte === "retenir") await api.changerCitation(id, op.rang, { sur: op.sur, retenir: true });
+      // la copie du texte de la source, chargée dans le panneau « Citer » : gardée sur la source
+      if (op.copie) { await api.garderCopie(op.copie); op.copie = null; }
       form.citations.splice(form.citations.indexOf(op), 1);
     }
   }

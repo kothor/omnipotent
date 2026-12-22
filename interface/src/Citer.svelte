@@ -5,6 +5,7 @@
   // (une autre source pour une propriété : retirée et remplacée). Rien n'est écrit ici : « onfait » reçoit la citation, écrite par « Enregistrer ».
   import { api } from "./api.js";
   import Recherche from "./Recherche.svelte";
+  import CopieSource from "./CopieSource.svelte";
 
   let { id, cible, citation = null, brouillon = null, onfermer, onfait } = $props();
   // brouillon : une citation ajoutée mais pas encore enregistrée, à changer avant « Enregistrer »
@@ -27,6 +28,50 @@
   let valeur = $state(citation?.valeur ?? (b.sur?.includes("=") ? b.sur.slice(b.sur.indexOf("=") + 1) : ""));
   let erreur = $state("");
   let choixFichier;
+
+  // copie du texte de la source (Kothor 22/12) : lue sur la source, ou chargée depuis la page s'il n'y en a pas
+  // (gardée alors par « Enregistrer », avec la citation)
+  let copie = $state(null);
+  let adresse = $state(null);
+  let copieAGarder = $state(false);
+  let chargement = $state(false);
+  let erreurCopie = $state("");
+  let demande = 0;
+
+  $effect(() => {
+    const s = source;
+    copie = null; adresse = null; copieAGarder = false; erreurCopie = "";
+    if (!s || fichier) return;
+    const n = ++demande;
+    api.copieSource(s.nouvelle ? { adresse: s.id } : { source: s.id }).then((r) => {
+      if (n !== demande) return;
+      adresse = r.adresse ?? (s.nouvelle ? s.id : null);
+      if (s.nouvelle && r.source) source.nouvelle = false;  // adresse déjà connue : c'est une source existante
+      if (r.copie) copie = r.copie;
+      else if (adresse) charger();
+    }).catch((e) => { if (n === demande) erreurCopie = e.message; });
+  });
+
+  async function charger() {
+    const n = demande;
+    chargement = true; erreurCopie = "";
+    try {
+      const r = await api.lirePage(adresse);
+      if (n === demande) { copie = r; copieAGarder = true; }
+    } catch (e) {
+      if (n === demande) erreurCopie = e.message;
+    } finally {
+      chargement = false;
+    }
+  }
+
+  function passageChoisi({ extrait: x, section }) {
+    extrait = x;
+    if (section) identifiant = "§ " + section;
+  }
+
+  const copieAEnregistrer = () => (copieAGarder && copie ? { source: source.id, texte: copie.texte, lien: copie.lien,
+    chargee_le: copie.chargee_le, version: copie.version ?? null, titre: copie.titre ?? null } : null);
 
   $effect(() => {
     if (!cible.sur || citation) return;
@@ -73,7 +118,8 @@
     if (cible.passage && valeurCitee.trim()) throw new Error("un passage du texte n'a pas de valeur à donner");
     return { sorte: "citer", fichier, source: source.nom, nouvelle: !!source.nouvelle, cible: cible.libelle, cibleObj: cible, d: {
       source: fichier ? null : source.id, sur: sur(), passage: cible.passage ?? null, identifiant, extrait, traduction,
-      commentaire, sens: sensVoulu(), valeur: valeurCitee.trim() || null } };
+      commentaire, sens: sensVoulu(), valeur: valeurCitee.trim() || null },
+      copie: copieAEnregistrer() };
   }
 
   function changer() {
@@ -82,9 +128,16 @@
     const d = { sur: citation.sur ? `${citation.sur}=${citation.valeur}` : null };
     for (const [k, v] of Object.entries({ identifiant, extrait, traduction, commentaire })) if (v !== avant[k]) d[k] = v;
     if (sens !== (citation.role ?? "confirme") && SENS.includes(sens)) d.sens = sens;
-    return Object.keys(d).length > 1 ? { sorte: "changer", rang: citation.rang, citation, d } : null;
+    const c = copieAEnregistrer();
+    if (Object.keys(d).length > 1) return { sorte: "changer", rang: citation.rang, citation, d, copie: c };
+    return c ? { sorte: "copie", citation, d: {}, copie: c } : null;
   }
 </script>
+
+{#if copie || chargement || erreurCopie}
+  <CopieSource {copie} {chargement} erreur={erreurCopie} aGarder={copieAGarder}
+               onrecharger={adresse ? charger : null} onselection={passageChoisi} />
+{/if}
 
 <aside class="panneau-citer" aria-label="Citer">
   <h3>{citation || brouillon ? "Changer la citation" : "Citer"}</h3>

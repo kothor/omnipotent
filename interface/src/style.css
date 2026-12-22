@@ -819,6 +819,20 @@ button.renvoi { background: none; border: none; padding: 0 1px; font-family: inh
 .panneau-citer .aide { font-size: 13px; margin-top: 16px; }
 .panneau-citer textarea, .panneau-citer input { font: inherit; }
 .panneau-citer input[type="file"] { display: none; }
+/* Copie du texte d'une source, à gauche du panneau « Citer » (maquette 22/12) */
+.panneau-copie { position: fixed; z-index: 24; top: 53px; bottom: 0; right: min(430px, 90vw); width: min(560px, 45vw);
+  overflow-y: auto; background: var(--fond); border-left: 1px solid var(--bord); box-shadow: -4px 0 14px var(--ombre);
+  padding: 18px 26px; box-sizing: border-box; line-height: 1.55; }
+.panneau-copie h3 { margin: 0 0 2px; font-size: 18px; }
+.panneau-copie .tete-copie { font-size: 13px; overflow-wrap: anywhere; }
+.panneau-copie .a-garder { color: var(--attention); }
+.panneau-copie .chercher-copie { display: block; width: 100%; box-sizing: border-box; margin: 12px 0 6px; font: inherit; }
+.panneau-copie .resultats { font-size: 12.5px; margin-bottom: 6px; }
+.panneau-copie .consigne { font-size: 12.5px; border: 1px solid var(--bord); border-radius: 6px; padding: 6px 9px; margin: 6px 0 14px; }
+.panneau-copie .texte-copie h4 { margin: 16px 0 6px; font-size: 16px; }
+.panneau-copie .texte-copie p { margin: 0 0 10px; white-space: pre-line; }
+.panneau-copie .texte-copie p.trouve { outline: 1px solid var(--accent); outline-offset: 3px; border-radius: 2px; }
+.panneau-copie mark { background: var(--accent-clair); color: var(--texte); border-radius: 2px; }
 /* Cadres et sections : un seul titre de section partout (audit 21/12) : le h2 souligné, avec au besoin une
    explication grise sur la même ligne ; les groupes d'un formulaire de fiche ont ce même titre, sans boîte. */
 h2 .discret { font-family: var(--police-texte); font-weight: normal; font-size: 0.85em; margin-left: 6px; }

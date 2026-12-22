@@ -20,7 +20,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
-from omnipotent import calendriers, copies, fichiers, modeles, presence, tableaux, vues
+from omnipotent import api_sources, calendriers, copies, fichiers, modeles, presence, tableaux, vues
 from omnipotent import edition as ed
 from omnipotent.base import ouvrir
 from omnipotent.edition import citations as citations_fiche
@@ -805,30 +805,7 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
         return [{"nom": p["nom"], "valeur": p["valeur"], "lien": p["table"] != "valeur"}
                 for p in citations_fiche.proprietes_citables(c, ed.resoudre(c, ref))]
 
-    # le modèle des sources : son nom est connu du serveur seulement (rien en dur dans l'interface, Kothor 22/12)
-    MODELE_SOURCE = "Source"
-
-    @app.get("/api/sources")
-    def chercher_sources(q: str, limite: int = 20):
-        return ed.chercher(cx(), q, MODELE_SOURCE, limite)
-
-    @app.post("/api/sources/fichier")
-    async def source_fichier(request: Request, nom: str):
-        """Une nouvelle source « fichier » : une fiche du modèle des sources qui porte le fichier (PDF, CSV…)."""
-        contenu = await request.body()
-
-        def faire():
-            try:
-                chemin = fichiers.ranger(dossier_fichiers, contenu, nom, tableaux=True)
-            except fichiers.ErreurFichier as e:
-                raise ed.ErreurEdition(str(e)) from None
-
-            def creer_et_joindre(e):
-                s = e.creer(MODELE_SOURCE, nom)
-                e.joindre(s, chemin, nom, None)
-                return s
-            return {"id": ecrire(creer_et_joindre), "nom": nom}
-        return await run_in_threadpool(faire)
+    api_sources.ajouter(app, cx, ecrire, dossier_fichiers, dossiers_fichiers)
 
     @app.post("/api/objets/{ref}/citations")
     def citer(ref: str, d: Citation):

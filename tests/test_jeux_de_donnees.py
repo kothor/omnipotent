@@ -49,7 +49,7 @@ def test_jeu_de_donnees_accepte_seulement_comme_tableau(tmp_path):
     chemin = fichiers.ranger(tmp_path, TAB, "archigos.tab", tableaux=True)
     assert chemin.endswith(".tab") and (tmp_path / chemin).read_bytes() == TAB
     assert fichiers.type_mime("archigos.tab") == "text/tab-separated-values"
-    for nom, contenu in (("faux.csv", b"\x00\x01\x02binaire"), ("vide.tsv", b""), ("notes.txt", b"a,b\n1,2")):
+    for nom, contenu in (("faux.csv", b"\x00\x01\x02binaire"), ("vide.tsv", b""), ("code.js", b"a,b\n1,2")):
         with pytest.raises(fichiers.ErreurFichier):
             fichiers.ranger(tmp_path, contenu, nom, tableaux=True)
     assert fichiers.ranger(tmp_path, "pays;année\nÉgypte;1952\n".encode("latin-1"), "latin.csv", tableaux=True)
