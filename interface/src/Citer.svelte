@@ -7,20 +7,25 @@
   import Recherche from "./Recherche.svelte";
   import CopieSource from "./CopieSource.svelte";
 
-  let { id, cible, citation = null, onfermer, onfait } = $props();
+  let { id, cible, citation = null, brouillon = null, onfermer, onfait } = $props();
+  // brouillon : une citation ajoutée mais pas encore enregistrée, à changer avant « Enregistrer »
+  const b = brouillon?.d ?? {};
   // cible : { libelle, sur?, passage? } ; sur = nom de la propriété (sa valeur se choisit si elle en a plusieurs)
   const SENS = ["confirme", "contredit", "nuance"];
 
-  let source = $state(citation ? { id: citation.source_id, nom: citation.source, fiabilite: citation.fiabilite } : null);
-  let fichier = $state(null);  // nouvelle source : un fichier, joint seulement au moment de « Citer »
-  let identifiant = $state(citation?.localisation?.startsWith("http") ? "" : citation?.localisation ?? "");
-  let extrait = $state(citation?.extrait ?? "");
-  let traduction = $state(citation?.traduction ?? "");
-  let commentaire = $state(citation?.commentaire ?? "");
-  let sens = $state(citation?.role && SENS.includes(citation.role) ? citation.role : "confirme");
-  let valeurCitee = $state(citation?.valeur_citee ?? "");
-  let valeurs = $state([]);  // les valeurs de la propriété visée (une ligne par valeur ou fiche liée)
-  let valeur = $state(citation?.valeur ?? "");
+  let source = $state(citation ? { id: citation.source_id, nom: citation.source, fiabilite: citation.fiabilite }
+    : brouillon ? { id: b.source, nom: brouillon.source, nouvelle: !!brouillon.fichier || brouillon.nouvelle } : null);
+  let fichier = $state(brouillon?.fichier ?? null);  // nouvelle source : un fichier, joint seulement au moment de « Citer »
+  let identifiant = $state(citation?.localisation?.startsWith("http") ? "" : citation?.localisation ?? b.identifiant ?? "");
+  let extrait = $state(citation?.extrait ?? b.extrait ?? "");
+  let traduction = $state(citation?.traduction ?? b.traduction ?? "");
+  let commentaire = $state(citation?.commentaire ?? b.commentaire ?? "");
+  const roleDe = citation?.role ?? b.sens;
+  let sens = $state(roleDe && SENS.includes(roleDe) ? roleDe : "confirme");
+  let valeurCitee = $state(citation?.valeur_citee ?? b.valeur ?? "");
+  let valeurs = $state([]);
+  let estLien = $state(false);  // une fiche liée : pas d'« autre valeur » à donner (seulement date, texte, nombre)  // les valeurs de la propriété visée (une ligne par valeur ou fiche liée)
+  let valeur = $state(citation?.valeur ?? (b.sur?.includes("=") ? b.sur.slice(b.sur.indexOf("=") + 1) : ""));
   let erreur = $state("");
   let choixFichier;
 
@@ -70,9 +75,12 @@
 
   $effect(() => {
     if (!cible.sur || citation) return;
+    const voulue = valeur;
     api.citables(id).then((r) => {
-      valeurs = r.filter((p) => p.nom.toLocaleLowerCase() === cible.sur.toLocaleLowerCase()).map((p) => p.valeur);
-      if (!valeurs.includes(valeur)) valeur = valeurs[0] ?? "";
+      const lignes = r.filter((p) => p.nom.toLocaleLowerCase() === cible.sur.toLocaleLowerCase());
+      valeurs = lignes.map((p) => p.valeur);
+      estLien = lignes.length > 0 && lignes.every((p) => p.lien);
+      valeur = valeurs.includes(voulue) ? voulue : valeurs[0] ?? "";
     }).catch(() => (valeurs = []));
   });
 
@@ -89,6 +97,8 @@
     e.target.value = "";
   }
 
+  // une autre valeur ne peut pas « confirmer » : elle contredit (d'office) ou nuance (Kothor, 22/12)
+  const sensVoulu = () => (valeurCitee.trim() && sens === "confirme" ? "contredit" : sens);
   const sur = () => (cible.sur ? (valeur ? `${cible.sur}=${valeur}` : cible.sur) : null);
 
   function valider() {
@@ -104,9 +114,9 @@
   function citer() {
     if (!source) throw new Error("choisir une source (ou coller son adresse, ou joindre un fichier)");
     if (cible.passage && valeurCitee.trim()) throw new Error("un passage du texte n'a pas de valeur à donner");
-    return { sorte: "citer", fichier, source: source.nom, cible: cible.libelle, d: {
+    return { sorte: "citer", fichier, source: source.nom, nouvelle: !!source.nouvelle, cible: cible.libelle, cibleObj: cible, d: {
       source: fichier ? null : source.id, sur: sur(), passage: cible.passage ?? null, identifiant, extrait, traduction,
-      commentaire, sens: valeurCitee.trim() ? "contredit" : sens, valeur: valeurCitee.trim() || null },
+      commentaire, sens: sensVoulu(), valeur: valeurCitee.trim() || null },
       copie: copieAEnregistrer() };
   }
 
@@ -128,7 +138,7 @@
 {/if}
 
 <aside class="panneau-citer" aria-label="Citer">
-  <h3>{citation ? "Changer la citation" : "Citer"}</h3>
+  <h3>{citation || brouillon ? "Changer la citation" : "Citer"}</h3>
   <div class="discret">Appuie :
     <strong class="cible">{cible.passage ? "« " + cible.passage + " »" : cible.libelle}</strong></div>
 
@@ -157,21 +167,21 @@
   <label>Citation originale <textarea rows="3" bind:value={extrait}></textarea></label>
   <label>Citation traduite <textarea rows="2" bind:value={traduction} placeholder="si la citation n'est pas en français"></textarea></label>
   <label>Commentaire <textarea rows="2" bind:value={commentaire} placeholder="facultatif"></textarea></label>
-  {#if cible.sur && !citation}
+  {#if cible.sur && !citation && !estLien}
     <label>Valeur que donne la source <span class="discret">(si elle dit autre chose)</span>
       <input bind:value={valeurCitee} placeholder={valeur || ""} /></label>
   {/if}
   <div class="etiquette">Sens</div>
   <div class="sens" role="radiogroup" aria-label="Sens">
     {#each SENS as s (s)}
-      <button type="button" class:choisi={(valeurCitee.trim() ? "contredit" : sens) === s} disabled={!!valeurCitee.trim()}
+      <button type="button" class:choisi={sensVoulu() === s} disabled={s === "confirme" && !!valeurCitee.trim()}
               onclick={() => (sens = s)}>{s}</button>
     {/each}
   </div>
   {#if erreur}<p class="erreur">{erreur}</p>{/if}
   <div class="boutons">
     <button type="button" onclick={onfermer}>Annuler</button>
-    <button type="button" class="principal" onclick={valider}>{citation ? "Changer" : "Citer"}</button>
+    <button type="button" class="principal" onclick={valider}>{citation || brouillon ? "Changer" : "Citer"}</button>
   </div>
-  <p class="discret aide">Rien n'est écrit avant « Enregistrer », en bas de la fiche. La fiabilité se règle sur la fiche de la source. Si deux sources donnent des valeurs différentes, la plus fiable est retenue d'office.</p>
+  <p class="discret aide">Rien n'est écrit avant « Enregistrer », en bas de la fiche. La fiabilité se règle sur la fiche de la source. Si des sources donnent des valeurs différentes, celle qu'appuient le plus de sources indépendantes est retenue d'office.</p>
 </aside>

@@ -52,3 +52,19 @@ def test_citation_ajoutee_visible_avant_enregistrer():
     assert "aCiterSur(p)" in fiche
     assert "passage-a-citer" in fiche
     assert "{#snippet citationAjoutee(op)}" in fiche
+
+
+def test_citation_pas_encore_enregistree_se_change():
+    """Kothor 22/12 : ✎ aussi sur une citation ajoutée mais pas encore enregistrée (pastille, « À ajouter »)."""
+    fiche, sources, citer = _lire("Fiche.svelte"), _lire("SourcesFiche.svelte"), _lire("Citer.svelte")
+    assert "changerBrouillon(op)" in fiche and "brouillon={citer.brouillon}" in fiche
+    assert "onchanger(op)" in sources
+    assert "brouillon = null" in citer and "b.commentaire" in citer
+
+
+def test_autre_valeur_contredit_ou_nuance():
+    """Kothor 22/12 : une source qui donne une autre valeur peut la nuancer, pas seulement la contredire ; pas
+    d'autre valeur pour une fiche liée (le serveur la refuse)."""
+    citer = _lire("Citer.svelte")
+    assert 's === "confirme" && !!valeurCitee.trim()' in citer and "sensVoulu()" in citer
+    assert "!estLien" in citer

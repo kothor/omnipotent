@@ -802,7 +802,7 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
     def citables(ref: str):
         """Les propriétés remplies que l'on peut citer : nom et valeur (une ligne par valeur ou fiche liée)."""
         c = cx()
-        return [{"nom": p["nom"], "valeur": p["valeur"]}
+        return [{"nom": p["nom"], "valeur": p["valeur"], "lien": p["table"] != "valeur"}
                 for p in citations_fiche.proprietes_citables(c, ed.resoudre(c, ref))]
 
     api_sources.ajouter(app, cx, ecrire, dossier_fichiers, dossiers_fichiers)
