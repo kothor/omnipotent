@@ -103,7 +103,7 @@ def test_essai_qui_repond_deja_est_ouvert(tmp_path):
 def test_preparation_trop_longue_notee_dans_le_journal(depots, tmp_path, monkeypatch, capsys):
     adresse_github(depots)
     monkeypatch.setattr(es, "jeton", lambda code: None)
-    monkeypatch.setattr(es, "ALERTE_PREPARATION", 0.3, raising=False)
+    monkeypatch.setattr(es, "ALERTE_PREPARATION", 3.0, raising=False)  # l'étape d'avant peut durer (Windows)
     base = tmp_path / "vraie.db"
     ouvrir(base).close()
     lent = threading.Event()
@@ -114,10 +114,13 @@ def test_preparation_trop_longue_notee_dans_le_journal(depots, tmp_path, monkeyp
     monkeypatch.setattr(es, "verifier_pr", verifier_lent)
     essais = es.Essais(depots, base, "http://127.0.0.1:8765/", port=port_libre(), api=faux_github)
     essais.lancer(7)
-    time.sleep(1.0)
+    sortie, fin = "", time.monotonic() + 9
+    while "encore en cours" not in sortie and time.monotonic() < fin:  # attend la note, sans durée devinée
+        time.sleep(0.1)
+        sortie += capsys.readouterr().out
     lent.set()
     _attendre_fin(essais)
-    sortie = capsys.readouterr().out
+    sortie += capsys.readouterr().out
     assert "Essai de la PR #7 : préparation encore en cours" in sortie
     assert "« Vérification de la PR #7 (qui l'a écrite) »" in sortie and "verifier_lent" in sortie
 
