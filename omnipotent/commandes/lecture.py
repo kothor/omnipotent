@@ -1,9 +1,13 @@
 """Commandes de lecture : chercher, lire, types, champs, types de lien, termes, historique, corbeille, calendriers, dates, divergence."""
 
 
+import sys
+from pathlib import Path
+
 from omnipotent import calendriers as cal
 from omnipotent import edition as ed
 from omnipotent.commandes.communs import parseur
+from omnipotent.edition import plusieurs
 
 COMMANDES = {'chercher', 'lire', 'types', 'champs', 'types-relation', 'reciproques', 'termes', 'corbeille', 'calendriers', 'divergence', 'date', 'historique'}
 
@@ -12,12 +16,17 @@ def ajouter_commandes(sous) -> None:
     def ajouter(nom: str, aide: str, ecriture: bool = False):
         return parseur(sous, nom, aide, ecriture)
 
-    c = ajouter("chercher", "recherche plein texte")
-    c.add_argument("texte")
+    c = ajouter("chercher", "recherche plein texte ; plusieurs textes : une ligne par texte")
+    c.add_argument("textes", nargs="*", metavar="texte",
+                   help="plusieurs (entre guillemets) : pour chacun « = » la fiche qui porte ce nom, « ~ » les plus "
+                        "proches, « 0 » rien ; accents, majuscules et ponctuation indifférents")
+    c.add_argument("--fichier", metavar="FICHIER", help="textes à chercher, un par ligne (« - » : entrée standard)")
     c.add_argument("--type")
-    c.add_argument("--limite", type=int, default=20)
-    c = ajouter("lire", "afficher une fiche")
-    c.add_argument("objet")
+    c.add_argument("--limite", type=int, help="résultats montrés (défaut : 20, ou 3 par texte s'il y en a plusieurs)")
+    c = ajouter("lire", "afficher une ou plusieurs fiches")
+    c.add_argument("objets", nargs="+", metavar="objet", help="nom ou identifiant ; plusieurs : forme courte")
+    c.add_argument("--court", action="store_true", help="l'essentiel seulement (sans extraits ni historique)")
+    c.add_argument("--entier", action="store_true", help="plusieurs fiches, chacune en entier")
     c.add_argument("--tout", action="store_true", help="toutes les relations, sans limite")
     ajouter("types", "lister les types")
     ajouter("champs", "champs d'un type (hérités compris)").add_argument("type")
@@ -37,15 +46,37 @@ def ajouter_commandes(sous) -> None:
     c.add_argument("ligne", nargs="?", help="ligne temporelle (ex. Thanarchy) ; sans : les lignes connues")
 
 
+def _lignes(fichier: str | None) -> list[str]:
+    if not fichier:
+        return []
+    try:
+        texte = sys.stdin.read() if fichier == "-" else Path(fichier).read_text(encoding="utf-8")
+    except OSError as x:
+        raise ed.ErreurEdition(f"fichier illisible : {x}") from None
+    return [x.strip() for x in texte.splitlines() if x.strip()]
+
+
 def executer(a, cx) -> tuple[object, str]:
     sortie = None
     texte = None
     if a.commande == "chercher":
-        sortie = ed.chercher(cx, a.texte, a.type, a.limite)
-        texte = "\n".join(f"{r['id']}  [{r['type']}] {r['nom']}" for r in sortie) or "Aucun résultat."
+        textes = [*a.textes, *_lignes(a.fichier)]
+        if not textes:
+            raise ed.ErreurEdition("donner un texte à chercher, ou --fichier")
+        if len(textes) == 1 and not a.fichier:
+            sortie = ed.chercher(cx, textes[0], a.type, 20 if a.limite is None else a.limite)
+            texte = "\n".join(f"{r['id']}  [{r['type']}] {r['nom']}" for r in sortie) or "Aucun résultat."
+        else:
+            sortie = plusieurs.chercher_noms(cx, textes, a.type, plusieurs.PROCHES if a.limite is None else a.limite)
+            texte = plusieurs.noms_en_texte(sortie)
     elif a.commande == "lire":
-        sortie = ed.fiche(cx, ed.resoudre(cx, a.objet), None if a.tout else 50)
-        texte = ed.fiche_en_texte(sortie)
+        fiches, erreurs = plusieurs.lire_plusieurs(cx, a.objets, None if a.tout else 50)
+        if not fiches:
+            raise ed.ErreurEdition("\n".join(erreurs))
+        seule = len(a.objets) == 1
+        en_texte = plusieurs.fiche_courte if a.court or not (seule or a.entier or a.tout) else ed.fiche_en_texte
+        sortie = fiches[0] if seule else {"fiches": fiches, "erreurs": erreurs}
+        texte = "\n\n".join([*map(en_texte, fiches), *erreurs])
     elif a.commande == "types":
         sortie = ed.lister_types(cx)
         texte = "\n".join(f"{t['code']}" + (f" (sous-type de {t['parent']})" if t["parent"] else "")

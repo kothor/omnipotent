@@ -1,0 +1,1 @@
+- Chercher et lire plusieurs fiches à la fois (demandé par Kothor) : `chercher` accepte une liste de noms et dit pour chacun s'il existe, ce qui lui ressemble, ou rien ; `lire` accepte plusieurs fiches et n'en montre que l'essentiel. Les accents, les majuscules et la ponctuation ne comptent plus.
