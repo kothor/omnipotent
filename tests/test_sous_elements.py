@@ -104,6 +104,12 @@ def test_filtre_sous_listes_et_masse(cx):
     with pytest.raises(ed.ErreurEdition):
         vues.tableau(cx, "Faction", filtres=[{"sorte": "lien", "code": "Factions:élément parent", "op": "sous",
                                               "valeur": "Fiche qui n'existe pas"}])
+    # apostrophe droite tapée au clavier ou typographique dans le nom : même fiche (Kothor, 22/12)
+    ed.Edition(cx, "Claude").modifier("CON (Nomolol)", alias=["L’union d’essai"])
+    for tape in ("L'union d'essai", "l’union d’essai "):
+        t = vues.tableau(cx, "Faction", filtres=[{"sorte": "lien", "code": "Factions:élément parent", "op": "sous",
+                                                  "valeur": tape}])
+        assert soc in [ligne["id"] for ligne in t["lignes"]], tape
     f = masse.Filtre(sous=["CON (Nomolol)"])
     assert "sous « CON (Nomolol) »" in f.texte()
     ids = {r[0] for r in cx.execute(f"SELECT o.id FROM objet o WHERE {f.condition(cx, 'o')[0]}",

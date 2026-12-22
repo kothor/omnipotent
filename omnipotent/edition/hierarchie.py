@@ -211,22 +211,30 @@ def modeles_enfants(cx: sqlite3.Connection, mere_ref: str) -> list[dict]:
     return res
 
 
+# un nom tapé au clavier (apostrophe droite) retrouve « Europe de l’ouest » (apostrophe typographique), Kothor 22/12
+_MEME_NOM = "replace(texte, char(8217), char(39)) = ? COLLATE NOCASE"
+
+
+def _apostrophe(texte: str) -> str:
+    return texte.strip().replace(chr(8217), "'")
+
+
 def sql_sous(cx: sqlite3.Connection, colonne: str, haut: str, compris: bool) -> tuple[str, list]:
     """Condition SQL : ``colonne`` (une colonne d'identifiant de fiche) est rangée sous une fiche que désigne
     ``haut`` (identifiant, ou nom exact sans tenir compte des majuscules : toutes les fiches de ce nom), à n'importe
     quel niveau ; ``compris`` : la fiche ``haut`` elle-même compte aussi. Une boucle s'arrête (UNION)."""
     trs = types_parent(cx)
-    depart = ("SELECT id FROM objet WHERE id = ? UNION SELECT objet_id FROM nom WHERE texte = ? COLLATE NOCASE")
+    depart = f"SELECT id FROM objet WHERE id = ? UNION SELECT objet_id FROM nom WHERE {_MEME_NOM}"
     sql = (f"{colonne} IN (WITH RECURSIVE haut(id) AS ({depart}), "
            f"sous(id) AS (SELECT id FROM haut UNION SELECT r.source_id FROM relation r JOIN sous s ON r.cible_id = s.id "
            f"JOIN objet x ON x.id = r.source_id WHERE r.type_relation_id IN ({_place(trs)}) AND x.supprime_le IS NULL) "
            f"SELECT id FROM sous{'' if compris else ' EXCEPT SELECT id FROM haut'})")
-    return sql, [haut, haut, *trs]
+    return sql, [haut, _apostrophe(haut), *trs]
 
 
 def verifier_haut(cx: sqlite3.Connection, haut: str) -> None:
     """Refuse un « sous X » dont X ne désigne aucune fiche (faute de frappe : sinon le filtre ne trouve rien sans
     rien dire)."""
-    if not cx.execute("SELECT 1 FROM objet WHERE id = ? UNION SELECT 1 FROM nom WHERE texte = ? COLLATE NOCASE",
-                      (haut, haut)).fetchone():
+    if not cx.execute(f"SELECT 1 FROM objet WHERE id = ? UNION SELECT 1 FROM nom WHERE {_MEME_NOM}",
+                      (haut, _apostrophe(haut))).fetchone():
         raise ErreurEdition(f"« sous » : aucune fiche nommée « {haut} »")
