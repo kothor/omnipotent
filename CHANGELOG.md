@@ -1,6 +1,7 @@
 # Journal des changements
 
 ## v0.0.2 (en cours)
+- Corrections en masse beaucoup plus rapides (demandé par Kothor) : la photo de chaque fiche gardée pour l'historique ne calcule plus ce qui ne sert qu'à l'affichage ; une correction de milliers de fiches passe de plusieurs heures à quelques minutes.
 - Retirer les régions recopiées (demandé par Kothor) : `delier TYPE --englobes` retire un lien vers un lieu (ou toute fiche) déjà au-dessus d'une autre fiche liée par le même type, d'après les Éléments parents (Paris + Territoire français + Europe de l'ouest → Paris) ; aperçu d'abord, un lien qui porte une source ou une date est gardé.
 - Ranger les anciennes citations (demandé par Kothor) : `modifier --ranger-citations` accroche les citations « de toute la fiche » au passage de la note qu'appuie leur repère ¹ ², ou à la propriété dont elles donnent la date (Naissance, Mort, Date…).
 - Sous-éléments (demandé par Kothor) : la fiche mère montre ses sous-éléments en arbre (à déplier, triés par date ou par nom, 50 lignes puis « voir les autres »), avec « + Nouveau sous-élément », « Rattacher une fiche… » et un menu ⋯ par ligne (déplacer, créer dessous, détacher) ; sous le titre d'une fiche, le fil « Sous : … › … » de ses parents ; filtre « contient une fiche rangée sous » dans les listes et `--sous FICHE` dans les commandes. Tout suit le rôle « parent » des liens, sans nom écrit en dur.
