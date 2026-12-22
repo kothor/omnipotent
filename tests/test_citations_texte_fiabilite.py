@@ -63,9 +63,9 @@ def test_source_plus_fiable_retenue_d_office(e):
     assert [c["valeur"] for c in f["champs"] if c["champ"] == "début"] == ["1803"]
     assert [(c["source"].startswith("exemple.org") or True, c["valeur_citee"], c["role"])
             for c in f["citations_proprietes"]] == [(True, "1802", "contredit"), (True, None, "confirme")]
-    assert f["desaccords"] == [{"sur": "début", "retenue": "1803", "autres": [
+    assert f["desaccords"] == [{"sur": "début", "retenue": "1803", "camps": 1, "autres": [
         {"valeur": "1802", "numero": 1, "rang": 1, "source": f["citations_proprietes"][0]["source"],
-         "fiabilite": "Presse"}]}]
+         "fiabilite": "Presse", "camps": 1}]}]
 
 
 def test_source_moins_fiable_ne_remplace_pas(e):
