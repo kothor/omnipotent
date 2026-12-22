@@ -790,3 +790,10 @@ ul.recentes .discret { display: block; font-size: .82em; }
 .badge, .puce, .presence, .auteur-changement, .nombre-changements, .choix-auteur button, table.copies .garde,
 .pastille-regle { padding-left: 9px; padding-right: 9px; }
 .tag-filtre, .pastille-lien { padding-left: 9px; padding-right: 4px; }
+/* Cadres et sections : un seul titre de section partout (audit 21/12) : le h2 souligné, avec au besoin une
+   explication grise sur la même ligne ; les groupes d'un formulaire de fiche ont ce même titre, sans boîte. */
+h2 .discret { font-family: var(--police-texte); font-weight: normal; font-size: 0.85em; margin-left: 6px; }
+.tags-modele h2, .bloc-regle h2, .lecture-tag h2 { margin: 22px 0 8px; font-size: 16px; }
+form.edition fieldset { border: none; padding: 0; margin: 14px 0 0; }
+form.edition fieldset > legend { font-family: var(--police-titre); font-stretch: var(--titre-largeur); font-size: 16px;
+  font-weight: 600; width: 100%; padding: 0 0 3px; margin-bottom: 6px; border-bottom: 1px solid var(--bord); }

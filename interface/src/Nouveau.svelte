@@ -41,5 +41,10 @@
   <label>Source (URL ou fiche, facultatif) <input bind:value={d.source} placeholder="https://…" /></label>
   <label>Extrait <input bind:value={d.extrait} /></label>
   <p class="discret">Les champs, classements et liens s'ajoutent ensuite, depuis la fiche.</p>
-  <div class="boutons"><button type="submit" class="principal">Créer</button></div>
+  <!-- même barre du bas que la modification d'une fiche, d'un modèle ou d'un tag (audit 21/12) -->
+  <div class="barre-edition">
+    <span class="discret">{d.type && d.nom.trim() ? "Prête à créer" : "Choisir le type et le nom"}</span>
+    <button type="submit" class="principal">Créer</button>
+    <button type="button" onclick={() => history.back()}>Annuler</button>
+  </div>
 </form>

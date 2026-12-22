@@ -498,7 +498,7 @@
   <div class="blocs-modele">
   <!-- les tags du modèle : à part des propriétés (Kothor, 16/12 : aucun doute visuel possible) -->
   <section class="tags-modele">
-    <h3>Tags <span class="discret">Toutes les fiches du modèle et de ses sous-modèles les ont d'office.</span></h3>
+    <h2>Tags <span class="discret">Toutes les fiches du modèle et de ses sous-modèles les ont d'office.</span></h2>
     <div class="ajout-tag">
       <Recherche placeholder="+ Ajouter ou créer un tag…" source={chercherTag} onchoisir={choisirTag} onvalider={validerTag} />
     </div>
@@ -522,7 +522,7 @@
            role="list">
     <!-- le haut du bloc suit quand on fait défiler (Kothor, 18/12) : titre, « + Ajouter une propriété », colonnes -->
     <div class="tete-proprietes">
-    <h3>Propriétés <span class="discret">Ce que chaque fiche du modèle a. Une fiche peut en ajouter pour elle seule.</span></h3>
+    <h2>Propriétés <span class="discret">Ce que chaque fiche du modèle a. Une fiche peut en ajouter pour elle seule.</span></h2>
     {@render ajoutPropriete()}
     {#if lignes.length || nouvelle}
       <div class="ligne-propriete liste entete discret"><span>Propriété</span><span>Type</span><span title="Combien de fois chaque fiche l'a">Nombre</span><span>{m.parent ? "Origine" : ""}</span><span class="nombre">Fiches</span><span class="case-encart" title="Cocher pour mettre la propriété dans l'encart des fiches">Encart</span><span></span><span></span></div>

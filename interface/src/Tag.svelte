@@ -129,7 +129,7 @@
     <p class="discret">Tag parent : ses règles se posent sur chacun des tags dessous.</p>
   {:else}
     <section class="tags-modele">
-      <h3>Entraîne <span class="discret">Ce qui reçoit « {t.libelle} » reçoit aussi ces tags.</span></h3>
+      <h2>Entraîne <span class="discret">Ce qui reçoit « {t.libelle} » reçoit aussi ces tags.</span></h2>
       <div class="ajout-tag">
         <Recherche placeholder="+ Ajouter un tag entraîné…" source={chercherAjout} onchoisir={ajouter} />
       </div>
@@ -146,11 +146,11 @@
     </section>
     <!-- en lecture (Kothor, 16/12) : du simple texte, pour ne pas ressembler au bloc « Entraîne » -->
     <div class="lecture-tag">
-      <h4>Entraîné par</h4>
+      <h2>Entraîné par</h2>
       <p>{#if t.entraine_par.length}{#each t.entraine_par as e, i (e.id)}{i ? ", " : ""}<a href={lien(e.id)}>{e.libelle}</a>{e.double ? " ↔" : ""}{/each}{:else}<span class="discret">Aucun tag.</span>{/if}</p>
     </div>
     <div class="lecture-tag">
-      <h4>Modèles qui l'ont obligatoire</h4>
+      <h2>Modèles qui l'ont obligatoire</h2>
       <p>{#if t.obligatoire_dans.length}{#each t.obligatoire_dans as code, i (code)}{i ? ", " : ""}<a href={"#/modele/" + encodeURIComponent(code)}>{code}</a>{/each} <span class="discret">(et leurs sous-modèles ; se règle sur la page du modèle)</span>{:else}<span class="discret">Aucun modèle.</span>{/if}</p>
     </div>
     <div class="barre-edition barre-modele" class:a-enregistrer={nAttente > 0}>
