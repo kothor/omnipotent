@@ -43,3 +43,12 @@ def test_api_js():
     s = _lire("api.js")
     for appel in ("citables:", "citer:", "changerCitation:"):
         assert appel in s
+
+
+def test_citation_ajoutee_visible_avant_enregistrer():
+    """Kothor 22/12 : une citation ajoutée en mode Modifier se voit tout de suite
+    à côté de la propriété ou du passage cité, pas seulement en bas de la fiche."""
+    fiche = _lire("Fiche.svelte")
+    assert "aCiterSur(p)" in fiche
+    assert "passage-a-citer" in fiche
+    assert "{#snippet citationAjoutee(op)}" in fiche

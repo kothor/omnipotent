@@ -506,6 +506,8 @@
   const citationsDe = (p) => (f?.citations_proprietes ?? []).filter((c) => nomsDe(p).includes(c.sur.toLocaleLowerCase()));
   const desaccordsDe = (p) => (f?.desaccords ?? []).filter((d) => nomsDe(p).includes(d.sur.toLocaleLowerCase()));
   const surDe = (c) => (c.sur ? `${c.sur}=${c.valeur}` : null);
+  const aCiterSur = (p) => (form.citations ?? []).filter((op) => op.sorte === "citer" && op.d.sur
+    && nomsDe(p).includes(op.d.sur.split("=")[0].toLocaleLowerCase()));
   function voirSource(e, n) {
     const racine = e.currentTarget.closest(".apercu-corps") ?? document;
     racine.querySelector("#source-" + n)?.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -700,7 +702,12 @@
 {#snippet renvois(p)}
   {#each citationsDe(p) as c (c.numero)}<button type="button" class="renvoi" title={"Source : " + c.source} onclick={(e) => voirSource(e, c.numero)}>{c.numero}</button>{/each}
   {#if edition}<button type="button" class="lien citer-propriete" title="Appuyer cette propriété sur une source"
-    onclick={() => ouvrirCiter({ libelle: p.libelle, sur: p.libelle })}>+ Citer</button>{/if}
+    onclick={() => ouvrirCiter({ libelle: p.libelle, sur: p.libelle })}>+ Citer</button>
+    <!-- les citations ajoutées dans le panneau, tout de suite visibles sur leur propriété (Kothor, 22/12) -->
+    {#each aCiterSur(p) as op (op)}{@render citationAjoutee(op)}{/each}{/if}
+{/snippet}
+{#snippet citationAjoutee(op)}
+  <span class="citation-ajoutee" title="Citation à ajouter (à l'enregistrement)">+ {op.source}{#if op.d.valeur}{" (donne : " + op.d.valeur + ")"}{/if}<button type="button" class="x" title="Ne pas ajouter" onclick={() => form.citations.splice(form.citations.indexOf(op), 1)}>×</button></span>
 {/snippet}
 {#snippet desaccords(p)}
   {#each desaccordsDe(p) as d (d.retenue)}
@@ -942,6 +949,9 @@
       <label>Note (Markdown) <textarea rows={Math.min(40, Math.max(12, (form.note ?? "").split("\n").length + 3))} bind:value={form.note}
         onselect={selectionNote} onmouseup={selectionNote} onkeyup={selectionNote}></textarea></label>
       <!-- un passage sélectionné dans la note : le citer (son repère « [^N] » est posé à l'enregistrement) -->
+      {#each (form.citations ?? []).filter((op) => op.sorte === "citer" && op.d.passage) as op (op)}
+        <div class="passage-a-citer"><span class="discret">À citer : « {op.d.passage.length > 60 ? op.d.passage.slice(0, 60) + "…" : op.d.passage} »</span>{@render citationAjoutee(op)}</div>
+      {/each}
       <div class="citer-passage">
         {#if passage}<button type="button" class="lien" onclick={citerPassage}>+ Citer le passage sélectionné : « {passage.length > 60 ? passage.slice(0, 60) + "…" : passage} »</button>
         {:else}<span class="discret">Sélectionner un passage de la note pour le citer. Les « [^N] » sont les repères des citations.</span>{/if}
