@@ -55,7 +55,18 @@ def executer(a) -> int:
     f = None
     if a.commande not in ("fusionner", "pointer-citations", "modele"):
         f = filtre_de(a)
-    if a.commande == "modifier" and a.dater_pages_notion:
+    seules = {"--dater-pages-notion": a.commande == "modifier" and a.dater_pages_notion,
+              "--ranger-citations": a.commande == "modifier" and a.ranger_citations}
+    if sum(seules.values()) > 1:
+        raise ed.ErreurEdition("--dater-pages-notion et --ranger-citations se donnent séparément")
+    if a.commande == "modifier" and a.ranger_citations:
+        autres = [a.classer, a.declasser, a.etat, a.nouveau_type, a.champ, a.retirer_champ, a.ajout_note, a.sources,
+                  a.statut, a.nom, a.alias, a.note, a.note_fichier]
+        if any(autres):
+            raise ed.ErreurEdition("--ranger-citations se donne seul (pas avec d'autres changements)")
+        from omnipotent.masse_ranger import ranger_citations
+        b = ranger_citations(e, f, a.appliquer)
+    elif a.commande == "modifier" and a.dater_pages_notion:
         autres = [a.classer, a.declasser, a.etat, a.nouveau_type, a.champ, a.retirer_champ, a.ajout_note, a.sources,
                   a.statut, a.nom, a.alias, a.note, a.note_fichier]
         if any(autres):

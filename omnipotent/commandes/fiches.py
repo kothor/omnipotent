@@ -42,6 +42,9 @@ def ajouter_commandes(sous) -> None:
                    help="une seule fiche : retirer sa propriété propre, avec sa valeur")
     c.add_argument("--declasser", action="append", default=[], metavar="TAG")
     c.add_argument("--statut", choices=ed.STATUTS, help="statut canonique (réel, canon, hypothèse, prédiction)")
+    c.add_argument("--ranger-citations", action="store_true",
+                   help="sans fiche : ranger les anciennes citations de toute la fiche sur un passage (repères ¹ ² de "
+                        "la note) ou sur la propriété qui a la date qu'elles donnent")
     c.add_argument("--dater-pages-notion", action="store_true",
                    help="sans fiche : écrire sur la provenance « Export Notion » de chaque fiche (du filtre, ou toutes) "
                         "le jour de création de sa page Notion, lu dans l'identifiant de la page")
@@ -107,6 +110,8 @@ def executer(a, cx) -> tuple[object, str] | None:
                     a.etat or "validée", a.creer_champ)
         texte = f"Créé : {o}"
     elif a.commande == "modifier":
+        if a.ranger_citations:
+            raise ed.ErreurEdition("--ranger-citations se donne sans fiche (toutes les fiches, ou celles du filtre)")
         if a.dater_pages_notion:
             raise ed.ErreurEdition("--dater-pages-notion se donne sans fiche (toutes les fiches, ou celles du "
                                    "filtre)")
