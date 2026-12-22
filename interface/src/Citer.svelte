@@ -1,8 +1,8 @@
 <script>
   // Panneau « Citer », à droite de la fiche (maquette acceptée par Kothor le 22/12), dans le mode Modifier seulement
-  // (Kothor, 22/12) : appuyer une propriété, un passage du texte ou toute la fiche sur une source (cherchée parmi les
+  // (Kothor, 22/12) : appuyer une propriété ou un passage du texte sur une source (plus toute la fiche, Kothor 22/12) (cherchée parmi les
   // sources, ou nouvelle : une adresse collée ou un fichier joint). Avec « citation » : changer une citation existante
-  // (sa source ne change pas). Rien n'est écrit ici : « onfait » reçoit la citation, écrite par « Enregistrer ».
+  // (une autre source pour une propriété : retirée et remplacée). Rien n'est écrit ici : « onfait » reçoit la citation, écrite par « Enregistrer ».
   import { api } from "./api.js";
   import Recherche from "./Recherche.svelte";
 
@@ -59,7 +59,9 @@
   function valider() {
     erreur = "";
     try {
-      const op = citation ? changer() : citer();
+      // une citation enregistrée dont on change la source : retirée et remplacée par une nouvelle (Kothor, 22/12)
+      const autreSource = citation && source?.id !== citation.source_id;
+      const op = autreSource ? { ...citer(), remplace: citation } : citation ? changer() : citer();
       if (op) onfait(op); else onfermer();
     } catch (e) {
       erreur = e.message;
@@ -100,7 +102,7 @@
       <span>{source.nom}</span>
       {#if source.fiabilite}<span class="pastille-fiabilite">{source.fiabilite}</span>{/if}
       {#if source.nouvelle}<span class="discret">nouvelle source</span>{/if}
-      {#if !citation}<button type="button" class="x" title="Choisir une autre source" onclick={() => { source = null; fichier = null; }}>×</button>{/if}
+      {#if !citation || citation.sur}<button type="button" class="x" title="Choisir une autre source" onclick={() => { source = null; fichier = null; }}>×</button>{/if}
     </div>
   {:else}
     <Recherche placeholder="Chercher une source, ou coller son adresse…" source={chercherSource} onchoisir={choisirSource}
