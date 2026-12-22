@@ -1,6 +1,7 @@
 # Journal des changements
 
 ## v0.0.2 (en cours)
+- Recouper les sources (demandé par Kothor) : une source dit d'où elle parle en pointant vers des fiches (factions, personnages…) ; deux sources qui remontent à une même fiche, directement ou par leurs éléments parents, sont du même camp ; quand des sources sont en désaccord, la valeur retenue d'office est celle qu'appuient le plus de camps (la fiabilité départage). `lire` affiche le nombre de sources et de camps de chaque propriété citée.
 - Garde-fou contre le codé en dur (demandé par Kothor) : un test refuse toute PR qui recopie dans l'interface un nom de modèle, de tag, de lien, d'état ou de statut, ou une couleur hors des réglages de couleurs. Ce qui est déjà en dur est listé et ne peut que diminuer.
 - Titres de section et formulaires harmonisés (demandé par Kothor) : un seul style de titre de section partout (souligné, explication grise à côté), les groupes Tags, Univers, Propriétés et Source de la fiche en modification sans boîte, et « Créer » d'une nouvelle fiche dans la barre du bas avec « Annuler ».
 - Onglets des listes sans liste en dur (demandé par Kothor) : les onglets Validées, À relire, Brouillons viennent de la liste des états de l'appli ; un état ajouté aura son onglet tout seul. Rien ne change à l'écran.
