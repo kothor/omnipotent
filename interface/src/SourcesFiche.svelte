@@ -4,7 +4,7 @@
   // puis les citations de toute la fiche (anciennes, sans numéro). Dans le mode Modifier seulement (Kothor, 22/12) :
   // ✎ pour changer une citation, ✕ pour la retirer (un second clic, ↺, la garde), celles à ajouter ; tout est écrit
   // par « Enregistrer ».
-  let { f, edition = false, attente = [], onciter, onretirer, onannuler } = $props();
+  let { f, edition = false, attente = [], onciter, onretirer, onannuler, onchanger } = $props();
 
   const cle = (c) => (c.sur ? `p:${c.sur}=${c.valeur}:${c.rang}` : `f:${c.rang}`);
   const enAttente = (c, sorte) => attente.find((op) => op.sorte === sorte && op.citation && cle(op.citation) === cle(c));
@@ -60,6 +60,7 @@
     <ul class="sources citations-a-ajouter">
       {#each aAjouter as op, i (i)}
         <li class="a-ajouter"><span class="discret">À ajouter · {op.cible}{" · "}</span>{op.source}{#if op.d.identifiant}<span class="discret">{" · " + op.d.identifiant}</span>{/if}
+          <button type="button" class="lien" title="Changer cette citation" onclick={() => onchanger(op)}>✎</button>
           <button type="button" class="x" title="Ne pas ajouter" onclick={() => onannuler(op)}>×</button></li>
       {/each}
     </ul>

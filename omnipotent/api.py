@@ -802,7 +802,7 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
     def citables(ref: str):
         """Les propriétés remplies que l'on peut citer : nom et valeur (une ligne par valeur ou fiche liée)."""
         c = cx()
-        return [{"nom": p["nom"], "valeur": p["valeur"]}
+        return [{"nom": p["nom"], "valeur": p["valeur"], "lien": p["table"] != "valeur"}
                 for p in citations_fiche.proprietes_citables(c, ed.resoudre(c, ref))]
 
     # le modèle des sources : son nom est connu du serveur seulement (rien en dur dans l'interface, Kothor 22/12)

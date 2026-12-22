@@ -45,7 +45,7 @@ def test_citer_un_passage_puis_le_retirer(client):
 
 def test_citer_une_propriete_changer_et_retenir(client):
     o = _id(client)
-    assert client.get(f"/api/objets/{o}/citables").json() == [{"nom": "début", "valeur": "1802"}]
+    assert client.get(f"/api/objets/{o}/citables").json() == [{"nom": "début", "valeur": "1802", "lien": False}]
     client.post(f"/api/objets/{o}/citations", json={"source": "https://exemple.org/a", "sur": "début"})
     r = client.post(f"/api/objets/{o}/citations", json={"source": "https://exemple.org/b", "sur": "début",
                                                          "valeur": "1803", "identifiant": "p. 2"})

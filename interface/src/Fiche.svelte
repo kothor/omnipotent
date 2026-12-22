@@ -527,8 +527,12 @@
     ouvrirCiter({ libelle: "passage du texte", passage });
   }
   function ouvrirCiter(cible, citation = null) { if (edition) citer = { cible, citation }; }
+  // une citation ajoutée, pas encore enregistrée : la changer (Kothor, 22/12)
+  function changerBrouillon(op) { if (edition) citer = { cible: op.cibleObj ?? { libelle: op.cible }, citation: null, brouillon: op }; }
   function citationPreparee(op) {
+    const avant = citer?.brouillon;
     citer = null;
+    if (avant) { form.citations[form.citations.indexOf(avant)] = op; return; }
     if (op.sorte === "changer") form.citations = form.citations.filter((x) => !(x.sorte === "changer" && x.citation === op.citation));
     form.citations.push(op);
   }
@@ -707,7 +711,7 @@
     {#each aCiterSur(p) as op (op)}{@render citationAjoutee(op)}{/each}{/if}
 {/snippet}
 {#snippet citationAjoutee(op)}
-  <span class="citation-ajoutee" title="Citation à ajouter (à l'enregistrement)">+ {op.source}{#if op.d.valeur}{" (donne : " + op.d.valeur + ")"}{/if}<button type="button" class="x" title="Ne pas ajouter" onclick={() => form.citations.splice(form.citations.indexOf(op), 1)}>×</button></span>
+  <span class="citation-ajoutee" title="Citation à ajouter (à l'enregistrement)">+ {op.source}<button type="button" class="lien" title="Changer cette citation" onclick={() => changerBrouillon(op)}>✎</button>{#if op.d.valeur}{" (donne : " + op.d.valeur + ")"}{/if}<button type="button" class="x" title="Ne pas ajouter" onclick={() => form.citations.splice(form.citations.indexOf(op), 1)}>×</button></span>
 {/snippet}
 {#snippet desaccords(p)}
   {#each desaccordsDe(p) as d (d.retenue)}
@@ -1045,10 +1049,10 @@
   {/if}
 
   <SourcesFiche {f} {edition} attente={form.citations ?? []} onretirer={basculerRetrait}
-    onannuler={(op) => form.citations.splice(form.citations.indexOf(op), 1)}
+    onannuler={(op) => form.citations.splice(form.citations.indexOf(op), 1)} onchanger={changerBrouillon}
     onciter={(c) => ouvrirCiter(c ? { libelle: c.sur ? c.sur + " = " + c.valeur : c.passage ? "passage du texte" : "toute la fiche" } : { libelle: "toute la fiche" }, c)} />
   {#if citer && edition}
-    {#key citer}<Citer id={f.id} cible={citer.cible} citation={citer.citation} onfermer={() => (citer = null)} onfait={citationPreparee} />{/key}
+    {#key citer}<Citer id={f.id} cible={citer.cible} citation={citer.citation} brouillon={citer.brouillon} onfermer={() => (citer = null)} onfait={citationPreparee} />{/key}
   {/if}
 
   <h2>Historique</h2>
