@@ -75,9 +75,11 @@ def executer(a) -> int:
         b = masse.retyper_liens(e, a.liens[0], a.liens[1], f, a.appliquer)
     elif a.commande == "delier":
         lien = a.liens[0] if a.liens else None
-        if a.si or a.doublons:
-            if a.si and a.doublons:
-                raise ed.ErreurEdition("--si ou --doublons, pas les deux")
+        if sum(map(bool, (a.si, a.doublons, a.englobes))) > 1:
+            raise ed.ErreurEdition("--si, --doublons ou --englobes : un seul à la fois")
+        if a.englobes:
+            b = masse.retirer_englobes(e, lien, f, a.appliquer)
+        elif a.si or a.doublons:
             b = masse.dedoublonner(e, lien, a.si, f, a.appliquer)
         elif lien:
             b = masse.retirer_liens(e, lien, f, a.appliquer)

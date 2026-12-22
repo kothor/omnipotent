@@ -16,16 +16,21 @@ def ajouter_commandes(sous) -> None:
     c.add_argument("relation", help="code, libellé ou libellé inverse du type de relation")
     c.add_argument("cible")
     c = ajouter("delier", "retirer une relation, ou tous les liens d'un type sur les fiches d'un filtre "
-                "(--si : ceux qu'un autre lien double ; --doublons : les liens en double)")
+                "(--si : ceux qu'un autre lien double ; --doublons : les liens en double ; --englobes : ceux vers une "
+                "fiche déjà au-dessus d'une autre, ex. Territoire français à côté de Paris)")
     c.add_argument("liens", nargs="*", metavar="SOURCE RELATION CIBLE | RELATION",
                    help="un lien : SOURCE RELATION CIBLE ; en masse : RELATION seule (« ~code » : liens entrants), "
-                        "avec un filtre, --si ou --doublons (sans RELATION : tous les types)")
+                        "avec un filtre, --si, --doublons ou --englobes (sans RELATION : tous les types)")
     c.add_argument("--auteur", default="Claude")
     c.add_argument("--si", action="append", default=[], metavar="TYPE",
                    help="retirer le lien quand ce lien-là relie déjà les mêmes fiches (« ~code » : dans l'autre "
                         "sens ; répétable)")
     c.add_argument("--doublons", action="store_true",
                    help="fondre les liens en double (même type, mêmes fiches) : sources et dates gardées")
+    c.add_argument("--englobes", action="store_true",
+                   help="retirer un lien vers une fiche qui est déjà au-dessus (Élément parent, à n'importe quel "
+                        "niveau) d'une autre fiche liée par le même type : Paris + Territoire français → Paris ; "
+                        "un lien qui porte une source, une date ou un qualificatif est gardé")
     options_masse(c)
     c = ajouter("retyper", "changer le type d'un lien (ou de tous les liens d'un type) en gardant dates et sources")
     c.add_argument("liens", nargs="+", metavar="SOURCE ANCIEN CIBLE NOUVEAU | ANCIEN NOUVEAU",

@@ -573,6 +573,73 @@ def dedoublonner(e: Edition, lien: str | None = None, si: list[str] = (), filtre
     return b
 
 
+def retirer_englobes(e: Edition, lien: str | None = None, filtre: Filtre | None = None,
+                     appliquer: bool = False) -> Bilan:
+    """Retire les liens recopiés vers ce qui est au-dessus (Kothor, 15 et 22/12) : une fiche liée à Paris et à
+    Territoire français perd le lien vers Territoire français, déjà au-dessus de Paris dans la hiérarchie (rôle
+    « parent » des types de lien, ``edition.hierarchie`` : aucun nom de lien ni de modèle ici). Seuls comptent
+    les liens du même type sur la même fiche ; ``lien`` absent : tous les types (sauf les liens calculés).
+    Un lien qui porte une source, une date ou un qualificatif est gardé (compté dans « Sautés ») : rien ne se perd."""
+    from omnipotent.edition import hierarchie
+    cx, filtre = e.cx, filtre or Filtre()
+    tr = None
+    if lien:
+        tr, inv = _type_lien(cx, lien)
+        if inv:
+            raise ErreurEdition("donner le type de lien sans « ~ » (sens dans lequel il est rangé)")
+        e._pas_calcule(tr)
+    b = Bilan("delier", f"liens « {_code(cx, tr) if tr else 'tous types'} » vers une fiche déjà au-dessus d'une autre"
+              + (f" ({filtre.texte()})" if not filtre.vide() else ""), appliquer)
+    dessus: dict[str, set[str]] = {}
+
+    def au_dessus(x: str) -> set[str]:  # tout ce qui est au-dessus de x (une boucle s'arrête : chaque fiche une fois)
+        if x not in dessus:
+            vus, a_voir = set(), hierarchie.parents(cx, x)
+            while a_voir:
+                y = a_voir.pop()
+                if y not in vus and y != x:
+                    vus.add(y)
+                    a_voir += dessus[y] if y in dessus else hierarchie.parents(cx, y)
+            dessus[x] = vus
+        return dessus[x]
+
+    def travail(fiches: _Fiches) -> None:
+        sql, p = filtre.condition(cx, e)
+        par_fiche: dict[tuple[str, str], list[tuple[int, str]]] = {}
+        for rid, t, s, c in cx.execute(
+                f"SELECT r.id, r.type_relation_id, r.source_id, r.cible_id FROM relation r "
+                f"JOIN type_relation t ON t.id = r.type_relation_id JOIN objet o ON o.id = r.source_id "
+                f"JOIN objet x ON x.id = r.cible_id WHERE {'r.type_relation_id = ?' if tr else '1'} "
+                f"AND t.calcul IS NULL AND x.supprime_le IS NULL AND {sql} ORDER BY r.source_id, r.id",
+                ([tr] if tr else []) + p).fetchall():
+            par_fiche.setdefault((s, t), []).append((rid, c))
+        for (s, t), liens in par_fiche.items():
+            if len(liens) < 2:
+                continue
+            cibles_ = {c for _, c in liens}
+            for rid, c in liens:
+                sous = sorted(m for m in cibles_ if m != c and c in au_dessus(m))
+                if not sous:
+                    continue
+                garde = cx.execute(
+                    "SELECT r.debut_giga IS NOT NULL OR r.fin_giga IS NOT NULL OR r.evenement_debut_id IS NOT NULL "
+                    "OR r.evenement_fin_id IS NOT NULL OR EXISTS (SELECT 1 FROM citation WHERE cible_table='relation' "
+                    "AND cible_id = CAST(r.id AS TEXT)) OR EXISTS (SELECT 1 FROM relation_qualificatif q "
+                    "WHERE q.relation_id = r.id) FROM relation r WHERE r.id = ?", (rid,)).fetchone()[0]
+                if garde:
+                    b.refuser(cx, s, f"lien « {_code(cx, t)} » vers « {nom_principal(cx, c)} » gardé : il porte "
+                                     "une source, une date ou un qualificatif")
+                    continue
+                fiches.toucher(s, t)
+                cx.execute("DELETE FROM relation WHERE id=?", (rid,))
+                b.noter(cx, s, f"retiré le lien « {_code(cx, t)} » vers « {nom_principal(cx, c)} » (au-dessus de "
+                               f"« {nom_principal(cx, sous[0])} »)")
+                b.compte += 1
+
+    _executer(e, appliquer, travail)
+    return b
+
+
 def retirer_liens(e: Edition, lien: str, filtre: Filtre, appliquer: bool = False) -> Bilan:
     """Retire tous les liens de type ``lien`` portés par les fiches du filtre (qui doit avoir au moins un
     critère). « ~code » ou libellé inverse : les liens de ce type qui arrivent sur les fiches du filtre."""
