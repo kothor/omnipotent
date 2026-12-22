@@ -60,6 +60,7 @@ def test_arbre_et_fil_des_parents(cx):
     f = lecture.fiche(cx, soc)
     assert f["parents"] == [[{"id": con, "nom": "CON (Nomolol)"}]]
     assert f["sous_elements"]["total"] >= 1 and f["sous_elements"]["possible"]
+    assert set(f["sous_elements"]["types"]) == set(PARENTS)
     # la hiérarchie n'est plus une propriété « à plat » : ni dans les propriétés ni dans « Pointent ici »
     from omnipotent.edition import proprietes
     roles = {r[0] for r in cx.execute("SELECT code FROM type_relation WHERE role_temps = 'parent'")}
@@ -182,5 +183,7 @@ def test_ecran():
     # les changements ne s'écrivent qu'avec « Enregistrer » : aucun appel d'écriture dans le bloc, boutons en mode Modifier
     assert "api.ranger" not in bloc and "api.creerSousElement" not in bloc and "{#if edition}" in bloc
     assert "sous_elements" in fiche and "form.sousElements" in fiche
+    # pas une 2e fois « Sous-éléments » dans le mode Modifier : les liens entrants au rôle parent n'y sont plus à plat
+    assert "f.sous_elements?.types?.includes(g.type_relation)" in fiche
     assert "Élément parent" not in bloc.split("</script>")[0]  # aucun nom de lien en dur dans le code
     assert '["sous",' in (SRC / "Liste.svelte").read_text(encoding="utf-8")

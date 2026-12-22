@@ -82,7 +82,8 @@
     && (edition || (!g.role && !cache.lien.has(g.type_relation)))) : []);
   // (en lecture, les liens qui arrivent ici sont tous dans « Pointent ici » : ici, seulement en mode Modifier, pour
   // pouvoir les retirer)
-  let entrantesPage = $derived(f && edition ? Object.entries(f.relations_entrantes).filter(([, g]) => !declare(g, INVERSE)) : []);
+  let entrantesPage = $derived(f && edition ? Object.entries(f.relations_entrantes)
+    .filter(([, g]) => !declare(g, INVERSE) && !f.sous_elements?.types?.includes(g.type_relation)) : []);  // ceux-là : bloc Sous-éléments
   // propriétés obligatoires du modèle que la fiche n'a pas encore : montrées quand même (« à remplir »),
   // dans les champs ou dans les liens et classements, pour voir ce qu'il reste à remplir
   let manquants = $derived(f ? (f.obligatoires ?? []).filter((o) => !o.nombre) : []);
