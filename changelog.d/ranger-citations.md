@@ -1,1 +1,0 @@
-- Ranger les anciennes citations (demandé par Kothor) : `modifier --ranger-citations` accroche les citations « de toute la fiche » au passage de la note qu'appuie leur repère ¹ ², ou à la propriété dont elles donnent la date (Naissance, Mort, Date…).

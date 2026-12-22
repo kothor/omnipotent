@@ -1,1 +1,0 @@
-- Retirer les régions recopiées (demandé par Kothor) : `delier TYPE --englobes` retire un lien vers un lieu (ou toute fiche) déjà au-dessus d'une autre fiche liée par le même type, d'après les Éléments parents (Paris + Territoire français + Europe de l'ouest → Paris) ; aperçu d'abord, un lien qui porte une source ou une date est gardé.
