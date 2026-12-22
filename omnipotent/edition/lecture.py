@@ -44,6 +44,16 @@ def _desaccords(cx: sqlite3.Connection, cites: list[dict]) -> list[dict]:
     return res
 
 
+def _situer(cx: sqlite3.Connection, cites: list[dict]) -> None:
+    """D'où parle la source de chaque citation (« situee ») : les fiches qu'elle désigne (voir ``recoupement``)."""
+    from omnipotent.edition import recoupement
+    cache: dict = {}
+    for c in cites:
+        if c["source_id"] not in cache:
+            cache[c["source_id"]] = recoupement.situee(cx, c["source_id"])
+        c["situee"] = cache[c["source_id"]]
+
+
 def _recoupements(cx: sqlite3.Connection, cites: list[dict]) -> list[dict]:
     from omnipotent.edition import recoupement
     return recoupement.recoupements(cx, cites)
@@ -448,6 +458,7 @@ def fiche(cx: sqlite3.Connection, o: str, limite_relations: int | None = 50, ent
         "historique": historique, "modifie_le": obj["modifie_le"], "supprime_le": obj["supprime_le"],
     }
     resultat["fichiers"] = fichiers_joints(cx, o, resultat["note"])
+    _situer(cx, citations + cites_proprietes)  # d'où parle chaque source : « camp : … »
     if not avec_encart:  # photo pour l'historique (Edition._etat) : seulement les données de la fiche, sans ce que
         # l'écran calcule pour l'afficher (ordre des propriétés, encart, sous-éléments…) : ~0,6 s de moins par photo,
         # soit des heures sur une correction en masse de milliers de fiches (Kothor, 22/12, régions recopiées)

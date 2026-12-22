@@ -74,3 +74,16 @@ def test_valeur_sans_source_pas_remplacee_par_une_seule_source(e):
     e.citer("Traité d'essai", ["https://seule.org"], sur="début", valeur="1803")
     f = ed.fiche(e.cx, ed.resoudre(e.cx, "Traité d'essai"))
     assert [c["valeur"] for c in f["champs"] if c["champ"] == "début"] == ["1802"]
+
+
+def test_fiche_dit_d_ou_parle_chaque_source(e):
+    """Maquette acceptée par Kothor (22/12) : dans les Sources, « camp : … » (les fiches que la source désigne) ou
+    « non située »."""
+    _source(e, "https://journal-a.org", "Journal A")
+    _source(e, "https://seule.org")
+    e.citer("Traité d'essai", ["https://journal-a.org"], sur="début")
+    e.citer("Traité d'essai", ["https://seule.org"], sur="début")
+    f = ed.fiche(e.cx, ed.resoudre(e.cx, "Traité d'essai"))
+    situees = {c["localisation"]: [a["nom"] for a in c["situee"]] for c in f["citations_proprietes"]}
+    assert situees == {"https://journal-a.org": ["Journal A"], "https://seule.org": []}
+    assert all("situee" in c for c in f["citations"])

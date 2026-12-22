@@ -25,6 +25,12 @@ def ancrages(cx: sqlite3.Connection, source: str) -> frozenset[str]:
     return frozenset(vues)
 
 
+def situee(cx: sqlite3.Connection, source: str) -> list[dict]:
+    """Les fiches que la source désigne directement (auteurs, liée à…), à afficher à côté d'elle : « camp : … »."""
+    from omnipotent.edition.commun import nom_principal
+    return [{"id": i, "nom": nom_principal(cx, i)} for i in dict.fromkeys(r[0] for r in cx.execute(LIENS, (source,)))]
+
+
 def camps(cx: sqlite3.Connection, sources: list[str], _cache: dict | None = None) -> list[list[str]]:
     """Les sources regroupées par camp : deux sources qui remontent à une même fiche (directement ou par d'autres
     sources) sont du même camp ; une source qui ne pointe vers rien est seule dans le sien. Ordre : celui des

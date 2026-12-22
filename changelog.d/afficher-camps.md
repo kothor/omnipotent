@@ -1,0 +1,1 @@
+- Afficher les camps (demandé par Kothor) : sous une propriété appuyée par plusieurs sources, une pastille verte « N camps » si elles sont indépendantes, orange « 1 seul camp » sinon ; dans les Sources, chaque source dit d'où elle parle (« camp : … » ou « non située »).
