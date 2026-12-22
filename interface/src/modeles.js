@@ -240,13 +240,39 @@ export const RECETTES = {
     debut: "La fiche la plus ancienne parmi" },
   "plus-recent": { nom: "Le plus récent", aide: "la fiche liée à la date la plus récente — ex. dernier événement",
     debut: "La fiche la plus récente parmi" },
+  remonter: { nom: "Remonter", aide: "suivre une propriété jusqu'en haut, ou jusqu'à un tag — ex. macro-région d'un lieu",
+    debut: "Remonter" },
 };
 export const SUR_DES_FICHES = ["compter", "plus-ancien", "plus-recent"];
+// recettes qui prennent des tags : pour Remonter, ceux où s'arrêter (Macro-région…), Kothor 21/12
+export const AVEC_TAGS = [...SUR_DES_FICHES, "remonter"];
+const EN_CHEMIN = ["reprendre", "remonter"];  // une propriété, puis « › » ce qu'on lit sur la fiche liée
 // ce qu'un réglage lit, comme le serveur l'attend : des noms (« Naissance › Géographie » pour Reprendre)
 export function entreesCalcul(reglage) {
   const e = (reglage?.entrees ?? []).filter((x) => x);
-  if (reglage?.recette === "reprendre" && e.length && reglage.suite) return [`${e[0]} › ${reglage.suite}`];
+  if (EN_CHEMIN.includes(reglage?.recette) && e.length && reglage.suite) return [`${e[0]} › ${reglage.suite}`];
   return e;
+}
+
+// Un calcul enregistré qu'on change (Kothor, 21/12) : son réglage tel que l'écran le montre (``p.reglage`` vient du
+// serveur, entrées par leur nom, chacune un chemin « A › B »), et l'attente qui garde le nouveau ; revenu à l'enregistré, il n'est plus en attente.
+// les tags d'un réglage, copiés (Remonter : une liste par entrée)
+const copieTags = (tags) => (tags ?? []).map((t) => (Array.isArray(t) ? [...t] : t));
+export function reglageDe(p) {
+  const r = p?.reglage ?? { recette: "compter", entrees: [], tags: [] };
+  const entrees = [...(r.entrees ?? [])];
+  return { recette: r.recette, entrees: entrees.length ? entrees : [""], suite: "", tags: copieTags(r.tags) };
+}
+export function noterCalcul(attente, p, reglage) {
+  const calculs = { ...(attente.calculs ?? {}) };
+  const x = { recette: reglage.recette, entrees: entreesCalcul(reglage),
+    tags_calcul: AVEC_TAGS.includes(reglage.recette) ? copieTags(reglage.tags) : [] };
+  const avant = p.reglage ?? {};
+  const pareil = x.recette === avant.recette && JSON.stringify(x.entrees) === JSON.stringify(avant.entrees ?? [])
+    && JSON.stringify(x.tags_calcul) === JSON.stringify(avant.tags ?? []);
+  if (pareil) delete calculs[p.lien];
+  else calculs[p.lien] = x;
+  return { ...attente, calculs };
 }
 
 export function noterNouvelle(attente, liens, nom, type, nombre = null, tags = [], revers = "", options = [], calcul = null) {
@@ -259,7 +285,7 @@ export function noterNouvelle(attente, liens, nom, type, nombre = null, tags = [
     const entrees = entreesCalcul(calcul);
     if (!entrees.length || entrees.length < (calcul?.entrees ?? []).length) return { erreur: "Choisir ce que le calcul lit." };
     return { attente: { ...attente, proprietes: [...(attente.proprietes ?? []), { ...x, recette: calcul.recette, entrees,
-      tags_calcul: SUR_DES_FICHES.includes(calcul.recette) ? [...(calcul.tags ?? [])] : [] }] } };
+      tags_calcul: AVEC_TAGS.includes(calcul.recette) ? copieTags(calcul.tags) : [] }] } };
   }
   if (nombre) x.nombre = nombre;
   if (estFiches(type) && tags.length) x.tags = tags;
@@ -373,6 +399,11 @@ export function appliquerAttente(m, attente, noms = {}) {
       multiple_enregistre: !!p.multiple };
     if (p.lien in (attente.choix ?? {})) q = { ...q, ...attente.choix[p.lien], enAttente: true };  // options changées
     if (p.lien in (attente.noms ?? {})) q = { ...q, libelle: attente.noms[p.lien], enAttente: true };  // renommée ici
+    if (p.lien in (attente.calculs ?? {})) {  // un calcul déclaré ici, changé : ce qu'il lit maintenant
+      const x = attente.calculs[p.lien];
+      q = { ...q, recette: x.recette, entrees: [...x.entrees], formule: null, enAttente: true,
+        seulement_tags: x.tags_calcul.flat().map((id) => noms[id] ?? id), calcul: `${RECETTES[x.recette]?.nom ?? x.recette} · ${x.entrees.join(" + ")}` };
+    }
     if (p.lien in (attente.valeurs ?? {})) {  // double type ajouté ou enlevé ici
       const v = attente.valeurs[p.lien];
       q = { ...q, ou_valeur: v, ou_valeur_propre: !!v, enAttente: true };
@@ -424,7 +455,7 @@ export function appliquerAttente(m, attente, noms = {}) {
       defauts: regle === "obligatoire" ? m.fiches ?? 0 : 0, estime: true, minimum: regle === "obligatoire" ? 1 : 0 };
     if (x.type === "calcul") return { ...commun, regle: "facultatif", propre: "facultatif", defauts: 0, minimum: 0,
       lien: "nouveau-calcul:" + x.nom, nature: "calcul", sens: null, maximum: null, recette: x.recette,
-      entrees: [...x.entrees], seulement_tags: (x.tags_calcul ?? []).map((id) => noms[id] ?? id), calcul: `${RECETTES[x.recette]?.nom ?? x.recette} · ${x.entrees.join(" + ")}` };
+      entrees: [...x.entrees], seulement_tags: (x.tags_calcul ?? []).flat().map((id) => noms[id] ?? id), calcul: `${RECETTES[x.recette]?.nom ?? x.recette} · ${x.entrees.join(" + ")}` };
     if (estFiches(x.type)) return { ...commun, lien: "nouveau:" + x.nom, nature: "lien", sens: "sortant",
       ou_valeur: x.type.startsWith("fiches ou ") ? x.type.slice("fiches ou ".length) : null, ou_valeur_propre: true,
       maximum: ["0-1", "1"].includes(x.nombre) ? 1 : null, cibles: x.tags?.length ? { tags: tagsDe(x.tags), propre: true } : null };
@@ -486,7 +517,8 @@ export const nombreEnAttente = (attente) => Object.keys(attente.regles).length +
   + (attente.encart !== undefined ? 1 : 0) + (attente.ordre !== undefined ? 1 : 0) + Object.keys(attente.tags ?? {}).length
   + (attente.proprietes ?? []).length + (attente.retraits ?? []).length + ciblesEnAttente(attente)
   + Object.keys(attente.revers ?? {}).length + Object.keys(attente.noms ?? {}).length
-  + Object.keys(attente.fiches ?? {}).length + Object.keys(attente.choix ?? {}).length;
+  + Object.keys(attente.fiches ?? {}).length + Object.keys(attente.choix ?? {}).length
+  + Object.keys(attente.calculs ?? {}).length;
 
 // Ce qui attend « Enregistrer », en clair (barre du bas) : « 2 règles, l'encart ».
 export function resumeAttente(attente) {
@@ -508,6 +540,8 @@ export function resumeAttente(attente) {
   if (nr) r.push(`${nr} propriété${nr > 1 ? "s" : ""} renommée${nr > 1 ? "s" : ""}`);
   const nf = Object.keys(attente.fiches ?? {}).length;
   if (nf) r.push(`${nf} valeur${nf > 1 ? "s" : ""} qui accepte${nf > 1 ? "nt" : ""} aussi une fiche`);
+  const nc = Object.keys(attente.calculs ?? {}).length;
+  if (nc) r.push(`${nc} calcul${nc > 1 ? "s" : ""} changé${nc > 1 ? "s" : ""}`);
   return r;
 }
 
@@ -529,6 +563,7 @@ export function corpsEnregistrement(attente) {
   if (Object.keys(attente.noms ?? {}).length) corps.noms = attente.noms;
   if (Object.keys(attente.fiches ?? {}).length) corps.fiches = attente.fiches;
   if (Object.keys(attente.choix ?? {}).length) corps.choix = attente.choix;
+  if (Object.keys(attente.calculs ?? {}).length) corps.calculs = attente.calculs;
   return corps;
 }
 

@@ -11,10 +11,11 @@ import unicodedata
 from omnipotent import modeles, proprietes_calculees, tags
 from omnipotent.cibles import simple as _simple
 from omnipotent.edition.commun import ErreurEdition, ascendance, resoudre_type
-from omnipotent.proprietes_calculees import RECETTES, ROLE, SUR_DES_FICHES
+from omnipotent.proprietes_calculees import AVEC_TAGS, RECETTES, ROLE
 
 # combien d'entrées chaque recette lit (None : une ou plus)
-NOMBRE_ENTREES = {"ecart": 2, "de-a": 2, "reprendre": 1, "compter": None, "plus-ancien": None, "plus-recent": None}
+NOMBRE_ENTREES = {"ecart": 2, "de-a": 2, "reprendre": None, "compter": None, "plus-ancien": None, "plus-recent": None,
+                  "remonter": None}
 NOMS_RECETTE = {"de-à": "de-a", "de a": "de-a", "écart": "ecart", "plus ancien": "plus-ancien",
                 "le plus ancien": "plus-ancien", "plus récent": "plus-recent", "plus-récent": "plus-recent",
                 "le plus récent": "plus-recent"}
@@ -86,18 +87,27 @@ class EcrireCalculs:
         return chemin
 
     def _recette(self, type_code: str, recette: str, entrees: list[str],
-                 seulement_tags: list[str] | None = None) -> tuple[str, str, list[list[str]], list[str]]:
+                 seulement_tags: list[str] | None = None) -> tuple[str, str, list[list[str]], list]:
         """Vérifie et traduit une recette (rien n'est écrit) : (id du modèle, recette, clés des entrées, ids des
-        tags). Un tag se donne par son nom ou son id."""
+        tags). Un tag se donne par son nom ou son id. Remonter : ``seulement_tags`` peut donner une liste par entrée
+        (son « jusqu'au tag ») ; une liste simple vaut pour toutes."""
         recette = " ".join(recette.strip().lower().split())
         recette = NOMS_RECETTE.get(recette, recette)
         if recette not in RECETTES:
             raise ErreurEdition(f"recette inconnue : « {recette} » (au choix : {', '.join(RECETTES)})")
-        entrees = [e for e in entrees if e and e.strip()]
-        seulement_tags = [t for t in (seulement_tags or []) if t and t.strip()]
-        if seulement_tags and recette not in SUR_DES_FICHES:
+        par_entree = recette == "remonter" and any(isinstance(t, list) for t in (seulement_tags or []))
+        if par_entree:  # Remonter : un « jusqu'au tag » par entrée, gardé en face de la sienne (Kothor, 22/12)
+            gardees = [(e, t) for e, t in zip(entrees, list(seulement_tags) + [[]] * len(entrees))
+                       if e and e.strip()]
+            entrees = [e for e, _ in gardees]
+            listes = [[x for x in (t if isinstance(t, list) else [t]) if x and x.strip()] for _, t in gardees]
+            seulement_tags = [x for t in listes for x in t]
+        else:
+            entrees = [e for e in entrees if e and e.strip()]
+            seulement_tags = [t for t in (seulement_tags or []) if isinstance(t, str) and t.strip()]
+        if seulement_tags and recette not in AVEC_TAGS:
             raise ErreurEdition(f"« {RECETTES[recette]} » ne lit pas des fiches : pas de tag à choisir "
-                                f"(seulement pour {', '.join(RECETTES[r] for r in SUR_DES_FICHES)})")
+                                f"(seulement pour {', '.join(RECETTES[r] for r in AVEC_TAGS)})")
         if NOMBRE_ENTREES[recette] is None:
             if not entrees:
                 raise ErreurEdition(f"« {RECETTES[recette]} » lit au moins une entrée (--entree)")
@@ -106,17 +116,22 @@ class EcrireCalculs:
                                 f"{'s' if NOMBRE_ENTREES[recette] > 1 else ''} (--entree), pas {len(entrees)}")
         tid = resoudre_type(self.cx, type_code)
         code_type = self.cx.execute("SELECT code FROM type WHERE objet_id = ?", (tid,)).fetchone()[0]
-        chemins = [self._chemin(code_type, e, fiches=recette in SUR_DES_FICHES) for e in entrees]
-        termes = []
-        for t in seulement_tags:
-            if self.cx.execute("SELECT 1 FROM terme WHERE id = ?", (t,)).fetchone():
-                termes.append(t)
-                continue
-            try:
-                termes.append(tags.tag_id(self.cx, t))
-            except tags.ErreurTag as e:
-                raise ErreurEdition(str(e)) from e
-        return tid, recette, chemins, list(dict.fromkeys(termes))
+        chemins = [self._chemin(code_type, e, fiches=recette in AVEC_TAGS) for e in entrees]
+        def ids(liste: list[str]) -> list[str]:
+            termes = []
+            for t in liste:
+                if self.cx.execute("SELECT 1 FROM terme WHERE id = ?", (t,)).fetchone():
+                    termes.append(t)
+                    continue
+                try:
+                    termes.append(tags.tag_id(self.cx, t))
+                except tags.ErreurTag as e:
+                    raise ErreurEdition(str(e)) from e
+            return list(dict.fromkeys(termes))
+        if par_entree:
+            listes = [ids(t) for t in listes]
+            return tid, recette, chemins, listes if any(listes) else []
+        return tid, recette, chemins, ids(seulement_tags)
 
     def _ajouter_calcul(self, tid: str, nom: str, recette: str, chemins: list[list[str]], termes: list[str]) -> str:
         nom = " ".join(nom.split())
@@ -155,7 +170,7 @@ class EcrireCalculs:
         from omnipotent.edition import recettes
         from omnipotent.edition.commun import nom_principal
         tid, recette_, chemins, termes = self._recette(type_code, recette, entrees, seulement_tags)
-        definition = {"recette": recette_, "entrees": chemins, "tags": termes}
+        definition = proprietes_calculees._definition("", "", recette_, json.dumps(chemins), json.dumps(termes))
         types = [t for (t,) in self.cx.execute("SELECT objet_id FROM type") if tid in ascendance(self.cx, t)]
         marques = ",".join("?" * len(types))
         candidates = [r[0] for r in self.cx.execute(
@@ -165,7 +180,7 @@ class EcrireCalculs:
         exemples = []
         for o in candidates:
             valeurs = recettes.calculer(self.cx, o, definition, {})
-            if valeurs:
+            if valeurs and [[m.get("id") for m in v] for v in valeurs] != [[o]]:  # la fiche elle-même : peu parlant
                 exemples.append({"id": o, "nom": nom_principal(self.cx, o), "valeurs": valeurs})
                 if len(exemples) >= combien:
                     break
@@ -197,16 +212,44 @@ class EcrireCalculs:
             self._historiser(tid, "modification", avant, self._etat(tid))
         self._transaction(faire)
 
-    def _retirer_calcul(self, tid: str, nom: str) -> None:
-        """``retirer_calcul`` sans l'historique du modèle lui-même (celui de ses sous-modèles touchés est écrit)."""
+    def _code_propre(self, tid: str, nom: str) -> str:
+        """Le code d'un calcul que ce modèle déclare lui-même, donné par son nom ou son code."""
         code = next((c for c, n in proprietes_calculees.propres(self.cx, tid).items()
                      if _simple(n) == _simple(nom) or c == nom), None)
         if code is None:
             ailleurs = proprietes_calculees.effectives(self.cx, tid)
             de = next((t for c, (n, t) in ailleurs.items() if _simple(n) == _simple(nom) or c == nom), None)
             raise ErreurEdition(f"« {nom} » n'est pas un calcul déclaré sur ce modèle" + (
-                f" : la retirer sur {self.cx.execute('SELECT code FROM type WHERE objet_id = ?', (de,)).fetchone()[0]}"
+                f" : le changer sur {self.cx.execute('SELECT code FROM type WHERE objet_id = ?', (de,)).fetchone()[0]}"
                 if de else ""))
+        return code
+
+    def _modifier_calcul(self, type_code: str, nom: str, recette: str, entrees: list[str],
+                         seulement_tags: list[str] | None = None) -> str:
+        """``modifier_calcul`` sans historique : la recette, les entrées et les tags changent ; le code (donc la place
+        dans l'encart, le sien et celui des sous-modèles) et le nom restent."""
+        tid, recette_, chemins, termes = self._recette(type_code, recette, entrees, seulement_tags)
+        code = self._code_propre(tid, nom)
+        self.cx.execute("UPDATE propriete_calculee SET recette = ?, entrees = ?, tags = ? WHERE type_id = ? AND calcul = ?",
+                        (recette_, json.dumps(chemins, ensure_ascii=False), json.dumps(termes) if termes else None,
+                         tid, code))
+        return code
+
+    def modifier_calcul(self, type_code: str, nom: str, recette: str, entrees: list[str],
+                        seulement_tags: list[str] | None = None) -> str:
+        """Change ce que calcule une propriété calculée déclarée sur le modèle (Kothor, 21/12 : un calcul enregistré
+        doit rester modifiable) : mêmes recette, entrées et tags qu'à la création. Renvoie son code."""
+        def faire() -> str:
+            tid = resoudre_type(self.cx, type_code)
+            avant = self._etat(tid)
+            code = self._modifier_calcul(type_code, nom, recette, entrees, seulement_tags)
+            self._historiser(tid, "modification", avant, self._etat(tid))
+            return code
+        return self._transaction(faire)
+
+    def _retirer_calcul(self, tid: str, nom: str) -> None:
+        """``retirer_calcul`` sans l'historique du modèle lui-même (celui de ses sous-modèles touchés est écrit)."""
+        code = self._code_propre(tid, nom)
         touches = [t for (t,) in self.cx.execute("SELECT objet_id FROM type")
                    if t != tid and tid in ascendance(self.cx, t)]
         avants = {t: self._etat(t) for t in touches}
