@@ -1,6 +1,7 @@
 # Journal des changements
 
 ## v0.0.2 (en cours)
+- Un onglet par statut dans les listes (demandé par Kothor) : « Validées », « À relire » et « Brouillons », chacun avec son nombre de fiches, remplacent « Toutes » et « Mes brouillons » ; la liste s'ouvre sur « Validées ».
 - Dates, heures et nombres écrits partout pareil (demandé par Kothor) : les heures en « 22h02 », les moments en « 20 déc. 2026 à 22h02 » (fiche, copies, essais, accueil) et les comptes avec une espace dès 1 000 (« 15 407 ») dans la barre de gauche, les listes, les tags et les copies.
 - Citations plus précises (demandé par Kothor) : une citation peut appuyer une propriété précise d'une fiche (une date, un lien) et non plus seulement la fiche entière ; elle peut dire l'endroit (page, case, ligne), la traduction, un commentaire et si elle confirme, contredit ou nuance. La même page web écrite autrement retombe sur la même source, une citation n'est plus ajoutée deux fois, et fondre deux sources en double garde leurs citations. Pour l'instant par la ligne de commande (`citation`), l'écran viendra ensuite.
 - L'encart montre les propriétés telles quelles (demandé par Kothor) : une propriété qui lie des fiches montre leur nom (« Naissance de … »), plus de « date · lieu » ni de ▸ dans l'écran des modèles pour choisir quoi montrer ; une propriété calculée montre son résultat. Les dates de la fiche restent sous son titre.

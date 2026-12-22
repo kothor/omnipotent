@@ -1,1 +1,0 @@
-- Un onglet par statut dans les listes (demandé par Kothor) : « Validées », « À relire » et « Brouillons », chacun avec son nombre de fiches, remplacent « Toutes » et « Mes brouillons » ; la liste s'ouvre sur « Validées ».
