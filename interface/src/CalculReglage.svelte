@@ -13,7 +13,10 @@
   const uid = $props.id();  // deux réglages ouverts (nouveau calcul, calcul changé) : des boutons radio à part
 
   // les propriétés qu'une recette peut lire : celles du modèle (des fiches seulement pour Compter et Le plus ancien)
+  // (comme le serveur : déclarées, héritées, spéciales, ou que des fiches ont ; Kothor 22/12 : une propriété proposée
+  // puis refusée à « Enregistrer »)
   const choix = $derived((liens ?? []).filter((p) => !p.nouvelle && !p.calcul && p.nature !== "classement"
+    && (p.propre || p.herite_de || p.speciale_imposee || p.declaree || p.fiches > 0)
     && (AVEC_TAGS.includes(reglage.recette) ? p.nature === "lien" : ["lien", "champ", "speciale"].includes(p.nature)))
     .map((p) => p.libelle).filter((x, i, t) => x && t.indexOf(x) === i).sort((a, b) => a.localeCompare(b, "fr")));
 

@@ -648,6 +648,9 @@
               {#each t.pastilles as x, i (i)}<span class="tag-filtre sans-x">{#if t.modeles?.[i]}<a class="lien-tag" href={"#/modele/" + encodeURIComponent(t.modeles[i])}>{x}</a>{:else}{x}{/if}</span>{/each}
               {#if t.ou}<span class="mot-type">ou</span><span class="tag-filtre sans-x">{t.ou}</span>{/if}
               {#if t.formule && formuleOuverte === p.lien}<span class="formule">= {t.formule}</span>{/if}
+              <!-- toujours visible (Kothor, 22/12 : il ne trouvait pas comment modifier un calcul enregistré) -->
+              {#if p.nature === "calcul" && p.reglage}<button class="lien modifier-calcul" disabled={envoi}
+                onclick={() => ouvrirCalcul(p)}>{calculOuvert === p.lien ? "✎ fermer le réglage" : "✎ modifier le calcul"}</button>{/if}
             </span>
           {/if}
         </span>

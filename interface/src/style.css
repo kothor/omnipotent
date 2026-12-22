@@ -758,6 +758,7 @@ ul.recentes .discret { display: block; font-size: .82em; }
 /* case Type d'une ligne de modèle, une seule forme (Kothor, 20-21/12) : un mot gris, puis des pastilles neutres
    (modèles, « date », options, entrées d'un calcul), toutes pareilles ; seul le × distingue ce qu'on peut retirer */
 .type-ligne .mot-type { color: var(--discret); }
+.ligne-propriete .type-ligne button.lien.modifier-calcul { color: var(--accent); white-space: nowrap; }
 .type-ligne .tag-filtre { color: var(--texte); background: var(--fond); border-color: var(--bord); }
 /* (le nom d'un modèle reste un lien orange, Kothor 21/12) */
 .type-ligne .tag-filtre.sans-x, .type-ligne .tag-filtre:not(:has(button)) { padding-right: 10px; }

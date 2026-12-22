@@ -78,3 +78,12 @@ def test_ecran():
     assert sortie == ('{"recette":"reprendre","entrees":["Naissance › Géographie"],"suite":"","tags":[]} 0 '
                       '{"sorte:region":{"recette":"reprendre","entrees":["Naissance › Date","Mort › Géographie"],'
                       '"tags_calcul":[]}}')
+
+
+def test_modifier_le_calcul_visible_et_proprietes_acceptees():
+    # Kothor, 22/12 : « je peux toujours pas éditer le calcul » ; le clic sur « calcul de » (gris) ne se voyait pas
+    page = (SRC / "Modele.svelte").read_text(encoding="utf-8")
+    assert 'class="lien modifier-calcul"' in page and "✎ modifier le calcul" in page
+    # le réglage ne propose que ce que le serveur accepte (déclarée, héritée, spéciale, ou que des fiches ont)
+    reglage = (SRC / "CalculReglage.svelte").read_text(encoding="utf-8")
+    assert "p.propre || p.herite_de || p.speciale_imposee || p.declaree || p.fiches > 0" in reglage
