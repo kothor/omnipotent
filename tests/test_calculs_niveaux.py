@@ -117,3 +117,11 @@ def test_ecran_un_tag_par_entree():
     assert sortie == '[["t-macro"],["t-astre"]] 0 [["t-astre"],["t-macro"]]'
     reglage = (SRC / "CalculReglage.svelte").read_text(encoding="utf-8")
     assert 'class="jusqu-au-tag"' in reglage
+
+
+def test_ecran_long_chemin_passe_a_la_ligne():
+    """Un chemin de plusieurs « › » passe à la ligne au lieu de sortir du cadre du réglage."""
+    reglage = (SRC / "CalculReglage.svelte").read_text(encoding="utf-8")
+    style = reglage[reglage.index("<style>"):]
+    entree = next(ligne for ligne in style.splitlines() if ligne.strip().startswith(".entree {"))
+    assert "flex-wrap: wrap" in entree and "max-width: 100%" in entree

@@ -188,8 +188,8 @@
 </div>
 
 <style>
-  .remonter { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
-  .entree-remonter { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; }
+  .remonter { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; min-width: 0; max-width: 100%; }
+  .entree-remonter { max-width: 100%; display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; }
   .jusqu-au-tag { display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; }
   .reglage-calcul { margin: 6px 0 14px 28px; padding: 14px 18px; border: 1px solid var(--bord); border-radius: 8px;
     max-width: 900px; }
@@ -199,7 +199,8 @@
   .recette.choisie { outline: 1px solid var(--accent); }
   .recette b { min-width: 180px; }
   .ligne-reglage { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 6px 0; }
-  .entree { display: inline-flex; align-items: center; }
+  /* un long chemin passe à la ligne au lieu de sortir du cadre */
+  .entree { display: inline-flex; flex-wrap: wrap; row-gap: 6px; align-items: center; max-width: 100%; }
   .x { border: none; background: none; color: var(--discret); cursor: pointer; }
   .plus { border: 1px dashed var(--bord); border-radius: 6px; background: none; color: inherit; padding: 3px 10px;
     cursor: pointer; }
