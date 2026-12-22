@@ -137,7 +137,7 @@
       <button type="button" class="pli" disabled={!o.enfants} onclick={() => basculer(o)}
               title={o.enfants ? (n?.ouvert ? "Replier" : "Déplier") : ""}>{o.enfants ? (n?.ouvert ? "▾" : "▸") : ""}</button>
       <span class="date-arbre">{#if o.date}{dateFr(o.date)}{:else}<span class="discret">sans date</span>{/if}</span>
-      <span class="nom-arbre"><a href={"#/objet/" + o.id} class:a-retirer={barre}>{o.nom}</a>{#if o.etat !== "validée"}{" "}<span class="badge etat-{o.etat.replace(' ', '-')}">{o.etat}</span>{/if}{#if vers}<span class="vers-arbre">→ sous « {vers.nom} »</span>{/if}</span>
+      <span class="nom-arbre"><a href={"#/objet/" + o.id} class:a-retirer={barre}>{o.nom}</a>{#if o.etat_a_montrer}{" "}<span class="badge etat-{o.etat.replace(' ', '-')}">{o.etat}</span>{/if}{#if vers}<span class="vers-arbre">→ sous « {vers.nom} »</span>{/if}</span>
       <span class="modele-arbre">{o.modele}</span>
       <span class="compte-arbre">{#if o.enfants}{nombre(o.enfants)} sous-élément{o.enfants > 1 ? "s" : ""}{/if}</span>
       {#if edition && direct}

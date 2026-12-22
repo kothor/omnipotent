@@ -12,7 +12,7 @@ Ici, seulement des lectures ; les écritures (rattacher, détacher, déplacer, c
 import sqlite3
 
 from omnipotent import cibles, modeles, tags
-from omnipotent.edition.commun import ErreurEdition, nom_principal, resoudre
+from omnipotent.edition.commun import ETATS, ErreurEdition, nom_principal, resoudre
 
 ROLE = "parent"
 # une fiche mère montre ses enfants par pages (Empire in Crisis en a 345) ; chaque niveau se charge à l'ouverture
@@ -95,7 +95,8 @@ def _ligne(cx: sqlite3.Connection, o: str, trs: list[str], libelles: dict[str, s
     tcode, etat = cx.execute("SELECT t.code, o.etat_redaction FROM objet o JOIN type t ON t.objet_id = o.type_id "
                              "WHERE o.id = ?", (o,)).fetchone()
     return {"id": o, "nom": nom_principal(cx, o), "modele": libelles.get(tcode, tcode), "type": tcode, "etat": etat,
-            "date": _date_effective(cx, o, "début"), "fin": _date_effective(cx, o, "fin"),
+            # l'état n'est montré que s'il n'est pas le plus avancé (ETATS : le dernier), comme dans les listes
+            "etat_a_montrer": etat != ETATS[-1], "date": _date_effective(cx, o, "début"), "fin": _date_effective(cx, o, "fin"),
             "enfants": len(enfants_ids(cx, o, trs))}
 
 
