@@ -11,6 +11,7 @@ Sources en désaccord (Kothor, 21/12) : la fiche garde une valeur, d'office cell
 (propriété « Fiabilité » du modèle Source) ; ``retenir_citation`` la change à la main."""
 
 from omnipotent.edition import citations as cit
+from omnipotent.edition import recoupement
 from omnipotent.edition.citations import propriete_visee
 from omnipotent.edition.commun import ErreurEdition, resoudre
 
@@ -85,7 +86,7 @@ class EcrireCitations:
                 fin = debut + len(passage.strip())
                 self._ecrire_note(o, note[:fin] + cit.repere(rang) + note[fin:])
             if n and autre:
-                self._retenir_si_plus_fiable(o, ident)
+                self._retenir_la_mieux_appuyee(o, ident)
             if n:
                 self._historiser(porteur, "modification", avant, self._etat(porteur))
             return n
@@ -147,17 +148,27 @@ class EcrireCitations:
 
     # -- valeur retenue ------------------------------------------------------------------------------
 
-    def _retenir_si_plus_fiable(self, o: str, valeur_id: str) -> None:
-        """Après une citation qui donne une autre valeur : la valeur de la source la plus fiable est retenue
-        (la valeur actuelle reste si ses sources sont au moins aussi fiables, ou si aucune n'a de fiabilité)."""
-        lignes = self.cx.execute("SELECT id, source_id, valeur FROM citation WHERE cible_table = 'valeur' "
+    def _retenir_la_mieux_appuyee(self, o: str, valeur_id: str) -> None:
+        """Après une citation qui donne une autre valeur : la valeur retenue d'office est celle qu'appuient le plus de
+        camps (sources qui ne remontent à aucune fiche commune, voir ``recoupement``) ; à égalité, celle de la source
+        la plus fiable ; sinon la valeur actuelle reste. Une valeur actuelle sans source compte pour un camp (quelqu'un
+        l'a écrite) : une seule source contraire ne la remplace pas d'office."""
+        lignes = self.cx.execute("SELECT id, source_id, valeur, role FROM citation WHERE cible_table = 'valeur' "
                                  "AND cible_id = ?", (valeur_id,)).fetchall()
-        actuelle = [cit.fiabilite(self.cx, s)[0] for _, s, v in lignes if not v]
-        meilleure_actuelle = min((r for r in actuelle if r is not None), default=None)
-        candidats = sorted(((cit.fiabilite(self.cx, s)[0], i) for i, s, v in lignes if v),
-                           key=lambda x: (x[0] is None, x[0] or 0, x[1]))
-        if candidats and cit.plus_fiable(candidats[0][0], meilleure_actuelle):
-            self._retenir(o, valeur_id, candidats[0][1])
+        a = recoupement.appuis([(s, v, r) for _, s, v, r in lignes])
+        cache: dict = {}
+
+        def force(sources: list[str], defaut: int = 0) -> tuple:
+            rangs = [r for r in (cit.fiabilite(self.cx, s)[0] for s in sources) if r is not None]
+            n = recoupement.nombre_de_camps(self.cx, sources, cache) or defaut
+            return n, -min(rangs) if rangs else float("-inf")
+
+        actuelle = force(a[None], defaut=1)
+        meilleure = max(((force(sources), cle) for cle, sources in a.items() if cle is not None), default=None,
+                        key=lambda x: x[0])
+        if meilleure and meilleure[0] > actuelle:
+            ident = next(i for i, _, v, _ in lignes if v and v.strip().casefold() == meilleure[1])
+            self._retenir(o, valeur_id, ident)
 
     def _retenir(self, o: str, valeur_id: str, citation_id: int) -> None:
         """La valeur que donne la citation ``citation_id`` devient celle de la fiche ; les citations suivent : celles
