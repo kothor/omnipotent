@@ -785,7 +785,7 @@ ul.recentes .discret { display: block; font-size: .82em; }
   font-size: 0.6em; font-weight: normal; }
 .arbre-sous-elements, .arbre-sous-elements ul { list-style: none; margin: 0; padding: 0; }
 .arbre-sous-elements ul { margin-left: 18px; border-left: 1px solid var(--bord); padding-left: 6px; }
-.ligne-arbre { position: relative; display: grid; grid-template-columns: 22px 9em minmax(0, 1fr) auto auto 28px;
+.ligne-arbre { position: relative; display: grid; grid-template-columns: 22px 9em minmax(0, 1fr) minmax(0, 14em) 8.5em 28px;
   align-items: center; gap: 8px; padding: 3px 4px; border-radius: 6px; }
 .ligne-arbre:hover, .ligne-arbre.survol { background: var(--panneau); }
 .ligne-arbre .pli, .ligne-arbre .menu-arbre { border: none; background: none; padding: 0; color: var(--discret); cursor: pointer; }
@@ -794,6 +794,7 @@ ul.recentes .discret { display: block; font-size: .82em; }
 .ligne-arbre:hover .menu-arbre, .ligne-arbre.survol .menu-arbre { visibility: visible; }
 .ligne-arbre .date-arbre, .ligne-arbre .modele-arbre, .ligne-arbre .compte-arbre { color: var(--discret); font-size: 0.9em; white-space: nowrap; }
 .ligne-arbre .nom-arbre { overflow: hidden; text-overflow: ellipsis; }
+.ligne-arbre .modele-arbre { text-align: right; overflow: hidden; text-overflow: ellipsis; }
 .menu-ligne { position: absolute; right: 4px; top: 100%; z-index: 5; display: flex; flex-direction: column;
   background: var(--fond); border: 1px solid var(--bord); border-radius: 8px; box-shadow: var(--ombre); padding: 4px; min-width: 16em; }
 .menu-ligne button { text-align: left; border: none; background: none; padding: 6px 10px; border-radius: 6px; cursor: pointer; color: inherit; }
