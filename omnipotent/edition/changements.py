@@ -175,6 +175,8 @@ def resumer_changement(cx: sqlite3.Connection, action: str, avant: str | dict | 
                                    else "celle du modèle parent"))
     if a.get("modele_parent") != b.get("modele_parent"):
         res.append(f"sous-modèle de : {b.get('modele_parent') or '(aucun : modèle racine)'}")
+    if b.get("citations_rangees"):  # « modifier --ranger-citations » : de toute la fiche à une propriété
+        res.append(f"{len(b['citations_rangees'])} citation(s) rangée(s) sur une propriété")
     if a.get("provenance") != b.get("provenance") and b.get("provenance"):
         res.append(f"provenance : {b['provenance']}")
     if a.get("citation") != b.get("citation") and b.get("citation"):
