@@ -9,6 +9,7 @@
   import { typesCibles } from "./liens.js";
   import Fichiers from "./Fichiers.svelte";
   import ChaineTags from "./ChaineTags.svelte";
+  import SousElements from "./SousElements.svelte";
   import { dateFr, horodatage, differences, nombreFr, nombre } from "./format.js";
   import { calendrier } from "./calendrier.svelte.js";
   import { GREGORIEN, creerCalendrier, convertirSaisie, calendrierActif, formaterSaisie, lireDateSaisie, modeleSaisie } from "./calendriers.js";
@@ -677,6 +678,14 @@
       </span>
     {/if}
   </header>
+  <!-- où la fiche se range (rôle parent, Kothor 22/12) : un fil par chemin vers le haut -->
+  {#if f.parents?.length && !edition}
+    <div class="fil-parents">
+      {#each f.parents as chemin, k (k)}
+        <div><span class="discret">Sous :</span>{#each chemin as p, i (p.id + i)}{#if i}<span class="sep-fil">›</span>{/if}<a href={"#/objet/" + p.id}>{p.nom}</a>{/each}</div>
+      {/each}
+    </div>
+  {/if}
   {#if confirmerSuppression}
     <p class="erreur">Mettre « {f.noms[0]?.texte} » à la corbeille ? Elle sera masquée partout (listes, recherche, liens),
       mais gardée avec son historique et restaurable à tout moment.
@@ -884,6 +893,10 @@
         {/each}
       {/each}
     </ul>
+  {/if}
+
+  {#if !edition && !f.supprime_le && (f.sous_elements?.total || f.sous_elements?.possible)}
+    <SousElements id={f.id} titre={f.sous_elements.titre} total={f.sous_elements.total} onchange={() => { charger(); signaler(); }} />
   {/if}
 
   {#if !edition && (chainesFiche.length || tagsCalcules.length)}

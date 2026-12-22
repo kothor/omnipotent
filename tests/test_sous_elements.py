@@ -1,0 +1,167 @@
+"""Sous-éléments d'une fiche (Kothor, 15 et 22/12) : la hiérarchie « Élément parent » n'est plus une propriété comme
+les autres. Tout passe par le rôle « parent » des types de lien (aucun nom en dur) : arbre des enfants sur la fiche
+mère, fil des parents sous le titre, création, rattachement, déplacement et détachement, filtre « sous » des listes
+et de la CLI."""
+
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from omnipotent import edition as ed
+from omnipotent import masse, vues
+from omnipotent.api import creer_app
+from omnipotent.base import ouvrir
+
+try:
+    from omnipotent.edition import hierarchie
+except ImportError:  # code d'avant : chaque test échoue sur son premier appel, au lieu d'arrêter la collecte
+    hierarchie = None
+from tests.test_recettes_calculs import _preparer
+
+SRC = Path(__file__).parent.parent / "interface" / "src"
+PARENTS = ("Cultures:élément parent", "Factions:élément parent", "Géographie:Élément parent", "Histoire:élément parent")
+
+
+def _avec_roles(cx):
+    e = ed.Edition(cx, "Claude")
+    for code in PARENTS:
+        e.role_type_relation(code, "parent")
+    return e
+
+
+@pytest.fixture
+def cx():
+    c = _preparer(ouvrir(":memory:"))
+    _avec_roles(c)
+    return c
+
+
+def _id(cx, nom):
+    return cx.execute("SELECT objet_id FROM nom WHERE texte = ?", (nom,)).fetchone()[0]
+
+
+def _noms(cx, ids):
+    return [cx.execute("SELECT texte FROM nom WHERE objet_id = ?", (i,)).fetchone()[0] for i in ids]
+
+
+def test_arbre_et_fil_des_parents(cx):
+    con, soc = _id(cx, "CON (Nomolol)"), _id(cx, "SOC")
+    r = hierarchie.sous_elements(cx, con, tout_compter=True)
+    assert soc in [x["id"] for x in r["enfants"]]
+    ligne = next(x for x in r["enfants"] if x["id"] == soc)
+    assert ligne["enfants"] >= 1 and ligne["modele"]  # compte de ses propres enfants, modèle affiché
+    assert r["en_tout"] >= r["total"] + 1
+    assert hierarchie.chemins(cx, _id(cx, "Kupekugo")) == [[{"id": con, "nom": "CON (Nomolol)"},
+                                                            {"id": soc, "nom": "SOC"}]]
+    from omnipotent.edition import lecture
+    f = lecture.fiche(cx, soc)
+    assert f["parents"] == [[{"id": con, "nom": "CON (Nomolol)"}]]
+    assert f["sous_elements"]["total"] >= 1 and f["sous_elements"]["possible"]
+    # la hiérarchie n'est plus une propriété « à plat » : ni dans les propriétés ni dans « Pointent ici »
+    from omnipotent.edition import proprietes
+    roles = {r[0] for r in cx.execute("SELECT code FROM type_relation WHERE role_temps = 'parent'")}
+    assert not any(g["type_relation"] in roles for g in proprietes.pointent_ici(cx, con))
+
+
+def test_rien_en_dur_sans_role_pas_de_hierarchie():
+    c = _preparer(ouvrir(":memory:"))  # aucun type de lien au rôle parent
+    soc = _id(c, "SOC")
+    assert hierarchie.types_parent(c) == []
+    assert hierarchie.sous_elements(c, soc)["total"] == 0
+    assert hierarchie.chemins(c, soc) == []
+    assert hierarchie.modeles_enfants(c, soc) == []
+    assert not hierarchie.a_une_hierarchie(c, soc)
+
+
+def test_creer_rattacher_deplacer_detacher(cx):
+    e = ed.Edition(cx, "Claude")
+    soc, con, kup = _id(cx, "SOC"), _id(cx, "CON (Nomolol)"), _id(cx, "Kupekugo")
+    assert hierarchie.modeles_enfants(cx, soc)[0]["code"] == "Faction"  # celui de la mère d'abord
+    nouvelle = e.creer_sous("SOC", "Faction", "Nouvelle section")
+    assert hierarchie.parents(cx, nouvelle) == [soc]
+    with pytest.raises(ed.ErreurEdition, match="boucle|sous elle-même|descend"):
+        e.rattacher("CON (Nomolol)", "Kupekugo")
+    with pytest.raises(ed.ErreurEdition):
+        e.rattacher("Kupekugo", "SOC")  # déjà rangée là
+    with pytest.raises(ed.ErreurEdition):
+        e.rattacher("Kupekugo", "Guerre dozoni rosum")  # le modèle Faction ne se range pas sous une guerre
+    e.deplacer_sous("Kupekugo", "SOC", "CON (Nomolol)")
+    assert hierarchie.parents(cx, kup) == [con]
+    e.detacher_de("Kupekugo", "CON (Nomolol)")
+    assert hierarchie.parents(cx, kup) == []
+    assert cx.execute("SELECT 1 FROM objet WHERE id = ?", (kup,)).fetchone()  # la fiche reste
+
+
+def test_filtre_sous_listes_et_masse(cx):
+    soc = _id(cx, "SOC")
+    t = vues.tableau(cx, "Faction", filtres=[{"sorte": "lien", "code": "Factions:élément parent", "op": "sous",
+                                              "valeur": "CON (Nomolol)"}])
+    assert soc in [ligne["id"] for ligne in t["lignes"]]  # la mère elle-même ou ce qui est rangé dessous
+    with pytest.raises(ed.ErreurEdition):
+        vues.tableau(cx, "Faction", filtres=[{"sorte": "lien", "code": "Factions:élément parent", "op": "sous",
+                                              "valeur": "Fiche qui n'existe pas"}])
+    f = masse.Filtre(sous=["CON (Nomolol)"])
+    assert "sous « CON (Nomolol) »" in f.texte()
+    ids = {r[0] for r in cx.execute(f"SELECT o.id FROM objet o WHERE {f.condition(cx, 'o')[0]}",
+                                    f.condition(cx, "o")[1])}
+    assert soc in ids and _id(cx, "Kupekugo") in ids and _id(cx, "CON (Nomolol)") not in ids
+
+
+def test_nom_partage_entre_types_au_meme_role(cx):
+    e = ed.Edition(cx, "Claude")
+    for code in PARENTS:
+        masse.renommer_type_lien(e, code, inverse="Sous-éléments", appliquer=True)
+    noms = {r[0] for r in cx.execute("SELECT libelle_inverse FROM type_relation WHERE role_temps = 'parent'")}
+    assert noms == {"Sous-éléments"}
+    assert hierarchie.sous_elements(cx, _id(cx, "SOC"))["titre"] == "Sous-éléments"
+    # un type sans ce rôle ne peut toujours pas prendre ce nom
+    autre = cx.execute("SELECT code FROM type_relation WHERE role_temps IS NULL AND symetrique = 0").fetchone()[0]
+    with pytest.raises(ed.ErreurEdition, match="nomme déjà"):
+        masse.renommer_type_lien(e, autre, inverse="Sous-éléments", appliquer=True)
+
+
+def test_api(tmp_path):
+    base = tmp_path / "t.db"
+    c = _preparer(ouvrir(base))
+    _avec_roles(c)
+    c.commit()
+    c.close()
+    client = TestClient(creer_app(base, auteur="Kothor"))
+    c = ouvrir(base)
+    soc, con = _id(c, "SOC"), _id(c, "CON (Nomolol)")
+    r = client.get(f"/api/objets/{con}/sous-elements", params={"tout_compter": True}).json()
+    assert soc in [x["id"] for x in r["enfants"]]
+    assert "Faction" in [m["code"] for m in client.get(f"/api/objets/{soc}/modeles-enfants").json()]
+    cree = client.post(f"/api/objets/{soc}/sous-elements", json={"type": "Faction", "nom": "Section créée"}).json()
+    assert client.get(f"/api/objets/{cree['id']}").json()["parents"][0][-1]["id"] == soc
+    assert client.post(f"/api/objets/{con}/ranger", json={"enfant": cree["id"], "ancienne": soc}).status_code == 200
+    assert client.post(f"/api/objets/{con}/detacher-sous-element", json={"enfant": cree["id"]}).status_code == 200
+    assert client.get(f"/api/objets/{cree['id']}").json()["parents"] == []
+    assert client.post(f"/api/objets/{soc}/ranger", json={"enfant": con}).status_code == 400  # boucle
+
+
+def test_cli_filtre_sous(tmp_path):
+    base = tmp_path / "t.db"
+    c = _preparer(ouvrir(base))
+    _avec_roles(c)
+    c.commit()
+    c.close()
+    r = subprocess.run([sys.executable, "-m", "omnipotent", "--base", str(base), "--donnees",
+                        str(tmp_path / "sans-donnees"), "modifier", "--sous", "CON (Nomolol)", "--etat", "à relire",
+                        "--journal", "-"], capture_output=True, text=True, encoding="utf-8", check=False)
+    assert r.returncode == 0, r.stderr + r.stdout
+    assert "sous « CON (Nomolol) »" in r.stdout + r.stderr
+
+
+def test_ecran():
+    fiche = (SRC / "Fiche.svelte").read_text(encoding="utf-8")
+    assert "<SousElements" in fiche and "fil-parents" in fiche
+    bloc = (SRC / "SousElements.svelte").read_text(encoding="utf-8")
+    for texte in ("Tout déplier", "Rattacher une fiche…", "+ Nouveau sous-élément", "Déplacer sous une autre fiche…",
+                  "Détacher", "Créer et ouvrir", "Créer et en ajouter un autre", "Voir les"):
+        assert texte in bloc, texte
+    assert "Élément parent" not in bloc.split("</script>")[0]  # aucun nom de lien en dur dans le code
+    assert '["sous",' in (SRC / "Liste.svelte").read_text(encoding="utf-8")

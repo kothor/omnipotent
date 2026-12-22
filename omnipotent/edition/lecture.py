@@ -446,6 +446,11 @@ def fiche(cx: sqlite3.Connection, o: str, limite_relations: int | None = 50, ent
     from omnipotent.edition import proprietes
     resultat["proprietes"] = proprietes.de_la_fiche(cx, o, resultat)
     resultat["pointent_ici"] = proprietes.pointent_ici(cx, o, limite_relations)
+    from omnipotent.edition import hierarchie  # sous-éléments (rôle parent) : fils des parents, bloc en arbre
+    resultat["parents"] = hierarchie.chemins(cx, o)
+    resultat["sous_elements"] = {"titre": hierarchie.titre(cx, o),
+                                 "total": len(hierarchie.enfants_ids(cx, o, hierarchie.types_parent(cx))),
+                                 "possible": hierarchie.a_une_hierarchie(cx, o)}
     del resultat["_type_id"]
     return resultat
 

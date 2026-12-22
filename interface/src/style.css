@@ -774,3 +774,34 @@ ul.recentes .discret { display: block; font-size: .82em; }
 .chemin-objet { margin: 8px 0 0; font-size: 0.85em; color: var(--discret); }
 .titre-bascule h1 { margin: 2px 0 12px; }
 .entete-fiche h1, .chemin-objet + h1 { margin-top: 2px; }
+
+/* sous-éléments d'une fiche (Kothor, 22/12) : fil des parents sous le titre, arbre des enfants */
+.fil-parents { margin: -6px 0 12px; font-size: 0.9em; }
+.fil-parents > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 6px; }
+.fil-parents .sep-fil { color: var(--discret); }
+.sous-elements h2 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; }
+.sous-elements .compte-titre { font-size: 0.65em; font-weight: normal; color: var(--discret); }
+.sous-elements .outils-arbre { margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+  font-size: 0.6em; font-weight: normal; }
+.arbre-sous-elements, .arbre-sous-elements ul { list-style: none; margin: 0; padding: 0; }
+.arbre-sous-elements ul { margin-left: 18px; border-left: 1px solid var(--bord); padding-left: 6px; }
+.ligne-arbre { position: relative; display: grid; grid-template-columns: 22px 9em minmax(0, 1fr) auto auto 28px;
+  align-items: center; gap: 8px; padding: 3px 4px; border-radius: 6px; }
+.ligne-arbre:hover, .ligne-arbre.survol { background: var(--panneau); }
+.ligne-arbre .pli, .ligne-arbre .menu-arbre { border: none; background: none; padding: 0; color: var(--discret); cursor: pointer; }
+.ligne-arbre .pli:disabled { cursor: default; }
+.ligne-arbre .menu-arbre { visibility: hidden; font-size: 1.1em; }
+.ligne-arbre:hover .menu-arbre, .ligne-arbre.survol .menu-arbre { visibility: visible; }
+.ligne-arbre .date-arbre, .ligne-arbre .modele-arbre, .ligne-arbre .compte-arbre { color: var(--discret); font-size: 0.9em; white-space: nowrap; }
+.ligne-arbre .nom-arbre { overflow: hidden; text-overflow: ellipsis; }
+.menu-ligne { position: absolute; right: 4px; top: 100%; z-index: 5; display: flex; flex-direction: column;
+  background: var(--fond); border: 1px solid var(--bord); border-radius: 8px; box-shadow: var(--ombre); padding: 4px; min-width: 16em; }
+.menu-ligne button { text-align: left; border: none; background: none; padding: 6px 10px; border-radius: 6px; cursor: pointer; color: inherit; }
+.menu-ligne button:hover { background: var(--panneau); }
+.saisie-arbre { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 6px 0 6px 30px; }
+.plus-arbre { margin: 4px 0 4px 30px; }
+.creer-arbre { display: grid; grid-template-columns: 6em minmax(0, 24em); justify-content: start; gap: 8px 12px; align-items: center;
+  border: 1px solid var(--accent); border-radius: 8px; padding: 12px; margin: 8px 0; }
+.creer-arbre .titre-creer { grid-column: 1 / -1; font-weight: 600; }
+.creer-arbre .aide-creer { grid-column: 1 / -1; font-size: 0.85em; }
+.creer-arbre .boutons-creer { grid-column: 1 / -1; display: flex; gap: 8px; justify-content: flex-end; }

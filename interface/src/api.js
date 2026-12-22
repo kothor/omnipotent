@@ -58,6 +58,12 @@ export const api = {
   limiterModele: (type, corps) => appel("POST", `/api/modeles/${encodeURIComponent(type)}/limites`, corps),  // {limites?, minimums?}
   encartModele: (type, lignes) => appel("POST", `/api/modeles/${encodeURIComponent(type)}/encart`, { lignes }),
   creer: (d) => appel("POST", "/api/objets", d),
+  // sous-éléments (rôle parent) : l'arbre d'une fiche, niveau par niveau, et son rangement
+  sousElements: (id, tri, decalage, toutCompter) => appel("GET", `/api/objets/${encodeURIComponent(id)}/sous-elements?${q({ tri, decalage, tout_compter: toutCompter ? "true" : "" })}`),
+  modelesEnfants: (id) => appel("GET", `/api/objets/${encodeURIComponent(id)}/modeles-enfants`),
+  creerSousElement: (id, d) => appel("POST", `/api/objets/${encodeURIComponent(id)}/sous-elements`, d),
+  ranger: (mere, enfant, ancienne) => appel("POST", `/api/objets/${encodeURIComponent(mere)}/ranger`, { enfant, ancienne }),
+  detacherSousElement: (mere, enfant) => appel("POST", `/api/objets/${encodeURIComponent(mere)}/detacher-sous-element`, { enfant }),
   modifier: (id, d) => appel("PATCH", `/api/objets/${encodeURIComponent(id)}`, d),
   enregistrer: (id, d) => appel("POST", `/api/objets/${encodeURIComponent(id)}/enregistrer`, d),
   lier: (id, d) => appel("POST", `/api/objets/${encodeURIComponent(id)}/liens`, d),

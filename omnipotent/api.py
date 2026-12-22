@@ -136,6 +136,18 @@ class ParentModele(BaseModel):
     parent: str | None = None  # None : modèle racine
 
 
+class SousElement(BaseModel):
+    type: str
+    nom: str
+    etat: str = "validée"
+
+
+class Rangement(BaseModel):
+    enfant: str
+    ancienne: str | None = None  # déplacer : la fiche mère quittée (sinon : ranger en plus)
+    nouvelle: str | None = None
+
+
 class Creation(BaseModel):
     type: str
     nom: str
@@ -609,6 +621,32 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
     def lire(ref: str, tout: bool = False):
         c = cx()
         return ed.fiche(c, ed.resoudre(c, ref), None if tout else 100)
+
+    # sous-éléments (rôle parent, Kothor 22/12) : l'arbre d'une fiche, niveau par niveau
+    @app.get("/api/objets/{ref}/sous-elements")
+    def sous_elements(ref: str, tri: str = "date", decalage: int = 0, limite: int = 50, tout_compter: bool = False):
+        from omnipotent.edition import hierarchie
+        c = cx()
+        return hierarchie.sous_elements(c, ed.resoudre(c, ref), tri, max(decalage, 0), min(max(limite, 1), 500),
+                                        tout_compter)
+
+    @app.get("/api/objets/{ref}/modeles-enfants")
+    def modeles_enfants(ref: str):
+        from omnipotent.edition import hierarchie
+        return hierarchie.modeles_enfants(cx(), ref)
+
+    @app.post("/api/objets/{ref}/sous-elements")
+    def creer_sous_element(ref: str, d: SousElement):
+        return {"id": ecrire(lambda e: e.creer_sous(ref, d.type, d.nom, d.etat))}
+
+    @app.post("/api/objets/{ref}/ranger")
+    def ranger(ref: str, d: Rangement):
+        """``ref`` : la fiche mère où l'on range ``enfant`` (``ancienne`` : celle qu'il quitte, pour un déplacement)."""
+        return {"id": ecrire(lambda e: e.deplacer_sous(d.enfant, d.ancienne, ref))}
+
+    @app.post("/api/objets/{ref}/detacher-sous-element")
+    def detacher_sous_element(ref: str, d: Rangement):
+        return {"id": ecrire(lambda e: e.detacher_de(d.enfant, ref))}
 
     @app.get("/api/objets/{ref}/frise")
     def frise(ref: str):

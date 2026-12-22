@@ -18,7 +18,7 @@
   const triable = (c) => !c || ["champ", "etat", "type"].includes(c.sorte);
   const OPERATEURS = {
     champ: [["contient", "contient"], ["egal", "est égal à"], ["avant", "avant (date)"], ["apres", "à partir de (date)"], ["vide", "est vide"], ["non_vide", "n'est pas vide"]],
-    lien: [["contient", "contient une fiche nommée"], ["vide", "n'a aucun lien"], ["non_vide", "a au moins un lien"]],
+    lien: [["contient", "contient une fiche nommée"], ["sous", "contient une fiche rangée sous (ou nommée)"], ["vide", "n'a aucun lien"], ["non_vide", "a au moins un lien"]],
     axe: [["a", "a le terme"], ["na_pas", "n'a pas le terme"], ["vide", "n'a aucun terme"], ["non_vide", "a un terme"]],
     // plus de racines (Kothor, 18/12) : un seul filtre « Tag » ; compte aussi les tags entraînés et ceux du modèle
     tags: [["a", "a le tag"], ["na_pas", "n'a pas le tag"]],
