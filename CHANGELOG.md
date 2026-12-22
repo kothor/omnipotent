@@ -1,6 +1,8 @@
 # Journal des changements
 
 ## v0.0.2 (en cours)
+- Chercher et lire plusieurs fiches à la fois (demandé par Kothor) : `chercher` accepte une liste de noms et dit pour chacun s'il existe, ce qui lui ressemble, ou rien ; `lire` accepte plusieurs fiches et n'en montre que l'essentiel. Les accents, les majuscules et la ponctuation ne comptent plus.
+- Créer ou modifier tout un lot de fiches depuis un fichier (demandé par Kothor) : `creer --fichier` et `modifier --fichier` font d'un coup les fiches, leurs liens, leurs notes et leurs citations. Quelques mots suffisent pour citer : la phrase exacte est retrouvée dans le texte de la source, et une phrase introuvable, une fiche en double ou un nom ambigu bloquent tout le lot avant d'écrire. Créer et sourcer une fiche est aussi environ quatre fois plus rapide.
 - Afficher les camps (demandé par Kothor) : sous une propriété appuyée par plusieurs sources, une pastille verte « N camps » si elles sont indépendantes, orange « 1 seul camp » sinon ; dans les Sources, chaque source dit d'où elle parle (« camp : … » ou « non située »).
 - Corrections en masse beaucoup plus rapides (demandé par Kothor) : la photo de chaque fiche gardée pour l'historique ne calcule plus ce qui ne sert qu'à l'affichage ; une correction de milliers de fiches passe de plusieurs heures à quelques minutes.
 - Retirer les régions recopiées (demandé par Kothor) : `delier TYPE --englobes` retire un lien vers un lieu (ou toute fiche) déjà au-dessus d'une autre fiche liée par le même type, d'après les Éléments parents (Paris + Territoire français + Europe de l'ouest → Paris) ; aperçu d'abord, un lien qui porte une source ou une date est gardé.
