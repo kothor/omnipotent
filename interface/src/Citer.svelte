@@ -34,7 +34,7 @@
   const estAdresse = (t) => /^https?:\/\/\S+$/i.test(t.trim());
   async function chercherSource(t) {
     if (estAdresse(t)) return [{ cle: "adresse", nom: "+ Nouvelle source : " + t.trim(), quoi: "adresse", adresse: t.trim() }];
-    const r = await api.chercher(t, "Source");
+    const r = await api.chercherSources(t);
     return r.map((x) => ({ ...x, cle: x.id, quoi: x.type }));
   }
   function choisirSource(r) { source = r.adresse ? { id: r.adresse, nom: r.adresse, nouvelle: true } : r; fichier = null; }
@@ -84,7 +84,7 @@
       <select bind:value={valeur}>{#each valeurs as v (v)}<option>{v}</option>{/each}</select></label>
   {/if}
 
-  <label for="citer-source">Source</label>
+  <label for="citer-source">Source citée</label>
   {#if source}
     <div class="source-choisie">
       <span>{source.nom}</span>

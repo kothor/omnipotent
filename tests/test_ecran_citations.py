@@ -17,7 +17,7 @@ def test_panneau_citer():
     for champ in ("Identifiant", "Citation originale", "Citation traduite", "Commentaire", "Sens",
                   "Valeur que donne la source", "joindre un fichier", "Rien n'est écrit avant « Enregistrer »"):
         assert champ in s, champ
-    assert 'api.chercher(t, "Source")' in s  # la source se cherche parmi les sources
+    assert "api.chercherSources(t)" in s and "\"Source\"" not in s  # le modèle des sources : connu du serveur seul
     assert "api.citer(" not in s and "api.changerCitation(" not in s  # rien d'écrit depuis le panneau
 
 

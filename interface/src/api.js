@@ -62,6 +62,14 @@ export const api = {
   enregistrer: (id, d) => appel("POST", `/api/objets/${encodeURIComponent(id)}/enregistrer`, d),
   lier: (id, d) => appel("POST", `/api/objets/${encodeURIComponent(id)}/liens`, d),
   delier: (id, d) => appel("POST", `/api/objets/${encodeURIComponent(id)}/liens/retirer`, d),
+  chercherSources: (texte) => appel("GET", `/api/sources?${q({ q: texte })}`),
+  // une nouvelle source « fichier » : le fichier tel quel (pas de formulaire)
+  sourceFichier: async (fichier) => {
+    const r = await fetch(`/api/sources/fichier?${q({ nom: fichier.name })}`, { method: "POST", body: fichier });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(typeof d.detail === "string" ? d.detail : "fichier refusé");
+    return d;
+  },
   citables: (id) => appel("GET", `/api/objets/${encodeURIComponent(id)}/citables`),
   citer: (id, d) => appel("POST", `/api/objets/${encodeURIComponent(id)}/citations`, d),
   changerCitation: (id, rang, d) => appel("POST", `/api/objets/${encodeURIComponent(id)}/citations/${rang}`, d),

@@ -549,11 +549,8 @@
     for (const op of [...form.citations].sort((a, b) => ordre.indexOf(a.sorte) - ordre.indexOf(b.sorte))) {
       if (op.sorte === "citer") {
         let source = op.d.source;
-        if (op.fichier) {  // une source « fichier » : une fiche Source qui porte le fichier
-          source = (await api.creer({ type: "Source", nom: op.fichier.name })).id;
-          const r = await fetch(`/api/objets/${encodeURIComponent(source)}/fichiers?nom=${encodeURIComponent(op.fichier.name)}`,
-            { method: "POST", body: op.fichier });
-          if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail ?? "fichier refusé");
+        if (op.fichier) {  // une source « fichier » : une fiche de source qui porte le fichier (créée par le serveur)
+          source = (await api.sourceFichier(op.fichier)).id;
           op.fichier = null;
           op.d.source = source;
         }

@@ -83,3 +83,15 @@ def test_fiabilite_suit_la_liste_du_modele_meme_renommee(tmp_path):
     e.modifier(s2, champs={"Confiance": "Archives"})
     from omnipotent.edition import citations
     assert citations.fiabilite(cx, s) == (1, "Témoignage") and citations.fiabilite(cx, s2) == (0, "Archives")
+
+
+def test_sources_cherchees_et_source_fichier_par_le_serveur(client):
+    """Rien en dur dans l'interface (Kothor, 22/12) : le serveur seul connaît le modèle des sources."""
+    o = _id(client)
+    client.post(f"/api/objets/{o}/citations", json={"source": "https://exemple.org/archives-bassein"})
+    trouvees = client.get("/api/sources", params={"q": "archives bassein"}).json()
+    assert trouvees and {r["type"] for r in trouvees} == {"Page web"}
+    r = client.post("/api/sources/fichier", params={"nom": "traite.csv"}, content=b"article;texte\n1;cession\n")
+    assert r.status_code == 200, r.text
+    f = client.get(f"/api/objets/{r.json()['id']}").json()
+    assert f["type"] == "Source" and f["noms"][0]["texte"] == "traite.csv" and f["fichiers"]
