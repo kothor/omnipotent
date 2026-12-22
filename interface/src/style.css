@@ -439,8 +439,6 @@ ul.arbre-modeles { list-style: none; padding: 0; line-height: 1.7; }
 .bloc-regle { min-width: 0; overflow-x: auto; }
 /* tags du modèle : une bande de pastilles, à part des blocs de propriétés (Kothor, 16/12) */
 .tags-modele { margin: 4px 0 18px; }
-.tags-modele h3 { margin: 0 0 8px; font-size: 1.05em; }
-.tags-modele h3 .discret { font-weight: normal; font-size: 0.85em; margin-left: 6px; }
 .tags-modele ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
 .tags-modele .tag-modele { display: flex; flex-direction: column; padding: 5px 14px 6px; border-radius: 16px;
   background: var(--nature-champ-fond); color: var(--nature-champ-texte); }
@@ -472,8 +470,7 @@ ul.arbre-modeles { list-style: none; padding: 0; line-height: 1.7; }
 .tags-modele .point-tag:hover, .tags-modele .point-tag.pose { background: var(--tag-propre-texte); }
 .tags-modele .point-tag.herite { border-color: var(--tag-herite-texte); background: var(--tag-herite-texte); cursor: default; }
 /* page d'un tag : ce qui se lit sans se régler, en simple texte (pas des pastilles : ne ressemble pas à « Entraîne ») */
-.lecture-tag { margin: 18px 0 0; }
-.lecture-tag h4 { margin: 0 0 4px; font-size: 0.85em; color: var(--discret); font-weight: 600; }
+.lecture-tag { margin: 0; }
 .lecture-tag p { margin: 0; }
 .tags-modele .tag-modele.en-attente { box-shadow: inset 0 0 0 2px var(--accent); }
 .ligne-propriete .nombre { text-align: right; font-variant-numeric: tabular-nums; }
@@ -774,3 +771,11 @@ ul.recentes .discret { display: block; font-size: .82em; }
 .chemin-objet { margin: 8px 0 0; font-size: 0.85em; color: var(--discret); }
 .titre-bascule h1 { margin: 2px 0 12px; }
 .entete-fiche h1, .chemin-objet + h1 { margin-top: 2px; }
+
+/* Cadres et sections : un seul titre de section partout (audit 21/12) : le h2 souligné, avec au besoin une
+   explication grise sur la même ligne ; les groupes d'un formulaire de fiche ont ce même titre, sans boîte. */
+h2 .discret { font-family: var(--police-texte); font-weight: normal; font-size: 0.85em; margin-left: 6px; }
+.tags-modele h2, .bloc-regle h2, .lecture-tag h2 { margin: 22px 0 8px; font-size: 16px; }
+form.edition fieldset { border: none; padding: 0; margin: 14px 0 0; }
+form.edition fieldset > legend { font-family: var(--police-titre); font-stretch: var(--titre-largeur); font-size: 16px;
+  font-weight: 600; width: 100%; padding: 0 0 3px; margin-bottom: 6px; border-bottom: 1px solid var(--bord); }

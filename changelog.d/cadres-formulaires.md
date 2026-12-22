@@ -1,0 +1,1 @@
+- Titres de section et formulaires harmonisés (demandé par Kothor) : un seul style de titre de section partout (souligné, explication grise à côté), les groupes Tags, Univers, Propriétés et Source de la fiche en modification sans boîte, et « Créer » d'une nouvelle fiche dans la barre du bas avec « Annuler ».
