@@ -1,11 +1,21 @@
 """Socle de ``Edition`` : transaction, état et historique d'une fiche, outils internes des écritures."""
 
 import json
-import re
 import sqlite3
 import uuid
 
-from omnipotent import calculs, calendriers, choix, formes, modeles, ordre_modele, proprietes_calculees, tags
+from omnipotent import (
+    calculs,
+    calendriers,
+    choix,
+    formes,
+    modeles,
+    ordre_modele,
+    proprietes_calculees,
+    references,
+    tags,
+)
+from omnipotent.edition.citations import etat_citations_proprietes
 from omnipotent.edition.commun import (
     ESPACE,
     INVERSE,
@@ -31,6 +41,7 @@ class Socle:
     """Outils internes communs à toutes les écritures de ``Edition``."""
 
     def __init__(self, cx: sqlite3.Connection, auteur: str):
+        self._urls: dict[str, str] | None = None  # clé d'adresse → source, voir _index_urls
         if not auteur.strip():
             raise ErreurEdition("l'auteur est obligatoire")
         self.cx, self.auteur = cx, auteur.strip()
@@ -62,6 +73,9 @@ class Socle:
             etat["statut"] = f["statut_canonique"]
         if f["proprietes_fiche"]:  # ses propriétés propres, seulement s'il y en a
             etat["proprietes"] = [[p["code"], p["nature"]] for p in f["proprietes_fiche"]]
+        proprietes_citees = etat_citations_proprietes(self.cx, o)
+        if proprietes_citees:  # citations d'une valeur ou d'un lien, seulement s'il y en a
+            etat["citations_proprietes"] = proprietes_citees
         if f["fichiers"]:  # seulement s'il y en a : les photos des autres fiches ne changent pas
             etat["fichiers"] = [[x["chemin"], x["legende"]] for x in f["fichiers"]]
         calculs_ = proprietes_calculees.propres(self.cx, o)  # fiche d'un type : ses propriétés calculées (Âge à la mort…)
@@ -300,8 +314,14 @@ class Socle:
                             "un univers : « univers:Nom »)")
 
     def _source(self, ref: str) -> tuple[str, str | None]:
-        """Une URL (crée au besoin la source « Page web ») ou un objet existant."""
-        if re.match(r"https?://", ref):
+        """Une URL (crée au besoin la source « Page web ») ou un objet existant. Une adresse déjà connue sous une
+        autre écriture (« %28 » ou « ( », « www. », version mobile, ancre…, voir ``references.cle_url``) retombe
+        sur la source existante : pas de doublon."""
+        if references.est_url(ref):
+            ref = ref.strip()
+            existante = self._source_de_url(ref)
+            if existante:
+                return existante, ref
             sid = "source:" + str(uuid.uuid5(ESPACE, ref))
             if not self.cx.execute("SELECT 1 FROM objet WHERE id=?", (sid,)).fetchone():
                 type_page = resoudre_type(self.cx, "Page web")
@@ -313,17 +333,64 @@ class Socle:
                                 (sid, ref))
                 self._historiser(sid, "création", None, {"url": ref})
                 self._rafraichir_recherche(sid)
+            self._index_urls()[references.cle_url(ref)] = sid
             return sid, ref
         return resoudre(self.cx, ref), None
 
-    def _citer(self, cible_table: str, cible_id: str, sources: list[str], extrait: str | None) -> None:
+    def _index_urls(self) -> dict[str, str]:
+        """Clé d'adresse → source (hors corbeille), lue une fois par ``Edition`` puis tenue à jour."""
+        if getattr(self, "_urls", None) is None:
+            self._urls = {}
+            for sid, url in self.cx.execute(
+                    "SELECT v.objet_id, v.texte FROM valeur v JOIN objet o ON o.id = v.objet_id "
+                    "WHERE v.champ_id = 'champ:Source:url' AND o.supprime_le IS NULL ORDER BY o.cree_le, o.id"):
+                if references.est_url(url):
+                    self._urls.setdefault(references.cle_url(url), sid)
+        return self._urls
+
+    def _source_de_url(self, url: str) -> str | None:
+        sid = self._index_urls().get(references.cle_url(url))
+        if sid and self.cx.execute("SELECT 1 FROM objet WHERE id=? AND supprime_le IS NULL", (sid,)).fetchone():
+            return sid
+        return None  # inconnue, ou annulée depuis (transaction défaite, corbeille)
+
+    def _citer(self, cible_table: str, cible_id: str, sources: list[str], extrait: str | None,
+               **details: str | None) -> int:
+        """Ajoute une citation par source ; ``details`` : localisation (l'endroit cité : page, case, ligne ; par
+        défaut l'adresse donnée), traduction, commentaire, role. Une citation identique (même source, même
+        endroit, même extrait) déjà présente n'est pas recopiée. Renvoie le nombre de citations ajoutées."""
+        ajoutees = 0
         for ref in sources:
             sid, url = self._source(ref)
+            localisation = details.get("localisation") or url
+            if self._citation_existe(cible_table, cible_id, sid, localisation, extrait):
+                continue
             rang = self.cx.execute("SELECT coalesce(max(rang), 0) + 1 FROM citation WHERE cible_table=? "
                                    "AND cible_id=?", (cible_table, cible_id)).fetchone()[0]
             self.cx.execute("INSERT INTO citation (source_id, cible_table, cible_id, localisation, extrait, "
-                            "consulte_le, rang) VALUES (?,?,?,?,?, date('now'), ?)",
-                            (sid, cible_table, cible_id, url, extrait, rang))
+                            "traduction, commentaire, role, consulte_le, rang) "
+                            "VALUES (?,?,?,?,?,?,?,coalesce(?, 'confirme'), date('now'), ?)",
+                            (sid, cible_table, cible_id, localisation, extrait, details.get("traduction"),
+                             details.get("commentaire"), details.get("role"), rang))
+            ajoutees += 1
+        return ajoutees
+
+    def _citation_existe(self, cible_table: str, cible_id: str, sid: str, localisation: str | None,
+                         extrait: str | None) -> bool:
+        """Même source, même endroit (à l'écriture de l'adresse près ; l'adresse de la source elle-même ne dit pas
+        d'endroit) et même extrait déjà cités sur cette cible."""
+        propre = {references.cle_url(u) for (u,) in self.cx.execute(
+            "SELECT texte FROM valeur WHERE objet_id = ? AND champ_id = 'champ:Source:url'", (sid,))
+            if references.est_url(u)}
+
+        def cle(x: str | None) -> str:
+            x = (x or "").strip()
+            k = references.cle_url(x) if references.est_url(x) else x
+            return "" if k in propre else k
+        return any(cle(loc) == cle(localisation) and (ext or "").strip() == (extrait or "").strip()
+                   for loc, ext in self.cx.execute(
+                       "SELECT localisation, extrait FROM citation WHERE cible_table=? AND cible_id=? AND source_id=?",
+                       (cible_table, str(cible_id), sid)))
 
     def _type_relation(self, ref: str, source: str) -> tuple[str, bool]:
         """(identifiant, inversé ?) d'après le code, le libellé ou le libellé inverse ; « ~code » = ce type pris
