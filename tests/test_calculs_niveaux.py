@@ -125,3 +125,10 @@ def test_ecran_long_chemin_passe_a_la_ligne():
     style = reglage[reglage.index("<style>"):]
     entree = next(ligne for ligne in style.splitlines() if ligne.strip().startswith(".entree {"))
     assert "flex-wrap: wrap" in entree and "max-width: 100%" in entree
+
+
+def test_ecran_meme_tag_sur_deux_lignes():
+    """Un tag déjà pris par une ligne de Remonter reste proposé aux autres lignes (ex. Naissance et Mort
+    jusqu'au tag Macro-région) : la recherche n'écarte que les tags de la même ligne."""
+    reglage = (SRC / "CalculReglage.svelte").read_text(encoding="utf-8")
+    assert "source={(t) => chercherTag(t, liste)}" in reglage

@@ -57,9 +57,10 @@
   });
   const suitesDe = (i, k) => suites[etapes(reglage.entrees[i]).slice(0, k).join(SEP)] ?? [];
 
-  function chercherTag(texte) {
+  // ``deja`` : les tags déjà choisis à cet endroit (une autre ligne de Remonter peut reprendre le même tag)
+  function chercherTag(texte, deja = reglage.tags.flat()) {
     const q = texte.toLocaleLowerCase("fr");
-    return tousTags.filter((x) => !reglage.tags.flat().includes(x.id) && x.libelle.toLocaleLowerCase("fr").includes(q))
+    return tousTags.filter((x) => !deja.includes(x.id) && x.libelle.toLocaleLowerCase("fr").includes(q))
       .sort((a, b) => a.libelle.localeCompare(b.libelle, "fr")).slice(0, 12)
       .map((x) => ({ cle: x.id, nom: x.libelle, quoi: "" }));
   }
@@ -136,7 +137,7 @@
   {#snippet tagsDe(liste, changerTags, facultatif)}
     {#each liste as id (id)}<span class="tag-filtre">{nomsDeTags[id] ?? id}<button type="button" class="x"
       title="Retirer ce tag" onclick={() => changerTags(liste.filter((x) => x !== id))}>×</button></span>{/each}
-    <span class="choix-tag"><Recherche placeholder={liste.length ? "+ tag" : facultatif} source={chercherTag}
+    <span class="choix-tag"><Recherche placeholder={liste.length ? "+ tag" : facultatif} source={(t) => chercherTag(t, liste)}
       onchoisir={(c) => changerTags([...liste, c.cle])} /></span>
   {/snippet}
   {#snippet remonter()}
