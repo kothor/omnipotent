@@ -1,6 +1,7 @@
 # Journal des changements
 
 ## v0.0.2 (en cours)
+- Onglets des listes sans liste en dur (demandé par Kothor) : les onglets Validées, À relire, Brouillons viennent de la liste des états de l'appli ; un état ajouté aura son onglet tout seul. Rien ne change à l'écran.
 - Changer un calcul enregistré (demandé par Kothor) : sur la page d'un modèle, un clic sur « calcul de » d'un calcul déclaré ici rouvre son réglage, rempli ; « Enregistrer » le change, sans qu'il perde sa place dans l'encart. Sur la fiche, chaque calcul apparaît aussi dans les Propriétés, avec sa valeur.
 - Calculs sur plusieurs niveaux et plusieurs propriétés (demandé par Kothor) : dans le réglage d'un calcul, chaque « › » propose d'aller encore une étape plus loin (Naissance › Géographie › Élément parent…) ; Reprendre et Remonter lisent aussi plusieurs propriétés (« + autre propriété »). Ce qu'un calcul lit (propriété même vide, lien qui arrive sur la fiche, type de lien) ne peut plus être retiré tant que le calcul s'en sert.
 - Remonter : un « jusqu'au tag » par ligne (demandé par Kothor) : un même calcul peut donner plusieurs niveaux à la fois, par exemple « Élément parent jusqu'au tag Macro-région + Élément parent jusqu'au tag Astre » donne pour Paris Europe de l'ouest et Terre.

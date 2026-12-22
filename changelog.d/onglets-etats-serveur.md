@@ -1,1 +1,0 @@
-- Onglets des listes sans liste en dur (demandé par Kothor) : les onglets Validées, À relire, Brouillons viennent de la liste des états de l'appli ; un état ajouté aura son onglet tout seul. Rien ne change à l'écran.
