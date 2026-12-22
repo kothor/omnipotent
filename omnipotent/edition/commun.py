@@ -87,6 +87,14 @@ STATUTS = ("réel", "canon", "hypothèse", "prédiction")
 
 
 ETATS = ("brouillon", "à relire", "validée")
+# nom de l'onglet de chaque état dans les listes ; les onglets suivent ETATS, du plus avancé au moins avancé
+# (un état ajouté à ETATS sans nom ici a un onglet à son propre nom)
+NOMS_ONGLETS_ETATS = {"brouillon": "Brouillons", "à relire": "À relire", "validée": "Validées"}
+
+
+def onglets_etats() -> list[dict]:
+    """Les onglets d'état des listes, dans l'ordre (le premier est celui de départ)."""
+    return [{"etat": e, "libelle": NOMS_ONGLETS_ETATS.get(e, e[:1].upper() + e[1:])} for e in reversed(ETATS)]
 
 
 NATURE_BOOLEEN = "booléen"  # case à cocher : valeur « oui », ou pas de valeur

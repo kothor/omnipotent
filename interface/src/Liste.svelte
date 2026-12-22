@@ -30,9 +30,10 @@
   const sansValeur = (op) => ["vide", "non_vide"].includes(op);
 
   let vues = $state([]);
-  // un onglet par état de rédaction (Kothor, 21/12) : pas des vues enregistrées
-  const ETATS = [["validée", "Validées"], ["à relire", "À relire"], ["brouillon", "Brouillons"]];
-  const ongletEtat = (id) => ETATS.some(([e]) => "etat:" + e === id);
+  // un onglet par état de rédaction (Kothor, 21/12) : pas des vues enregistrées ; la liste des états vient du
+  // serveur, rien en dur ici (Kothor, 22/12)
+  let etats = $state([]);
+  const ongletEtat = (id) => etats.some((o) => "etat:" + o.etat === id);
   let active = $state("");            // id de la vue enregistrée, "etat:<état>" pour un onglet d'état
   let def = $state({ colonnes: null, tri: null, filtres: [] });
   let dispo = $state([]);
@@ -61,9 +62,10 @@
 
   async function ouvrirType() {
     decalage = 0; recherche = ""; panneau = ""; modifiee = false; page = { total: 0, colonnes: [], lignes: [], brouillons: 0 };
-    [vues, dispo] = await Promise.all([api.vues(type).catch(() => []), api.colonnes(type).catch(() => [])]);
+    [vues, dispo, etats] = await Promise.all([api.vues(type).catch(() => []), api.colonnes(type).catch(() => []),
+                                              api.ongletsEtats().catch(() => [])]);
     const memorisee = localStorage.getItem(memoire());
-    choisir(vues.some((v) => v.id === memorisee) || ongletEtat(memorisee) ? memorisee : "etat:validée");
+    choisir(vues.some((v) => v.id === memorisee) || ongletEtat(memorisee) ? memorisee : etats.length ? "etat:" + etats[0].etat : "");
   }
   $effect(() => { type; untrack(ouvrirType); });
   // un enregistrement ailleurs (aperçu, fiche…) : la même page de la liste se recharge (Kothor, 18/12)
@@ -221,8 +223,8 @@
   {#if !tousTypes}<a class="lien-modele" href={"#/modele/" + encodeURIComponent(type)} title="Liens obligatoires, facultatifs, interdits pour ce type">⚙ Modèle</a>{/if}</h1>
 
 <div class="onglets">
-  {#each ETATS as [e, nom] (e)}
-    <button class:actif={active === "etat:" + e} onclick={() => choisir("etat:" + e)}>{nom} <span class="discret">{page.etats?.[e] ?? 0}</span></button>
+  {#each etats as o (o.etat)}
+    <button class:actif={active === "etat:" + o.etat} onclick={() => choisir("etat:" + o.etat)}>{o.libelle} <span class="discret">{page.etats?.[o.etat] ?? 0}</span></button>
   {/each}
   {#each vues as v (v.id)}<button class:actif={active === v.id} onclick={() => choisir(v.id)}>{v.nom}</button>{/each}
   {#if !tousTypes}<button class="lien" title="Nouvelle vue (reprend les colonnes, le tri et les filtres affichés)" onclick={() => { panneau = panneau === "nouvelle" ? "" : "nouvelle"; nomVue = ""; }}>+ Vue</button>{/if}
