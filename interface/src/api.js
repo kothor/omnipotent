@@ -70,6 +70,7 @@ export const api = {
   delier: (id, d) => appel("POST", `/api/objets/${encodeURIComponent(id)}/liens/retirer`, d),
   colonnes: (type) => appel("GET", `/api/types/${encodeURIComponent(type)}/colonnes`),
   tableau: (d) => appel("POST", "/api/tableau", d),
+  ongletsEtats: () => appel("GET", "/api/onglets-etats"),
   vues: (type) => appel("GET", `/api/vues?${q({ type })}`),
   creerVue: (d) => appel("POST", "/api/vues", d),
   modifierVue: (id, d) => appel("PATCH", `/api/vues/${encodeURIComponent(id)}`, d),
