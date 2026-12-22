@@ -9,7 +9,7 @@
   import { typesCibles } from "./liens.js";
   import Fichiers from "./Fichiers.svelte";
   import ChaineTags from "./ChaineTags.svelte";
-  import { dateFr, horodatage, differences, nombreFr } from "./format.js";
+  import { dateFr, horodatage, differences, nombreFr, nombre } from "./format.js";
   import { calendrier } from "./calendrier.svelte.js";
   import { GREGORIEN, creerCalendrier, convertirSaisie, calendrierActif, formaterSaisie, lireDateSaisie, modeleSaisie } from "./calendriers.js";
   import { choisirUnivers } from "./univers.svelte.js";
@@ -574,7 +574,7 @@
       {#each ajoutes(p) as x (x.cible.id)}
         <span class="pastille-lien a-ajouter" title="À ajouter (à l'enregistrement)">{x.cible.nom}<button type="button" class="x" title="Ne pas ajouter" onclick={() => retirerLienAjoute(x)}>×</button></span>
       {/each}
-      {#if p.total > p.objets.length}<span class="discret">… et {p.total - p.objets.length} autres</span>{/if}
+      {#if p.total > p.objets.length}<span class="discret">… et {nombre(p.total - p.objets.length)} autres</span>{/if}
       <!-- double type (Kothor, 18/12) : une valeur tapée OU une fiche liée -->
       {#if peutTaper(p)}<span class="ou-valeur">{@render champSaisi(p.ou_valeur.code, p.ou_valeur.type, false)}</span>{/if}
       {#if peutTaper(p) && peutAjouter(p)}<span class="discret">ou</span>{/if}
@@ -855,7 +855,7 @@
           {#if p.nature === "champ" && p.type === "choix"}{#each optionsDe(p.valeur) as o (o)}<span class="tag-filtre option-choix">{o}</span>{/each}
           {:else if p.nature === "calcul"}<span title="Propriété calculée">{@render morceaux(p.valeurs)}</span>{#if p.total > p.valeurs.length}<span class="discret"> et {p.total - p.valeurs.length} autres</span>{/if}
           {:else if p.nature === "champ"}{#if p.valeur}{@render valeurChamp(p.valeur)}{/if}
-          {:else}{#if p.ou_valeur?.valeur}{@render valeurChamp(p.ou_valeur.valeur)}{/if}{@render liens({ type_relation: p.code, objets: p.objets }, false, sensDe(p))}{#if p.total > p.objets.length}<button class="lien" onclick={() => { tout = true; charger(); }}>… et {p.total - p.objets.length} autres</button>{/if}{/if}
+          {:else}{#if p.ou_valeur?.valeur}{@render valeurChamp(p.ou_valeur.valeur)}{/if}{@render liens({ type_relation: p.code, objets: p.objets }, false, sensDe(p))}{#if p.total > p.objets.length}<button class="lien" onclick={() => { tout = true; charger(); }}>… et {nombre(p.total - p.objets.length)} autres</button>{/if}{/if}
           {#if p.manque}{@render aRemplir(manque(p))}{/if}
         </dd>
       {/each}

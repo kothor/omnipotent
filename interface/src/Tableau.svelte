@@ -1,4 +1,5 @@
 <script>
+  import { nombre } from "./format.js";
   // Un jeu de données joint à une source (Archigos, Correlates of War…), en tableau. Adresse :
   // #/tableau/<chemin du fichier>?<repère> ; le repère (« obsid=GUA-1978 », « ligne 12 ») est celui d'une
   // citation : la ou les lignes désignées sont surlignées, avec leurs voisines et les en-têtes des colonnes.
@@ -38,7 +39,7 @@
   <h1>{t.fiches[0]?.legende ?? chemin}</h1>
   <p class="discret">
     {#if t.fiches.length}Joint à {#each t.fiches as x, i}{#if i}{", "}{/if}<a href={"#/objet/" + x.id}>{x.nom}</a>{/each} · {/if}
-    {t.total.toLocaleString("fr")} lignes, {t.entete.length} colonnes ·
+    {nombre(t.total)} lignes, {t.entete.length} colonnes ·
     <a href={t.url} download>télécharger le fichier</a>
   </p>
   {#if t.repere}

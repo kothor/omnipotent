@@ -1,4 +1,5 @@
 <script>
+  import { nombre } from "./format.js";
   // Un modèle : ses propriétés, en UNE liste (Kothor, 18/12 : plus de blocs Obligatoires / Facultatives /
   // Interdites). Chaque propriété a un type (texte, nombre, date, oui / non, « fiches · tag X ») et un nombre
   // (0 ou 1, exactement 1, 0 ou plus, 1 ou plus) ; ce qui n'est pas déclaré n'est pas prévu. Vert : déclarée ici ;
@@ -153,7 +154,6 @@
     if (peutEntrer(p)) reglerEncart(entreeEncart(encart, p, rang));
   }
   const rangDe = (p) => (p ? lignes.findIndex((x) => x.lien === p.lien) : -1);
-  const nombre = (n) => n.toLocaleString("fr");
   const chemin = $derived(m ? [...(m.ascendance_libelles ?? m.ascendance)].reverse() : []);
 
   // Changer le nombre d'une propriété : noté en attente, rien n'est envoyé.

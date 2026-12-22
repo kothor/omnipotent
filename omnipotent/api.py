@@ -207,6 +207,7 @@ class Tableau(BaseModel):
     limite: int = 100
     univers: str | None = None
     brouillons: bool = False
+    etat: str | None = None
 
 
 class Vue(BaseModel):
@@ -839,7 +840,7 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
     def tableau(d: Tableau):
         return vues.tableau(cx(), d.type, d.colonnes, d.tri, d.filtres, d.recherche, max(0, d.decalage),
                             min(max(1, d.limite), 500), univers=d.univers or None,
-                            brouillons=d.brouillons)
+                            brouillons=d.brouillons, etat=d.etat)
 
     @app.get("/api/vues")
     def lister_vues(type: str):
