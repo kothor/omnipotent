@@ -24,6 +24,9 @@ ATTENTE = "fichiers-en-attente"  # à côté de la base : envoyés mais pas enco
 # seulement des images (choix de Kothor) ; pas de SVG, qui peut contenir du code
 IMAGES = {".png": b"\x89PNG\r\n\x1a\n", ".jpg": b"\xff\xd8\xff", ".jpeg": b"\xff\xd8\xff", ".gif": b"GIF8",
           ".webp": b"RIFF", ".bmp": b"BM", ".avif": None, ".ico": b"\x00\x00\x01\x00"}
+# documents qu'une source peut porter (en plus des jeux de données) : un PDF, ou un texte (dont la copie du texte
+# d'une page, ``textes_sources``) ; le texte est seulement lu, jamais affiché comme une page (pas de code exécuté)
+DOCUMENTS = {".pdf": b"%PDF", ".txt": None, ".md": None, ".html": None, ".htm": None}
 TAILLE_MAX = 20 * 1024 * 1024  # GitHub refuse au-delà de 100 Mo et avertit dès 50 Mo : on reste bien en dessous
 CHEMIN = re.compile(r"^[0-9a-f]{2}/[0-9a-f]{20,64}(\.[a-z0-9]{1,8})?$")
 SCHEMA = "fichier:"
@@ -69,14 +72,26 @@ def verifier_image(contenu: bytes, nom: str) -> None:
         raise ErreurFichier(f"« {nom} » ne contient pas une image {ext[1:]} lisible")
 
 
+def verifier_document(contenu: bytes, nom: str) -> None:
+    ext = extension(nom)
+    signature = DOCUMENTS[ext]
+    if signature and contenu and not contenu.startswith(signature):
+        raise ErreurFichier(f"« {nom} » ne contient pas un document {ext[1:]} lisible")
+    if signature is None and b"\x00" in contenu[:8192]:
+        raise ErreurFichier(f"« {nom} » n'est pas un fichier texte")
+
+
 def ranger(dossier: str | Path, contenu: bytes, nom: str, tableaux: bool = False) -> str:
     """Écrit le contenu dans ``dossier`` (le dossier des fichiers) s'il n'y est pas déjà ; renvoie son chemin.
-    ``tableaux`` : accepte aussi un jeu de données (CSV, TSV, TAB), joint à une source (``tableaux.py``)."""
+    ``tableaux`` (fichier d'une source) : accepte aussi un jeu de données (CSV, TSV, TAB, ``tableaux.py``) et un
+    document (PDF, texte)."""
     if tableaux and est_tableau(nom):
         try:
             verifier_tableau(contenu, nom)
         except ErreurTableau as e:
             raise ErreurFichier(str(e)) from None
+    elif tableaux and extension(nom) in DOCUMENTS:
+        verifier_document(contenu, nom)
     else:
         verifier_image(contenu, nom)
     if not contenu:

@@ -70,7 +70,7 @@
       {#each resultats as r, i (r.cle)}
         <li class:actif={i === actif}>
           <button type="button" onmousedown={() => choisir(r)} disabled={!!r.raison} title={r.raison ?? ""}>
-            {#if r.raison}🔒 {/if}{r.nom} <span class="discret">{r.quoi}</span>
+            {#if r.raison}🔒 {/if}{r.nom} <span class="discret">{r.quoi}{#if r.sous}{" · sous " + r.sous}{/if}</span>
           </button>
         </li>
       {/each}

@@ -49,7 +49,7 @@ def test_jeu_de_donnees_accepte_seulement_comme_tableau(tmp_path):
     chemin = fichiers.ranger(tmp_path, TAB, "archigos.tab", tableaux=True)
     assert chemin.endswith(".tab") and (tmp_path / chemin).read_bytes() == TAB
     assert fichiers.type_mime("archigos.tab") == "text/tab-separated-values"
-    for nom, contenu in (("faux.csv", b"\x00\x01\x02binaire"), ("vide.tsv", b""), ("notes.txt", b"a,b\n1,2")):
+    for nom, contenu in (("faux.csv", b"\x00\x01\x02binaire"), ("vide.tsv", b""), ("code.js", b"a,b\n1,2")):
         with pytest.raises(fichiers.ErreurFichier):
             fichiers.ranger(tmp_path, contenu, nom, tableaux=True)
     assert fichiers.ranger(tmp_path, "pays;année\nÉgypte;1952\n".encode("latin-1"), "latin.csv", tableaux=True)
@@ -123,7 +123,8 @@ def test_interface_ouvre_le_tableau_a_la_ligne():
     app = (RACINE / "interface" / "src" / "App.svelte").read_text(encoding="utf-8")
     assert 'route.page === "tableau"' in app and "<Tableau " in app
     fiche = (RACINE / "interface" / "src" / "Fiche.svelte").read_text(encoding="utf-8")
-    assert '"#/tableau/" + c.tableau' in fiche and "Jeux de données" in fiche
+    sources = (RACINE / "interface" / "src" / "SourcesFiche.svelte").read_text(encoding="utf-8")
+    assert '"#/tableau/" + c.tableau' in sources and "Jeux de données" in fiche  # liste des sources : à part
     tableau = (RACINE / "interface" / "src" / "Tableau.svelte").read_text(encoding="utf-8")
     assert "api.jeuDeDonnees(" in tableau and "class:trouvee" in tableau
     images = (RACINE / "interface" / "src" / "Fichiers.svelte").read_text(encoding="utf-8")

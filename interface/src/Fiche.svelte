@@ -8,6 +8,8 @@
   import Pastille from "./Pastille.svelte";
   import { typesCibles } from "./liens.js";
   import Fichiers from "./Fichiers.svelte";
+  import Citer from "./Citer.svelte";
+  import SourcesFiche from "./SourcesFiche.svelte";
   import ChaineTags from "./ChaineTags.svelte";
   import SousElements from "./SousElements.svelte";
   import { dateFr, horodatage, differences, nombreFr, nombre } from "./format.js";
@@ -164,8 +166,11 @@
 
   // Les liens des notes importées pointent vers les pages Notion : on les ouvre dans omnipotent
   // (l'identifiant Notion suffit pour retrouver la fiche).
+  // Les repères « [^R] » d'une citation de passage : son numéro (ordre d'apparition), en exposant cliquable.
   function noteHtml(md) {
-    const html = marked.parse(md || "", { breaks: true });
+    const numeros = new Map((f?.citations ?? []).filter((c) => c.numero).map((c) => [String(c.rang), c.numero]));
+    const html = marked.parse(md || "", { breaks: true }).replace(/\[\^(\d+)\]/g, (m, r) => numeros.has(r)
+      ? `<sup class="renvoi" data-numero="${numeros.get(r)}" title="Voir la source">${numeros.get(r)}</sup>` : "");
     return html.replace(/href="([^"]*?)([0-9a-f]{32})(\.md|\?[^"]*)?"/g, (m, debut, notion) =>
       /^https?:\/\/(?!app\.notion\.com|www\.notion\.so)/.test(debut) ? m : `href="#/objet/${notion}"`);
   }
@@ -184,14 +189,19 @@
     form = {
       nom: f.noms[0]?.texte ?? "", alias: "", etat: f.etat_redaction, statut: f.statut_canonique, note: f.note,
       champs: Object.fromEntries(f.champs.map((c) => [c.champ, c.valeur])),
-      axe: "", terme: "", source: "", extrait: "", calendriers: {}, initiaux: {},
+      axe: "", terme: "", calendriers: {}, initiaux: {},
       // classements et liens changés : rien n'est écrit avant « Enregistrer » (« Annuler » les oublie)
       aClasser: [], aDeclasser: [], aRetirerAlias: [], aLier: [], aDelier: [], aJoindre: [], aDetacher: [],
       // propriétés propres à la fiche : à déclarer ({cle, nom, type, valeur, calendrier}), à retirer (codes)
       aDeclarer: [], aRetirerProprietes: [],
+<<<<<<< HEAD
       // sous-éléments changés (bloc « Sous-éléments ») : créés, rattachés, détachés, déplacés à « Enregistrer »
       sousElements: { creer: [], rattacher: [], detacher: [], deplacer: [] },
+=======
+      citations: [],  // citations à ajouter, changer, retirer, valeurs à retenir (panneau « Citer », ✎ ✕)
+>>>>>>> origin/main
     };
+    passage = "";
     avisPropriete = "";
     edition = true;
     avisLien = "";
@@ -278,7 +288,8 @@
   }
 
   function enregistrer() {
-    const d = { sources: form.source.trim() ? [form.source.trim()] : [], extrait: form.extrait.trim() || null };
+    // les sources passent toutes par « Citer » : un passage ou une propriété (Kothor, 22/12)
+    const d = {};
     if (form.nom !== (f.noms[0]?.texte ?? "")) d.nom = form.nom;
     if (form.alias.trim()) d.alias = [form.alias.trim()];
     if (form.aRetirerAlias.length) d.retirer_alias = form.aRetirerAlias;
@@ -306,11 +317,12 @@
     d.classer = form.aClasser.map((c) => c.ref);
     d.declasser = form.aDeclasser;
     d.delier = form.aDelier.map((x) => ({ relation: x.relation, cible: x.cible }));
-    d.lier = form.aLier.map((x) => ({ relation: x.relation, cible: x.cible.id, sources: d.sources, extrait: d.extrait }));
+    d.lier = form.aLier.map((x) => ({ relation: x.relation, cible: x.cible.id }));
     for (const x of nouvelles.filter((y) => y.type === "fiches"))
-      for (const c of x.fiches) d.lier.push({ relation: "nouveau:" + x.nom, cible: c.id, sources: d.sources, extrait: d.extrait });
+      for (const c of x.fiches) d.lier.push({ relation: "nouveau:" + x.nom, cible: c.id });
     d.joindre = form.aJoindre.map((x) => ({ chemin: x.chemin, nom: x.legende, legende: x.legende }));
     d.detacher = form.aDetacher;
+<<<<<<< HEAD
     const se = form.sousElements;
     if (se.creer.length || se.rattacher.length || se.detacher.length || se.deplacer.length)
       d.sous_elements = { creer: se.creer.map((x) => ({ type: x.type, nom: x.nom, mere: x.mere })), rattacher: se.rattacher.map((x) => x.id),
@@ -318,6 +330,18 @@
     if (!enAttente.length && !d.sources.length) { edition = false; return; }  // rien de changé : on referme
     // tout part d'un bloc : si une partie est refusée, rien n'est écrit et le formulaire reste ouvert
     action(async () => { await api.enregistrer(id, d); edition = false; signaler(); }, "Modifications enregistrées.");
+=======
+    if (!enAttente.length) { edition = false; return; }  // rien de changé : on referme
+    // tout part d'un bloc : si une partie est refusée, rien n'est écrit et le formulaire reste ouvert ; les citations
+    // suivent (une passe-t-elle mal : elle reste dans le formulaire, avec celles d'après)
+    const fiche = enAttenteFiche.length;
+    action(async () => {
+      if (fiche) await api.enregistrer(id, d);
+      await appliquerCitations();
+      edition = false;
+      signaler();
+    }, "Modifications enregistrées.");
+>>>>>>> origin/main
   }
 
   // Classements, autres noms et liens : ajoutés ou retirés dans le formulaire, écrits par « Enregistrer »
@@ -456,7 +480,21 @@
 
   const retirerLienAjoute = (x) => form.aLier.splice(form.aLier.indexOf(x), 1);
   // ce qui attend « Enregistrer », en clair (barre du bas)
-  let enAttente = $derived.by(() => {
+  // citations (mode Modifier) : écrites par « Enregistrer », après le reste de la fiche
+  let enAttenteCitations = $derived.by(() => {
+    if (!edition || !form.citations) return [];
+    const r = [];
+    const n = (k, un, plusieurs) => k && r.push(`${k} ${k > 1 ? plusieurs : un}`);
+    const de = (s) => form.citations.filter((op) => op.sorte === s).length;
+    n(de("citer"), "citation ajoutée", "citations ajoutées");
+    n(de("changer"), "citation changée", "citations changées");
+    n(de("retirer"), "citation retirée", "citations retirées");
+    n(de("retenir"), "valeur retenue", "valeurs retenues");
+    n(de("copie"), "copie de source rechargée", "copies de sources rechargées");
+    return r;
+  });
+  let enAttente = $derived([...enAttenteFiche, ...enAttenteCitations]);
+  let enAttenteFiche = $derived.by(() => {
     if (!edition || !f || !form.aLier) return [];
     const r = [];
     const n = (k, un, plusieurs) => k && r.push(`${k} ${k > 1 ? plusieurs : un}`);
@@ -479,23 +517,88 @@
     n(se.creer.length + se.rattacher.length + se.detacher.length + se.deplacer.length, "sous-élément", "sous-éléments");
     return r;
   });
-  let sources = $derived(f ? f.citations.filter((c) => !["non retenue", "provenance"].includes(c.role)) : []);
-  let nonRetenues = $derived(f ? f.citations.filter((c) => c.role === "non retenue") : []);
-  let provenance = $derived(f ? f.citations.filter((c) => c.role === "provenance") : []);
+
+  // citations (maquette du 22/12) : numéros et sources en lecture ; dans le mode Modifier seulement (Kothor, 22/12),
+  // « + Citer » sur une propriété ou un passage sélectionné de la note, panneau « Citer » à droite, ✎ ✕, « retenir
+  // celle-ci » ; rien n'est écrit avant « Enregistrer »
+  let citer = $state(null);  // { cible: { libelle, sur?, passage? }, citation? }
+  let passage = $state("");  // le texte sélectionné dans la note (mode Modifier)
+  const nomsDe = (p) => [p.libelle, p.code].filter(Boolean).map((x) => x.toLocaleLowerCase());
+  const citationsDe = (p) => (f?.citations_proprietes ?? []).filter((c) => nomsDe(p).includes(c.sur.toLocaleLowerCase()));
+  const desaccordsDe = (p) => (f?.desaccords ?? []).filter((d) => nomsDe(p).includes(d.sur.toLocaleLowerCase()));
+  const surDe = (c) => (c.sur ? `${c.sur}=${c.valeur}` : null);
+  const aCiterSur = (p) => (form.citations ?? []).filter((op) => op.sorte === "citer" && op.d.sur
+    && nomsDe(p).includes(op.d.sur.split("=")[0].toLocaleLowerCase()));
+  function voirSource(e, n) {
+    const racine = e.currentTarget.closest(".apercu-corps") ?? document;
+    racine.querySelector("#source-" + n)?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+  function clicNote(e) {
+    const s = e.target.closest?.("sup.renvoi");
+    if (s) voirSource(e, s.dataset.numero);
+  }
+  function selectionNote(e) {
+    const el = e.currentTarget;
+    passage = el.value.slice(el.selectionStart, el.selectionEnd).trim();
+  }
+  const occurrences = (texte, morceau) => texte.split(morceau).length - 1;
+  function citerPassage() {
+    const n = occurrences(form.note ?? "", passage);
+    if (n !== 1) { erreur = n ? "Ce passage est plusieurs fois dans la note : en sélectionner un plus long." : "Passage introuvable dans la note."; return; }
+    ouvrirCiter({ libelle: "passage du texte", passage });
+  }
+  function ouvrirCiter(cible, citation = null) { if (edition) citer = { cible, citation }; }
+  // une citation ajoutée, pas encore enregistrée : la changer (Kothor, 22/12)
+  function changerBrouillon(op) { if (edition) citer = { cible: op.cibleObj ?? { libelle: op.cible }, citation: null, brouillon: op }; }
+  function citationPreparee(op) {
+    const avant = citer?.brouillon;
+    citer = null;
+    if (avant) { form.citations[form.citations.indexOf(avant)] = op; return; }
+    // une citation enregistrée dont la source change : retirée, et la nouvelle ajoutée (à l'enregistrement)
+    if (op.remplace) {
+      form.citations = form.citations.filter((x) => !(x.citation && memeCitation(x.citation, op.remplace)));
+      form.citations.push({ sorte: "retirer", citation: op.remplace });
+    }
+    if (op.sorte === "changer") form.citations = form.citations.filter((x) => !(x.sorte === "changer" && x.citation === op.citation));
+    form.citations.push(op);
+  }
+  const aRetirer = (c) => form.citations?.some((op) => op.sorte === "retirer" && memeCitation(op.citation, c));
+  const memeCitation = (a, b) => a.rang === b.rang && surDe(a) === surDe(b);
+  function basculerRetrait(c) {
+    const i = form.citations.findIndex((op) => op.sorte === "retirer" && memeCitation(op.citation, c));
+    if (i >= 0) form.citations.splice(i, 1);
+    else form.citations = [...form.citations.filter((op) => !(op.citation && memeCitation(op.citation, c))), { sorte: "retirer", citation: c }];
+  }
+  const aRetenir = (d, a) => form.citations?.some((op) => op.sorte === "retenir" && op.rang === a.rang && op.sur === `${d.sur}=${d.retenue}`);
+  // « retenir celle-ci » : à l'enregistrement ; une autre valeur de la même propriété la remplace, un second clic l'annule
+  function basculerRetenue(d, a) {
+    const sur = `${d.sur}=${d.retenue}`;
+    const deja = aRetenir(d, a);
+    form.citations = form.citations.filter((op) => !(op.sorte === "retenir" && op.sur === sur));
+    if (!deja) form.citations.push({ sorte: "retenir", rang: a.rang, sur });
+  }
+  async function appliquerCitations() {
+    const ordre = ["retirer", "changer", "citer", "retenir", "copie"];
+    for (const op of [...form.citations].sort((a, b) => ordre.indexOf(a.sorte) - ordre.indexOf(b.sorte))) {
+      if (op.sorte === "citer") {
+        let source = op.d.source;
+        if (op.fichier) {  // une source « fichier » : une fiche de source qui porte le fichier (créée par le serveur)
+          source = (await api.sourceFichier(op.fichier)).id;
+          op.fichier = null;
+          op.d.source = source;
+        }
+        await api.citer(id, { ...op.d, source });
+      } else if (op.sorte === "changer") await api.changerCitation(id, op.rang, op.d);
+      else if (op.sorte === "retirer") await api.changerCitation(id, op.citation.rang, { sur: surDe(op.citation), retirer: true });
+      else if (op.sorte === "retenir") await api.changerCitation(id, op.rang, { sur: op.sur, retenir: true });
+      // la copie du texte de la source, chargée dans le panneau « Citer » : gardée sur la source
+      if (op.copie) { await api.garderCopie(op.copie); op.copie = null; }
+      form.citations.splice(form.citations.indexOf(op), 1);
+    }
+  }
 
   async function voirHistorique() { historique = await api.historique(id); }
 </script>
-
-{#snippet source(c)}
-  {#if c.localisation?.startsWith("http")}<a href={c.localisation} target="_blank" rel="noreferrer">{c.source}</a>
-  {:else}<a href={"#/objet/" + c.source_id}>{c.source}</a>{/if}
-  {#if c.tableau}<span class="discret">{" · "}</span><a class="repere" href={"#/tableau/" + c.tableau + "?" + encodeURIComponent(c.localisation)}
-    title="Ouvrir le jeu de données à cette ligne">ligne : {c.localisation}</a>{/if}
-  {#if c.role && !["confirme", "non retenue"].includes(c.role)}<span class="badge">{c.role}</span>{/if}
-  {#if c.extrait}<blockquote class="citation">{c.extrait}</blockquote>{/if}
-  {#if c.traduction}<blockquote class="traduction">{c.traduction}</blockquote>{/if}
-  {#if c.commentaire}<div class="commentaire">{c.commentaire}</div>{/if}
-{/snippet}
 
 <!-- croix de retrait en mode Modifier : barre l'élément ; un second clic (↺) le garde -->
 {#snippet aRemplir(o)}
@@ -562,12 +665,13 @@
 <!-- une ligne de saisie d'une propriété : nom, saisie selon le type, type ; × pour une propriété de la fiche -->
 {#snippet saisiePropriete(code, nature, obligatoire, propre, libelle = code, nombre = null)}
   <div class="ligne-saisie" data-propriete={"champ:" + code}>
-    <label for={"champ-" + code}>{libelle || code}{#if nombre}<span class="nombre-propriete">{NOMBRES[nombre]}</span>{/if}</label>
+    <label for={"champ-" + code}>{libelle || code}{#if nombre}<span class="nombre-propriete">{NOMBRES[nombre]}</span>{/if}{#if !propre || f.champs.some((c) => c.champ === code)}{@render renvois({ libelle: libelle || code, code })}{/if}</label>
     {@render champSaisi(code, nature, obligatoire)}
     <span class="discret">{TYPES_MODELE[nature] ?? nature}</span>
     {#if propre}<button type="button" class="x" title="Retirer cette propriété de la fiche (à l'enregistrement)"
       onclick={() => retirerPropriete(code)}>×</button>{:else}<span></span>{/if}
     {#if nature === "date"}{@render aideDate(form.champs[code], calendrierNomme(form.calendriers[code]), obligatoire)}{/if}
+    {#if desaccordsDe({ libelle: libelle || code, code }).length}<div class="desaccords-saisie">{@render desaccords({ libelle: libelle || code, code })}</div>{/if}
   </div>
 {/snippet}
 
@@ -575,7 +679,7 @@
      ne propose que les fiches qui ont l'un de ses tags (Kothor, 18/12) ; plus de « + » quand le nombre est atteint -->
 {#snippet saisieFiches(p)}
   <div class="ligne-saisie ligne-fiches" data-propriete={p.cle}>
-    <span class="nom-propriete">{p.libelle}<span class="nombre-propriete">{NOMBRES[p.nombre]}</span></span>
+    <span class="nom-propriete">{p.libelle}<span class="nombre-propriete">{NOMBRES[p.nombre]}</span>{#if p.objets.length || p.ou_valeur?.valeur}{@render renvois(p)}{/if}</span>
     <span class="pastilles-lien">
       {#each p.objets as o (o.id)}
         {@const retire = lienRetire({ type_relation: p.code }, o, sensDe(p))}
@@ -598,6 +702,7 @@
     <span class="discret">{p.tags.length ? "fiches de " + p.tags.map((t) => t.libelle).join(", ") : "fiches"}{#if p.ou_valeur}{" ou " + (TYPES_VALEUR[p.ou_valeur.type] ?? p.ou_valeur.type).toLowerCase()}{/if}</span>
     <span></span>
     {#if p.ou_valeur?.type === "date" && peutTaper(p)}{@render aideDate(form.champs[p.ou_valeur.code], calendrierNomme(form.calendriers[p.ou_valeur.code]), false)}{/if}
+    {#if desaccordsDe(p).length}<div class="desaccords-saisie">{@render desaccords(p)}</div>{/if}
   </div>
 {/snippet}
 
@@ -605,7 +710,7 @@
      celles à ajouter, « + une fiche… » ; un lien qui arrive d'une autre fiche se retire aussi d'ici -->
 {#snippet saisieAutreLien(libelle, g, sens)}
   <div class="ligne-saisie ligne-fiches" data-propriete={sens + g.type_relation}>
-    <span class="nom-propriete">{libelle}</span>
+    <span class="nom-propriete">{libelle}{@render renvois({ libelle })}</span>
     <span class="pastilles-lien">
       {#each g.objets as o (o.id)}
         {@const retire = lienRetire(g, o, sens)}
@@ -623,6 +728,34 @@
 {/snippet}
 
 <!-- la valeur d'un champ en lecture : lien web, date, ou texte -->
+<!-- les numéros des sources d'une propriété, « sources en désaccord », la valeur retenue et les autres, « + Citer » -->
+{#snippet citations(p)}
+  {@render renvois(p)}{@render desaccords(p)}
+{/snippet}
+{#snippet renvois(p)}
+  {#if edition}<button type="button" class="lien citer-propriete" title="Appuyer cette propriété sur une source"
+    onclick={() => ouvrirCiter({ libelle: p.libelle, sur: p.libelle })}>+ Citer</button>
+    <!-- en mode Modifier, chaque citation, enregistrée ou à ajouter, a la même pastille avec ✎ et ✕ (Kothor, 22/12) -->
+    {#each citationsDe(p) as c (c.numero)}{@render citationEnregistree(c, { libelle: p.libelle, sur: p.libelle })}{/each}
+    {#each aCiterSur(p) as op (op)}{@render citationAjoutee(op)}{/each}
+  {:else}{#each citationsDe(p) as c (c.numero)}<button type="button" class="renvoi" title={"Source : " + c.source} onclick={(e) => voirSource(e, c.numero)}>{c.numero}</button>{/each}{/if}
+{/snippet}
+{#snippet citationAjoutee(op)}
+  <span class="pastille-citation a-ajouter" title="Citation à ajouter (à l'enregistrement)"><span class="nom-source">+ {op.source}{#if op.d.valeur}{" (donne : " + op.d.valeur + ")"}{/if}</span><button type="button" class="lien" title="Changer cette citation" onclick={() => changerBrouillon(op)}>✎</button><button type="button" class="lien" title="Ne pas ajouter" onclick={() => form.citations.splice(form.citations.indexOf(op), 1)}>✕</button></span>
+{/snippet}
+{#snippet citationEnregistree(c, cible)}
+  {@const retiree = aRetirer(c)}
+  <span class="pastille-citation" class:a-retirer={retiree} title={"Source : " + c.source}><span class="numero">{c.numero}</span><span class="nom-source">{c.source}{#if c.valeur_citee}{" (donne : " + c.valeur_citee + ")"}{/if}</span>{#if !retiree}<button type="button" class="lien" title="Changer cette citation" onclick={() => ouvrirCiter(cible, c)}>✎</button>{/if}<button type="button" class="lien" title={retiree ? "Garder cette citation" : "Retirer cette citation (à l'enregistrement)"} onclick={() => basculerRetrait(c)}>{retiree ? "↺" : "✕"}</button></span>
+{/snippet}
+{#snippet desaccords(p)}
+  {#each desaccordsDe(p) as d (d.retenue)}
+    <span class="desaccord">sources en désaccord</span>
+    <div class="valeurs-concurrentes">retenue : {d.retenue}
+      {#each d.autres as a (a.rang)}<span class="valeur-ecartee">{a.valeur}</span><button type="button" class="renvoi" onclick={(e) => voirSource(e, a.numero)}>{a.numero}</button>{#if edition}{#if aRetenir(d, a)}<span class="discret"> retenue à l'enregistrement</span><button type="button" class="x" title="Ne pas la retenir" onclick={() => basculerRetenue(d, a)}>×</button>{:else}<button type="button" class="lien retenir" onclick={() => basculerRetenue(d, a)}>retenir celle-ci</button>{/if}{/if}{/each}
+    </div>
+  {/each}
+{/snippet}
+
 <!-- ce que montre une ligne de l'encart ou une propriété calculée : une valeur par ligne, ses morceaux séparés par « · » -->
 {#snippet morceaux(valeurs)}
 {#each valeurs as v, i}{#if i}<br />{/if}{#each v as seg, j}{#if j && !seg.option}{" · "}{/if}{#if seg.option}<span class="tag-filtre option-choix">{seg.texte}</span>{:else}{#if seg.pastille !== undefined}<Pastille univers={seg.texte} pastille={seg.pastille} />{/if}{#if seg.id}<a href={"#/objet/" + seg.id}>{seg.date ? dateFr(seg.texte) : seg.texte}</a>{:else}{seg.date ? dateFr(seg.texte) : nombreFr(seg.texte)}{/if}{/if}{/each}{/each}
@@ -743,7 +876,7 @@
           <dt>{e.libelle}</dt>
           <dd>
             <div class={longue ? "defile" : ""} style={longue ? `max-height: ${visibles * 1.5}em` : ""}>
-            {@render morceaux(e.valeurs)}
+            {@render morceaux(e.valeurs)}{#if e.cache?.lien || e.cache?.champ}{@render citations({ libelle: e.libelle, code: e.cache.lien ?? e.cache.champ })}{/if}
             </div>
             {#if longue}<span class="discret defile-compte">{e.valeurs.length} au total, faire défiler</span>{/if}
             {#if e.reste}<span class="discret"> et {e.reste} autre{e.reste > 1 ? "s" : ""}</span>{/if}
@@ -757,10 +890,12 @@
        (À revoir, Ancienne note…) repliées -->
   {#if f.note && !edition}
     {@const parties = decouperNote(f.note_affichee ?? f.note)}
-    <div class="note note-haut">{@html noteHtml(parties.debut)}</div>
+    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+    <div class="note note-haut" onclick={clicNote}>{@html noteHtml(parties.debut)}</div>
     {#if parties.suite}
       <details class="suite-note"><summary>Suite de la note{#if parties.titres.length}{" : " + parties.titres.join(", ")}{/if}</summary>
-        <div class="note">{@html noteHtml(parties.suite)}</div>
+        <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+        <div class="note" onclick={clicNote}>{@html noteHtml(parties.suite)}</div>
       </details>
     {/if}
   {/if}
@@ -857,11 +992,20 @@
         {#if avisPropriete}<p class="erreur avis-propriete">{avisPropriete}</p>{/if}
         <div><button type="button" onclick={ajouterPropriete}>+ Ajouter une propriété à cette fiche</button></div>
       </fieldset>
-      <label>Note (Markdown) <textarea rows={Math.min(40, Math.max(12, (form.note ?? "").split("\n").length + 3))} bind:value={form.note}></textarea></label>
-      <fieldset><legend>Source de ces changements (facultatif)</legend>
-        <label>URL ou fiche source <input bind:value={form.source} placeholder="https://…" /></label>
-        <label>Extrait <input bind:value={form.extrait} /></label>
-      </fieldset>
+      <label>Note (Markdown) <textarea rows={Math.min(40, Math.max(12, (form.note ?? "").split("\n").length + 3))} bind:value={form.note}
+        onselect={selectionNote} onmouseup={selectionNote} onkeyup={selectionNote}></textarea></label>
+      <!-- un passage sélectionné dans la note : le citer (son repère « [^N] » est posé à l'enregistrement) -->
+      <!-- les citations des passages, enregistrées ou à ajouter : mêmes pastilles que sur les propriétés -->
+      {#each (f.citations ?? []).filter((c) => c.passage && c.numero) as c (c.rang)}
+        <div class="passage-a-citer"><span class="discret">Passage [^{c.rang}]</span>{@render citationEnregistree(c, { libelle: "passage du texte" })}</div>
+      {/each}
+      {#each (form.citations ?? []).filter((op) => op.sorte === "citer" && op.d.passage) as op (op)}
+        <div class="passage-a-citer"><span class="discret">À citer : « {op.d.passage.length > 60 ? op.d.passage.slice(0, 60) + "…" : op.d.passage} »</span>{@render citationAjoutee(op)}</div>
+      {/each}
+      <div class="citer-passage">
+        {#if passage}<button type="button" class="lien" onclick={citerPassage}>+ Citer le passage sélectionné : « {passage.length > 60 ? passage.slice(0, 60) + "…" : passage} »</button>
+        {:else}<span class="discret">Sélectionner un passage de la note pour le citer. Les « [^N] » sont les repères des citations.</span>{/if}
+      </div>
     </form>
   {:else if proprietesPage.length || champsManquants.length || liensManquants.length || autresChamps.length || sortantesPage.length}
     <!-- les propriétés du modèle dans son ordre (une vide n'est montrée que si elle manque), puis les autres champs -->
@@ -875,6 +1019,7 @@
           {:else if p.nature === "champ"}{#if p.valeur}{@render valeurChamp(p.valeur)}{/if}
           {:else}{#if p.ou_valeur?.valeur}{@render valeurChamp(p.ou_valeur.valeur)}{/if}{@render liens({ type_relation: p.code, objets: p.objets }, false, sensDe(p))}{#if p.total > p.objets.length}<button class="lien" onclick={() => { tout = true; charger(); }}>… et {nombre(p.total - p.objets.length)} autres</button>{/if}{/if}
           {#if p.manque}{@render aRemplir(manque(p))}{/if}
+          {#if !p.manque}{@render citations(p)}{/if}
         </dd>
       {/each}
       {#each champsManquants as o}<dt class="a-remplir">{o.libelle}</dt><dd>{@render aRemplir(o)}</dd>{/each}
@@ -885,10 +1030,10 @@
     {#if autresChamps.length || sortantesPage.length}
       <h3 class="titre-proprietes-fiche">Propriétés de la fiche</h3>
       <dl class="champs proprietes-fiche">
-        {#each autresChamps as c}<dt>{c.champ}</dt><dd>{@render valeurChamp(c.valeur)}</dd>{/each}
+        {#each autresChamps as c}<dt>{c.champ}</dt><dd>{@render valeurChamp(c.valeur)}{@render citations({ libelle: c.champ })}</dd>{/each}
         {#each sortantesPage as [libelle, g]}
           <dt>{libelle}</dt>
-          <dd>{@render liens(g, false, "")}{#if g.total > g.objets.length}<button class="lien" onclick={() => { tout = true; charger(); }}>… et {g.total - g.objets.length} autres</button>{/if}</dd>
+          <dd>{@render liens(g, false, "")}{#if g.total > g.objets.length}<button class="lien" onclick={() => { tout = true; charger(); }}>… et {g.total - g.objets.length} autres</button>{/if}{@render citations({ libelle })}</dd>
         {/each}
       </dl>
     {/if}
@@ -950,22 +1095,11 @@
     </p>
   {/if}
 
-  {#if sources.length}
-    <h2>Sources</h2>
-    <ol class="sources">
-      {#each sources as c}<li value={c.rang ?? undefined}>{@render source(c)}</li>{/each}
-    </ol>
-  {/if}
-  {#if nonRetenues.length}
-    <h3 class="discret">Sources non retenues</h3>
-    <ul class="sources">
-      {#each nonRetenues as c}<li>{@render source(c)}</li>{/each}
-    </ul>
-  {/if}
-  {#if provenance.length}
-    <p class="discret provenance">Provenance :
-      {#each provenance as c, i}{#if i}{", "}{/if}<a href={"#/objet/" + c.source_id}>{c.source}</a>{#if c.commentaire}{" · " + c.commentaire}{/if}{/each}
-    </p>
+  <SourcesFiche {f} {edition} attente={form.citations ?? []} onretirer={basculerRetrait}
+    onannuler={(op) => form.citations.splice(form.citations.indexOf(op), 1)} onchanger={changerBrouillon}
+    onciter={(c) => ouvrirCiter({ libelle: c.sur ? c.sur + " = " + c.valeur : c.passage ? "passage du texte" : "toute la fiche", sur: c.sur ?? undefined }, c)} />
+  {#if citer && edition}
+    {#key citer}<Citer id={f.id} cible={citer.cible} citation={citer.citation} brouillon={citer.brouillon} onfermer={() => (citer = null)} onfait={citationPreparee} />{/key}
   {/if}
 
   <h2>Historique</h2>

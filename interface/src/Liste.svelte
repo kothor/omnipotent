@@ -8,6 +8,7 @@
   import { dateFr, sorte, nombre } from "./format.js";
   import { univers } from "./univers.svelte.js";
   import Pastille from "./Pastille.svelte";
+  import Recherche from "./Recherche.svelte";
   import { suivreChangements } from "./changements.js";
 
   // dansUnivers : liste d'un univers (barre de gauche), toutes les fiches de cet univers, tous types confondus
@@ -302,6 +303,11 @@
               <option value="">Choisir…</option>
               {#each termesDe(f) as t}<option>{t}</option>{/each}
             </select>
+          {:else if f.op === "sous" && f.valeur}
+            <!-- « rangée sous » : la fiche choisie dans la recherche (gardée par son id, son nom pour l'affichage) -->
+            <span class="pastille-lien">{f.nom ?? f.valeur}<button class="x" title="Choisir une autre fiche" onclick={() => { f.valeur = ""; f.nom = undefined; changer(); }}>×</button></span>
+          {:else if f.op === "sous"}
+            <Recherche placeholder="Fiche du haut…" onchoisir={(r) => { f.valeur = r.id; f.nom = r.nom; changer(); }} />
           {:else}
             <input bind:value={f.valeur} oninput={filtreChange}
                    placeholder={["avant", "apres"].includes(f.op) ? "AAAA, AAAA-MM ou AAAA-MM-JJ" : "valeur…"} />

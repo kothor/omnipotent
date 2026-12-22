@@ -772,6 +772,7 @@ ul.recentes .discret { display: block; font-size: .82em; }
 .titre-bascule h1 { margin: 2px 0 12px; }
 .entete-fiche h1, .chemin-objet + h1 { margin-top: 2px; }
 
+<<<<<<< HEAD
 /* sous-éléments d'une fiche (Kothor, 22/12) : fil des parents sous le titre, arbre des enfants */
 .fil-parents { margin: -6px 0 12px; font-size: 0.9em; }
 .fil-parents > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 6px; }
@@ -802,6 +803,69 @@ ul.recentes .discret { display: block; font-size: .82em; }
 .creer-arbre .titre-creer { grid-column: 1 / -1; font-weight: 600; }
 .creer-arbre .aide-creer { grid-column: 1 / -1; font-size: 0.85em; }
 .creer-arbre .boutons-creer { grid-column: 1 / -1; display: flex; gap: 8px; justify-content: flex-end; }
+=======
+/* citations (maquette acceptée par Kothor le 22/12) : numéros des sources, « + Citer » au survol d'une propriété,
+   bulle sur un passage sélectionné, panneau « Citer » à droite, sources en désaccord */
+sup.renvoi, button.renvoi { color: var(--accent); font-weight: 700; font-size: 11px; cursor: pointer; user-select: none;
+  vertical-align: super; line-height: 0; margin-left: 2px; }
+button.renvoi { background: none; border: none; padding: 0 1px; font-family: inherit; }
+/* mode Modifier seulement (Kothor, 22/12) : « + Citer » au survol de la ligne d'une propriété */
+.ligne-saisie .citer-propriete { visibility: hidden; font-size: 12px; margin-left: 8px; border: 1px dashed var(--bord);
+  border-radius: 5px; padding: 0 6px; color: var(--accent); text-decoration: none; white-space: nowrap; }
+.ligne-saisie:hover .citer-propriete, .ligne-saisie .citer-propriete:focus-visible { visibility: visible; }
+.proprietes-saisie .desaccords-saisie { grid-column: 2 / -1; margin-top: -4px; }
+.citer-passage { font-size: 13px; margin: 4px 0 10px; }
+.pastille-citation { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; margin: 2px 6px 2px 0;
+  border: 1px solid var(--bord); border-radius: 999px; padding: 0 4px 0 8px; white-space: nowrap; max-width: 100%;
+  box-sizing: border-box; }
+.pastille-citation .nom-source { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.pastille-citation .numero { font-weight: 600; color: var(--accent); }
+.pastille-citation.a-ajouter { border-color: var(--ok); color: var(--ok); }
+.pastille-citation button { padding: 0 3px; }
+.passage-a-citer { font-size: 13px; margin-top: 4px; }
+.citations-a-ajouter li.a-ajouter { color: var(--ok); }
+.desaccord { display: inline-block; font-size: 12px; background: var(--attention-clair); color: var(--attention);
+  border-radius: 999px; padding: 0 8px; margin-left: 8px; }
+.valeurs-concurrentes { font-size: 13px; color: var(--discret); }
+.valeur-ecartee { text-decoration: line-through; margin-left: 8px; }
+.valeurs-concurrentes .retenir { font-size: 12px; margin-left: 6px; }
+.pastille-fiabilite { display: inline-block; background: var(--neutre-fond); color: var(--neutre-texte); border-radius: 999px;
+  padding: 0 8px; font-size: 12px; margin: 0 4px; }
+.valeur-citee { font-size: .92em; }
+.outils-citation { float: right; display: flex; gap: 8px; align-items: baseline; font-size: 13px; }
+.outils-citation .lien { color: var(--discret); }
+.titre-ordre { font-size: 12px; font-weight: normal; }
+.panneau-citer { position: fixed; z-index: 25; top: 53px; right: 0; bottom: 0; width: min(430px, 90vw); overflow-y: auto;
+  background: var(--panneau); border-left: 1px solid var(--bord); box-shadow: -4px 0 14px var(--ombre);
+  padding: 18px 22px; box-sizing: border-box; }
+.panneau-citer h3 { margin: 0 0 4px; font-size: 18px; }
+.panneau-citer .cible { color: var(--texte); }
+.panneau-citer label, .panneau-citer .etiquette { display: block; font-size: 13px; color: var(--discret); margin: 12px 0 4px; }
+.panneau-citer input, .panneau-citer textarea, .panneau-citer select { display: block; width: 100%; box-sizing: border-box; margin-top: 4px; }
+.panneau-citer .source-choisie { display: flex; gap: 6px; align-items: baseline; flex-wrap: wrap; background: var(--fond);
+  border: 1px solid var(--bord); border-radius: 6px; padding: 6px 9px; }
+.panneau-citer .joindre { font-size: 13px; margin-top: 6px; }
+.panneau-citer .sens { display: flex; gap: 6px; }
+.panneau-citer .sens button.choisi { background: var(--accent); color: var(--sur-accent); border-color: var(--accent); }
+.panneau-citer .boutons { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+.panneau-citer .aide { font-size: 13px; margin-top: 16px; }
+.panneau-citer textarea, .panneau-citer input { font: inherit; }
+.panneau-citer input[type="file"] { display: none; }
+/* Copie du texte d'une source, à gauche du panneau « Citer » (maquette 22/12) */
+.panneau-copie { position: fixed; z-index: 24; top: 53px; bottom: 0; right: min(430px, 90vw); width: min(560px, 45vw);
+  overflow-y: auto; background: var(--fond); border-left: 1px solid var(--bord); box-shadow: -4px 0 14px var(--ombre);
+  padding: 18px 26px; box-sizing: border-box; line-height: 1.55; }
+.panneau-copie h3 { margin: 0 0 2px; font-size: 18px; }
+.panneau-copie .tete-copie { font-size: 13px; overflow-wrap: anywhere; }
+.panneau-copie .a-garder { color: var(--attention); }
+.panneau-copie .chercher-copie { display: block; width: 100%; box-sizing: border-box; margin: 12px 0 6px; font: inherit; }
+.panneau-copie .resultats { font-size: 12.5px; margin-bottom: 6px; }
+.panneau-copie .consigne { font-size: 12.5px; border: 1px solid var(--bord); border-radius: 6px; padding: 6px 9px; margin: 6px 0 14px; }
+.panneau-copie .texte-copie h4 { margin: 16px 0 6px; font-size: 16px; }
+.panneau-copie .texte-copie p { margin: 0 0 10px; white-space: pre-line; }
+.panneau-copie .texte-copie p.trouve { outline: 1px solid var(--accent); outline-offset: 3px; border-radius: 2px; }
+.panneau-copie mark { background: var(--accent-clair); color: var(--texte); border-radius: 2px; }
+>>>>>>> origin/main
 /* Cadres et sections : un seul titre de section partout (audit 21/12) : le h2 souligné, avec au besoin une
    explication grise sur la même ligne ; les groupes d'un formulaire de fiche ont ce même titre, sans boîte. */
 h2 .discret { font-family: var(--police-texte); font-weight: normal; font-size: 0.85em; margin-left: 6px; }

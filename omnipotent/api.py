@@ -20,9 +20,10 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
-from omnipotent import calendriers, copies, fichiers, modeles, presence, tableaux, vues
+from omnipotent import api_sources, calendriers, copies, fichiers, modeles, presence, tableaux, vues
 from omnipotent import edition as ed
 from omnipotent.base import ouvrir
+from omnipotent.edition import citations as citations_fiche
 from omnipotent.essai import ErreurEssai, Essais, info_essai
 from omnipotent.mise_a_jour import (
     ErreurMiseAJour,
@@ -200,6 +201,33 @@ class Lien(BaseModel):
     cible: str
     sources: list[str] = []
     extrait: str | None = None
+
+
+class Citation(BaseModel):
+    """Une citation ajoutée depuis l'écran (panneau « Citer ») : à toute la fiche, à un passage de sa note ou à une
+    de ses propriétés (« NOM » ou « NOM=VALEUR »)."""
+    source: str
+    sur: str | None = None
+    passage: str | None = None
+    identifiant: str | None = None
+    extrait: str | None = None
+    traduction: str | None = None
+    commentaire: str | None = None
+    sens: str | None = None
+    valeur: str | None = None  # ce que la source donne quand elle dit autre chose que la fiche
+
+
+class ChangementCitation(BaseModel):
+    """Changer (``None`` : inchangé, ``""`` : vidé), retirer ou retenir une citation (son rang, sur ``sur``)."""
+    sur: str | None = None
+    retirer: bool = False
+    retenir: bool = False
+    sens: str | None = None
+    identifiant: str | None = None
+    extrait: str | None = None
+    traduction: str | None = None
+    commentaire: str | None = None
+    valeur: str | None = None
 
 
 class Jointure(BaseModel):
@@ -802,6 +830,31 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
     @app.post("/api/objets/{ref}/liens/retirer")
     def delier(ref: str, d: Lien):
         return {"id": ecrire(lambda e: e.delier(ref, d.relation, d.cible))}
+
+    # citations (panneau « Citer » de la fiche) ---------------------------------------------------------
+    @app.get("/api/objets/{ref}/citables")
+    def citables(ref: str):
+        """Les propriétés remplies que l'on peut citer : nom et valeur (une ligne par valeur ou fiche liée)."""
+        c = cx()
+        return [{"nom": p["nom"], "valeur": p["valeur"], "lien": p["table"] != "valeur"}
+                for p in citations_fiche.proprietes_citables(c, ed.resoudre(c, ref))]
+
+    api_sources.ajouter(app, cx, ecrire, dossier_fichiers, dossiers_fichiers)
+
+    @app.post("/api/objets/{ref}/citations")
+    def citer(ref: str, d: Citation):
+        n = ecrire(lambda e: e.citer(ref, [d.source], d.extrait or None, d.sur or None, d.identifiant or None,
+                                     d.traduction or None, d.commentaire or None, d.sens or None,
+                                     d.passage or None, d.valeur or None))
+        return {"ajoutees": n}
+
+    @app.post("/api/objets/{ref}/citations/{rang}")
+    def changer_citation(ref: str, rang: int, d: ChangementCitation):
+        o = ecrire(lambda e: e.modifier_citation(
+            ref, rang, sur=d.sur or None, retirer=d.retirer, role=d.sens or None, retenir=d.retenir,
+            localisation=d.identifiant, extrait=d.extrait, traduction=d.traduction, commentaire=d.commentaire,
+            valeur=d.valeur))
+        return {"id": o}
 
     @app.post("/api/objets/{ref}/supprimer")
     def supprimer(ref: str):

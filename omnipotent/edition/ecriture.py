@@ -13,10 +13,16 @@ from omnipotent.edition.ecrire_proprietes import EcrireProprietes
 from omnipotent.edition.ecrire_proprietes_fiche import EcrireProprietesFiche
 from omnipotent.edition.ecrire_remonter import EcrireRemonter
 from omnipotent.edition.ecrire_tags import EcrireTags
+from omnipotent.edition.ecrire_textes_sources import EcrireTextesSources
 from omnipotent.edition.socle import Socle
 
 
 class Edition(EcrireFiches, EcrireLiens, EcrireCitations, EcrireCatalogue, EcrireModeles, EcrireProprietes, EcrireProprietesFiche,
+<<<<<<< HEAD
               EcrireTags, EcrireConversion, EcrireChoix, EcrireCalculs, EcrireRemonter, EcrireHierarchie, Socle):
+=======
+              EcrireTags, EcrireConversion, EcrireChoix, EcrireCalculs, EcrireRemonter, EcrireTextesSources,
+              Socle):
+>>>>>>> origin/main
     """Modifications d'un auteur, chacune dans une transaction, avec historique."""
 

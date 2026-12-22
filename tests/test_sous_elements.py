@@ -201,4 +201,20 @@ def test_ecran():
     # pas une 2e fois « Sous-éléments » dans le mode Modifier : les liens entrants au rôle parent n'y sont plus à plat
     assert "f.sous_elements?.types?.includes(g.type_relation)" in fiche
     assert "Élément parent" not in bloc.split("</script>")[0]  # aucun nom de lien en dur dans le code
-    assert '["sous",' in (SRC / "Liste.svelte").read_text(encoding="utf-8")
+    liste = (SRC / "Liste.svelte").read_text(encoding="utf-8")
+    assert '["sous",' in liste
+    # la fiche du haut se choisit dans la recherche (noms proposés), pas en tapant son nom exact (Kothor, 22/12)
+    assert 'f.op === "sous"' in liste and "f.valeur = r.id" in liste
+
+
+def test_recherche_distingue_les_homonymes(cx):
+    """Deux fiches de même nom et même modèle (deux « Europe de l’ouest ») : la recherche dit sous quoi chacune est
+    rangée, pour choisir la bonne (Kothor, 22/12)."""
+    from omnipotent.edition.recherche import chercher
+    e = ed.Edition(cx, "Claude")
+    e.creer_sous("SOC", "Faction", "Section jumelle")
+    e.creer_sous("CON (Nomolol)", "Faction", "Section jumelle")
+    trouves = [r for r in chercher(cx, "Section jumelle") if r["nom"] == "Section jumelle"]
+    assert sorted(r["sous"] for r in trouves) == ["CON (Nomolol)", "SOC"]
+    assert "sous" not in next(r for r in chercher(cx, "Kupekugo") if r["nom"] == "Kupekugo")
+    assert "r.sous" in (SRC / "Recherche.svelte").read_text(encoding="utf-8")
