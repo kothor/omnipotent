@@ -256,18 +256,20 @@ export function entreesCalcul(reglage) {
 
 // Un calcul enregistré qu'on change (Kothor, 21/12) : son réglage tel que l'écran le montre (``p.reglage`` vient du
 // serveur, entrées par leur nom, chacune un chemin « A › B »), et l'attente qui garde le nouveau ; revenu à l'enregistré, il n'est plus en attente.
+// les tags d'un réglage, copiés (Remonter : une liste par entrée)
+const copieTags = (tags) => (tags ?? []).map((t) => (Array.isArray(t) ? [...t] : t));
 export function reglageDe(p) {
   const r = p?.reglage ?? { recette: "compter", entrees: [], tags: [] };
   const entrees = [...(r.entrees ?? [])];
-  return { recette: r.recette, entrees: entrees.length ? entrees : [""], suite: "", tags: [...(r.tags ?? [])] };
+  return { recette: r.recette, entrees: entrees.length ? entrees : [""], suite: "", tags: copieTags(r.tags) };
 }
 export function noterCalcul(attente, p, reglage) {
   const calculs = { ...(attente.calculs ?? {}) };
   const x = { recette: reglage.recette, entrees: entreesCalcul(reglage),
-    tags_calcul: AVEC_TAGS.includes(reglage.recette) ? [...(reglage.tags ?? [])] : [] };
+    tags_calcul: AVEC_TAGS.includes(reglage.recette) ? copieTags(reglage.tags) : [] };
   const avant = p.reglage ?? {};
   const pareil = x.recette === avant.recette && JSON.stringify(x.entrees) === JSON.stringify(avant.entrees ?? [])
-    && JSON.stringify([...x.tags_calcul].sort()) === JSON.stringify([...(avant.tags ?? [])].sort());
+    && JSON.stringify(x.tags_calcul) === JSON.stringify(avant.tags ?? []);
   if (pareil) delete calculs[p.lien];
   else calculs[p.lien] = x;
   return { ...attente, calculs };
@@ -283,7 +285,7 @@ export function noterNouvelle(attente, liens, nom, type, nombre = null, tags = [
     const entrees = entreesCalcul(calcul);
     if (!entrees.length || entrees.length < (calcul?.entrees ?? []).length) return { erreur: "Choisir ce que le calcul lit." };
     return { attente: { ...attente, proprietes: [...(attente.proprietes ?? []), { ...x, recette: calcul.recette, entrees,
-      tags_calcul: AVEC_TAGS.includes(calcul.recette) ? [...(calcul.tags ?? [])] : [] }] } };
+      tags_calcul: AVEC_TAGS.includes(calcul.recette) ? copieTags(calcul.tags) : [] }] } };
   }
   if (nombre) x.nombre = nombre;
   if (estFiches(type) && tags.length) x.tags = tags;
@@ -400,7 +402,7 @@ export function appliquerAttente(m, attente, noms = {}) {
     if (p.lien in (attente.calculs ?? {})) {  // un calcul déclaré ici, changé : ce qu'il lit maintenant
       const x = attente.calculs[p.lien];
       q = { ...q, recette: x.recette, entrees: [...x.entrees], formule: null, enAttente: true,
-        seulement_tags: x.tags_calcul.map((id) => noms[id] ?? id), calcul: `${RECETTES[x.recette]?.nom ?? x.recette} · ${x.entrees.join(" + ")}` };
+        seulement_tags: x.tags_calcul.flat().map((id) => noms[id] ?? id), calcul: `${RECETTES[x.recette]?.nom ?? x.recette} · ${x.entrees.join(" + ")}` };
     }
     if (p.lien in (attente.valeurs ?? {})) {  // double type ajouté ou enlevé ici
       const v = attente.valeurs[p.lien];
@@ -453,7 +455,7 @@ export function appliquerAttente(m, attente, noms = {}) {
       defauts: regle === "obligatoire" ? m.fiches ?? 0 : 0, estime: true, minimum: regle === "obligatoire" ? 1 : 0 };
     if (x.type === "calcul") return { ...commun, regle: "facultatif", propre: "facultatif", defauts: 0, minimum: 0,
       lien: "nouveau-calcul:" + x.nom, nature: "calcul", sens: null, maximum: null, recette: x.recette,
-      entrees: [...x.entrees], seulement_tags: (x.tags_calcul ?? []).map((id) => noms[id] ?? id), calcul: `${RECETTES[x.recette]?.nom ?? x.recette} · ${x.entrees.join(" + ")}` };
+      entrees: [...x.entrees], seulement_tags: (x.tags_calcul ?? []).flat().map((id) => noms[id] ?? id), calcul: `${RECETTES[x.recette]?.nom ?? x.recette} · ${x.entrees.join(" + ")}` };
     if (estFiches(x.type)) return { ...commun, lien: "nouveau:" + x.nom, nature: "lien", sens: "sortant",
       ou_valeur: x.type.startsWith("fiches ou ") ? x.type.slice("fiches ou ".length) : null, ou_valeur_propre: true,
       maximum: ["0-1", "1"].includes(x.nombre) ? 1 : null, cibles: x.tags?.length ? { tags: tagsDe(x.tags), propre: true } : null };

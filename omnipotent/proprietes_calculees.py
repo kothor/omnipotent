@@ -35,8 +35,21 @@ D_ORIGINE = {"duree": "ecart", "periode": "de-a"}
 def _definition(code: str, libelle: str, recette: str | None, entrees: str | None, tags: str | None = None) -> dict:
     if not recette and code in D_ORIGINE:
         return {"code": code, "libelle": libelle, "recette": D_ORIGINE[code], "entrees": DEBUT_FIN, "tags": []}
-    return {"code": code, "libelle": libelle, "recette": recette, "entrees": json.loads(entrees or "[]"),
-            "tags": json.loads(tags or "[]")}
+    lus, entrees_ = json.loads(tags or "[]"), json.loads(entrees or "[]")
+    # Remonter : un « jusqu'au tag » par entrée (Kothor, 22/12) : [[tags de l'entrée 1], [tags de l'entrée 2]…] ;
+    # ``tags`` reste la liste de tous, ``tags_entrees`` les donne entrée par entrée (None : les mêmes pour toutes)
+    par_entree = lus if lus and all(isinstance(x, list) for x in lus) else None
+    tous = list(dict.fromkeys(t for x in lus for t in (x if isinstance(x, list) else [x])))
+    return {"code": code, "libelle": libelle, "recette": recette, "entrees": entrees_, "tags": tous,
+            "tags_entrees": par_entree}
+
+
+def tags_de_l_entree(d: dict, i: int) -> list[str]:
+    """Les tags qui valent pour l'entrée n° ``i`` (Remonter : chacune a son « jusqu'au tag »)."""
+    par = d.get("tags_entrees")
+    if par is None:
+        return list(d.get("tags") or [])
+    return list(par[i]) if i < len(par) else []
 
 
 def definitions(cx: sqlite3.Connection, type_id: str) -> dict[str, dict]:
@@ -100,7 +113,9 @@ def lignes(cx: sqlite3.Connection, tid: str, types: dict, proprietes: list[dict]
                            "entrees": entrees, "formule": formule,
                            "seulement_tags": [tags_.nom_court(cx, t) for t in d.get("tags") or []],
                            # ce que l'écran remet dans le réglage pour le changer (Kothor, 21/12) : les entrées par leur nom
-                           "reglage": {"recette": d["recette"], "tags": list(d.get("tags") or []),
+                           "reglage": {"recette": d["recette"],
+                                       "tags": [tags_de_l_entree(d, i) for i in range(len(d["entrees"]))]
+                                       if d["recette"] == "remonter" else list(d.get("tags") or []),
                                        "entrees": [nom_chemin(cx, c, tid, proprietes) for c in d["entrees"]]}
                            if de == tid else None,
                            "declaree": de == tid, "propre": "facultatif" if de == tid else None,
@@ -180,20 +195,18 @@ def _decrire(cx: sqlite3.Connection, tid: str, d: dict, proprietes: list[dict], 
                 fiches(d["entrees"][0]) if d["entrees"] else 0)
     def etapes_de(chemin: list[str]) -> list[str]:
         return [nom_etape(cx, e, tid, proprietes) if not k else nom_etape(cx, e) for k, e in enumerate(chemin)]
-    if d["recette"] == "remonter":  # une entrée ou plus (Kothor, 21/12) : chacune remonte
-        arret = ""
-        if d.get("tags"):
-            from omnipotent import tags as tags_
-            arret = " ou ".join(f"« {tags_.nom_court(cx, t)} »" for t in d["tags"])
-        parties = []
-        for chemin in d["entrees"] or [[]]:
+    if d["recette"] == "remonter":  # une entrée ou plus (Kothor, 21/12), chacune avec son « jusqu'au tag » (22/12)
+        from omnipotent import tags as tags_
+        parties, textes = [], []
+        for i, chemin in enumerate(d["entrees"] or [[]]):
             etapes = etapes_de(chemin)
-            parties.append(f"suivre « {' › '.join(etapes)} », puis « {etapes[-1] if etapes else '?'} » encore et encore")
-        texte = "remonter " + " + ".join(" › ".join(etapes_de(c)) for c in d["entrees"]) \
-            + (f" · jusqu'au tag {arret}" if arret else "")
-        formule = " ; et ".join(parties) + ", " + (f"jusqu'à une fiche qui a le tag {arret}" if arret else "jusqu'en haut")
+            arret = " ou ".join(f"« {tags_.nom_court(cx, t)} »" for t in tags_de_l_entree(d, i))
+            textes.append(" › ".join(etapes) + (f" jusqu'au tag {arret}" if arret else ""))
+            parties.append(f"suivre « {' › '.join(etapes)} », puis « {etapes[-1] if etapes else '?'} » encore et "
+                           + (f"encore, jusqu'à une fiche qui a le tag {arret}" if arret else "encore, jusqu'en haut"))
+        texte = "remonter " + " + ".join(textes)
         premieres = list(dict.fromkeys(etapes_de(c)[0] for c in d["entrees"] if c))
-        return texte, premieres, formule, max((fiches(c) for c in d["entrees"]), default=0)
+        return texte, premieres, " ; et ".join(parties), max((fiches(c) for c in d["entrees"]), default=0)
     if d["recette"] == "de-a":
         if d["entrees"] == DEBUT_FIN and not debut and date:  # un événement : sa date
             return f"sa {date['libelle']}", [date["libelle"]], f"la date tapée dans « {date['libelle']} »", date["fiches"]

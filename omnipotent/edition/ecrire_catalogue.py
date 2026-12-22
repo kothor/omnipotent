@@ -277,7 +277,8 @@ class EcrireCatalogue:
                 raise ErreurEdition(f"« {nom} » est posé sur les modèles : {', '.join(modeles_)} (l'en retirer "
                                     "d'abord, « modele M --tag AXE:TERME=herite »)")
             calculs = [r[0] for r in self.cx.execute(
-                "SELECT c.libelle FROM propriete_calculee c, json_each(c.tags) j WHERE j.value = ? ORDER BY 1", (tid,))]
+                "SELECT DISTINCT c.libelle FROM propriete_calculee c, json_tree(c.tags) j WHERE j.atom = ? ORDER BY 1",
+                (tid,))]
             if calculs:
                 raise ErreurEdition(f"« {nom} » filtre les fiches des calculs : {', '.join(calculs)} (les retirer "
                                     "d'abord, « modele M --retirer-calcul NOM »)")

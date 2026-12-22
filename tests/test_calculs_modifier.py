@@ -32,14 +32,14 @@ def test_changer_un_calcul_garde_sa_place(cx):
     code = e.creer_calcul("Faction", "Niveau", "remonter", ["Élément parent"], seulement_tags=["Niveau intermédiaire"])
     e.regler_encart("Faction", ["sorte:" + code])
     tag = cx.execute("SELECT id FROM terme WHERE libelle = 'Niveau intermédiaire'").fetchone()[0]
-    assert _ligne(cx, "Niveau")["reglage"] == {"recette": "remonter", "entrees": ["Élément parent"], "tags": [tag]}
+    assert _ligne(cx, "Niveau")["reglage"] == {"recette": "remonter", "entrees": ["Élément parent"], "tags": [[tag]]}
     assert _valeurs(cx, "Kupekugo", code) == [["SOC"]]
     # sans tag : tout en haut ; même code, toujours dans l'encart
     e.enregistrer_modele("Faction", calculs={"sorte:" + code: {"recette": "remonter", "entrees": ["Élément parent"],
                                                                 "tags_calcul": []}})
     assert _valeurs(cx, "Kupekugo", code) == [["CON (Nomolol)"]]
     assert {"sorte": code} in [{k: v for k, v in x.items() if k == "sorte"} for x in modeles.encart_propre(cx, "type:Faction")]
-    assert _ligne(cx, "Niveau")["reglage"]["tags"] == []
+    assert _ligne(cx, "Niveau")["reglage"]["tags"] == [[]]
     # une autre recette
     e.modifier_calcul("Faction", "Niveau", "compter", ["Élément parent"])
     assert _valeurs(cx, "Kupekugo", code) == [["1"]]

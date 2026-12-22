@@ -45,7 +45,7 @@ def test_remonter_jusqu_au_tag(cx):
     assert _valeurs(cx, "SOC", code) == [["SOC"]]
     assert _valeurs(cx, "CON (Nomolol)", code) == []  # rien au-dessus n'a le tag
     ligne = next(x for x in modeles.modele(cx, "Faction")["liens"] if x["libelle"] == "Niveau")
-    assert ligne["calcul"] == "remonter Élément parent · jusqu'au tag « Niveau intermédiaire »"
+    assert ligne["calcul"] == "remonter Élément parent jusqu'au tag « Niveau intermédiaire »"
 
 
 def test_une_boucle_ne_bloque_pas(cx):

@@ -25,12 +25,18 @@
   const SEP = " › ";
   const etapes = (e) => (e ? e.split(SEP) : [""]);
   if (reglage.suite) reglage = { ...reglage, entrees: entreesCalcul(reglage).concat(reglage.entrees.slice(1)), suite: "" };
+  // Remonter : un « jusqu'au tag » par entrée (Kothor, 22/12) : ``tags`` = [[tags de l'entrée 1], …]
+  const parEntree = (r, tags, n) => (r === "remonter"
+    ? Array.from({ length: n }, (_, i) => (Array.isArray(tags[i]) ? [...tags[i]] : i === 0 && tags.length && !Array.isArray(tags[0]) ? [...tags] : []))
+    : tags.flat());
+  if (reglage.recette === "remonter" && reglage.tags.length !== reglage.entrees.length || reglage.tags.some((t) => Array.isArray(t)) !== (reglage.recette === "remonter"))
+    reglage = { ...reglage, tags: parEntree(reglage.recette, reglage.tags, reglage.entrees.length) };
 
   function changerRecette(r) {
     const n = r === "ecart" || r === "de-a" ? 2 : 1;
     const garder = r === "ecart" || r === "de-a" ? n : Math.max(1, reglage.entrees.length);
     reglage = { recette: r, entrees: Array.from({ length: garder }, (_, i) => reglage.entrees[i] ?? ""), suite: "",
-      tags: AVEC_TAGS.includes(r) ? reglage.tags : [] };
+      tags: AVEC_TAGS.includes(r) ? parEntree(r, reglage.tags, garder) : [] };
   }
   const changer = (i, v) => (reglage = { ...reglage, entrees: reglage.entrees.map((x, j) => (j === i ? v : x)) });
   // l'étape k de l'entrée i prend la valeur v (vide : le chemin s'arrête avant)
@@ -53,7 +59,7 @@
 
   function chercherTag(texte) {
     const q = texte.toLocaleLowerCase("fr");
-    return tousTags.filter((x) => !reglage.tags.includes(x.id) && x.libelle.toLocaleLowerCase("fr").includes(q))
+    return tousTags.filter((x) => !reglage.tags.flat().includes(x.id) && x.libelle.toLocaleLowerCase("fr").includes(q))
       .sort((a, b) => a.libelle.localeCompare(b.libelle, "fr")).slice(0, 12)
       .map((x) => ({ cle: x.id, nom: x.libelle, quoi: "" }));
   }
@@ -61,7 +67,7 @@
   // aperçu sur deux fiches du modèle (rien n'est écrit) ; ``refus`` : pourquoi le calcul ne marche pas encore
   let apercu = $state(null);
   $effect(() => {
-    const corps = { recette: reglage.recette, entrees: entreesCalcul(reglage), tags: [...reglage.tags] };
+    const corps = { recette: reglage.recette, entrees: entreesCalcul(reglage), tags: reglage.tags.map((t) => (Array.isArray(t) ? [...t] : t)) };
     if (!corps.entrees.length || corps.entrees.length < reglage.entrees.length) { apercu = null; return; }
     let fini = false;
     apercu = { chargement: true, exemples: [] };  // l'ancien aperçu ne vaut plus
@@ -117,32 +123,54 @@
   {#snippet plusieurs()}
     {#each reglage.entrees as _, i (i)}
       {#if i}<span>+</span>{/if}
-      <span class="entree">{@render chemin(i)}{#if i}<button type="button" class="x" title="Ne plus lire cette propriété"
-        onclick={() => (reglage = { ...reglage, entrees: reglage.entrees.filter((_, j) => j !== i) })}>×</button>{/if}</span>
+      <span class="entree">{@render chemin(i)}{#if i}{@render retirerEntree(i)}{/if}</span>
     {/each}
-    <button type="button" class="plus" onclick={() => (reglage = { ...reglage, entrees: [...reglage.entrees, ""] })}>+ autre propriété</button>
+    {@render plusEntree()}
+  {/snippet}
+  {#snippet retirerEntree(i)}<button type="button" class="x" title="Ne plus lire cette propriété"
+    onclick={() => (reglage = { ...reglage, entrees: reglage.entrees.filter((_, j) => j !== i),
+      tags: reglage.recette === "remonter" ? reglage.tags.filter((_, j) => j !== i) : reglage.tags })}>×</button>{/snippet}
+  {#snippet plusEntree()}<button type="button" class="plus" onclick={() => (reglage = { ...reglage, entrees: [...reglage.entrees, ""],
+    tags: reglage.recette === "remonter" ? [...reglage.tags, []] : reglage.tags })}>+ autre propriété</button>{/snippet}
+  <!-- les tags d'une liste (ids) : pastilles ×, et « + tag » ; ``changer`` reçoit la nouvelle liste -->
+  {#snippet tagsDe(liste, changerTags, facultatif)}
+    {#each liste as id (id)}<span class="tag-filtre">{nomsDeTags[id] ?? id}<button type="button" class="x"
+      title="Retirer ce tag" onclick={() => changerTags(liste.filter((x) => x !== id))}>×</button></span>{/each}
+    <span class="choix-tag"><Recherche placeholder={liste.length ? "+ tag" : facultatif} source={chercherTag}
+      onchoisir={(c) => changerTags([...liste, c.cle])} /></span>
+  {/snippet}
+  {#snippet remonter()}
+    {#each reglage.entrees as _, i (i)}
+      <div class="entree-remonter">
+        <span class="entree">{#if i}<span>+</span>{/if} {@render chemin(i)}</span>
+        <span class="jusqu-au-tag"><span class="discret">jusqu'au tag</span>
+          {@render tagsDe(reglage.tags[i] ?? [], (l) => (reglage = { ...reglage, tags: reglage.tags.map((t, j) => (j === i ? l : t)) }), "+ tag (sinon tout en haut)")}</span>
+        {#if i}{@render retirerEntree(i)}{/if}
+      </div>
+    {/each}
+    {@render plusEntree()}
   {/snippet}
   <div class="ligne-reglage">
     {#if SUR_DES_FICHES.includes(reglage.recette)}
       {RECETTES[reglage.recette].debut} {@render plusieurs()}
-    {:else if reglage.recette === "reprendre" || reglage.recette === "remonter"}
-      {reglage.recette === "reprendre" ? "Reprendre" : "Remonter"} {@render plusieurs()}
+    {:else if reglage.recette === "reprendre"}
+      Reprendre {@render plusieurs()}
+    {:else if reglage.recette === "remonter"}
+      <div class="remonter">Remonter {@render remonter()}</div>
     {:else}
       {RECETTES[reglage.recette].debut} {@render chemin(0)} {RECETTES[reglage.recette].milieu} {@render chemin(1)}
     {/if}
   </div>
   {#if AVEC_TAGS.includes(reglage.recette)}
     {#if reglage.entrees.length > 1}<p class="discret">Une fiche présente dans plusieurs ne compte qu'une fois.</p>{/if}
-    <div class="ligne-reglage">
-      {reglage.recette === "remonter" ? "jusqu'au tag" : "seulement celles qui ont le tag"}
-      {#each reglage.tags as id (id)}<span class="tag-filtre">{nomsDeTags[id] ?? id}<button type="button" class="x"
-        title="Retirer ce tag" onclick={() => (reglage = { ...reglage, tags: reglage.tags.filter((x) => x !== id) })}>×</button></span>{/each}
-      <span class="choix-tag"><Recherche placeholder={reglage.tags.length ? "+ tag" : "+ tag (facultatif)"} source={chercherTag}
-        onchoisir={(c) => (reglage = { ...reglage, tags: [...reglage.tags, c.cle] })} /></span>
-    </div>
-    {#if reglage.recette === "remonter"}<p class="discret">On suit {[...new Set(reglage.entrees.map((e) => etapes(e).at(-1)).filter((x) => x))].join(" et ") || "la propriété"}
-      encore et encore : {reglage.tags.length ? "on s'arrête à la première fiche qui a l'un de ces tags" : "sans tag, jusqu'en haut"}.</p>
-    {:else if reglage.tags.length > 1}<p class="discret">Une fiche est gardée si elle a l'un de ces tags.</p>{/if}
+    {#if reglage.recette === "remonter"}
+      <p class="discret">Chaque ligne suit sa dernière propriété encore et encore, et s'arrête à la première fiche qui a l'un
+        de ses tags (sans tag : tout en haut). Plusieurs lignes : plusieurs résultats (ex. macro-région et planète).</p>
+    {:else}
+      <div class="ligne-reglage">seulement celles qui ont le tag
+        {@render tagsDe(reglage.tags, (l) => (reglage = { ...reglage, tags: l }), "+ tag (facultatif)")}</div>
+      {#if reglage.tags.length > 1}<p class="discret">Une fiche est gardée si elle a l'un de ces tags.</p>{/if}
+    {/if}
   {/if}
   {#if reglage.recette === "reprendre" && reglage.entrees.some((e) => e.includes(SEP))}
     <p class="discret">« › » : ce qu'on lit sur la fiche mise dans la propriété d'avant.</p>
@@ -160,6 +188,9 @@
 </div>
 
 <style>
+  .remonter { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+  .entree-remonter { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; }
+  .jusqu-au-tag { display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; }
   .reglage-calcul { margin: 6px 0 14px 28px; padding: 14px 18px; border: 1px solid var(--bord); border-radius: 8px;
     max-width: 900px; }
   h4 { margin: 0 0 8px; font-size: 0.8em; letter-spacing: 0.06em; text-transform: uppercase; color: var(--discret); }

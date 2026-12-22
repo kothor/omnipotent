@@ -177,8 +177,10 @@ def calculer(cx: sqlite3.Connection, o: str, definition: dict, periode: dict) ->
         # si l'entrée n'en a qu'une) : une Géographie qui est déjà une Macro-région compte ; plusieurs entrées
         # (Kothor, 21/12) : chacune remonte, une fiche atteinte deux fois compte une fois
         res = []
-        for chemin in definition["entrees"]:
-            for v in _remonter(cx, {**definition, "entrees": [chemin]}, suivre(cx, o, chemin[:-1], periode)):
+        from omnipotent.proprietes_calculees import tags_de_l_entree
+        for i, chemin in enumerate(definition["entrees"]):  # chacune jusqu'à son tag (Kothor, 22/12)
+            for v in _remonter(cx, {**definition, "entrees": [chemin], "tags": tags_de_l_entree(definition, i)},
+                               suivre(cx, o, chemin[:-1], periode)):
                 if v not in res:
                     res.append(v)
         return res
