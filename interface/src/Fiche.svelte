@@ -194,12 +194,9 @@
       aClasser: [], aDeclasser: [], aRetirerAlias: [], aLier: [], aDelier: [], aJoindre: [], aDetacher: [],
       // propriétés propres à la fiche : à déclarer ({cle, nom, type, valeur, calendrier}), à retirer (codes)
       aDeclarer: [], aRetirerProprietes: [],
-<<<<<<< HEAD
       // sous-éléments changés (bloc « Sous-éléments ») : créés, rattachés, détachés, déplacés à « Enregistrer »
       sousElements: { creer: [], rattacher: [], detacher: [], deplacer: [] },
-=======
       citations: [],  // citations à ajouter, changer, retirer, valeurs à retenir (panneau « Citer », ✎ ✕)
->>>>>>> origin/main
     };
     passage = "";
     avisPropriete = "";
@@ -322,15 +319,10 @@
       for (const c of x.fiches) d.lier.push({ relation: "nouveau:" + x.nom, cible: c.id });
     d.joindre = form.aJoindre.map((x) => ({ chemin: x.chemin, nom: x.legende, legende: x.legende }));
     d.detacher = form.aDetacher;
-<<<<<<< HEAD
     const se = form.sousElements;
     if (se.creer.length || se.rattacher.length || se.detacher.length || se.deplacer.length)
       d.sous_elements = { creer: se.creer.map((x) => ({ type: x.type, nom: x.nom, mere: x.mere })), rattacher: se.rattacher.map((x) => x.id),
         detacher: se.detacher.map((x) => x.id), deplacer: se.deplacer.map((x) => ({ enfant: x.enfant, nouvelle: x.nouvelle.id })) };
-    if (!enAttente.length && !d.sources.length) { edition = false; return; }  // rien de changé : on referme
-    // tout part d'un bloc : si une partie est refusée, rien n'est écrit et le formulaire reste ouvert
-    action(async () => { await api.enregistrer(id, d); edition = false; signaler(); }, "Modifications enregistrées.");
-=======
     if (!enAttente.length) { edition = false; return; }  // rien de changé : on referme
     // tout part d'un bloc : si une partie est refusée, rien n'est écrit et le formulaire reste ouvert ; les citations
     // suivent (une passe-t-elle mal : elle reste dans le formulaire, avec celles d'après)
@@ -341,7 +333,6 @@
       edition = false;
       signaler();
     }, "Modifications enregistrées.");
->>>>>>> origin/main
   }
 
   // Classements, autres noms et liens : ajoutés ou retirés dans le formulaire, écrits par « Enregistrer »

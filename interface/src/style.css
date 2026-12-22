@@ -772,7 +772,6 @@ ul.recentes .discret { display: block; font-size: .82em; }
 .titre-bascule h1 { margin: 2px 0 12px; }
 .entete-fiche h1, .chemin-objet + h1 { margin-top: 2px; }
 
-<<<<<<< HEAD
 /* sous-éléments d'une fiche (Kothor, 22/12) : fil des parents sous le titre, arbre des enfants */
 .fil-parents { margin: -6px 0 12px; font-size: 0.9em; }
 .fil-parents > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 6px; }
@@ -803,7 +802,6 @@ ul.recentes .discret { display: block; font-size: .82em; }
 .creer-arbre .titre-creer { grid-column: 1 / -1; font-weight: 600; }
 .creer-arbre .aide-creer { grid-column: 1 / -1; font-size: 0.85em; }
 .creer-arbre .boutons-creer { grid-column: 1 / -1; display: flex; gap: 8px; justify-content: flex-end; }
-=======
 /* citations (maquette acceptée par Kothor le 22/12) : numéros des sources, « + Citer » au survol d'une propriété,
    bulle sur un passage sélectionné, panneau « Citer » à droite, sources en désaccord */
 sup.renvoi, button.renvoi { color: var(--accent); font-weight: 700; font-size: 11px; cursor: pointer; user-select: none;
@@ -865,7 +863,6 @@ button.renvoi { background: none; border: none; padding: 0 1px; font-family: inh
 .panneau-copie .texte-copie p { margin: 0 0 10px; white-space: pre-line; }
 .panneau-copie .texte-copie p.trouve { outline: 1px solid var(--accent); outline-offset: 3px; border-radius: 2px; }
 .panneau-copie mark { background: var(--accent-clair); color: var(--texte); border-radius: 2px; }
->>>>>>> origin/main
 /* Cadres et sections : un seul titre de section partout (audit 21/12) : le h2 souligné, avec au besoin une
    explication grise sur la même ligne ; les groupes d'un formulaire de fiche ont ce même titre, sans boîte. */
 h2 .discret { font-family: var(--police-texte); font-weight: normal; font-size: 0.85em; margin-left: 6px; }

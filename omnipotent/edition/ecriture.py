@@ -18,11 +18,7 @@ from omnipotent.edition.socle import Socle
 
 
 class Edition(EcrireFiches, EcrireLiens, EcrireCitations, EcrireCatalogue, EcrireModeles, EcrireProprietes, EcrireProprietesFiche,
-<<<<<<< HEAD
-              EcrireTags, EcrireConversion, EcrireChoix, EcrireCalculs, EcrireRemonter, EcrireHierarchie, Socle):
-=======
-              EcrireTags, EcrireConversion, EcrireChoix, EcrireCalculs, EcrireRemonter, EcrireTextesSources,
+              EcrireTags, EcrireConversion, EcrireChoix, EcrireCalculs, EcrireRemonter, EcrireTextesSources, EcrireHierarchie,
               Socle):
->>>>>>> origin/main
     """Modifications d'un auteur, chacune dans une transaction, avec historique."""
 
