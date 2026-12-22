@@ -779,3 +779,14 @@ ul.recentes .discret { display: block; font-size: .82em; }
 .titre-bascule .bascule { font-size: inherit; padding: 4px 10px; }
 .entete-fiche h1 { margin-top: 2px; }
 .chemin-objet + h1 { margin-top: 2px; }
+.titre-bascule h1 { margin: 2px 0 12px; }
+.entete-fiche h1, .chemin-objet + h1 { margin-top: 2px; }
+
+/* Pastilles : une seule forme partout (audit 21/12) : bien ronde, même taille de texte, même hauteur ;
+   seules la couleur (neutre, accent, attention) et la croix × les distinguent. */
+.badge, .puce, .presence, .tag-filtre, .pastille-lien, .auteur-changement, .nombre-changements,
+.choix-auteur button, table.copies .garde, .pastille-regle {
+  border-radius: 999px; font-size: 0.85rem; line-height: 1.45; padding-top: 1px; padding-bottom: 1px; }
+.badge, .puce, .presence, .auteur-changement, .nombre-changements, .choix-auteur button, table.copies .garde,
+.pastille-regle { padding-left: 9px; padding-right: 9px; }
+.tag-filtre, .pastille-lien { padding-left: 9px; padding-right: 4px; }
