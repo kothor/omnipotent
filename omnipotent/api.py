@@ -84,7 +84,7 @@ class EnregistrementModele(BaseModel):
     ordre: list[str] | None = None  # ordre des lignes dans les blocs (clés) ; absent : inchangé ; null : celui du parent
     tags: dict[str, str | None] = {}  # tags du modèle : {id du tag: « obligatoire » | None (retiré)}
     # propriétés nouvelles déclarées ici : [{« nom », « type », « nombre », « tags » (fiches), « lien » (repris)}]
-    proprietes: list[dict[str, str | list[str] | None]] = []
+    proprietes: list[dict[str, str | list[str] | list[list[str]] | None]] = []
     retirer: list[str] = []  # propriétés que le modèle ne déclare plus : [« champ:code »]
     cibles: dict[str, list[str] | None] = {}  # filtre « fiches · tag X » des propriétés de lien
     valeurs: dict[str, str | None] = {}  # double type : {lien : « date »… ou None}, « fiches ou date »
@@ -93,13 +93,14 @@ class EnregistrementModele(BaseModel):
     noms: dict[str, str] = {}  # propriétés déclarées ici renommées : {clé : nouveau nom}
     revers: dict[str, str] = {}  # nom sur l'autre fiche des propriétés « fiches » : {clé : nom} (vide : lien simple)
     choix: dict[str, dict[str, list[str] | bool | None]] = {}  # propriétés choix : {« champ:code » : {options, multiple}}
+    calculs: dict[str, dict[str, str | list[str] | list[list[str]]]] = {}  # calculs changés : {« sorte:code » : {recette, entrees, tags_calcul}}
 
 
 class Calcul(BaseModel):
     """Un calcul en cours de réglage sur l'écran du modèle : recette, entrées (noms), tags (ids)."""
     recette: str = ""
     entrees: list[str] = []
-    tags: list[str] = []
+    tags: list[str | list[str]] = []  # Remonter : une liste par entrée (son « jusqu'au tag »)
 
 
 class Revers(BaseModel):
@@ -712,7 +713,7 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
         ecrire(lambda e: e.enregistrer_modele(code, d.regles, encart, d.limites, d.minimums, ordre, d.tags,
                                               d.proprietes, d.retirer, d.cibles, nouveaux_tags=d.nouveaux_tags,
                                               valeurs=d.valeurs, revers=d.revers, noms=d.noms, fiches=d.fiches,
-                                              choix=d.choix))
+                                              choix=d.choix, calculs=d.calculs))
         return modele(code)
 
     @app.post("/api/modeles")

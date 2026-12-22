@@ -64,13 +64,13 @@ class EcrireModeles:
         if regle not in (None, "interdit"):
             return
         k = modeles.lire_cle(self.cx, cle)
-        if k[0].startswith("#") or k[1] != "sortant" or k not in modeles._regles_propres(self.cx).get(tid, {}):
+        if k[0].startswith("#") or k not in modeles._regles_propres(self.cx).get(tid, {}):
             return
         code = self.cx.execute("SELECT code FROM type_relation WHERE id = ?", (k[0],)).fetchone()[0]
-        calculs = proprietes_calculees.qui_lisent(self.cx, code)
-        if calculs:
-            raise ErreurEdition(f"« {modeles.libelle_lien(self.cx, code)} » sert au calcul de "
-                                + ", ".join(f"« {c} »" for c in calculs) + " : on ne peut pas la retirer")
+        # un lien qui arrive sur la fiche (« ~code ») se lit aussi (Kothor, 21/12)
+        refus = proprietes_calculees.refus_lu(self.cx, modeles.libelle_lien(self.cx, cle), code, k[1])
+        if refus:
+            raise ErreurEdition(refus)
 
     def _jamais_interdite(self, cle: str, regle: str | None) -> None:
         """Une propriété (champ) déclarée est « exactement 1 » (obligatoire) ou « 0 ou 1 » (facultative, Kothor
@@ -263,7 +263,8 @@ class EcrireModeles:
                            retirer: list[str] | None = None, cibles: dict[str, list[str] | None] | None = None,
                            nouveaux_tags: list[dict] | None = None, valeurs: dict[str, str | None] | None = None,
                            revers: dict[str, str] | None = None, noms: dict[str, str] | None = None,
-                           fiches: dict[str, list[str]] | None = None, choix: dict[str, dict] | None = None) -> str:
+                           fiches: dict[str, list[str]] | None = None, choix: dict[str, dict] | None = None,
+                           calculs: dict[str, dict] | None = None) -> str:
         """Tout ce qu'un « Enregistrer » de l'écran des modèles envoie, appliqué d'un bloc : les règles d'abord
         (une propriété qu'on autorise peut alors entrer dans l'encart), puis les bornes « au plus » / « au moins »
         (voir ``limiter``), les tags ({id ou « axe:terme »: « obligatoire » | None}, ``regler_tags_modele``),
@@ -276,18 +277,20 @@ class EcrireModeles:
         des propriétés « fiches » (``revers`` : {clé : nom}, vide : lien simple ; ``_changer_revers``) ; les
         propriétés déclarées ici renommées (``noms`` : {clé : nom}, ``_renommer_propriete``) ; les valeurs qui
         acceptent aussi une fiche (``fiches`` : {« champ:code » : [modèles]}, ``_ajouter_fiches``) ; les options des propriétés
-        choix (``choix`` : {« champ:code » : {« options » : [...], « multiple » : oui / non}}, ``_regler_choix``). Si une partie échoue, rien
+        choix (``choix`` : {« champ:code » : {« options » : [...], « multiple » : oui / non}}, ``_regler_choix``) ; les propriétés
+        calculées déclarées ici qui changent (``calculs`` : {« sorte:code » : {« recette », « entrees » (noms),
+        « tags_calcul » (ids)}}, ``_modifier_calcul``). Si une partie échoue, rien
         n'est gardé. Une seule ligne d'historique sur la fiche du modèle."""
         def faire() -> str:
             if not regles and not limites and not minimums and not tags_ and encart is INCHANGE and ordre is INCHANGE \
                     and not proprietes and not retirer and not cibles and not nouveaux_tags and not valeurs \
                     and not revers and not noms \
-                    and not fiches and not choix:
+                    and not fiches and not choix and not calculs:
                 raise ErreurEdition("rien à enregistrer")
             self._regroupees = {}
             try:
                 tid = None
-                if proprietes or retirer or revers or noms or fiches or choix:
+                if proprietes or retirer or revers or noms or fiches or choix or calculs:
                     tid = resoudre_type(self.cx, type_code)
                     avant = self._etat(tid)
                     for p in proprietes or []:
@@ -300,6 +303,11 @@ class EcrireModeles:
                         if not cle.startswith(modeles.CHAMP):
                             raise ErreurEdition(f"« {cle} » n'est pas une propriété choix")
                         self._regler_choix(tid, cle[len(modeles.CHAMP):], d.get("options"), d.get("multiple"))
+                    for cle, d in (calculs or {}).items():  # un calcul déclaré ici qui change (Kothor, 21/12)
+                        if not cle.startswith(modeles.SORTE):
+                            raise ErreurEdition(f"« {cle} » n'est pas une propriété calculée")
+                        self._modifier_calcul(type_code, cle[len(modeles.SORTE):], d.get("recette") or "",
+                                              d.get("entrees") or [], d.get("tags_calcul") or [])
                     for cle, nom in (noms or {}).items():
                         self._renommer_propriete(tid, cle, nom)
                     for cle, nom in (revers or {}).items():

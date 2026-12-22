@@ -4,7 +4,8 @@ import json
 from pathlib import Path
 
 from omnipotent import edition as ed
-from omnipotent import familles
+from omnipotent import familles, proprietes_calculees
+from omnipotent.cibles import simple
 from omnipotent.commandes.communs import JOURNAUX, parseur
 from omnipotent.edition.commun import regroupe
 
@@ -94,15 +95,17 @@ def ajouter_commandes(sous) -> None:
     c.add_argument("--calcul", metavar="NOM=RECETTE",
                    help="déclarer une propriété calculée NOM : « ecart » (années entre deux dates), « de-a » (deux "
                         "dates bout à bout), « reprendre » (une valeur d'une fiche liée), « compter » (nombre de "
-                        "fiches), « plus-ancien » / « plus-recent » (la fiche à la date la plus ancienne / récente) ; "
-                        "ce qu'elle lit : --entree")
+                        "fiches), « plus-ancien » / « plus-recent » (la fiche à la date la plus ancienne / récente), "
+                        "« remonter » (suivre une propriété jusqu'en haut, ou jusqu'au tag de --seulement-tag) ; "
+                        "ce qu'elle lit : --entree ; un calcul NOM déjà déclaré sur TYPE est changé (même place "
+                        "dans l'encart)")
     c.add_argument("--entree", action="append", default=[], metavar="PROPRIETE",
                    help="avec --calcul : une propriété du modèle par son nom (« Naissance », « Début »), ou un chemin "
                         "« Naissance › Géographie » (« > » marche aussi) ; écart et de … à … : deux --entree ; compter, "
                         "plus-ancien, plus-recent : une ou plus, qui mènent à des fiches")
     c.add_argument("--seulement-tag", action="append", default=[], metavar="TAG",
                    help="avec --calcul compter / plus-ancien / plus-recent : ne garder que les fiches qui ont ce tag "
-                        "(répétable : l'un ou l'autre)")
+                        "(répétable : l'un ou l'autre) ; remonter : s'arrêter aux fiches qui l'ont")
     c.add_argument("--retirer-calcul", action="append", default=[], metavar="NOM",
                    help="le modèle ne déclare plus cette propriété calculée (et elle sort de l'encart) ; répétable")
     c.add_argument("--convertir-propriete", metavar="CODE=NATURE",
@@ -356,7 +359,12 @@ def _modele(cx, a) -> tuple[object, str]:
         nom, egal, recette = a.calcul.rpartition("=")
         if not egal:
             raise ed.ErreurEdition(f"--calcul attend NOM=RECETTE, reçu « {a.calcul} »")
-        ed.Edition(cx, a.auteur).creer_calcul(a.type, nom, recette, a.entree, a.seulement_tag)
+        e = ed.Edition(cx, a.auteur)
+        tid = ed.resoudre_type(cx, a.type)
+        if any(simple(n) == simple(nom) for n in proprietes_calculees.propres(cx, tid).values()):
+            e.modifier_calcul(a.type, nom, recette, a.entree, a.seulement_tag)  # déjà déclaré ici : il change
+        else:
+            e.creer_calcul(a.type, nom, recette, a.entree, a.seulement_tag)
     if a.regle:
         regles = {}
         for x in a.regle:

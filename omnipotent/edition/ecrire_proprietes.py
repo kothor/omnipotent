@@ -3,7 +3,7 @@ en retirer une."""
 
 import json
 
-from omnipotent import proprietes_calculees
+from omnipotent import modeles, proprietes_calculees
 from omnipotent.cibles import simple as _simple
 from omnipotent.edition.commun import ErreurEdition, ascendance, resoudre_type
 from omnipotent.tags import tags_de_modeles
@@ -26,6 +26,9 @@ class EcrireProprietes:
                             (tid, code)).fetchone()
         if not r:
             raise ErreurEdition(f"ce modèle ne déclare pas lui-même la propriété « {code} »")
+        refus = proprietes_calculees.refus_lu(self.cx, code, modeles.CHAMP + code, "sortant")
+        if refus:  # une propriété qu'un calcul lit, même vide (Kothor, 21/12)
+            raise ErreurEdition(refus)
         n = self.cx.execute("SELECT count(DISTINCT objet_id) FROM valeur WHERE champ_id = ?", (r[0],)).fetchone()[0]
         if n:
             raise ErreurEdition(f"{n} fiche{'s ont' if n > 1 else ' a'} une valeur pour « {code} » : la retirer "

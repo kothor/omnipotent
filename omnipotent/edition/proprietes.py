@@ -40,6 +40,32 @@ def _compte(cx: sqlite3.Connection, famille: list[str], k: tuple, symetrique: bo
     return cx.execute(f"SELECT count(*) FROM ({union})", [x for _ in cotes for x in (k[0], *famille)]).fetchone()[0]
 
 
+# Plafond des valeurs d'une propriété calculée montrées dans le bloc Propriétés (comme l'encart).
+PLAFOND_CALCUL = 50
+# Hors de l'ordre du modèle, une propriété calculée passe avant les autres (Kothor, 21/12 : il ne la voyait pas).
+PLAFOND_TRI = 10 ** 9
+
+
+def _calculees(cx: sqlite3.Connection, o: str, ascendance: list[str], f: dict, types: dict) -> list[dict]:
+    """Les propriétés calculées du modèle (Kothor, 21/12 : un calcul est une propriété comme les autres, visible même
+    hors de l'encart), avec ce qu'elles donnent sur la fiche : ``nature`` « calcul », ``cle`` « sorte:code »,
+    ``valeurs`` (format de l'encart) et ``total``. La Date d'une période (« periode ») est déjà sous le titre."""
+    from omnipotent import proprietes_calculees
+    from omnipotent.edition import recettes
+    vues, res = set(), []
+    for t in ascendance:  # le modèle d'abord : une déclaration plus proche l'emporte
+        for code, d in proprietes_calculees.definitions(cx, t).items():
+            if code in vues or code == "periode":
+                continue
+            vues.add(code)
+            valeurs = recettes.calculer(cx, o, d, f.get("periode") or {})
+            res.append({"cle": "sorte:" + code, "nature": "calcul", "code": code, "libelle": d["libelle"] or code,
+                        "type": "calcul", "nombre": None, "minimum": 0, "tags": [], "manque": False,
+                        "modele": types.get(t, {}).get("code"),
+                        "valeurs": valeurs[:PLAFOND_CALCUL], "total": len(valeurs)})
+    return res
+
+
 def de_la_fiche(cx: sqlite3.Connection, o: str, f: dict) -> list[dict]:
     """Les propriétés du modèle de la fiche ``o`` (``f`` : ce que ``fiche()`` en a déjà lu). Chacune : ``cle``
     (« champ:code », « CODE », « ~CODE »), ``nature`` (« champ » ou « lien »), ``code``, ``libelle``, ``type`` (nature
@@ -99,11 +125,13 @@ def de_la_fiche(cx: sqlite3.Connection, o: str, f: dict) -> list[dict]:
                 ligne |= {"ou_valeur": {"type": d["nature"], "code": d["code"], "valeur": v},
                           "manque": total + (1 if v else 0) < mini}
         res.append((ligne, k))
+    res += [(ligne, None) for ligne in _calculees(cx, o, ascendance, f, types)]
     rang = {c: i for i, c in enumerate(ordre_modele.effectif(cx, tid)[0])}
     famille = modeles._descendance(types, tid)
     # l'ordre du modèle ; à défaut, celui de sa page : obligatoires d'abord, puis les plus remplies, puis le nom
     res.sort(key=lambda x: (rang.get(x[0]["cle"], len(rang)), x[0]["nombre"] not in ("1", "1+"),
-                            0 if x[0]["cle"] in rang else -_compte(cx, famille, x[1], x[0].get("symetrique", False)),
+                            0 if x[0]["cle"] in rang else -PLAFOND_TRI if x[1] is None  # un calcul : en tête
+                            else -_compte(cx, famille, x[1], x[0].get("symetrique", False)),
                             x[0]["libelle"].casefold()))
     return [ligne for ligne, _ in res]
 

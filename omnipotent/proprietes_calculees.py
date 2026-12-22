@@ -20,9 +20,12 @@ from omnipotent import modeles
 
 # les recettes du menu, et leur nom à l'écran
 RECETTES = {"ecart": "Écart en années", "de-a": "De … à …", "reprendre": "Reprendre", "compter": "Compter",
-            "plus-ancien": "Le plus ancien", "plus-recent": "Le plus récent"}
+            "plus-ancien": "Le plus ancien", "plus-recent": "Le plus récent", "remonter": "Remonter"}
 # recettes qui lisent des fiches (une entrée ou plus) et peuvent n'en garder qu'avec un tag (Kothor, 21/12, PR 2)
 SUR_DES_FICHES = ("compter", "plus-ancien", "plus-recent")
+# Remonter (Kothor, 21/12, PR 4) : suit la dernière étape de son entrée tant qu'elle mène plus haut (Élément parent),
+# jusqu'aux fiches qui ont l'un de ses tags (le tag d'un modèle : Macro-région…), ou tout en haut sans tag
+AVEC_TAGS = (*SUR_DES_FICHES, "remonter")
 ROLE = "role:"
 DEBUT_FIN = [[ROLE + "debut"], [ROLE + "fin"]]
 # la recette des calculs d'avant les recettes (colonne vide) : leur code le dit
@@ -32,8 +35,21 @@ D_ORIGINE = {"duree": "ecart", "periode": "de-a"}
 def _definition(code: str, libelle: str, recette: str | None, entrees: str | None, tags: str | None = None) -> dict:
     if not recette and code in D_ORIGINE:
         return {"code": code, "libelle": libelle, "recette": D_ORIGINE[code], "entrees": DEBUT_FIN, "tags": []}
-    return {"code": code, "libelle": libelle, "recette": recette, "entrees": json.loads(entrees or "[]"),
-            "tags": json.loads(tags or "[]")}
+    lus, entrees_ = json.loads(tags or "[]"), json.loads(entrees or "[]")
+    # Remonter : un « jusqu'au tag » par entrée (Kothor, 22/12) : [[tags de l'entrée 1], [tags de l'entrée 2]…] ;
+    # ``tags`` reste la liste de tous, ``tags_entrees`` les donne entrée par entrée (None : les mêmes pour toutes)
+    par_entree = lus if lus and all(isinstance(x, list) for x in lus) else None
+    tous = list(dict.fromkeys(t for x in lus for t in (x if isinstance(x, list) else [x])))
+    return {"code": code, "libelle": libelle, "recette": recette, "entrees": entrees_, "tags": tous,
+            "tags_entrees": par_entree}
+
+
+def tags_de_l_entree(d: dict, i: int) -> list[str]:
+    """Les tags qui valent pour l'entrée n° ``i`` (Remonter : chacune a son « jusqu'au tag »)."""
+    par = d.get("tags_entrees")
+    if par is None:
+        return list(d.get("tags") or [])
+    return list(par[i]) if i < len(par) else []
 
 
 def definitions(cx: sqlite3.Connection, type_id: str) -> dict[str, dict]:
@@ -96,6 +112,12 @@ def lignes(cx: sqlite3.Connection, tid: str, types: dict, proprietes: list[dict]
                            "base": "", "calcule": True, "symetrique": False, "calcul": texte, "recette": d["recette"],
                            "entrees": entrees, "formule": formule,
                            "seulement_tags": [tags_.nom_court(cx, t) for t in d.get("tags") or []],
+                           # ce que l'écran remet dans le réglage pour le changer (Kothor, 21/12) : les entrées par leur nom
+                           "reglage": {"recette": d["recette"],
+                                       "tags": [tags_de_l_entree(d, i) for i in range(len(d["entrees"]))]
+                                       if d["recette"] == "remonter" else list(d.get("tags") or []),
+                                       "entrees": [nom_chemin(cx, c, tid, proprietes) for c in d["entrees"]]}
+                           if de == tid else None,
                            "declaree": de == tid, "propre": "facultatif" if de == tid else None,
                            "herite_de": types[de]["code"] if de != tid else None, "fiches": n, **_SANS_REGLE})
     chemins = {code: json.loads(c) for code, c in cx.execute(
@@ -171,16 +193,34 @@ def _decrire(cx: sqlite3.Connection, tid: str, d: dict, proprietes: list[dict], 
             formule = f"la fiche de {dans}{suite} à la date la plus {quand}"
         return (texte + (f" · tag {filtre}" if filtre else ""), noms, formule,
                 fiches(d["entrees"][0]) if d["entrees"] else 0)
+    def etapes_de(chemin: list[str]) -> list[str]:
+        return [nom_etape(cx, e, tid, proprietes) if not k else nom_etape(cx, e) for k, e in enumerate(chemin)]
+    if d["recette"] == "remonter":  # une entrée ou plus (Kothor, 21/12), chacune avec son « jusqu'au tag » (22/12)
+        from omnipotent import tags as tags_
+        parties, textes = [], []
+        for i, chemin in enumerate(d["entrees"] or [[]]):
+            etapes = etapes_de(chemin)
+            arret = " ou ".join(f"« {tags_.nom_court(cx, t)} »" for t in tags_de_l_entree(d, i))
+            textes.append(" › ".join(etapes) + (f" jusqu'au tag {arret}" if arret else ""))
+            parties.append(f"suivre « {' › '.join(etapes)} », puis « {etapes[-1] if etapes else '?'} » encore et "
+                           + (f"encore, jusqu'à une fiche qui a le tag {arret}" if arret else "encore, jusqu'en haut"))
+        texte = "remonter " + " + ".join(textes)
+        premieres = list(dict.fromkeys(etapes_de(c)[0] for c in d["entrees"] if c))
+        return texte, premieres, " ; et ".join(parties), max((fiches(c) for c in d["entrees"]), default=0)
     if d["recette"] == "de-a":
         if d["entrees"] == DEBUT_FIN and not debut and date:  # un événement : sa date
             return f"sa {date['libelle']}", [date["libelle"]], f"la date tapée dans « {date['libelle']} »", date["fiches"]
         return f"de {a} à {b}", noms, f"les dates de « {a} » à « {b} »", fiches(d["entrees"][0]) if d["entrees"] else 0
-    chemin = d["entrees"][0] if d["entrees"] else []
-    etapes = [nom_etape(cx, e, tid, proprietes) if not k else nom_etape(cx, e) for k, e in enumerate(chemin)]
-    formule = f"« {etapes[-1]} »" if etapes else "?"
-    for n in reversed(etapes[:-1]):
-        formule += f" de la fiche mise dans « {n} »"
-    return " › ".join(etapes), etapes[:1], formule, fiches(chemin)
+    formules = []  # Reprendre : une entrée ou plus, leurs valeurs à la suite
+    for chemin in d["entrees"] or [[]]:
+        etapes = etapes_de(chemin)
+        f = f"« {etapes[-1]} »" if etapes else "?"
+        for n in reversed(etapes[:-1]):
+            f += f" de la fiche mise dans « {n} »"
+        formules.append(f)
+    premieres = list(dict.fromkeys(etapes_de(c)[0] for c in d["entrees"] if c))
+    return (" + ".join(" › ".join(etapes_de(c)) for c in d["entrees"]), premieres, ", puis ".join(formules),
+            max((fiches(c) for c in d["entrees"]), default=0))
 
 
 def _entrees_formule(cx: sqlite3.Connection, chemin: list[str], sortant: bool, code: str) -> tuple[list[str], str]:
@@ -196,14 +236,24 @@ def _entrees_formule(cx: sqlite3.Connection, chemin: list[str], sortant: bool, c
     return [noms[0]], formule
 
 
-def qui_lisent(cx: sqlite3.Connection, code: str) -> list[str]:
-    """Les calculs qui lisent ce lien (sortant) : liens calculés dont le chemin passe par lui (« Naissance » →
-    [« Lieu de naissance »]) et propriétés calculées dont une entrée passe par lui."""
-    res = [modeles.libelle_lien(cx, c) for c, chemin in cx.execute(
+def qui_lisent(cx: sqlite3.Connection, code: str, sens: str | None = None) -> list[str]:
+    """Les calculs qui lisent ce lien : liens calculés dont le chemin passe par lui (« Naissance » →
+    [« Lieu de naissance »]) et propriétés calculées dont une entrée passe par lui, à n'importe quelle étape.
+    ``sens`` : « sortant » (le lien lui-même) ou « entrant » (son revers, « ~code ») ; None : les deux. Un code
+    « champ:… » : une propriété tapée."""
+    cles = {"sortant": (code,), "entrant": (modeles.INVERSE + code,)}.get(sens, (code, modeles.INVERSE + code))
+    res = [] if sens == "entrant" else [modeles.libelle_lien(cx, c) for c, chemin in cx.execute(
         "SELECT code, calcul FROM type_relation WHERE calcul IS NOT NULL ORDER BY code") if code in json.loads(chemin)]
     for libelle, entrees in cx.execute("SELECT libelle, entrees FROM propriete_calculee WHERE entrees IS NOT NULL "
                                        "ORDER BY libelle"):
-        if libelle not in res and any(e in (code, modeles.INVERSE + code)
-                                      for chemin in json.loads(entrees) for e in chemin):
+        if libelle not in res and any(e in cles for chemin in json.loads(entrees) for e in chemin):
             res.append(libelle)
     return res
+
+
+def refus_lu(cx: sqlite3.Connection, nom: str, code: str, sens: str | None = None) -> str:
+    """Le refus quand on veut retirer ce qu'un calcul lit (Kothor, 21/12 : un changement du modèle visé ne doit pas
+    casser un calcul) ; vide : rien ne le lit."""
+    calculs = qui_lisent(cx, code, sens)
+    return (f"« {nom} » sert au calcul de " + ", ".join(f"« {c} »" for c in calculs)
+            + " : on ne peut pas la retirer (changer ou retirer le calcul d'abord)") if calculs else ""
