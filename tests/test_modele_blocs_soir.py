@@ -27,7 +27,7 @@ def test_nom_des_proprietes_aux_couleurs_des_tags():
 
 def test_ajouter_une_propriete_sous_la_liste():
     liste = PAGE[PAGE.index('<section class="bloc-regle proprietes-modele"'):]
-    assert liste.index("{@render ajoutPropriete()}") > liste.index("<h3>Propriétés")
+    assert liste.index("{@render ajoutPropriete()}") > liste.index("<h2>Propriétés")
     assert PAGE.count("{@render ajoutPropriete(") == 1
 
 
