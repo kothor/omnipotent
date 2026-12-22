@@ -70,6 +70,10 @@ export const api = {
     if (!r.ok) throw new Error(typeof d.detail === "string" ? d.detail : "fichier refusé");
     return d;
   },
+  // copie du texte d'une source (Kothor 22/12) : lue, chargée depuis la page (sans l'écrire), gardée par « Enregistrer »
+  copieSource: (d) => appel("GET", `/api/sources/copie?${q(d)}`),
+  lirePage: (adresse) => appel("POST", "/api/sources/copie/lire", { adresse }),
+  garderCopie: (d) => appel("POST", "/api/sources/copie", d),
   citables: (id) => appel("GET", `/api/objets/${encodeURIComponent(id)}/citables`),
   citer: (id, d) => appel("POST", `/api/objets/${encodeURIComponent(id)}/citations`, d),
   changerCitation: (id, rang, d) => appel("POST", `/api/objets/${encodeURIComponent(id)}/citations/${rang}`, d),
