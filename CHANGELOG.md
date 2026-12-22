@@ -1,6 +1,7 @@
 # Journal des changements
 
 ## v0.0.2 (en cours)
+- Afficher les camps (demandé par Kothor) : sous une propriété appuyée par plusieurs sources, une pastille verte « N camps » si elles sont indépendantes, orange « 1 seul camp » sinon ; dans les Sources, chaque source dit d'où elle parle (« camp : … » ou « non située »).
 - Corrections en masse beaucoup plus rapides (demandé par Kothor) : la photo de chaque fiche gardée pour l'historique ne calcule plus ce qui ne sert qu'à l'affichage ; une correction de milliers de fiches passe de plusieurs heures à quelques minutes.
 - Retirer les régions recopiées (demandé par Kothor) : `delier TYPE --englobes` retire un lien vers un lieu (ou toute fiche) déjà au-dessus d'une autre fiche liée par le même type, d'après les Éléments parents (Paris + Territoire français + Europe de l'ouest → Paris) ; aperçu d'abord, un lien qui porte une source ou une date est gardé.
 - Ranger les anciennes citations (demandé par Kothor) : `modifier --ranger-citations` accroche les citations « de toute la fiche » au passage de la note qu'appuie leur repère ¹ ², ou à la propriété dont elles donnent la date (Naissance, Mort, Date…).
