@@ -1,4 +1,5 @@
 <script>
+  import { horodatage, nombre } from "./format.js";
   // Copies de sauvegarde datées : la liste, « Faire une copie maintenant » (avec un nom facultatif), et, pour
   // chaque copie, « Restaurer », « Nommer » (une copie nommée est gardée, hors ménage) et « Supprimer ».
   import { api } from "./api.js";
@@ -90,7 +91,7 @@
   }
 
   // date courte, sur une seule ligne (la ligne de la copie reste d'une seule hauteur)
-  const date = (iso) => iso ? new Date(iso).toLocaleString("fr", { weekday: "short", day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "?";
+  const date = (iso) => (iso ? horodatage(iso) : "?");
   const taille = (o) => o >= 1e6 ? `${Math.round(o / 1e6)} Mo` : `${Math.round(o / 1e3)} ko`;
 </script>
 
@@ -150,7 +151,7 @@
               {/if}
             </td>
             <td class="date-copie" title={c.nom}>{date(c.le)}</td>
-            <td>{c.fiches?.toLocaleString("fr") ?? "?"}</td>
+            <td>{c.fiches != null ? nombre(c.fiches) : "?"}</td>
             <td>{taille(c.taille)}</td>
             <td class="raison-copie">{c.raison}</td>
             <td class="actions-copie">

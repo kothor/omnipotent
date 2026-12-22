@@ -1,0 +1,1 @@
+- Dates, heures et nombres écrits partout pareil (demandé par Kothor) : les heures en « 22h02 », les moments en « 20 déc. 2026 à 22h02 » (fiche, copies, essais, accueil) et les comptes avec une espace dès 1 000 (« 15 407 ») dans la barre de gauche, les listes, les tags et les copies.

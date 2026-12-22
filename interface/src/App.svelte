@@ -1,4 +1,5 @@
 <script>
+  import { heure, horodatage, nombre } from "./format.js";
   import { untrack } from "svelte";
   import { api } from "./api.js";
   import { route, aller, ficheOuverte } from "./route.svelte.js";
@@ -72,11 +73,6 @@
   // listes, modèles…) ou sur une fiche sans date, la frise est repliée et son bouton grisé.
   const ficheFrise = $derived(route.page === "objet" && route.param ? route.param : "");
   let essais = $state(false);  // panneau « Tests » ouvert (ou {numero, titre} : essai à relancer)
-  // date de la copie de la base d'un essai : « 15/12 à 21 h 05 »
-  const dateEssai = (iso) => {
-    const d = new Date(iso);
-    return `${d.toLocaleDateString("fr", { day: "2-digit", month: "2-digit" })} à ${d.getHours()} h ${String(d.getMinutes()).padStart(2, "0")}`;
-  };
   // bouton « Mettre à jour les données » d'une version d'essai : on relance le même essai sur une copie neuve
   {
     const p = new URLSearchParams(location.search);
@@ -110,7 +106,6 @@
     }
   }
 
-  const heure = (iso) => iso ? new Date(iso).toLocaleTimeString("fr", { hour: "2-digit", minute: "2-digit" }) : "";
   const recu = (r) => r === true || r?.recupere === true;
 
   // suit une synchronisation (à l'ouverture, par le bouton, ou automatique) jusqu'à la fin
@@ -348,7 +343,7 @@
     {/if}
     Tes changements ne seront pas gardés (copie de ta base, rien n'est synchronisé).
     {#if etat.essai.donnees_le}
-      <span class="donnees-essai">Données du {dateEssai(etat.essai.donnees_le)}
+      <span class="donnees-essai">Données du {horodatage(etat.essai.donnees_le)}
         <button onclick={() => (location.href = etat.essai.retour + "?rafraichir-essai=" + etat.essai.numero + "&titre="
           + encodeURIComponent(etat.essai.titre || ""))}
           title="Recopier ta base telle qu'elle est maintenant (l'essai redémarre ; ce que tu as changé dans l'essai est perdu)">↻ Mettre à jour les données</button></span>
@@ -431,7 +426,7 @@
           <a href={adresseModele(t.code, mode)} title={t.libelle ?? t.code}
              class:actif={modeModeles ? modeleRegle === t.code : route.page === "type" && route.param === t.code}>{t.libelle ?? t.code}{#if speciales.imposent[t.code]}<span class="cadenas-modele"
              title={`Impose à ses fiches et à ses sous-modèles : ${speciales.imposent[t.code].join(", ")}`}> 🔒</span>{/if}</a>
-          <span class="discret" title={modeModeles && t.enfants.length ? `${t.objets} directement dans ce modèle, le reste dans ses sous-modèles` : undefined}>{t.total}</span>
+          <span class="discret" title={modeModeles && t.enfants.length ? `${t.objets} directement dans ce modèle, le reste dans ses sous-modèles` : undefined}>{nombre(t.total)}</span>
         </div>
         {#if ouverts[t.code]}
           {#each t.enfants as e (e.code)}{@render ligneType(e, profondeur + 1)}{/each}
@@ -464,7 +459,7 @@
             <div class="type sous" style={`padding-left: ${16 + u.profondeur * 12}px`}>
               <span class="pli"></span>
               <a href={"#/univers/" + encodeURIComponent(u.libelle)} class:actif={route.page === "univers" && route.param === u.libelle}><Pastille univers={u.libelle} pastille={u.pastille} />{u.libelle}</a>
-              <span class="discret">{u.total}</span>
+              <span class="discret">{nombre(u.total)}</span>
             </div>
           {/each}
         {/if}
@@ -482,7 +477,7 @@
         <div class="type corbeille-lien">
           <span class="pli"></span>
           <a href="#/corbeille" class:actif={route.page === "corbeille"}>🗑 Corbeille</a>
-          <span class="discret">{corbeille.length}</span>
+          <span class="discret">{nombre(corbeille.length)}</span>
         </div>
       {/if}
       {/if}
@@ -587,7 +582,7 @@
       {#if attente}
         <div class="progression">
           <h1>{restauration ? "Restauration d'une copie de sauvegarde…" : "Récupération des données…"}</h1>
-          <p>{etat.travail.etape}{#if etat.travail.total} : {etat.travail.fait.toLocaleString("fr")} / {etat.travail.total.toLocaleString("fr")}{/if}</p>
+          <p>{etat.travail.etape}{#if etat.travail.total} : {nombre(etat.travail.fait)} / {nombre(etat.travail.total)}{/if}</p>
           {#if etat.travail.total}<progress max={etat.travail.total} value={etat.travail.fait}></progress>{:else}<progress></progress>{/if}
           {#if !restauration}<p class="discret">Les changements faits dans le cloud arrivent sur ce PC. Seules les fiches modifiées sont relues.</p>{/if}
         </div>
