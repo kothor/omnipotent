@@ -1,0 +1,1 @@
+- Garde-fou contre le codé en dur (demandé par Kothor) : un test refuse toute PR qui recopie dans l'interface un nom de modèle, de tag, de lien, d'état ou de statut, ou une couleur hors des réglages de couleurs. Ce qui est déjà en dur est listé et ne peut que diminuer.
