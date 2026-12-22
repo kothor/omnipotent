@@ -188,6 +188,8 @@
       aClasser: [], aDeclasser: [], aRetirerAlias: [], aLier: [], aDelier: [], aJoindre: [], aDetacher: [],
       // propriétés propres à la fiche : à déclarer ({cle, nom, type, valeur, calendrier}), à retirer (codes)
       aDeclarer: [], aRetirerProprietes: [],
+      // sous-éléments changés (bloc « Sous-éléments ») : créés, rattachés, détachés, déplacés à « Enregistrer »
+      sousElements: { creer: [], rattacher: [], detacher: [], deplacer: [] },
     };
     avisPropriete = "";
     edition = true;
@@ -308,6 +310,10 @@
       for (const c of x.fiches) d.lier.push({ relation: "nouveau:" + x.nom, cible: c.id, sources: d.sources, extrait: d.extrait });
     d.joindre = form.aJoindre.map((x) => ({ chemin: x.chemin, nom: x.legende, legende: x.legende }));
     d.detacher = form.aDetacher;
+    const se = form.sousElements;
+    if (se.creer.length || se.rattacher.length || se.detacher.length || se.deplacer.length)
+      d.sous_elements = { creer: se.creer.map((x) => ({ type: x.type, nom: x.nom })), rattacher: se.rattacher.map((x) => x.id),
+        detacher: se.detacher.map((x) => x.id), deplacer: se.deplacer.map((x) => ({ enfant: x.enfant, nouvelle: x.nouvelle.id })) };
     if (!enAttente.length && !d.sources.length) { edition = false; return; }  // rien de changé : on referme
     // tout part d'un bloc : si une partie est refusée, rien n'est écrit et le formulaire reste ouvert
     action(async () => { await api.enregistrer(id, d); edition = false; signaler(); }, "Modifications enregistrées.");
@@ -468,6 +474,8 @@
     n(form.aDelier.length, "lien retiré", "liens retirés");
     n(form.aJoindre.length, "image ajoutée", "images ajoutées");
     n(form.aDetacher.length, "image retirée", "images retirées");
+    const se = form.sousElements;
+    n(se.creer.length + se.rattacher.length + se.detacher.length + se.deplacer.length, "sous-élément", "sous-éléments");
     return r;
   });
   let sources = $derived(f ? f.citations.filter((c) => !["non retenue", "provenance"].includes(c.role)) : []);
@@ -895,8 +903,9 @@
     </ul>
   {/if}
 
-  {#if !edition && !f.supprime_le && (f.sous_elements?.total || f.sous_elements?.possible)}
-    <SousElements id={f.id} titre={f.sous_elements.titre} total={f.sous_elements.total} onchange={() => { charger(); signaler(); }} />
+  <!-- sous-éléments : l'arbre en lecture ; les changer se fait dans le mode Modifier (Kothor, 22/12) -->
+  {#if !f.supprime_le && (f.sous_elements?.total || (edition && f.sous_elements?.possible))}
+    {#key f}<SousElements id={f.id} titre={f.sous_elements.titre} {edition} attente={edition ? form.sousElements : null} />{/key}
   {/if}
 
   {#if !edition && (chainesFiche.length || tagsCalcules.length)}

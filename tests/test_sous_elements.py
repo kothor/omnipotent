@@ -123,7 +123,9 @@ def test_nom_partage_entre_types_au_meme_role(cx):
         masse.renommer_type_lien(e, autre, inverse="Sous-éléments", appliquer=True)
 
 
-def test_api(tmp_path):
+def test_api_tout_part_avec_enregistrer(tmp_path):
+    """Les sous-éléments se changent dans le mode Modifier de la fiche mère (Kothor, 22/12) : écrits par son
+    « Enregistrer », d'un bloc avec le reste (un refus n'écrit rien)."""
     base = tmp_path / "t.db"
     c = _preparer(ouvrir(base))
     _avec_roles(c)
@@ -131,16 +133,30 @@ def test_api(tmp_path):
     c.close()
     client = TestClient(creer_app(base, auteur="Kothor"))
     c = ouvrir(base)
-    soc, con = _id(c, "SOC"), _id(c, "CON (Nomolol)")
+    soc, con, kup = _id(c, "SOC"), _id(c, "CON (Nomolol)"), _id(c, "Kupekugo")
     r = client.get(f"/api/objets/{con}/sous-elements", params={"tout_compter": True}).json()
     assert soc in [x["id"] for x in r["enfants"]]
     assert "Faction" in [m["code"] for m in client.get(f"/api/objets/{soc}/modeles-enfants").json()]
-    cree = client.post(f"/api/objets/{soc}/sous-elements", json={"type": "Faction", "nom": "Section créée"}).json()
-    assert client.get(f"/api/objets/{cree['id']}").json()["parents"][0][-1]["id"] == soc
-    assert client.post(f"/api/objets/{con}/ranger", json={"enfant": cree["id"], "ancienne": soc}).status_code == 200
-    assert client.post(f"/api/objets/{con}/detacher-sous-element", json={"enfant": cree["id"]}).status_code == 200
-    assert client.get(f"/api/objets/{cree['id']}").json()["parents"] == []
-    assert client.post(f"/api/objets/{soc}/ranger", json={"enfant": con}).status_code == 400  # boucle
+    # créer ici + déplacer Kupekugo sous CON, d'un seul « Enregistrer » de SOC
+    rep = client.post(f"/api/objets/{soc}/enregistrer", json={"sous_elements": {
+        "creer": [{"type": "Faction", "nom": "Section créée"}], "deplacer": [{"enfant": kup, "nouvelle": con}]}})
+    assert rep.status_code == 200, rep.text
+    sous_soc = client.get(f"/api/objets/{soc}/sous-elements").json()["enfants"]
+    assert [x["nom"] for x in sous_soc] == ["Section créée"]
+    assert client.get(f"/api/objets/{kup}").json()["parents"] == [[{"id": con, "nom": "CON (Nomolol)"}]]
+    # rattacher + détacher
+    cree = sous_soc[0]["id"]
+    assert client.post(f"/api/objets/{con}/enregistrer", json={"sous_elements": {
+        "rattacher": [cree], "detacher": [kup]}}).status_code == 200
+    assert client.get(f"/api/objets/{kup}").json()["parents"] == []
+    assert len(client.get(f"/api/objets/{cree}").json()["parents"]) == 2  # sous SOC et sous CON
+    # refus (boucle) : rien n'est écrit, pas même le nom changé dans le même « Enregistrer »
+    rep = client.post(f"/api/objets/{soc}/enregistrer", json={"nom": "SOC renommée",
+                                                             "sous_elements": {"rattacher": [con]}})
+    assert rep.status_code == 400
+    assert client.get(f"/api/objets/{soc}").json()["noms"][0]["texte"] == "SOC"
+    # plus d'écriture immédiate hors du mode Modifier
+    assert client.post(f"/api/objets/{soc}/ranger", json={"enfant": kup}).status_code in (404, 405)
 
 
 def test_cli_filtre_sous(tmp_path):
@@ -161,7 +177,10 @@ def test_ecran():
     assert "<SousElements" in fiche and "fil-parents" in fiche
     bloc = (SRC / "SousElements.svelte").read_text(encoding="utf-8")
     for texte in ("Tout déplier", "Rattacher une fiche…", "+ Nouveau sous-élément", "Déplacer sous une autre fiche…",
-                  "Détacher", "Créer et ouvrir", "Créer et en ajouter un autre", "Voir les"):
+                  "Détacher", "Voir les", "à créer", "à rattacher"):
         assert texte in bloc, texte
+    # les changements ne s'écrivent qu'avec « Enregistrer » : aucun appel d'écriture dans le bloc, boutons en mode Modifier
+    assert "api.ranger" not in bloc and "api.creerSousElement" not in bloc and "{#if edition}" in bloc
+    assert "sous_elements" in fiche and "form.sousElements" in fiche
     assert "Élément parent" not in bloc.split("</script>")[0]  # aucun nom de lien en dur dans le code
     assert '["sous",' in (SRC / "Liste.svelte").read_text(encoding="utf-8")

@@ -1,23 +1,24 @@
 <script>
-  // Bloc « Sous-éléments » d'une fiche (Kothor, 22/12) : ses enfants en arbre, à déplier niveau par niveau, et de quoi
-  // en créer, en rattacher, en déplacer ou en détacher. Tout vient du rôle « parent » des liens (côté serveur,
-  // edition/hierarchie.py) : aucun nom de modèle ni de lien n'est écrit ici. Le titre est le nom d'en face du lien.
+  // Bloc « Sous-éléments » d'une fiche (Kothor, 22/12) : ses enfants en arbre, à déplier niveau par niveau. En mode
+  // Modifier de la fiche (et seulement là), on en ajoute, on en rattache, on en détache ou on en déplace : rien n'est
+  // écrit avant « Enregistrer », comme le reste de la fiche (``attente``, envoyé avec lui ; « Annuler » l'oublie).
+  // Tout vient du rôle « parent » des liens (côté serveur, edition/hierarchie.py) : aucun nom de modèle ni de lien
+  // n'est écrit ici. Le titre est le nom d'en face du lien.
   import { api } from "./api.js";
-  import { aller } from "./route.svelte.js";
   import { dateFr, nombre } from "./format.js";
   import Recherche from "./Recherche.svelte";
 
-  let { id, titre = "", total = 0, onchange = () => {} } = $props();
+  // attente : {creer: [{type, libelle, nom}], rattacher: [{id, nom}], detacher: [{id, nom}], deplacer: [{enfant, nom, nouvelle: {id, nom}}]}
+  let { id, titre = "", edition = false, attente = null } = $props();
   let tri = $state("date");
   // un nœud de l'arbre par fiche déjà chargée : ses enfants, combien il en a, s'il est ouvert
   let noeuds = $state({});
   let racine = $state({ enfants: [], total: 0, en_tout: 0 });
   let erreur = $state("");
-  let menu = $state(null);        // ligne dont le menu ⋯ est ouvert : {enfant, mere}
-  let deplacer = $state(null);    // ligne qu'on déplace : on cherche sa nouvelle fiche mère
+  let menu = $state(null);        // id de l'enfant direct dont le menu ⋯ est ouvert
+  let deplacer = $state(null);    // enfant direct qu'on déplace : on cherche sa nouvelle fiche mère
   let rattacher = $state(false);  // recherche d'une fiche existante à ranger ici
-  let creation = $state(null);    // {mere, nomMere, modeles, type, nom} : le petit formulaire de création
-  let occupe = $state(false);
+  let creation = $state(null);    // {modeles, type, nom} : le petit formulaire d'ajout
   let deplieTout = $state(false);
 
   async function page(mere, decalage = 0) {
@@ -32,6 +33,7 @@
     } catch (e) { erreur = e.message; }
   }
   $effect(() => { id; tri; charger(); });
+  $effect(() => { if (!edition) { menu = deplacer = creation = null; rattacher = false; erreur = ""; } });
 
   async function basculer(o) {
     const n = noeuds[o.id];
@@ -77,72 +79,92 @@
     noeuds = Object.fromEntries(Object.entries(noeuds).map(([k, n]) => [k, { ...n, ouvert: false }]));
   }
 
-  async function agir(action) {
-    occupe = true;
-    try { await action(); erreur = ""; menu = null; deplacer = null; rattacher = false; await charger(); onchange(); }
-    catch (e) { erreur = e.message; }
-    finally { occupe = false; }
+  // --- changements en attente (mode Modifier) ---
+  const retire = (o) => attente?.detacher.some((x) => x.id === o.id);
+  const deplaceVers = (o) => attente?.deplacer.find((x) => x.enfant === o.id)?.nouvelle;
+  function annuler(o) {  // l'enfant reste où il est
+    attente.detacher = attente.detacher.filter((x) => x.id !== o.id);
+    attente.deplacer = attente.deplacer.filter((x) => x.enfant !== o.id);
   }
-  const detacher = (enfant, mere) => agir(() => api.detacherSousElement(mere, enfant.id));
-  const deplacerSous = (enfant, ancienne, nouvelle) => agir(() => api.ranger(nouvelle.id, enfant.id, ancienne));
-  const rattacherIci = (fiche) => agir(() => api.ranger(id, fiche.id, null));
-
-  async function ouvrirCreation(mere, nomMere) {
+  function detacher(o) {
+    annuler(o);
+    attente.detacher.push({ id: o.id, nom: o.nom });
     menu = null;
+  }
+  function deplacerSous(o, nouvelle) {
+    if (nouvelle.id === id) { erreur = "C'est déjà sa fiche mère."; return; }
+    annuler(o);
+    attente.deplacer.push({ enfant: o.id, nom: o.nom, nouvelle: { id: nouvelle.id, nom: nouvelle.nom } });
+    deplacer = null;
+    erreur = "";
+  }
+  function rattacherIci(fiche) {
+    if (fiche.id === id) { erreur = "Une fiche ne se range pas sous elle-même."; return; }
+    if (racine.enfants.some((o) => o.id === fiche.id) || attente.rattacher.some((x) => x.id === fiche.id)) {
+      erreur = `« ${fiche.nom} » est déjà rangée ici.`;
+      return;
+    }
+    attente.rattacher.push({ id: fiche.id, nom: fiche.nom });
+    rattacher = false;
+    erreur = "";
+  }
+  async function ouvrirCreation() {
     try {
-      const modeles = await api.modelesEnfants(mere);
-      if (!modeles.length) { erreur = `Aucun modèle ne peut se ranger sous « ${nomMere || "cette fiche"} » : à régler sur la page d'un modèle.`; return; }
-      creation = { mere, nomMere, modeles, type: modeles[0].code, nom: "" };
+      const modeles = await api.modelesEnfants(id);
+      if (!modeles.length) { erreur = "Aucun modèle ne peut se ranger sous cette fiche : à régler sur la page d'un modèle."; return; }
+      creation = { modeles, type: modeles[0].code, nom: "" };
       erreur = "";
     } catch (e) { erreur = e.message; }
   }
-  async function creer(ouvrir) {
-    if (!creation.nom.trim()) { erreur = "Le nom est obligatoire."; return; }
-    occupe = true;
-    try {
-      const r = await api.creerSousElement(creation.mere, { type: creation.type, nom: creation.nom.trim() });
-      erreur = "";
-      if (ouvrir) { creation = null; onchange(); aller("objet", r.id); return; }
-      creation = { ...creation, nom: "" };
-      if (creation.mere !== id) noeuds[creation.mere] = undefined;  // rechargé à la prochaine ouverture
-      await charger();
-      onchange();
-    } catch (e) { erreur = e.message; }
-    finally { occupe = false; }
+  function ajouter() {
+    const nom = creation.nom.trim();
+    if (!nom) { erreur = "Le nom est obligatoire."; return; }
+    const m = creation.modeles.find((x) => x.code === creation.type);
+    attente.creer.push({ type: m.code, libelle: m.libelle, nom });
+    creation = { ...creation, nom: "" };  // on peut en ajouter un autre tout de suite
+    erreur = "";
   }
+  let nAttente = $derived(attente ? attente.creer.length + attente.rattacher.length : 0);
 </script>
 
-{#snippet ligne(o, mere)}
+{#snippet ligne(o, profondeur)}
   {@const n = noeuds[o.id]}
-  {@const enMenu = menu && menu.enfant.id === o.id && menu.mere === mere}
+  {@const direct = profondeur === 0}
+  {@const vers = direct && deplaceVers(o)}
+  {@const barre = direct && (retire(o) || !!vers)}
   <li>
-    <div class="ligne-arbre" class:survol={enMenu}>
+    <div class="ligne-arbre" class:survol={menu === o.id}>
       <button type="button" class="pli" disabled={!o.enfants} onclick={() => basculer(o)}
               title={o.enfants ? (n?.ouvert ? "Replier" : "Déplier") : ""}>{o.enfants ? (n?.ouvert ? "▾" : "▸") : ""}</button>
       <span class="date-arbre">{#if o.date}{dateFr(o.date)}{:else}<span class="discret">sans date</span>{/if}</span>
-      <span class="nom-arbre"><a href={"#/objet/" + o.id}>{o.nom}</a>{#if o.etat !== "validée"}{" "}<span class="badge etat-{o.etat.replace(' ', '-')}">{o.etat}</span>{/if}</span>
+      <span class="nom-arbre"><a href={"#/objet/" + o.id} class:a-retirer={barre}>{o.nom}</a>{#if o.etat !== "validée"}{" "}<span class="badge etat-{o.etat.replace(' ', '-')}">{o.etat}</span>{/if}{#if vers}<span class="vers-arbre">→ sous « {vers.nom} »</span>{/if}</span>
       <span class="modele-arbre">{o.modele}</span>
       <span class="compte-arbre">{#if o.enfants}{nombre(o.enfants)} sous-élément{o.enfants > 1 ? "s" : ""}{/if}</span>
-      <button type="button" class="menu-arbre" title="Déplacer, détacher, créer dessous"
-              onclick={() => (menu = enMenu ? null : { enfant: o, mere })}>⋯</button>
-      {#if enMenu}
+      {#if edition && direct}
+        {#if barre}
+          <button type="button" class="x" title="Garder (ne plus changer)" onclick={() => annuler(o)}>↺</button>
+        {:else}
+          <button type="button" class="menu-arbre" title="Déplacer ou détacher (à l'enregistrement)"
+                  onclick={() => (menu = menu === o.id ? null : o.id)}>⋯</button>
+        {/if}
+      {:else}<span></span>{/if}
+      {#if menu === o.id}
         <div class="menu-ligne">
-          <button type="button" onclick={() => { deplacer = { enfant: o, mere }; menu = null; }}>↪ Déplacer sous une autre fiche…</button>
-          <button type="button" onclick={() => ouvrirCreation(o.id, o.nom)}>+ Nouveau sous-élément ici</button>
-          <button type="button" disabled={occupe} onclick={() => detacher(o, mere)}>✕ Détacher <span class="discret">(la fiche reste)</span></button>
+          <button type="button" onclick={() => { deplacer = o.id; menu = null; }}>↪ Déplacer sous une autre fiche…</button>
+          <button type="button" onclick={() => detacher(o)}>✕ Détacher <span class="discret">(la fiche reste)</span></button>
         </div>
       {/if}
     </div>
-    {#if deplacer && deplacer.enfant.id === o.id && deplacer.mere === mere}
+    {#if deplacer === o.id}
       <div class="saisie-arbre">
         <span>Déplacer « {o.nom} » sous :</span>
-        <Recherche placeholder="Nouvelle fiche mère…" autofocus onchoisir={(r) => deplacerSous(o, mere, r)} />
+        <Recherche placeholder="Nouvelle fiche mère…" autofocus onchoisir={(r) => deplacerSous(o, r)} />
         <button type="button" onclick={() => (deplacer = null)}>Annuler</button>
       </div>
     {/if}
     {#if n?.ouvert}
       <ul>
-        {#each n.enfants as x (x.id)}{@render ligne(x, o.id)}{/each}
+        {#each n.enfants as x (x.id)}{@render ligne(x, profondeur + 1)}{/each}
         {#if n.total > n.enfants.length}<li><button type="button" class="lien plus-arbre" onclick={() => suite(o.id)}>Voir les {nombre(n.total - n.enfants.length)} autres</button></li>{/if}
       </ul>
     {/if}
@@ -150,29 +172,28 @@
 {/snippet}
 
 <section class="sous-elements">
-  <h2>
-    {titre || "Sous-éléments"}
-    {#if total}<span class="compte-titre">{nombre(racine.total)} direct{racine.total > 1 ? "s" : ""}{#if racine.en_tout > racine.total}{" · " + nombre(racine.en_tout) + " en tout"}{/if}</span>{/if}
-    <span class="outils-arbre">
-      {#if total}
-        <label class="discret">Trier <select bind:value={tri}><option value="date">par date</option><option value="nom">par nom</option></select></label>
-        {#if deplieTout}<button type="button" onclick={toutReplier}>Tout replier</button>{:else}<button type="button" onclick={toutDeplier}>Tout déplier</button>{/if}
-      {/if}
+  <h2>{titre || "Sous-éléments"}{#if racine.total}<span class="discret">{nombre(racine.total)} direct{racine.total > 1 ? "s" : ""}{#if racine.en_tout > racine.total}{" · " + nombre(racine.en_tout) + " en tout"}{/if}</span>{/if}</h2>
+  <div class="outils-arbre">
+    {#if racine.total}
+      <label class="discret">Trier <select bind:value={tri}><option value="date">par date</option><option value="nom">par nom</option></select></label>
+      {#if deplieTout}<button type="button" onclick={toutReplier}>Tout replier</button>{:else}<button type="button" onclick={toutDeplier}>Tout déplier</button>{/if}
+    {/if}
+    {#if edition}
       <button type="button" onclick={() => (rattacher = !rattacher)}>Rattacher une fiche…</button>
-      <button type="button" class="principal" onclick={() => ouvrirCreation(id, "")}>+ Nouveau sous-élément</button>
-    </span>
-  </h2>
+      <button type="button" onclick={ouvrirCreation}>+ Nouveau sous-élément</button>
+    {/if}
+  </div>
   {#if erreur}<p class="erreur">{erreur}</p>{/if}
-  {#if rattacher}
+  {#if edition && rattacher}
     <div class="saisie-arbre">
       <span>Ranger ici une fiche existante :</span>
       <Recherche placeholder="Fiche à ranger ici…" autofocus onchoisir={rattacherIci} />
       <button type="button" onclick={() => (rattacher = false)}>Annuler</button>
     </div>
   {/if}
-  {#if creation}
-    <form class="creer-arbre" onsubmit={(e) => { e.preventDefault(); creer(true); }}>
-      <span class="titre-creer">Nouveau sous-élément{#if creation.nomMere}{" de « " + creation.nomMere + " »"}{/if}</span>
+  {#if edition && creation}
+    <form class="creer-arbre" onsubmit={(e) => { e.preventDefault(); ajouter(); }}>
+      <span class="titre-creer">Nouveau sous-élément</span>
       <label for="nom-sous-element">Nom</label>
       <!-- svelte-ignore a11y_autofocus -->
       <input id="nom-sous-element" bind:value={creation.nom} autofocus />
@@ -180,17 +201,28 @@
       <select id="modele-sous-element" bind:value={creation.type}>
         {#each creation.modeles as m (m.code)}<option value={m.code}>{m.libelle}</option>{/each}
       </select>
-      <span class="discret aide-creer">Modèles proposés : ceux qui acceptent de se ranger sous cette fiche (réglé sur la page de chaque modèle). Le lien est posé tout seul.</span>
+      <span class="discret aide-creer">Modèles proposés : ceux qui acceptent de se ranger sous cette fiche (réglé sur la page de chaque modèle). La fiche est créée et rangée ici à l'enregistrement.</span>
       <span class="boutons-creer">
-        <button type="button" onclick={() => (creation = null)}>Annuler</button>
-        <button type="button" disabled={occupe} onclick={() => creer(false)}>Créer et en ajouter un autre</button>
-        <button type="submit" class="principal" disabled={occupe}>Créer et ouvrir</button>
+        <button type="button" onclick={() => (creation = null)}>Fermer</button>
+        <button type="submit" class="principal">Ajouter</button>
       </span>
     </form>
   {/if}
-  {#if racine.enfants.length}
+  {#if racine.enfants.length || nAttente}
     <ul class="arbre-sous-elements">
-      {#each racine.enfants as o (o.id)}{@render ligne(o, id)}{/each}
+      {#if attente}
+        {#each attente.creer as x, i (i)}
+          <li><div class="ligne-arbre a-ajouter"><span></span><span class="discret">à créer</span>
+            <span class="nom-arbre">{x.nom}</span><span class="modele-arbre">{x.libelle}</span><span></span>
+            <button type="button" class="x" title="Ne pas créer" onclick={() => attente.creer.splice(i, 1)}>×</button></div></li>
+        {/each}
+        {#each attente.rattacher as x, i (x.id)}
+          <li><div class="ligne-arbre a-ajouter"><span></span><span class="discret">à rattacher</span>
+            <span class="nom-arbre"><a href={"#/objet/" + x.id}>{x.nom}</a></span><span></span><span></span>
+            <button type="button" class="x" title="Ne pas rattacher" onclick={() => attente.rattacher.splice(i, 1)}>×</button></div></li>
+        {/each}
+      {/if}
+      {#each racine.enfants as o (o.id)}{@render ligne(o, 0)}{/each}
       {#if racine.total > racine.enfants.length}<li><button type="button" class="lien plus-arbre" onclick={() => suite(id)}>Voir les {nombre(racine.total - racine.enfants.length)} autres</button></li>{/if}
     </ul>
   {:else if !creation && !rattacher}

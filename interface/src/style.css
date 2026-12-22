@@ -776,10 +776,9 @@ ul.recentes .discret { display: block; font-size: .82em; }
 .fil-parents { margin: -6px 0 12px; font-size: 0.9em; }
 .fil-parents > div { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 6px; }
 .fil-parents .sep-fil { color: var(--discret); }
-.sous-elements h2 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; }
-.sous-elements .compte-titre { font-size: 0.65em; font-weight: normal; color: var(--discret); }
-.sous-elements .outils-arbre { margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
-  font-size: 0.6em; font-weight: normal; }
+.sous-elements .outils-arbre { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; margin: -4px 0 6px; }
+.ligne-arbre.a-ajouter { border: 1px dashed var(--accent); }
+.ligne-arbre .vers-arbre { margin-left: 8px; color: var(--accent); }
 .arbre-sous-elements, .arbre-sous-elements ul { list-style: none; margin: 0; padding: 0; }
 .arbre-sous-elements ul { margin-left: 18px; border-left: 1px solid var(--bord); padding-left: 6px; }
 .ligne-arbre { position: relative; display: grid; grid-template-columns: 22px 9em minmax(0, 1fr) minmax(0, 14em) 8.5em 28px;

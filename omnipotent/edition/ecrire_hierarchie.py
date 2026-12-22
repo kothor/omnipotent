@@ -77,3 +77,16 @@ class EcrireHierarchie:
             self.lier(o, self._lien_parent(o, mere), mere)
             return o
         return self._transaction(faire)
+
+    def _ranger_sous(self, mere: str, d: dict) -> list[str]:
+        """Les sous-éléments changés dans le mode Modifier de la fiche mère, écrits par son « Enregistrer » (dans
+        sa transaction) : ``detacher`` [enfants], ``deplacer`` [{enfant, nouvelle}], ``rattacher`` [enfants],
+        ``creer`` [{type, nom}]. Les retraits d'abord : « au plus 1 » parent compte la place libérée. Renvoie les
+        fiches créées."""
+        for enfant in d.get("detacher") or []:
+            self.detacher_de(enfant, mere)
+        for x in d.get("deplacer") or []:
+            self.deplacer_sous(x["enfant"], mere, x["nouvelle"])
+        for enfant in d.get("rattacher") or []:
+            self.rattacher(enfant, mere)
+        return [self.creer_sous(mere, x["type"], x["nom"]) for x in d.get("creer") or []]
