@@ -45,6 +45,7 @@ class Socle:
         if not auteur.strip():
             raise ErreurEdition("l'auteur est obligatoire")
         self.cx, self.auteur = cx, auteur.strip()
+        self._lignes_recherche: dict[str, int] = {}  # fiche → sa ligne dans l'index, voir _rafraichir_recherche
         self._regroupees: dict[str, int] | None = None  # pendant ``enregistrer`` : {fiche: ligne d'historique}
 
     # outils internes ----------------------------------------------------------------------------
@@ -157,11 +158,17 @@ class Socle:
         self.cx.execute(f"UPDATE objet SET modifie_le={MAINTENANT} WHERE id=?", (o,))
 
     def _rafraichir_recherche(self, o: str) -> None:
-        self.cx.execute("DELETE FROM recherche WHERE objet_id=?", (o,))
-        self.cx.execute(
+        # objet_id n'est pas indexé dans la table de recherche : la retrouver la parcourt en entier. La ligne écrite
+        # par cette ``Edition`` est retenue (0 : fiche qui vient d'être créée), et vérifiée avant d'être retirée.
+        ligne = self._lignes_recherche.get(o)
+        if ligne and self.cx.execute("SELECT 1 FROM recherche WHERE rowid=? AND objet_id=?", (ligne, o)).fetchone():
+            self.cx.execute("DELETE FROM recherche WHERE rowid=?", (ligne,))
+        elif ligne != 0:
+            self.cx.execute("DELETE FROM recherche WHERE objet_id=?", (o,))
+        self._lignes_recherche[o] = self.cx.execute(
             "INSERT INTO recherche (objet_id, noms, note) SELECT ?, "
             "(SELECT group_concat(texte, ' ') FROM nom WHERE objet_id=?), "
-            "coalesce((SELECT markdown FROM note WHERE objet_id=?), '')", (o, o, o))
+            "coalesce((SELECT markdown FROM note WHERE objet_id=?), '')", (o, o, o)).lastrowid
 
     def _pas_reciproque(self, tr: str, s: str, c: str) -> None:
         """Lien à sens unique strict (``type_relation.sans_reciproque``) : refuse B → A quand A → B existe."""
@@ -332,6 +339,7 @@ class Socle:
                 self.cx.execute("INSERT INTO valeur (objet_id, champ_id, texte) VALUES (?, 'champ:Source:url', ?)",
                                 (sid, ref))
                 self._historiser(sid, "création", None, {"url": ref})
+                self._lignes_recherche[sid] = 0
                 self._rafraichir_recherche(sid)
             self._index_urls()[references.cle_url(ref)] = sid
             return sid, ref

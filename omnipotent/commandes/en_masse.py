@@ -46,13 +46,13 @@ def ajouter_commandes(sous) -> None:
 
 
 def executer(a) -> int:
-    from datetime import datetime
-
     from omnipotent import masse
     if not Path(a.base).exists():
         raise ed.ErreurEdition(f"pas de base {a.base} : lancer d'abord « recuperer »")
     e = ed.Edition(ouvrir(a.base), a.auteur)
     f = None
+    if getattr(a, "fichier_lot", None):
+        return _rendre(a, _lot(a, e))
     if a.commande not in ("fusionner", "pointer-citations", "modele"):
         f = filtre_de(a)
     seules = {"--dater-pages-notion": a.commande == "modifier" and a.dater_pages_notion,
@@ -116,6 +116,24 @@ def executer(a) -> int:
         if not a.type:
             raise ed.ErreurEdition("modele CIBLE --fondre M1,M2 : donner le modèle qui les reçoit")
         b = masse.fondre_modeles(e, anciens, a.type, a.sous, a.axe, a.forcer, a.appliquer)
+    return _rendre(a, b)
+
+
+def _lot(a, e):
+    """« creer » ou « modifier » avec --fichier : tout est dans le fichier."""
+    from omnipotent.lot import appliquer_lot
+    seules = {"commande", "base", "donnees", "poste", "brut", "auteur", "json", "appliquer", "exemples", "journal",
+              "fichier_lot"}
+    if autres := sorted(k for k, v in vars(a).items() if k not in seules and v):
+        raise ed.ErreurEdition(f"--fichier se donne seul, tout est dans le fichier (en trop : {', '.join(autres)})")
+    return appliquer_lot(e, a.fichier_lot, a.appliquer, a.commande)
+
+
+def _rendre(a, b) -> int:
+    """Écrit le journal et affiche le bilan."""
+    from datetime import datetime
+
+    from omnipotent import masse
     journal = None
     if a.journal != "-" and (b.lignes or b.refus):
         journal = masse.ecrire_journal(b, Path(a.journal), datetime.now().astimezone().strftime("%Y-%m-%d_%H%M%S"))

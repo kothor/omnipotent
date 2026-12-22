@@ -38,6 +38,7 @@ class EcrireFiches:
                 self._verifier_classement(o, terme)
                 self.cx.execute("INSERT INTO classement (objet_id, terme_id) VALUES (?,?)", (o, terme))
             self._citer("objet", o, list(sources), extrait)
+            self._lignes_recherche[o] = 0  # pas encore dans l'index
             self._rafraichir_recherche(o)
             self._historiser(o, "création", None, self._etat(o))
             return o

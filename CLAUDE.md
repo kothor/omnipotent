@@ -87,6 +87,7 @@ sautée et comptée « Sautés »).
 | Commande | Ce qu'elle fait |
 |---|---|
 | `modifier <filtre> [--classer X] [--declasser X] [--etat E] [--statut S] [--nouveau-type T] [--champ C=V] [--retirer-champ C] [--ajout-note N] [--source S]` | les changements de `modifier` sur toutes les fiches du filtre (sans fiche nommée) ; `--declasser A --classer B` : B remplace A (dates gardées, pas de doublon) ; sans critère, `--declasser A` vise les fiches classées A ; une fiche sans A ou déjà à jour ne compte pas |
+| `creer --fichier LOT.json`, `modifier --fichier LOT.json` | tout un lot de fiches **différentes** (notes, propriétés, liens, citations) décrit dans un fichier : **à utiliser au lieu d'écrire un script** ; `{{SOURCE: quelques mots => traduction}}` dans une note ou une valeur = citation, la phrase exacte est retrouvée dans le texte lu ; format : haut de `omnipotent/lot.py` ; doublons, phrases introuvables et noms ambigus donnés d'un coup, rien d'écrit tant qu'il en reste |
 | `retyper ANCIEN NOUVEAU [filtre]` | tous les liens d'un type prennent un autre type ; `~code` : aussi retournés ; fondu si déjà présent (un seul lien : `retyper SOURCE ANCIEN CIBLE NOUVEAU`) |
 | `delier RELATION <filtre>` | retire les liens d'un type portés par les fiches du filtre (`~code` : ceux qui y arrivent) ; au moins un critère (un seul lien : `delier SOURCE RELATION CIBLE`) |
 | `delier [TYPE] --doublons` | fond les liens identiques en double (sources et dates reportées sur le lien gardé) |
