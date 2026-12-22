@@ -9,6 +9,9 @@ from omnipotent.commandes.communs import champs, note, options_masse, parseur
 
 COMMANDES = {'creer', 'modifier', 'citation', 'supprimer', 'restaurer', 'joindre', 'detacher', 'recalculer', 'titrer-sources'}
 
+AIDE_LOT = ("sans fiche : créer et modifier d'un coup toutes les fiches décrites dans ce fichier JSON, avec leurs liens et "
+            "leurs citations (forme : omnipotent/lot.py) ; aperçu, puis --appliquer")
+
 
 def ajouter_commandes(sous) -> None:
     def ajouter(nom: str, aide: str, ecriture: bool = False):
@@ -23,9 +26,11 @@ def ajouter_commandes(sous) -> None:
                        help="poser un tag (son nom seul) ou un univers (« univers:Nom »)")
         c.add_argument("--etat", choices=["brouillon", "à relire", "validée"])
     c = ajouter("creer", "créer un objet", ecriture=True)
-    c.add_argument("type")
-    c.add_argument("nom")
+    c.add_argument("type", nargs="?")
+    c.add_argument("nom", nargs="?")
     contenu(c)
+    c.add_argument("--fichier", dest="fichier_lot", metavar="LOT", help=AIDE_LOT)
+    options_masse(c, filtre=False)
     c = ajouter("modifier", "modifier une fiche, ou toutes celles d'un filtre (aperçu, puis --appliquer)",
                 ecriture=True)
     c.add_argument("objet", nargs="?", help="la fiche ; sans : les fiches du filtre (--type, --classe…)")
@@ -49,6 +54,7 @@ def ajouter_commandes(sous) -> None:
                    help="sans fiche : écrire sur la provenance « Export Notion » de chaque fiche (du filtre, ou toutes) "
                         "le jour de création de sa page Notion, lu dans l'identifiant de la page")
     contenu(c)
+    c.add_argument("--fichier", dest="fichier_lot", metavar="LOT", help=AIDE_LOT)
     options_masse(c)
     c = ajouter("citation", "ajouter une citation à une fiche ou à une de ses propriétés (--source), ou en changer "
                             "une (numéro) : endroit, extrait, traduction, commentaire, sens ; --retirer")
@@ -106,6 +112,10 @@ def ajouter_commandes(sous) -> None:
 def executer(a, cx) -> tuple[object, str] | None:
     e = ed.Edition(cx, a.auteur)
     if a.commande == "creer":
+        if not a.type or not a.nom:
+            raise ed.ErreurEdition("donner le type et le nom de la fiche, ou --fichier LOT")
+        if a.appliquer:
+            raise ed.ErreurEdition("--appliquer va avec --fichier (une seule fiche est créée tout de suite)")
         o = e.creer(a.type, a.nom, note(a), champs(a), a.classer, a.sources, a.extrait,
                     a.etat or "validée", a.creer_champ)
         texte = f"Créé : {o}"

@@ -168,6 +168,8 @@ def main(argv: list[str] | None = None) -> int:
                     "delier SOURCE RELATION CIBLE (un lien) ou delier RELATION + filtre, --si ou --doublons"
                     if a.commande == "delier" else
                     "retyper SOURCE ANCIEN CIBLE NOUVEAU (un lien) ou retyper ANCIEN NOUVEAU (tous les liens du type)")
+        if getattr(a, "fichier_lot", None):  # creer, modifier : tout un lot
+            return executer_masse(a)
         if a.commande in ("modifier", "supprimer", "delier", "retyper"):
             if a.objet is None:  # sans fiche : toutes celles du filtre
                 return executer_masse(a)
