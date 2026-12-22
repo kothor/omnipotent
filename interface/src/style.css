@@ -870,3 +870,7 @@ h2 .discret { font-family: var(--police-texte); font-weight: normal; font-size: 
 form.edition fieldset { border: none; padding: 0; margin: 14px 0 0; }
 form.edition fieldset > legend { font-family: var(--police-titre); font-stretch: var(--titre-largeur); font-size: 16px;
   font-weight: 600; width: 100%; padding: 0 0 3px; margin-bottom: 6px; border-bottom: 1px solid var(--bord); }
+
+.pastille-camps { display: inline-block; margin-left: 6px; padding: 0 8px; border-radius: 999px; font-size: 0.8rem; font-weight: normal; vertical-align: middle; }
+.pastille-camps.recoupee { color: var(--ok); border: 1px solid var(--ok); }
+.pastille-camps.meme-camp { background: var(--attention-clair); color: var(--attention); border: 1px solid var(--attention); }

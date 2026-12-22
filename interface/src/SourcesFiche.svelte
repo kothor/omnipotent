@@ -30,6 +30,7 @@
     {:else if c.passage}<span class="discret">passage du texte · </span>{/if}
     {#if c.localisation?.startsWith("http")}<a href={c.localisation} target="_blank" rel="noreferrer">{c.source}</a>
     {:else}<a href={"#/objet/" + c.source_id}>{c.source}</a>{/if}
+    {#if c.situee?.length}<span class="discret">{" · camp : "}</span>{#each c.situee as a, i}{#if i}{", "}{/if}<a href={"#/objet/" + a.id}>{a.nom}</a>{/each}{:else if c.numero}<span class="discret" title="Liée à aucune fiche (auteurs, liée à…) : elle compte pour un camp à elle seule">{" · non située"}</span>{/if}
     {#if c.fiabilite}<span class="pastille-fiabilite" title="Fiabilité de la source">{c.fiabilite}</span>{/if}
     {#if c.tableau}<span class="discret">{" · "}</span><a class="repere" href={"#/tableau/" + c.tableau + "?" + encodeURIComponent(c.localisation)}
       title="Ouvrir le jeu de données à cette ligne">ligne : {c.localisation}</a>

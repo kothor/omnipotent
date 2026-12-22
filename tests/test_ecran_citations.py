@@ -85,3 +85,13 @@ def test_meme_facon_de_changer_avant_et_apres_enregistrer():
     assert "{#snippet citationEnregistree(c, cible)}" in fiche and "{#snippet citationAjoutee(op)}" in fiche
     assert fiche.count('class="pastille-citation') == 2
     assert "op.remplace" in fiche and "remplace: citation" in citer
+
+
+def test_camps_affiches():
+    """Maquette acceptée par Kothor (22/12) : sous une propriété appuyée par 2 sources ou plus, « N camps » (vert) ou
+    « 1 seul camp » (orange) ; dans les Sources, d'où parle chaque source."""
+    s = _lire("Fiche.svelte")
+    assert "pastille-camps" in s and '"1 seul camp"' in s and 'r.camps + " camps"' in s and "r.sources >= 2" in s
+    assert ".pastille-camps.meme-camp" in _lire("style.css")
+    t = _lire("SourcesFiche.svelte")
+    assert '" · camp : "' in t and '" · non située"' in t

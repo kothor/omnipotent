@@ -729,7 +729,14 @@
     <!-- en mode Modifier, chaque citation, enregistrée ou à ajouter, a la même pastille avec ✎ et ✕ (Kothor, 22/12) -->
     {#each citationsDe(p) as c (c.numero)}{@render citationEnregistree(c, { libelle: p.libelle, sur: p.libelle })}{/each}
     {#each aCiterSur(p) as op (op)}{@render citationAjoutee(op)}{/each}
-  {:else}{#each citationsDe(p) as c (c.numero)}<button type="button" class="renvoi" title={"Source : " + c.source} onclick={(e) => voirSource(e, c.numero)}>{c.numero}</button>{/each}{/if}
+  {:else}{#each citationsDe(p) as c (c.numero)}<button type="button" class="renvoi" title={"Source : " + c.source} onclick={(e) => voirSource(e, c.numero)}>{c.numero}</button>{/each}{@render camps(p)}{/if}
+{/snippet}
+{#snippet camps(p)}
+  <!-- des sources indépendantes recoupent-elles la propriété ? (camps : sources qui ne remontent à aucune fiche commune) -->
+  {#each (f?.recoupements ?? []).filter((r) => r.sources >= 2 && nomsDe(p).includes(r.sur.toLocaleLowerCase())) as r (r.valeur)}
+    <span class={"pastille-camps " + (r.camps >= 2 ? "recoupee" : "meme-camp")}
+      title={r.valeur + " : " + (r.camps >= 2 ? r.sources + " sources de " + r.camps + " camps différents (elles ne remontent à aucune fiche commune)" : r.sources + " sources, mais toutes remontent à une même fiche : un seul point de vue")}>{r.camps >= 2 ? r.camps + " camps" : "1 seul camp"}</span>
+  {/each}
 {/snippet}
 {#snippet citationAjoutee(op)}
   <span class="pastille-citation a-ajouter" title="Citation à ajouter (à l'enregistrement)"><span class="nom-source">+ {op.source}{#if op.d.valeur}{" (donne : " + op.d.valeur + ")"}{/if}</span><button type="button" class="lien" title="Changer cette citation" onclick={() => changerBrouillon(op)}>✎</button><button type="button" class="lien" title="Ne pas ajouter" onclick={() => form.citations.splice(form.citations.indexOf(op), 1)}>✕</button></span>
