@@ -11,6 +11,7 @@
   import Citer from "./Citer.svelte";
   import SourcesFiche from "./SourcesFiche.svelte";
   import ChaineTags from "./ChaineTags.svelte";
+  import SousElements from "./SousElements.svelte";
   import { dateFr, horodatage, differences, nombreFr, nombre } from "./format.js";
   import { calendrier } from "./calendrier.svelte.js";
   import { GREGORIEN, creerCalendrier, convertirSaisie, calendrierActif, formaterSaisie, lireDateSaisie, modeleSaisie } from "./calendriers.js";
@@ -83,7 +84,8 @@
     && (edition || (!g.role && !cache.lien.has(g.type_relation)))) : []);
   // (en lecture, les liens qui arrivent ici sont tous dans « Pointent ici » : ici, seulement en mode Modifier, pour
   // pouvoir les retirer)
-  let entrantesPage = $derived(f && edition ? Object.entries(f.relations_entrantes).filter(([, g]) => !declare(g, INVERSE)) : []);
+  let entrantesPage = $derived(f && edition ? Object.entries(f.relations_entrantes)
+    .filter(([, g]) => !declare(g, INVERSE) && !f.sous_elements?.types?.includes(g.type_relation)) : []);  // ceux-là : bloc Sous-éléments
   // propriétés obligatoires du modèle que la fiche n'a pas encore : montrées quand même (« à remplir »),
   // dans les champs ou dans les liens et classements, pour voir ce qu'il reste à remplir
   let manquants = $derived(f ? (f.obligatoires ?? []).filter((o) => !o.nombre) : []);
@@ -192,6 +194,8 @@
       aClasser: [], aDeclasser: [], aRetirerAlias: [], aLier: [], aDelier: [], aJoindre: [], aDetacher: [],
       // propriétés propres à la fiche : à déclarer ({cle, nom, type, valeur, calendrier}), à retirer (codes)
       aDeclarer: [], aRetirerProprietes: [],
+      // sous-éléments changés (bloc « Sous-éléments ») : créés, rattachés, détachés, déplacés à « Enregistrer »
+      sousElements: { creer: [], rattacher: [], detacher: [], deplacer: [] },
       citations: [],  // citations à ajouter, changer, retirer, valeurs à retenir (panneau « Citer », ✎ ✕)
     };
     passage = "";
@@ -315,6 +319,10 @@
       for (const c of x.fiches) d.lier.push({ relation: "nouveau:" + x.nom, cible: c.id });
     d.joindre = form.aJoindre.map((x) => ({ chemin: x.chemin, nom: x.legende, legende: x.legende }));
     d.detacher = form.aDetacher;
+    const se = form.sousElements;
+    if (se.creer.length || se.rattacher.length || se.detacher.length || se.deplacer.length)
+      d.sous_elements = { creer: se.creer.map((x) => ({ type: x.type, nom: x.nom, mere: x.mere })), rattacher: se.rattacher.map((x) => x.id),
+        detacher: se.detacher.map((x) => x.id), deplacer: se.deplacer.map((x) => ({ enfant: x.enfant, nouvelle: x.nouvelle.id })) };
     if (!enAttente.length) { edition = false; return; }  // rien de changé : on referme
     // tout part d'un bloc : si une partie est refusée, rien n'est écrit et le formulaire reste ouvert ; les citations
     // suivent (une passe-t-elle mal : elle reste dans le formulaire, avec celles d'après)
@@ -496,6 +504,8 @@
     n(form.aDelier.length, "lien retiré", "liens retirés");
     n(form.aJoindre.length, "image ajoutée", "images ajoutées");
     n(form.aDetacher.length, "image retirée", "images retirées");
+    const se = form.sousElements;
+    n(se.creer.length + se.rattacher.length + se.detacher.length + se.deplacer.length, "sous-élément", "sous-éléments");
     return r;
   });
 
@@ -801,6 +811,14 @@
       </span>
     {/if}
   </header>
+  <!-- où la fiche se range (rôle parent, Kothor 22/12) : un fil par chemin vers le haut -->
+  {#if f.parents?.length && !edition}
+    <div class="fil-parents">
+      {#each f.parents as chemin, k (k)}
+        <div><span class="discret">Sous :</span>{#each chemin as p, i (p.id + i)}{#if i}<span class="sep-fil">›</span>{/if}<a href={"#/objet/" + p.id}>{p.nom}</a>{/each}</div>
+      {/each}
+    </div>
+  {/if}
   {#if confirmerSuppression}
     <p class="erreur">Mettre « {f.noms[0]?.texte} » à la corbeille ? Elle sera masquée partout (listes, recherche, liens),
       mais gardée avec son historique et restaurable à tout moment.
@@ -1020,6 +1038,11 @@
         {/each}
       {/each}
     </ul>
+  {/if}
+
+  <!-- sous-éléments : l'arbre en lecture ; les changer se fait dans le mode Modifier (Kothor, 22/12) -->
+  {#if !f.supprime_le && (f.sous_elements?.total || (edition && f.sous_elements?.possible))}
+    {#key f}<SousElements id={f.id} titre={f.sous_elements.titre} {edition} attente={edition ? form.sousElements : null} />{/key}
   {/if}
 
   {#if !edition && (chainesFiche.length || tagsCalcules.length)}

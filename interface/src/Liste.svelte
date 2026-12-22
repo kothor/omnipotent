@@ -8,6 +8,7 @@
   import { dateFr, sorte, nombre } from "./format.js";
   import { univers } from "./univers.svelte.js";
   import Pastille from "./Pastille.svelte";
+  import Recherche from "./Recherche.svelte";
   import { suivreChangements } from "./changements.js";
 
   // dansUnivers : liste d'un univers (barre de gauche), toutes les fiches de cet univers, tous types confondus
@@ -18,7 +19,7 @@
   const triable = (c) => !c || ["champ", "etat", "type"].includes(c.sorte);
   const OPERATEURS = {
     champ: [["contient", "contient"], ["egal", "est égal à"], ["avant", "avant (date)"], ["apres", "à partir de (date)"], ["vide", "est vide"], ["non_vide", "n'est pas vide"]],
-    lien: [["contient", "contient une fiche nommée"], ["vide", "n'a aucun lien"], ["non_vide", "a au moins un lien"]],
+    lien: [["contient", "contient une fiche nommée"], ["sous", "contient une fiche rangée sous (ou nommée)"], ["vide", "n'a aucun lien"], ["non_vide", "a au moins un lien"]],
     axe: [["a", "a le terme"], ["na_pas", "n'a pas le terme"], ["vide", "n'a aucun terme"], ["non_vide", "a un terme"]],
     // plus de racines (Kothor, 18/12) : un seul filtre « Tag » ; compte aussi les tags entraînés et ceux du modèle
     tags: [["a", "a le tag"], ["na_pas", "n'a pas le tag"]],
@@ -302,6 +303,11 @@
               <option value="">Choisir…</option>
               {#each termesDe(f) as t}<option>{t}</option>{/each}
             </select>
+          {:else if f.op === "sous" && f.valeur}
+            <!-- « rangée sous » : la fiche choisie dans la recherche (gardée par son id, son nom pour l'affichage) -->
+            <span class="pastille-lien">{f.nom ?? f.valeur}<button class="x" title="Choisir une autre fiche" onclick={() => { f.valeur = ""; f.nom = undefined; changer(); }}>×</button></span>
+          {:else if f.op === "sous"}
+            <Recherche placeholder="Fiche du haut…" onchoisir={(r) => { f.valeur = r.id; f.nom = r.nom; changer(); }} />
           {:else}
             <input bind:value={f.valeur} oninput={filtreChange}
                    placeholder={["avant", "apres"].includes(f.op) ? "AAAA, AAAA-MM ou AAAA-MM-JJ" : "valeur…"} />

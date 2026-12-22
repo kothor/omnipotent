@@ -456,6 +456,15 @@ def fiche(cx: sqlite3.Connection, o: str, limite_relations: int | None = 50, ent
     from omnipotent.edition import proprietes
     resultat["proprietes"] = proprietes.de_la_fiche(cx, o, resultat)
     resultat["pointent_ici"] = proprietes.pointent_ici(cx, o, limite_relations)
+    from omnipotent.edition import hierarchie  # sous-éléments (rôle parent) : fils des parents, bloc en arbre
+    resultat["parents"] = hierarchie.chemins(cx, o)
+    resultat["sous_elements"] = {"titre": hierarchie.titre(cx, o),
+                                 "total": len(hierarchie.enfants_ids(cx, o, hierarchie.types_parent(cx))),
+                                 "possible": hierarchie.a_une_hierarchie(cx, o),
+                                 # codes des types de lien au rôle parent : leurs liens entrants sont dans ce bloc,
+                                 # pas parmi les liens « à plat » du mode Modifier
+                                 "types": [r[0] for r in cx.execute(
+                                     "SELECT code FROM type_relation WHERE role_temps = ?", (hierarchie.ROLE,))]}
     del resultat["_type_id"]
     return resultat
 

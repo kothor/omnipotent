@@ -231,6 +231,11 @@ def _condition(cx, types: list[str], f: dict, memo: dict | None = None) -> tuple
             return ("NOT " + existe + ")", [f["code"]])
         if op == "non_vide":
             return (existe + ")", [f["code"]])
+        if op == "sous":  # la fiche nommée ou une fiche rangée sous elle, à tout niveau (rôle parent, Kothor 22/12)
+            from omnipotent.edition import hierarchie
+            hierarchie.verifier_haut(cx, valeur.strip())
+            cond, p = hierarchie.sql_sous(cx, f"r.{autre}", valeur.strip(), compris=True)
+            return (existe + f" AND {cond})", [f["code"], *p])
         return (existe + f" AND EXISTS (SELECT 1 FROM nom n WHERE n.objet_id = r.{autre} AND n.texte LIKE ? "
                 "ESCAPE '\\'))", [f["code"], like])
     raise ed.ErreurEdition(f"filtre inconnu : {f}")

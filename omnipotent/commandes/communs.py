@@ -43,6 +43,9 @@ def options_masse(c: argparse.ArgumentParser, filtre: bool = True) -> None:
         g.add_argument("--forme", choices=["ponctuel", "prolongé"],
                        help="ponctuel : une date seule ; prolongé : une fin, ou un événement de début ou de fin "
                             "(pour ranger un modèle mixte : --forme prolongé --nouveau-type …)")
+        g.add_argument("--sous", action="append", default=[], metavar="FICHE",
+                       help="rangées sous cette fiche (nom exact ou identifiant), à n'importe quel niveau, par Élément "
+                            "parent ou tout lien au rôle parent (répétable : sous toutes)")
         g.add_argument("--sans-source", action="store_true",
                        help="aucune source, ni sur la fiche ni sur ses propriétés (provenance Notion non comptée)")
 
@@ -51,7 +54,7 @@ def filtre_de(a):
     from omnipotent import masse
     return masse.Filtre(a.types, a.classes, a.sauf_classes, a.nom_contient,
                         masse.lire_ids(a.ids) if a.ids else None, a.vides, a.forme,
-                        getattr(a, "sans_source", False))
+                        getattr(a, "sans_source", False), getattr(a, "sous", []))
 
 
 def note(a) -> str | None:

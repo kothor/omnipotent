@@ -117,10 +117,13 @@ class EcrireFiches:
         return self._transaction(faire)
 
     def enregistrer(self, ref: str, modification: dict | None = None, lier: list[dict] = (),
-                    delier: list[dict] = (), joindre: list[dict] = (), detacher: list[str] = ()) -> str:
+                    delier: list[dict] = (), joindre: list[dict] = (), detacher: list[str] = (),
+                    sous_elements: dict | None = None) -> str:
         """Tout ce qu'un « Enregistrer » de l'interface envoie, appliqué d'un bloc : les liens retirés, puis les
         changements de la fiche (arguments de ``modifier``), puis les liens ajoutés ({relation, cible, sources,
-        extrait}). Si une partie échoue, rien n'est gardé. Une seule ligne d'historique par fiche."""
+        extrait}), puis ses sous-éléments changés (``_ranger_sous``). Si une partie échoue, rien n'est gardé. Une
+        seule ligne d'historique par fiche."""
+        sous_elements = {k: v for k, v in (sous_elements or {}).items() if v}
         def faire() -> str:
             o = resoudre(self.cx, ref)
             self._regroupees = {}
@@ -133,7 +136,7 @@ class EcrireFiches:
                     try:
                         self.modifier(o, **modification)
                     except ErreurEdition as e:  # seulement des liens à changer : pas une erreur
-                        if str(e) != "rien à modifier" or not (lier or delier or joindre or detacher):
+                        if str(e) != "rien à modifier" or not (lier or delier or joindre or detacher or sous_elements):
                             raise
                 for d in lier:  # « nouveau:Nom » : propriété « fiches » de la fiche, type de lien trouvé ou créé
                     self.lier(o, self._lien_a_poser(o, d["relation"]), d["cible"], d.get("sources") or [], d.get("extrait"))
@@ -141,7 +144,9 @@ class EcrireFiches:
                     self.detacher(o, chemin)
                 for d in joindre:  # {chemin, nom, legende} : fichiers déjà rangés (``fichiers.ranger``)
                     self.joindre(o, d["chemin"], d.get("nom") or "", d.get("legende"))
-                if not (modification or lier or delier or joindre or detacher):
+                if sous_elements:
+                    self._ranger_sous(o, sous_elements)
+                if not (modification or lier or delier or joindre or detacher or sous_elements):
                     raise ErreurEdition("rien à modifier")
             finally:
                 self._regroupees = None

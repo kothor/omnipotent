@@ -137,6 +137,25 @@ class ParentModele(BaseModel):
     parent: str | None = None  # None : modèle racine
 
 
+class SousElement(BaseModel):
+    type: str
+    nom: str
+    mere: str | None = None  # la fiche de l'arbre sous laquelle la créer (absente : la fiche enregistrée)
+
+
+class Deplacement(BaseModel):
+    enfant: str
+    nouvelle: str  # la fiche mère où il va
+
+
+class SousElements(BaseModel):
+    """Sous-éléments changés dans le mode Modifier de la fiche mère (Kothor, 22/12), écrits par son « Enregistrer »."""
+    creer: list[SousElement] = []
+    rattacher: list[str] = []
+    detacher: list[str] = []
+    deplacer: list[Deplacement] = []
+
+
 class Creation(BaseModel):
     type: str
     nom: str
@@ -223,6 +242,7 @@ class Enregistrement(Modification):
     delier: list[Lien] = []
     joindre: list[Jointure] = []  # images envoyées dans le formulaire (en attente), jointes à l'enregistrement
     detacher: list[str] = []
+    sous_elements: SousElements | None = None
 
 
 class Tableau(BaseModel):
@@ -638,6 +658,19 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
         c = cx()
         return ed.fiche(c, ed.resoudre(c, ref), None if tout else 100)
 
+    # sous-éléments (rôle parent, Kothor 22/12) : l'arbre d'une fiche, niveau par niveau
+    @app.get("/api/objets/{ref}/sous-elements")
+    def sous_elements(ref: str, tri: str = "date", decalage: int = 0, limite: int = 50, tout_compter: bool = False):
+        from omnipotent.edition import hierarchie
+        c = cx()
+        return hierarchie.sous_elements(c, ed.resoudre(c, ref), tri, max(decalage, 0), min(max(limite, 1), 500),
+                                        tout_compter)
+
+    @app.get("/api/objets/{ref}/modeles-enfants")
+    def modeles_enfants(ref: str):
+        from omnipotent.edition import hierarchie
+        return hierarchie.modeles_enfants(cx(), ref)
+
     @app.get("/api/objets/{ref}/frise")
     def frise(ref: str):
         c = cx()
@@ -776,7 +809,7 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
 
     @app.post("/api/objets/{ref}/enregistrer")
     def enregistrer(ref: str, d: Enregistrement):
-        modif = d.model_dump(exclude={"lier", "delier", "joindre", "detacher"}, exclude_defaults=True)
+        modif = d.model_dump(exclude={"lier", "delier", "joindre", "detacher", "sous_elements"}, exclude_defaults=True)
         if "type" in modif:
             modif["type_code"] = modif.pop("type")
         for x in d.joindre:
@@ -784,7 +817,8 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
                 raise ed.ErreurEdition(f"image « {x.nom or x.chemin} » introuvable : l'ajouter à nouveau")
         o = ecrire(lambda e: e.enregistrer(ref, modif, [x.model_dump() for x in d.lier],
                                            [x.model_dump() for x in d.delier],
-                                           [x.model_dump() for x in d.joindre], d.detacher))
+                                           [x.model_dump() for x in d.joindre], d.detacher,
+                                           d.sous_elements.model_dump() if d.sous_elements else None))
         for x in d.joindre:  # enregistré : l'image rejoint les données (et partira à la synchronisation)
             fichiers.deplacer(dossier_attente, dossier_fichiers, x.chemin)
         return {"id": o}

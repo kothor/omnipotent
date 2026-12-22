@@ -121,7 +121,8 @@ class Filtre:
     ``nom`` : texte contenu dans un des noms (sans tenir compte des majuscules) ; ``ids`` : identifiants
     (ou noms exacts) ; ``vides`` : ni note, ni champ, ni lien, ni classement, ni source, ni image ; pas une source citée ailleurs, ni la fiche d'un modèle ou d'un terme ;
     ``forme`` : « ponctuel » (une date, ni fin ni événement de début ou de fin) ou « prolongé » (une fin, ou un
-    événement de début ou de fin) : pour ranger les fiches d'un modèle mixte selon leur famille."""
+    événement de début ou de fin) : pour ranger les fiches d'un modèle mixte selon leur famille ; ``sous`` : rangées
+    sous ces fiches (identifiant ou nom exact), à n'importe quel niveau, par les liens au rôle parent."""
     types: list[str] = field(default_factory=list)
     classes: list[str] = field(default_factory=list)
     sauf_classes: list[str] = field(default_factory=list)
@@ -130,10 +131,11 @@ class Filtre:
     vides: bool = False
     forme: str | None = None
     sans_source: bool = False
+    sous: list[str] = field(default_factory=list)
 
     def vide(self) -> bool:
         return not (self.types or self.classes or self.sauf_classes or self.nom or self.ids is not None
-                    or self.vides or self.forme or self.sans_source)
+                    or self.vides or self.forme or self.sans_source or self.sous)
 
     def condition(self, cx: sqlite3.Connection, e: Edition, alias: str = "o") -> tuple[str, list]:
         """(SQL, paramètres) à mettre dans un WHERE sur la table ``objet`` nommée ``alias``."""
@@ -184,6 +186,12 @@ class Filtre:
         if self.forme:
             from omnipotent import formes
             sql.append(formes.sql_forme(alias, self.forme))
+        for haut in self.sous:  # rangée sous cette fiche, à tout niveau (elle-même non comprise)
+            from omnipotent.edition import hierarchie
+            hierarchie.verifier_haut(cx, haut)
+            condition, params = hierarchie.sql_sous(cx, f"{alias}.id", haut, compris=False)
+            sql.append(condition)
+            p += params
         return " AND ".join(sql), p
 
     def fiches(self, cx: sqlite3.Connection, e: Edition) -> list[str]:
@@ -196,7 +204,7 @@ class Filtre:
             + ([f"nom contenant « {self.nom} »"] if self.nom else []) \
             + ([f"{len(self.ids)} fiche(s) listée(s)"] if self.ids is not None else []) \
             + (["vides"] if self.vides else []) + ([f"forme {self.forme}"] if self.forme else []) \
-            + (["sans source"] if self.sans_source else [])
+            + (["sans source"] if self.sans_source else []) + [f"rangées sous « {h} »" for h in self.sous]
         return " ; ".join(morceaux)
 
 
@@ -626,11 +634,16 @@ def renommer_type_lien(e: Edition, ref: str, libelle: str | None = None, inverse
         raise ErreurEdition("donner --libelle et/ou --inverse")
     if sym and inverse:
         raise ErreurEdition("un lien symétrique n'a pas de nom inverse")
+    role = cx.execute("SELECT role_temps FROM type_relation WHERE id=?", (tr,)).fetchone()[0]
     for nom in filter(None, (libelle, inverse)):
         if nom in (ancien_l, ancien_i):
             continue
-        if cx.execute("SELECT 1 FROM type_relation WHERE id != ?2 AND (code = ?1 COLLATE NOCASE OR libelle = ?1 "
-                      "COLLATE NOCASE OR libelle_inverse = ?1 COLLATE NOCASE)", (nom, tr)).fetchone():
+        # un nom peut être partagé par des types de lien au même rôle (les « Élément parent » de chaque modèle, et
+        # leur nom d'en face « Sous-éléments », Kothor 22/12) : ce sont la même propriété spéciale, vue de modèles
+        # différents ; un code reste toujours unique
+        if cx.execute("SELECT 1 FROM type_relation WHERE id != ?2 AND (code = ?1 COLLATE NOCASE OR ((libelle = ?1 "
+                      "COLLATE NOCASE OR libelle_inverse = ?1 COLLATE NOCASE) AND (?3 IS NULL OR role_temps IS NOT ?3)))",
+                      (nom, tr, role)).fetchone():
             raise ErreurEdition(f"« {nom} » nomme déjà un autre type de lien : choisir un autre nom")
     changements = ([f"nom « {ancien_l} » → « {libelle} »"] if libelle and libelle != ancien_l else []) \
         + ([f"nom inverse « {ancien_i or ''} » → « {inverse} »"] if inverse and inverse != ancien_i else [])

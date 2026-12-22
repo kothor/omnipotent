@@ -81,6 +81,15 @@ def chercher(cx: sqlite3.Connection, texte: str, type_code: str | None = None, l
         if r["type"] not in racines:
             racines[r["type"]] = _code_racine(cx, r["type"])
         r["racine"] = racines[r["type"]]
+    # homonymes (deux « Europe de l’ouest », Kothor 22/12) : on dit sous quelle fiche chacun est rangé
+    from collections import Counter
+
+    from omnipotent.edition import hierarchie
+    meme_nom = Counter((r["nom"], r["type"]) for r in resultats)
+    for r in resultats:
+        if meme_nom[(r["nom"], r["type"])] > 1:
+            noms = [nom_principal(cx, p_) for p_ in hierarchie.parents(cx, r["id"])]
+            r["sous"] = ", ".join(noms[:2]) + (f" +{len(noms) - 2}" if len(noms) > 2 else "")
     # une fiche qui est la page d'un terme de classement (le concept « Altération » du champ « Altération ») :
     # la choisir en mode Modifier classe la fiche au lieu de la lier
     if resultats:

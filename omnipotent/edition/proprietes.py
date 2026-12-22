@@ -89,9 +89,13 @@ def de_la_fiche(cx: sqlite3.Connection, o: str, f: dict) -> list[dict]:
     from omnipotent import doubles
     ou_valeur = doubles.du_modele(cx, ascendance)  # double type : une valeur à la place d'une fiche
     res = []
+    from omnipotent.edition import hierarchie
+    arbre = set(hierarchie.types_parent(cx))
     for k in cles:
         if k[0] == "#axe" or (k[0] == "#champ" and k[1] not in champs):
             continue  # les classements (tags) restent à part ; un champ disparu n'est plus une propriété
+        if k[1] == "entrant" and k[0] in arbre:
+            continue  # les sous-éléments (rôle parent, en face) : dans leur bloc en arbre, pas dans les propriétés
         texte = modeles.texte_cle(trs, k)
         regle, ou = modeles._effective(types, propres, tid, k)
         if not texte or regle == "interdit":
@@ -139,12 +143,16 @@ def de_la_fiche(cx: sqlite3.Connection, o: str, f: dict) -> list[dict]:
 def pointent_ici(cx: sqlite3.Connection, o: str, limite: int | None = 50) -> list[dict]:
     """Toutes les fiches qui pointent vers celle-ci (Kothor, 18/12 : toujours montrées, liens doubles compris), par
     propriété de la fiche d'où le lien part : [{libelle, type_relation, objets: [{id, nom}], total}], par nom."""
+    from omnipotent.edition import hierarchie
     from omnipotent.edition.commun import nom_principal
     groupes: dict[str, dict] = {}
+    arbre = set(hierarchie.types_parent(cx))  # les sous-éléments ont leur bloc en arbre
     for tr, code, libelle, source in cx.execute(
             "SELECT t.id, t.code, t.libelle, r.source_id FROM relation r JOIN type_relation t ON t.id = r.type_relation_id "
             "JOIN objet s ON s.id = r.source_id WHERE r.cible_id = ? AND s.supprime_le IS NULL ORDER BY t.libelle, r.id",
             (o,)):
+        if tr in arbre:
+            continue
         g = groupes.setdefault(tr, {"libelle": libelle, "type_relation": code, "objets": [], "total": 0})
         g["total"] += 1
         if limite is None or len(g["objets"]) < limite:
