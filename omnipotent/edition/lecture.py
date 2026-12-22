@@ -24,9 +24,20 @@ from omnipotent.edition.univers import (
 from omnipotent.temps import formater_date
 
 
-def _citations_proprietes(cx: sqlite3.Connection, o: str) -> list[dict]:
-    from omnipotent.edition.citations import citations_proprietes  # citations.py lit aussi ce fichier
-    return citations_proprietes(cx, o)
+def _citations_proprietes(cx: sqlite3.Connection, o: str, note: str | None, citations: list[dict]) -> list[dict]:
+    """Citations des propriétés de la fiche ; numérote aussi ``citations`` (ordre d'apparition, voir
+    ``citations.numeroter``) et leur donne la fiabilité de leur source."""
+    from omnipotent.edition import citations as c_  # citations.py lit aussi ce fichier
+    for c in citations:
+        c["fiabilite"] = c_.fiabilite(cx, c["source_id"])[1]
+    res = c_.citations_proprietes(cx, o)
+    c_.numeroter(note, citations, res)
+    return res
+
+
+def _desaccords(cites: list[dict]) -> list[dict]:
+    from omnipotent.edition.citations import desaccords
+    return desaccords(cites)
 
 
 def _valeur_affichee(v: sqlite3.Row) -> str:
@@ -401,6 +412,7 @@ def fiche(cx: sqlite3.Connection, o: str, limite_relations: int | None = 50, ent
                 jeux[k] = jeu_de_donnees(cx, *k)
             if jeux[k]:
                 c["tableau"] = jeux[k]
+    cites_proprietes = _citations_proprietes(cx, o, note[0] if note else None, citations)
     historique = [{"le": r["le"], "auteur": r["auteur"], "action": r["action"],
                    "resume": resumer_changement(cx, r["action"], r["avant"], r["apres"], r["auteur"])}
                   for r in cx.execute("SELECT le, auteur, action, avant, apres FROM historique WHERE table_nom='objet' "
@@ -421,7 +433,8 @@ def fiche(cx: sqlite3.Connection, o: str, limite_relations: int | None = 50, ent
         "relations": sortantes, "relations_entrantes": entrantes,
         "note": note[0] if note else "", "note_affichee": note_affichee(cx, note[0] if note else ""),
         "citations": citations,
-        "citations_proprietes": _citations_proprietes(cx, o),
+        "citations_proprietes": cites_proprietes,
+        "desaccords": _desaccords(cites_proprietes),
         "historique": historique, "modifie_le": obj["modifie_le"], "supprime_le": obj["supprime_le"],
     }
     resultat["fichiers"] = fichiers_joints(cx, o, resultat["note"])
@@ -520,7 +533,8 @@ def fiche_en_texte(f: dict) -> str:
         lignes.append("\n## Sources des propriétés")
         for c in f["citations_proprietes"]:
             tete = f"{c['rang']}." if c["rang"] else "-"
-            lignes.append(f"{tete} {c['sur']} ({c['valeur']}) : {c['source']}"
+            dit = f" — dit : {c['valeur_citee']}" if c.get("valeur_citee") else ""
+            lignes.append(f"{tete} {c['sur']} ({c['valeur']}){dit} : {c['source']}"
                           + (f" — {c['localisation']}" if c["localisation"] else "")
                           + (f" [{c['role']}]" if c["role"] not in ("confirme", None) else ""))
             lignes += [f"   {x}" for x in (c["extrait"], c["traduction"], c["commentaire"]) if x]

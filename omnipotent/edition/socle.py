@@ -357,21 +357,21 @@ class Socle:
     def _citer(self, cible_table: str, cible_id: str, sources: list[str], extrait: str | None,
                **details: str | None) -> int:
         """Ajoute une citation par source ; ``details`` : localisation (l'endroit cité : page, case, ligne ; par
-        défaut l'adresse donnée), traduction, commentaire, role. Une citation identique (même source, même
+        défaut l'adresse donnée), traduction, commentaire, role, valeur (ce que dit la source qui contredit) ; toujours : ajoutée même si identique (un passage du texte). Une citation identique (même source, même
         endroit, même extrait) déjà présente n'est pas recopiée. Renvoie le nombre de citations ajoutées."""
         ajoutees = 0
         for ref in sources:
             sid, url = self._source(ref)
             localisation = details.get("localisation") or url
-            if self._citation_existe(cible_table, cible_id, sid, localisation, extrait):
+            if not details.get("toujours") and self._citation_existe(cible_table, cible_id, sid, localisation, extrait):
                 continue
             rang = self.cx.execute("SELECT coalesce(max(rang), 0) + 1 FROM citation WHERE cible_table=? "
                                    "AND cible_id=?", (cible_table, cible_id)).fetchone()[0]
             self.cx.execute("INSERT INTO citation (source_id, cible_table, cible_id, localisation, extrait, "
-                            "traduction, commentaire, role, consulte_le, rang) "
-                            "VALUES (?,?,?,?,?,?,?,coalesce(?, 'confirme'), date('now'), ?)",
+                            "traduction, commentaire, role, valeur, consulte_le, rang) "
+                            "VALUES (?,?,?,?,?,?,?,coalesce(?, 'confirme'),?, date('now'), ?)",
                             (sid, cible_table, cible_id, localisation, extrait, details.get("traduction"),
-                             details.get("commentaire"), details.get("role"), rang))
+                             details.get("commentaire"), details.get("role"), details.get("valeur"), rang))
             ajoutees += 1
         return ajoutees
 

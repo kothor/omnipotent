@@ -124,6 +124,7 @@ def ecrire(cx: sqlite3.Connection, dossier: str | Path, seulement: set[str] | No
                              "ORDER BY cible_id, rang IS NULL, rang, source_id, localisation, extrait"):
         ligne.pop("id")
         ligne.pop("cible_table")
+        _sans_colonnes_vides(ligne)
         citations.setdefault(ligne.pop("cible_id"), []).append(ligne)
 
     # historique : rangé avec son objet, sans le numéro de ligne (propre à chaque base), pour que deux
@@ -175,7 +176,19 @@ def _citations(cx, table: str, ident) -> list:
     for ligne in lignes:
         for cle in ("id", "cible_table", "cible_id"):
             ligne.pop(cle)
+        _sans_colonnes_vides(ligne)
     return lignes
+
+
+# colonnes de citation ajoutées après coup : écrites seulement si remplies (les fichiers des autres fiches ne
+# changent pas)
+COLONNES_TARDIVES = ("valeur",)
+
+
+def _sans_colonnes_vides(ligne: dict) -> None:
+    for cle in COLONNES_TARDIVES:
+        if ligne.get(cle) is None:
+            ligne.pop(cle, None)
 
 
 def _nom_fichier(ident: str) -> str:

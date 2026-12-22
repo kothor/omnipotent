@@ -62,6 +62,13 @@ def ajouter_commandes(sous) -> None:
                    help="où chercher dans la source : page, chapitre, case, ligne, adresse précise (vide : l'effacer)")
     for champ in ("extrait", "traduction", "commentaire"):
         c.add_argument(f"--{champ}", help="texte (vide : l'effacer)")
+    c.add_argument("--passage", metavar="TEXTE",
+                   help="la citation appuie ce passage du texte de la fiche (il reçoit un repère numéroté)")
+    c.add_argument("--valeur", metavar="VALEUR",
+                   help="avec --sur : ce que la source donne pour cette propriété quand elle dit autre chose (sens "
+                        "« contredit » ; la source la plus fiable l'emporte d'office)")
+    c.add_argument("--retenir", action="store_true",
+                   help="la valeur que donne la citation n° RANG (--sur) devient celle de la fiche")
     c.add_argument("--sens", dest="role", choices=ed.ROLES_CITATION,
                    help="la citation confirme, contredit ou nuance (défaut : confirme)")
     c.add_argument("--ajout-commentaire", help="ajoute ce texte à la fin du commentaire")
@@ -152,13 +159,15 @@ def executer(a, cx) -> tuple[object, str] | None:
         if a.rang is None:
             if a.retirer:
                 raise ed.ErreurEdition("--retirer : donner le numéro de la citation (« lire » les numérote)")
-            n = e.citer(a.objet, a.sources, a.extrait, a.sur, a.localisation, a.traduction, a.commentaire, a.role)
+            n = e.citer(a.objet, a.sources, a.extrait, a.sur, a.localisation, a.traduction, a.commentaire, a.role,
+                        a.passage, a.valeur)
             o = ed.resoudre(e.cx, a.objet)
             texte = (f"{n} citation(s) ajoutée(s){sur}" if n else f"Rien d'ajouté : citation déjà présente{sur}")
         else:
             if a.sources:
                 raise ed.ErreurEdition("--source ajoute une citation : ne pas donner de numéro")
-            o = e.modifier_citation(a.objet, a.rang, a.ajout_commentaire, a.sur, a.retirer, a.role,
+            o = e.modifier_citation(a.objet, a.rang, a.ajout_commentaire, a.sur, a.retirer, a.role, a.retenir,
                                     **{k: getattr(a, k) for k in ed.Edition.CHAMPS_CITATION})
-            texte = f"Citation n° {a.rang}{sur} " + ("retirée" if a.retirer else "modifiée") + f" (sur {o})"
+            fait = "retirée" if a.retirer else "retenue" if a.retenir else "modifiée"
+            texte = f"Citation n° {a.rang}{sur} {fait} (sur {o})"
     return {"id": o}, texte

@@ -6,6 +6,7 @@ Une citation appuie soit la fiche entière (``cible_table = 'objet'``), soit une
 insurrectionnelle »). Les citations d'une propriété sont rangées avec la fiche qui la porte (le lien : avec la
 fiche d'où il part)."""
 
+import re
 import sqlite3
 
 from omnipotent.edition.commun import ErreurEdition, nom_principal
@@ -68,10 +69,11 @@ def citations_proprietes(cx: sqlite3.Connection, o: str) -> list[dict]:
     for p in proprietes_citables(cx, o):
         for c in cx.execute("SELECT * FROM citation WHERE cible_table = ? AND cible_id = ? "
                             "ORDER BY rang IS NULL, rang, id", (p["table"], p["id"])):
-            res.append({"sur": p["nom"], "valeur": p["valeur"], "source": nom_principal(cx, c["source_id"]),
+            res.append({"sur": p["nom"], "valeur": p["valeur"], "table": p["table"],
+                        "source": nom_principal(cx, c["source_id"]),
                         "source_id": c["source_id"], "localisation": c["localisation"], "extrait": c["extrait"],
                         "traduction": c["traduction"], "commentaire": c["commentaire"], "role": c["role"],
-                        "rang": c["rang"]})
+                        "rang": c["rang"], "valeur_citee": c["valeur"], "fiabilite": fiabilite(cx, c["source_id"])[1]})
     return res
 
 
@@ -125,3 +127,70 @@ def dedoublonner_citations(cx: sqlite3.Connection, source: str) -> int:
         cx.execute("DELETE FROM citation WHERE id = ?", (c["id"],))
         retirees += 1
     return retirees
+
+
+# -- fiabilité d'une source --------------------------------------------------------------------------
+
+# Nom de la propriété « choix » du modèle Source qui dit la fiabilité ; ses options vont de la plus fiable à la
+# moins fiable (l'ordre se change dans l'appli, sur le modèle Source).
+FIABILITE = "Fiabilité"
+
+
+def fiabilite(cx: sqlite3.Connection, source: str) -> tuple[int | None, str | None]:
+    """(rang, option) de la fiabilité de la source : rang 0 = l'option la plus fiable de la liste ; (None, None) si
+    elle n'en a pas."""
+    import json
+    r = cx.execute("SELECT v.texte, c.options FROM valeur v JOIN champ c ON c.id = v.champ_id "
+                   "WHERE v.objet_id = ? AND c.libelle = ? COLLATE NOCASE AND c.nature = 'choix'",
+                   (source, FIABILITE)).fetchone()
+    if not r or not r[0]:
+        return None, None
+    options = [o.casefold() for o in json.loads(r[1] or "[]")]
+    texte = r[0].split(",")[0].strip()
+    return (options.index(texte.casefold()) if texte.casefold() in options else None), texte
+
+
+def plus_fiable(a: int | None, b: int | None) -> bool:
+    """La fiabilité de rang ``a`` passe-t-elle avant ``b`` ? Une fiabilité connue passe avant une inconnue."""
+    return a is not None and (b is None or a < b)
+
+
+# -- repères dans le texte -----------------------------------------------------------------------------
+
+def repere(rang: int) -> str:
+    """Le repère d'une citation dans la note de la fiche : « [^3] » (3 = rang de la citation sur la fiche, qui ne
+    change pas ; le numéro affiché, lui, suit l'ordre d'apparition)."""
+    return f"[^{rang}]"
+
+
+REPERE = re.compile(r"\[\^(\d+)\]")
+
+
+def numeroter(note: str | None, citations: list[dict], citations_proprietes: list[dict]) -> None:
+    """Donne à chaque citation son numéro affiché (« numero »), dans l'ordre d'apparition : d'abord les repères du
+    texte, puis les propriétés ; une citation de toute la fiche sans repère dans le texte n'a pas de numéro."""
+    n = 0
+    par_rang = {c["rang"]: c for c in citations if c.get("rang") is not None}
+    for m in REPERE.finditer(note or ""):
+        c = par_rang.get(int(m.group(1)))
+        if c is not None and c.get("numero") is None:
+            n += 1
+            c["numero"], c["passage"] = n, True
+    for c in citations:
+        c.setdefault("numero", None)
+        c.setdefault("passage", False)
+    for c in citations_proprietes:
+        n += 1
+        c["numero"] = n
+
+
+def desaccords(citations_proprietes: list[dict]) -> list[dict]:
+    """Les propriétés où une source donne une autre valeur que celle retenue : sur, valeur retenue, et les autres
+    (valeur, numéro, rang, source, fiabilité)."""
+    res: dict[tuple, dict] = {}
+    for c in citations_proprietes:
+        if c.get("valeur_citee") and c["valeur_citee"].strip().casefold() != (c["valeur"] or "").strip().casefold():
+            d = res.setdefault((c["sur"], c["valeur"]), {"sur": c["sur"], "retenue": c["valeur"], "autres": []})
+            d["autres"].append({"valeur": c["valeur_citee"], "numero": c.get("numero"), "rang": c["rang"],
+                                "source": c["source"], "fiabilite": c.get("fiabilite")})
+    return list(res.values())
