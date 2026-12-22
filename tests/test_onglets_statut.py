@@ -53,5 +53,5 @@ def test_api(tmp_path):
 
 def test_onglets_dans_la_liste():
     page = (SRC / "Liste.svelte").read_text(encoding="utf-8")
-    assert '["validée", "Validées"], ["à relire", "À relire"], ["brouillon", "Brouillons"]' in page
+    assert "api.ongletsEtats()" in page
     assert ">Toutes<" not in page and "Mes brouillons (" not in page

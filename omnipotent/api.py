@@ -842,6 +842,11 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
                             min(max(1, d.limite), 500), univers=d.univers or None,
                             brouillons=d.brouillons, etat=d.etat)
 
+    @app.get("/api/onglets-etats")
+    def lister_onglets_etats():
+        from omnipotent.edition.commun import onglets_etats
+        return onglets_etats()
+
     @app.get("/api/vues")
     def lister_vues(type: str):
         return vues.lister_vues(cx(), type)
