@@ -1,1 +1,0 @@
-- Page des citations tirées d'un PDF (chantier des sources contradictoires, demandé par Kothor) : dans un lot de fiches, une citation retrouvée dans un PDF dit toute seule la page où se trouve la phrase.
