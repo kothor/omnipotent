@@ -1,6 +1,7 @@
 # Journal des changements
 
 ## v0.0.2 (en cours)
+- Une source qui en reprend une autre est du même camp (demandé par Kothor) : quand une source pointe vers une autre source (elle la recopie ou la cite), les deux comptent pour un seul camp, et la reprise parle d'où parle l'original.
 - Chercher et lire plusieurs fiches à la fois (demandé par Kothor) : `chercher` accepte une liste de noms et dit pour chacun s'il existe, ce qui lui ressemble, ou rien ; `lire` accepte plusieurs fiches et n'en montre que l'essentiel. Les accents, les majuscules et la ponctuation ne comptent plus.
 - Créer ou modifier tout un lot de fiches depuis un fichier (demandé par Kothor) : `creer --fichier` et `modifier --fichier` font d'un coup les fiches, leurs liens, leurs notes et leurs citations. Quelques mots suffisent pour citer : la phrase exacte est retrouvée dans le texte de la source, et une phrase introuvable, une fiche en double ou un nom ambigu bloquent tout le lot avant d'écrire. Créer et sourcer une fiche est aussi environ quatre fois plus rapide.
 - Afficher les camps (demandé par Kothor) : sous une propriété appuyée par plusieurs sources, une pastille verte « N camps » si elles sont indépendantes, orange « 1 seul camp » sinon ; dans les Sources, chaque source dit d'où elle parle (« camp : … » ou « non située »).
