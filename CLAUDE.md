@@ -60,6 +60,8 @@ La CI avertit (sans échouer) si une PR modifie `CHANGELOG.md` ou `omnipotent/st
 - Modifier les données par la CLI ou l'API d'omnipotent (`python -m omnipotent …`), jamais en SQL brut.
 - Juste avant tout envoi vers `omnipotent-donnees` : `python -m omnipotent presence` ; si « Kothor travaille
   sur le PC », le prévenir et attendre son feu vert.
+- Un fil du cloud démarre souvent avec `omnipotent-donnees` sur sa propre branche : avant de commencer, y lancer
+  `git fetch origin main && git checkout -B main origin/main`, puis `recuperer`. `envoyer` refuse toute autre branche.
 
 ## Annuler un envoi (un lot qui a mal tourné), aussi depuis le cloud
 

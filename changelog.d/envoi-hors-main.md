@@ -1,0 +1,1 @@
+- Envoi refusé hors de la base partagée (demandé par Kothor) : quand le dossier des données est réglé sur une autre branche que celle que tout le monde récupère, « envoyer » et « Synchroniser » s'arrêtent et disent comment y revenir. Avant, l'envoi partait à côté, sans que personne le voie, en affichant qu'il était bien reçu.
