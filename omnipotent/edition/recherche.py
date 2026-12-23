@@ -5,6 +5,7 @@ import re
 import sqlite3
 
 from omnipotent import formes
+from omnipotent.edition.certitudes import introductions
 from omnipotent.edition.commun import (
     _code_racine,
     _sans_accents,
@@ -75,12 +76,15 @@ def chercher(cx: sqlite3.Connection, texte: str, type_code: str | None = None, l
 
     resultats.sort(key=rang)  # tri stable : à rang égal, l'ordre de pertinence de la recherche
     resultats = resultats[:limite]
+    textes = introductions(cx, [r["id"] for r in resultats])
     racines: dict[str, str] = {}  # « racine » : type racine (Événement pour un Événement ponctuel)
     for r in resultats:
         del r["_source"]
         if r["type"] not in racines:
             racines[r["type"]] = _code_racine(cx, r["type"])
         r["racine"] = racines[r["type"]]
+        if r["id"] in textes:  # sous le nom, sur une ligne
+            r["introduction"] = textes[r["id"]]
     # homonymes (deux « Europe de l’ouest », Kothor 22/12) : on dit sous quelle fiche chacun est rangé
     from collections import Counter
 

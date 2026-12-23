@@ -16,6 +16,12 @@ def trouver_certitude(cx: sqlite3.Connection, nom: str) -> str | None:
     return next((c["nom"] for c in lister_certitudes(cx) if _sans_accents(c["nom"]) == _sans_accents(nom.strip())), None)
 
 
+def introductions(cx: sqlite3.Connection, ids: list[str]) -> dict[str, str]:
+    """{fiche: son introduction en texte simple}, pour les fiches qui en ont une."""
+    notes = cx.execute(f"SELECT objet_id, markdown FROM note WHERE objet_id IN ({','.join('?' * len(ids))})", list(ids))
+    return {o: texte for o, note in notes if (texte := sujets.introduction_nue(note))}
+
+
 def sujets_par_certitude(cx: sqlite3.Connection) -> dict[str, list[str]]:
     """{certitude écrite dans une note: fiches (hors corbeille), une fois par sujet}."""
     res: dict[str, list[str]] = {}
