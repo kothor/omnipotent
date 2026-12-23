@@ -27,7 +27,8 @@ def postes(tmp_path, request):
     git("clone", "-q", str(tmp_path / "depot.git"), str(tmp_path / "pc"))
     importer(ouvrir(tmp_path / "pc.db"), Export(ICI / "echantillon"))
     assert envoyer(tmp_path / "pc", tmp_path / "pc.db", "Import initial")  # dépôt encore vide : accepté
-    git("clone", "-q", str(tmp_path / "depot.git"), str(tmp_path / "cloud"))
+    # fins de ligne gardées telles quelles : sous Windows, git les convertirait en copiant les fichiers
+    git("-c", "core.autocrlf=false", "clone", "-q", str(tmp_path / "depot.git"), str(tmp_path / "cloud"))
     git("checkout", "-q", "-b", "claude/un-fil", cwd=tmp_path / "cloud")
     recuperer(tmp_path / "cloud", tmp_path / "cloud.db")
     return tmp_path, request.param

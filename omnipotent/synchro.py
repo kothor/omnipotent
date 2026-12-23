@@ -83,8 +83,8 @@ def _verifier_branche(donnees: Path) -> None:
     raise ErreurSynchro(
         f"Rien n'a été envoyé : le dossier des données est sur la branche « {_branche(donnees)} », et non sur celle "
         f"que tout le monde récupère (« {partagee} »). Les changements restent dans la base.\n"
-        f"Pour y revenir, dans {donnees} : « git fetch origin {partagee} », puis « git checkout -B {partagee} "
-        f"origin/{partagee} » ; ensuite « recuperer », puis « envoyer » à nouveau.")
+        f"Pour y revenir, dans {donnees} : « git fetch origin {partagee} », puis « git -c core.autocrlf=false "
+        f"checkout -B {partagee} origin/{partagee} » ; ensuite « recuperer », puis « envoyer » à nouveau.")
 
 
 def _en_avance(dossier: Path) -> bool:
