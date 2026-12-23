@@ -27,6 +27,8 @@ URL, AUTRE = "https://exemple.org/greve.htm", "https://exemple.org/autre/12"
 
 def _site(pages):
     def telecharger(url):
+        if url.endswith("/robots.txt") and url not in pages:
+            raise textes_sources.ErreurCopie("page illisible (404)", code=404)
         x = pages[url].pop(0) if isinstance(pages[url], list) else pages[url]
         if isinstance(x, Exception):
             raise x
@@ -54,7 +56,7 @@ def test_vieilles_pages_accentuees():
 def test_liste_une_erreur_n_arrete_pas_les_autres(tmp_path):
     long = "<p>" + "Une phrase assez longue. " * 60 + "</p>"
     site = _site({URL: PAGE, AUTRE: long, "https://exemple.org/non": textes_sources.ErreurCopie("page illisible (404)")})
-    lignes = charger_sources.charger_liste([URL, "https://exemple.org/non", AUTRE, URL], tmp_path, site)
+    lignes = charger_sources.charger_liste([URL, "https://exemple.org/non", AUTRE, URL], tmp_path, site, lambda s: None)
     assert [("erreur" in r, r.get("court")) for r in lignes] == [(False, True), (True, None), (False, False)]
     s = _sources(tmp_path)
     assert s["greve"] == {"nom": "La grève d'essai", "auteurs": ["Jeanne Essai", "Paul Inconnu"], "parution": "1938-04-02",
@@ -169,3 +171,35 @@ def test_commande(tmp_path):
                         "--dossier", str(tmp_path / "s"), "ftp://exemple.org/x"], capture_output=True, text=True,
                        encoding="utf-8", check=False)
     assert "0 source(s) sur 1" in r.stdout and "pas une adresse web" in r.stdout, r.stderr
+
+
+def test_regles_du_site_pour_les_robots(tmp_path):
+    regles = ("User-agent: autre\nDisallow: /\n\nUser-agent: *\nDisallow: /*pg_ # pages scannées\nDisallow: /ferme\n"
+              "Allow: /ferme/ouvert\nDisallow: /fin$\nCrawl-delay: 20\n")
+    base = "https://exemple.org"
+    pages = {f"{base}{c}": PAGE for c in ("/livre/pg_3", "/ferme/a", "/ferme/ouvert", "/fin", "/fin/suite")}
+    attentes = []
+    lignes = charger_sources.charger_liste(list(pages), tmp_path, _site(pages | {f"{base}/robots.txt": regles}),
+                                           attentes.append)
+    assert ["erreur" in r for r in lignes] == [True, True, False, True, False]
+    assert "robots" in lignes[0]["erreur"] and attentes == [20]
+
+
+def test_pause_entre_deux_pages_du_meme_site(tmp_path):
+    attentes = []
+    ailleurs = "https://ailleurs.org/x"
+    charger_sources.charger_liste([URL, ailleurs, AUTRE], tmp_path, _site({URL: PAGE, ailleurs: PAGE, AUTRE: PAGE}),
+                                  attentes.append)
+    assert attentes == [charger_sources.PAUSE]
+
+
+def test_regles_illisibles_page_non_lue(tmp_path):
+    panne = textes_sources.ErreurCopie("page illisible (503)", code=503)
+    r = charger_sources.charger_liste([URL], tmp_path, _site({URL: PAGE, "https://exemple.org/robots.txt": panne}))
+    assert "robots.txt" in r[0]["erreur"]
+
+
+def test_regles_a_notre_nom():
+    from omnipotent.robots import Regles
+    r = Regles("User-agent: *\nDisallow: /\n\nUser-agent: a\nUser-agent: Omnipotent\nDisallow: /non\n")
+    assert r.permet("https://exemple.org/oui") and not r.permet("https://exemple.org/non/1")
