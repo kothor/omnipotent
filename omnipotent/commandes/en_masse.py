@@ -121,12 +121,13 @@ def executer(a) -> int:
 
 def _lot(a, e):
     """« creer » ou « modifier » avec --fichier : tout est dans le fichier."""
+    from omnipotent import fichiers
     from omnipotent.lot import appliquer_lot
     seules = {"commande", "base", "donnees", "poste", "brut", "auteur", "json", "appliquer", "exemples", "journal",
               "fichier_lot"}
     if autres := sorted(k for k, v in vars(a).items() if k not in seules and v):
         raise ed.ErreurEdition(f"--fichier se donne seul, tout est dans le fichier (en trop : {', '.join(autres)})")
-    return appliquer_lot(e, a.fichier_lot, a.appliquer, a.commande)
+    return appliquer_lot(e, a.fichier_lot, a.appliquer, a.commande, Path(a.donnees) / fichiers.DOSSIER)
 
 
 def _rendre(a, b) -> int:

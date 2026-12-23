@@ -57,6 +57,17 @@ def filtre_de(a):
                         getattr(a, "sans_source", False), getattr(a, "sous", []))
 
 
+def lignes_de(fichier: str | None) -> list[str]:
+    """Les lignes non vides d'un fichier (« - » : entrée standard)."""
+    if not fichier:
+        return []
+    try:
+        texte = sys.stdin.read() if fichier == "-" else Path(fichier).read_text(encoding="utf-8")
+    except OSError as x:
+        raise ed.ErreurEdition(f"fichier illisible : {x}") from None
+    return [x.strip() for x in texte.splitlines() if x.strip()]
+
+
 def note(a) -> str | None:
     if a.note_fichier:
         return Path(a.note_fichier).read_text(encoding="utf-8")

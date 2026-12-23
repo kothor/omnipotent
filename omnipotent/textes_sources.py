@@ -11,10 +11,14 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
+import subprocess
 from datetime import UTC, datetime
 from html.parser import HTMLParser
 from urllib.parse import quote, unquote, urlsplit
 from urllib.request import Request, urlopen
+
+from omnipotent import references
 
 LEGENDE = "Copie du texte"  # légende du fichier joint : c'est elle qui le désigne comme la copie
 EXTENSION = ".md"
@@ -26,7 +30,11 @@ TEXTES = {".txt": "text/plain", ".md": "text/markdown", ".html": "text/html", ".
 
 
 class ErreurCopie(Exception):
-    pass
+    """``ralentir`` : le site demande de revenir plus tard, dans ``attendre`` secondes s'il le dit."""
+
+    def __init__(self, message: str, ralentir: bool = False, attendre: int | None = None):
+        super().__init__(message)
+        self.ralentir, self.attendre = ralentir, attendre
 
 
 # --- format du fichier ----------------------------------------------------------------------------
@@ -60,16 +68,18 @@ def maintenant() -> str:
 
 
 # --- chargement ------------------------------------------------------------------------------------
-def _telecharger(url: str) -> tuple[bytes, str]:
+def _telecharger(url: str, taille_max: int = TAILLE_MAX) -> tuple[bytes, str]:
     try:
         with urlopen(Request(url, headers={"User-Agent": AGENT}), timeout=DELAI) as r:
-            contenu = r.read(TAILLE_MAX + 1)
+            contenu = r.read(taille_max + 1)
             type_ = r.headers.get("Content-Type", "")
     except OSError as e:
+        delai = str((getattr(e, "headers", None) or {}).get("Retry-After") or "")
         raise ErreurCopie(f"page illisible ({getattr(e, 'code', None) or getattr(e, 'reason', None) or e}) : "
-                          "la citation peut toujours être copiée à la main") from None
-    if len(contenu) > TAILLE_MAX:
-        raise ErreurCopie(f"page trop grande (plus de {TAILLE_MAX // 1024 // 1024} Mo)")
+                          "la citation peut toujours être copiée à la main",
+                          getattr(e, "code", None) == 429, int(delai) if delai.isdigit() else None) from None
+    if len(contenu) > taille_max:
+        raise ErreurCopie(f"page trop grande (plus de {taille_max // 1024 // 1024} Mo)")
     return contenu, type_
 
 
@@ -83,7 +93,8 @@ def _wikipedia(url: str) -> tuple[str, str] | None:
 
 
 def charger(url: str, telecharger=None) -> dict:
-    """Le texte d'une page web : {texte, lien, chargee_le, version, titre}. Wikipédia : l'article seul, par son
+    """Le texte d'une page web : {texte, lien, chargee_le, version, titre}, et les « auteurs » et la « parution »
+    que la page déclare. Wikipédia : l'article seul, par son
     API (sections en ``## …``, numéro de version) ; ailleurs : le texte de la page, sans menus ni scripts.
     ``telecharger`` (tests) : remplace le téléchargement (url -> (contenu, type))."""
     telecharger = telecharger or _telecharger
@@ -107,16 +118,82 @@ def charger(url: str, telecharger=None) -> dict:
                 "version": str(version) if version else None, "titre": page.get("title")}
     contenu, type_ = telecharger(url)
     if "pdf" in type_.lower() or contenu.startswith(b"%PDF"):
-        raise ErreurCopie("le texte d'un PDF ne se lit pas encore : joindre le fichier à la source")
-    jeu = re.search(r"charset=([\w-]+)", type_)
-    texte = contenu.decode(jeu.group(1) if jeu else "utf-8", errors="replace")
+        return {"texte": pdf_en_texte(contenu), "lien": url, "chargee_le": maintenant(), "version": None,
+                "titre": None}
+    texte, infos = _decoder(contenu, type_), {}
     if "html" in type_.lower() or re.search(r"<(html|body|p)\b", texte[:5000], re.IGNORECASE):
+        infos = infos_html(texte)
         titre, texte = html_en_texte(texte)
+        titre = infos.pop("titre", None) or titre
     else:
         titre = None
     if not texte.strip():
         raise ErreurCopie("la page ne contient pas de texte lisible (page faite en JavaScript ?)")
-    return {"texte": texte, "lien": url, "chargee_le": maintenant(), "version": None, "titre": titre}
+    return {"texte": texte, "lien": url, "chargee_le": maintenant(), "version": None, "titre": titre, **infos}
+
+
+def _decoder(contenu: bytes, type_: str) -> str:
+    """Le jeu de caractères annoncé par le serveur, sinon par la page ; sinon UTF-8, ou celui des vieilles pages."""
+    jeu = re.search(r"charset=[\"']?([\w-]+)", type_ + " " + contenu[:3000].decode("ascii", errors="ignore"))
+    for nom in (jeu.group(1) if jeu else None, "utf-8"):
+        try:
+            return contenu.decode(nom) if nom else contenu.decode("utf-8")
+        except (LookupError, UnicodeDecodeError):
+            continue
+    return contenu.decode("cp1252", errors="replace")
+
+
+def pdf_en_texte(contenu: bytes) -> str:
+    """Le texte d'un PDF, une section « ## Page N » par page (le numéro du fichier, pas celui imprimé), par l'outil
+    « pdftotext » s'il est installé sur ce poste."""
+    outil = shutil.which("pdftotext")
+    if not outil:
+        raise ErreurCopie("le texte d'un PDF ne se lit pas sur ce poste (il faut l'outil « pdftotext ») : joindre le "
+                          "fichier à la source")
+    r = subprocess.run([outil, "-enc", "UTF-8", "-", "-"], input=contenu, capture_output=True, check=False)
+    pages = []
+    for n, page in enumerate(r.stdout.decode("utf-8", errors="replace").split("\f"), 1):
+        page = re.sub("\u00ad\\s*", "", page)  # mot coupé en fin de ligne
+        lignes = [" ".join(p.split()) for p in re.split(r"\n\s*\n", page)]
+        if any(lignes):
+            pages.append(f"## Page {n}\n\n" + "\n\n".join(p for p in lignes if p))
+    if not pages:
+        raise ErreurCopie("ce PDF ne contient pas de texte lisible (pages scannées ?) : joindre le fichier à la source")
+    return "\n\n".join(pages)
+
+
+class _Infos(HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.metas: list[tuple[str, str]] = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "meta":
+            d = dict(attrs)
+            nom = d.get("name") or d.get("property") or d.get("itemprop")
+            valeur = " ".join((d.get("content") or "").split())
+            if nom and valeur and "modif" not in nom.lower():  # la date de mise à jour n'est pas la parution
+                self.metas.append((re.split(r"[:._]", nom.lower())[-1], valeur))
+
+
+def _prenom_nom(auteur: str) -> str:
+    """« Nom, Prénom » (catalogues de bibliothèque) → « Prénom Nom », comme les fiches."""
+    m = re.fullmatch(r"([^,\s]+(?: [^,\s]+)?), ([^,\s]+(?: [^,\s]+)?)", auteur)
+    return f"{m[2]} {m[1]}" if m else auteur
+
+
+def infos_html(html: str) -> dict:
+    """Ce que la page déclare sur elle-même dans ses balises « meta », quel que soit le vocabulaire (« author »,
+    « citation_author », « dc.creator », « article:published_time »…) : {titre, auteurs, parution}, absents si non dits."""
+    p = _Infos()
+    p.feed(html)
+    titres = [v for n, v in p.metas if n == "title"]
+    auteurs = [_prenom_nom(v) for n, v in p.metas if n in ("author", "creator") and re.match(r"[^\W\d_]", v)
+               and not references.est_url(v)]
+    dates = [m.group(0) for n, v in p.metas if n in ("date", "time", "issued", "datepublished")
+             and (m := re.match(r"\d{4}(?:-\d{2}(?:-\d{2})?)?(?!\d)", v.replace("/", "-")))]
+    return ({"titre": titres[0]} if titres else {}) | ({"auteurs": list(dict.fromkeys(auteurs))} if auteurs else {}) \
+        | ({"parution": dates[0]} if dates else {})
 
 
 def sections_wiki(texte: str) -> str:
@@ -145,7 +222,7 @@ class _Texte(HTMLParser):
         if tag in self.IGNORES:
             self.ignore += 1
         elif tag == "title":
-            self.dans_title = True
+            self.dans_title = not self.titre_page  # le premier : les suivants titrent des images SVG
         elif re.fullmatch(r"h[1-6]", tag) and not self.ignore:
             self.niveau = int(tag[1])
             self.morceaux.append("\n\n" + "#" * max(2, self.niveau) + " ")

@@ -5,9 +5,10 @@ import json
 from pathlib import Path
 
 from omnipotent import edition as ed
-from omnipotent.commandes.communs import champs, note, options_masse, parseur
+from omnipotent.commandes.communs import champs, lignes_de, note, options_masse, parseur
 
-COMMANDES = {'creer', 'modifier', 'citation', 'supprimer', 'restaurer', 'joindre', 'detacher', 'recalculer', 'titrer-sources'}
+COMMANDES = {'creer', 'modifier', 'citation', 'supprimer', 'restaurer', 'joindre', 'detacher', 'recalculer', 'titrer-sources',
+             'charger-sources'}
 
 AIDE_LOT = ("sans fiche : créer et modifier d'un coup toutes les fiches décrites dans ce fichier JSON, avec leurs liens et "
             "leurs citations (forme : omnipotent/lot.py) ; aperçu, puis --appliquer")
@@ -104,13 +105,19 @@ def ajouter_commandes(sous) -> None:
     c.add_argument("--auteur", default="Claude")
     ajouter("recalculer", "recalculer les liens calculés (lieu de naissance, lieu de mort…)").add_argument(
         "--auteur", default="Claude")
+    c = ajouter("charger-sources", "télécharger le texte de plusieurs pages (ou PDF) dans un dossier, avec leur titre, leurs "
+                                   "auteurs et leur date s'ils sont dits : « sources.json », prêt pour un lot ; rien n'est "
+                                   "écrit dans la base")
+    c.add_argument("adresses", nargs="*", metavar="ADRESSE")
+    c.add_argument("--fichier", metavar="FICHIER", help="adresses, une par ligne (« - » : entrée standard)")
+    c.add_argument("--dossier", required=True, help="où écrire les textes et « sources.json » (celui du lot)")
     c = ajouter("titrer-sources", "sources web nommées par leur adresse : titre lisible déduit de l'adresse")
     c.add_argument("--appliquer", action="store_true", help="renommer (sinon : seulement montrer)")
     c.add_argument("--auteur", default="Claude")
 
 
 def executer(a, cx) -> tuple[object, str] | None:
-    e = ed.Edition(cx, a.auteur)
+    e = ed.Edition(cx, getattr(a, "auteur", "Claude"))
     if a.commande == "creer":
         if not a.type or not a.nom:
             raise ed.ErreurEdition("donner le type et le nom de la fiche, ou --fichier LOT")
@@ -133,6 +140,13 @@ def executer(a, cx) -> tuple[object, str] | None:
                                    for p in a.propriete],
                        retirer_proprietes=a.retirer_propriete)
         texte = f"Modifié : {o}"
+    elif a.commande == "charger-sources":
+        from omnipotent import charger_sources
+        adresses = [*a.adresses, *lignes_de(a.fichier)]
+        if not adresses:
+            raise ed.ErreurEdition("donner au moins une adresse, ou --fichier")
+        sortie = charger_sources.charger_liste(adresses, a.dossier)
+        return sortie, charger_sources.resume(sortie, a.dossier)
     elif a.commande == "titrer-sources":
         sortie = e.titrer_sources(a.appliquer)
         lignes = [f"{r['avant']}  →  {r['apres']}" for r in sortie[:30]]

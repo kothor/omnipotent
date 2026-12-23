@@ -22,6 +22,14 @@ commande. Le fichier est en JSON :
   quand la source donne une autre valeur.
 - ``commun`` : ``etat`` et ``classer`` de toutes les fiches créées ; ``sources`` : ``proprietes`` posées sur chaque
   source citée.
+- une source peut dire son ``nom``, ses ``auteurs``, sa ``parution`` et ses ``proprietes`` (celles de ``commun`` sont
+  posées d'abord, les siennes les remplacent). ``{auteurs}`` et ``{parution}`` dans une valeur sont remplacés par ceux de
+  chaque source, ex. ``"commun": {"sources": {"proprietes": {"Auteurs": "{auteurs}"}}}`` ; rien n'est posé si la source ne
+  le dit pas, ni pour un auteur qui n'a pas de fiche (signalé). Le ``nom`` ne remplace que le nom fait de l'adresse.
+- ``"sources": "sources.json"`` : les sources préparées par ``charger-sources`` (``charger_sources.py``). La copie du
+  texte ainsi chargé est gardée sur la source, si elle n'en a pas.
+- ``note`` remplace la note entière : une citation dont l'ancienne note portait le repère et que la nouvelle n'a plus est
+  retirée.
 
 Aperçu par défaut : tout est fait puis annulé, donc l'aperçu dit exactement ce qui se passera. Tout ou rien : à la
 moindre erreur rien n'est écrit, et toutes les erreurs sont données d'un coup. Une seule ligne d'historique par fiche.
@@ -31,21 +39,25 @@ import json
 import re
 from pathlib import Path
 
-from omnipotent import calendriers, cibles, modeles
+from omnipotent import calendriers, cibles, fichiers, modeles, textes_sources
+from omnipotent.charger_sources import lire_sources
 from omnipotent.edition import Edition, ErreurEdition, citations, nom_principal, resoudre_type, type_de
+from omnipotent.edition import textes_sources as lecture_textes
 from omnipotent.edition.commun import INVERSE, _sans_accents, _sous_types, _type_existe, branche, resoudre
 from omnipotent.extraits import ErreurExtrait, Texte
 from omnipotent.masse import Bilan, _executer, _Fiches
+from omnipotent.titres_web import titre_depuis_url
 
 MARQUE = re.compile(r"[ \t]*\{\{\s*([^:{}]+?)\s*(?::\s*(.*?))?\s*\}\}", re.DOTALL)
 TRADUCTION = "=>"
+TROU = re.compile(r"\{(auteurs|parution)\}")  # rempli par ce que dit chaque source
 REPERES = re.compile(r"(?:\[\^\d+\])*")
 ERREURS_MAX, HOMONYMES_MAX, ECARTS_MAX = 40, 5, 10
 
 CLES = {"lot": {"sources", "commun", "fiches"},
         "commun": {"etat", "classer", "sources"},
         "commun.sources": {"proprietes"},
-        "source": {"adresse", "texte", "localisation"},
+        "source": {"adresse", "texte", "localisation", "nom", "auteurs", "parution", "proprietes"},
         "fiche": {"type", "nom", "fiche", "alias", "classer", "declasser", "etat", "statut", "note", "ajout_note",
                   "passages", "proprietes", "citer", "doublon"},
         "citer": {"sur", "source", "extrait", "traduction", "commentaire", "sens", "valeur"}}
@@ -60,6 +72,8 @@ def lire(chemin: str | Path) -> dict:
     except ValueError as x:
         raise ErreurEdition(f"{chemin.name} n'est pas du JSON lisible : {x}") from None
     _cles(lot, "lot", "le lot")
+    if isinstance(lot.get("sources"), str):
+        lot["sources"] = lire_sources(chemin.parent / lot["sources"])
     if not isinstance(lot.get("fiches"), list) or not lot["fiches"]:
         raise ErreurEdition("le lot n'a pas de « fiches »")
     _cles(lot.setdefault("commun", {}), "commun", "« commun »")
@@ -85,7 +99,8 @@ class _Sources:
     def __init__(self, declarees: dict, dossier: Path):
         self.declarees, self.dossier = {}, dossier
         self.textes: dict[str, Texte] = {}
-        self.citees: dict[str, None] = {}
+        self.copies: dict[str, bytes] = {}  # clé → texte chargé par « charger-sources », à garder sur la source
+        self.citees: dict[str, str] = {}  # adresse → clé
         self.non_verifies = 0
         for cle, s in declarees.items():
             s = {"adresse": s} if isinstance(s, str) else s
@@ -104,14 +119,18 @@ class _Sources:
         extrait = (bout or "").strip() or None
         if extrait and s.get("texte"):
             if cle not in self.textes:
-                self.textes[cle] = Texte((self.dossier / s["texte"]).read_text(encoding="utf-8"))
+                contenu = (self.dossier / s["texte"]).read_bytes()
+                lu = textes_sources.lire(contenu)
+                self.textes[cle] = Texte(lu["texte"])
+                if lu["chargee_le"]:
+                    self.copies[cle] = contenu
             try:
                 extrait = self.textes[cle].extrait(extrait)
             except ErreurExtrait as x:
                 raise ErreurEdition(f"source « {cle} », {x}") from None
         elif extrait:
             self.non_verifies += 1
-        self.citees[s["adresse"]] = None
+        self.citees.setdefault(s["adresse"], cle)
         return {"adresse": s["adresse"], "localisation": s.get("localisation"), "extrait": extrait}
 
     def marques(self, texte: str) -> tuple[str, list[tuple[int, dict]]]:
@@ -131,8 +150,10 @@ class _Sources:
 
 
 class _Lot:
-    def __init__(self, e: Edition, lot: dict, dossier: Path, b: Bilan):
+    def __init__(self, e: Edition, lot: dict, dossier: Path, b: Bilan, dossier_fichiers: Path | None = None):
         self.e, self.cx, self.lot, self.b = e, e.cx, lot, b
+        self.dossier_fichiers = dossier_fichiers  # où ranger les copies ; None : pas de copie
+        self.sans_fiche: dict[str, None] = {}  # auteurs de sources qui n'ont pas de fiche
         self.sources = _Sources(lot.get("sources", {}), dossier)
         self.crees: dict[str, str] = {}  # fiche → nom
         self.ecarts_avant: dict[str, set[str]] = {}  # fiche modifiée → ses écarts au modèle avant le lot
@@ -156,8 +177,8 @@ class _Lot:
                 self._ouvrir(f, i, travaux)
             for o, f, nom in travaux:  # une fois toutes les fiches créées : elles peuvent se lier entre elles
                 self._essayer(nom, self._remplir, o, f)
-            for adresse in self.sources.citees:
-                self._essayer(f"source {adresse}", self._completer_source, adresse)
+            for adresse, cle in self.sources.citees.items():
+                self._essayer(f"source {adresse}", self._completer_source, adresse, cle)
             if self.erreurs:
                 n = len(self.erreurs)
                 raise ErreurEdition("\n".join([f"{n} erreur(s), rien n'est écrit :", *self.erreurs[:ERREURS_MAX]]
@@ -257,7 +278,7 @@ class _Lot:
     # -- note ------------------------------------------------------------------------------------------
 
     def _note(self, o: str, f: dict) -> None:
-        note = self.e._note(o)
+        note = avant = self.e._note(o)
         if f.get("note"):
             note = self._inserer(o, *self.sources.marques(f["note"]))
         if f.get("ajout_note"):
@@ -273,6 +294,10 @@ class _Lot:
             place = REPERES.match(note, note.index(passage) + len(passage)).end()  # après les repères déjà là
             note = note[:place] + self._inserer(o, "", [(0, c) for _, c in marques]) + note[place:]
         self.e._ecrire_note(o, note)
+        if f.get("note"):
+            for rang in {int(r) for r in citations.REPERE.findall(avant)} - {int(r) for r in citations.REPERE.findall(note)}:
+                self._compter(o, "citation retirée", self.cx.execute(
+                    "DELETE FROM citation WHERE cible_table = 'objet' AND cible_id = ? AND rang = ?", (o, rang)).rowcount)
 
     def _inserer(self, o: str, texte: str, marques: list[tuple[int, dict]]) -> str:
         """Le texte avec, à la place de chaque marque, le repère de sa citation."""
@@ -406,13 +431,32 @@ class _Lot:
                          valeur=c.get("valeur"))
         self._compter(o, "citation", n)
 
-    def _completer_source(self, adresse: str) -> None:
-        proprietes = self.lot["commun"].get("sources", {}).get("proprietes", {})
-        if proprietes:
-            sid = self.e._source(adresse)[0]
-            for nom, valeurs in proprietes.items():
-                for v in _liste(valeurs):
-                    self._propriete(sid, nom, v)
+    def _completer_source(self, adresse: str, cle: str) -> None:
+        s = self.sources.declarees[cle]
+        proprietes = {**self.lot["commun"].get("sources", {}).get("proprietes", {}), **s.get("proprietes", {})}
+        sid = self.e._source(adresse)[0]
+        if s.get("nom") and nom_principal(self.cx, sid) == titre_depuis_url(lecture_textes.adresse(self.cx, sid) or ""):
+            self.e.modifier(sid, nom=s["nom"])
+        for nom, valeurs in proprietes.items():
+            for v in _liste(valeurs):
+                for x in self._remplacer(v, s):
+                    self._propriete(sid, nom, x)
+        if cle in self.sources.copies and self.dossier_fichiers and not lecture_textes.copie(self.cx, sid):
+            try:
+                self.e.garder_copie(sid, fichiers.ranger(self.dossier_fichiers, self.sources.copies[cle],
+                                                         "copie" + textes_sources.EXTENSION, tableaux=True))
+            except fichiers.ErreurFichier as x:
+                self.b.remarques.append(f"Copie du texte non gardée ({adresse}) : {x}")
+
+    def _remplacer(self, valeur, source: dict) -> list:
+        """La valeur avec ce que dit la source à la place de « {auteurs} » ou « {parution} » : une par auteur."""
+        if not isinstance(valeur, str) or not (m := TROU.search(valeur)):
+            return [valeur]
+        dits = [str(x) for x in _liste(source.get(m[1]))]
+        if m[1] == "auteurs":
+            self.sans_fiche |= {x: None for x in dits if not self.par_nom.get(_sans_accents(x))}
+            dits = [x for x in dits if x not in self.sans_fiche]
+        return [valeur.replace(m[0], x) for x in dits]
 
     # -- références ------------------------------------------------------------------------------------
 
@@ -484,6 +528,10 @@ class _Lot:
                            f"{total('citation')} citation(s)"
                            + (f", dont {self.sources.non_verifies} extrait(s) non vérifié(s) (source sans « texte »)"
                               if self.sources.non_verifies else ""))
+        if n := total("citation retirée"):
+            b.remarques.append(f"{n} citation(s) retirée(s) : leur repère n'est plus dans la nouvelle note")
+        if self.sans_fiche:
+            b.remarques.append(f"Auteurs de sources sans fiche, non liés : {', '.join(self.sans_fiche)}")
         for message, noms in sorted(ecarts.items(), key=lambda x: -len(x[1]))[:ECARTS_MAX]:
             b.remarques.append(f"Écart au modèle : {message} — {len(noms)} fiche(s) : {', '.join(noms[:3])}"
                                + ("…" if len(noms) > 3 else ""))
@@ -491,13 +539,14 @@ class _Lot:
             b.remarques.append(f"… et {len(ecarts) - ECARTS_MAX} autres écarts au modèle")
 
 
-def appliquer_lot(e: Edition, chemin: str | Path, appliquer: bool = False, commande: str = "creer") -> Bilan:
+def appliquer_lot(e: Edition, chemin: str | Path, appliquer: bool = False, commande: str = "creer",
+                  dossier_fichiers: str | Path | None = None) -> Bilan:
     chemin = Path(chemin)
     lot = lire(chemin)
     b = Bilan(commande, f"lot « {chemin.name} »", appliquer)
 
     def travail(_fiches: _Fiches) -> None:
-        _Lot(e, lot, chemin.parent, b).faire()
+        _Lot(e, lot, chemin.parent, b, Path(dossier_fichiers) if appliquer and dossier_fichiers else None).faire()
 
     _executer(e, appliquer, travail)
     return b
