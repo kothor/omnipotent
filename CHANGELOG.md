@@ -1,6 +1,7 @@
 # Journal des changements
 
 ## v0.0.2 (en cours)
+- Copie du texte d'une source : les numéros de note et de paragraphe ne se collent plus aux phrases citées (« 70 000 morts37 »). Un lot ne s'arrête plus quand une source porte déjà le bon nom.
 - Charger plusieurs sources : `charger-sources` suit les règles que chaque site donne aux robots (une page fermée n'est pas lue, deux pages d'un même site sont espacées de la pause demandée).
 - Charger plusieurs sources en une fois (demandé par Kothor) : `charger-sources ADRESSE… --dossier D` télécharge le texte des pages et des PDF, avec leur titre, leurs auteurs et leur date quand la page les donne. Un lot de fiches reprend ce fichier tel quel, remplit les propriétés des sources, garde la copie du texte et retire les citations dont le repère a disparu de la nouvelle note.
 - Une source qui en reprend une autre est du même camp (demandé par Kothor) : quand une source pointe vers une autre source (elle la recopie ou la cite), les deux comptent pour un seul camp, et la reprise parle d'où parle l'original.

@@ -1,1 +1,0 @@
-- Copie du texte d'une source : les numéros de note et de paragraphe ne se collent plus aux phrases citées (« 70 000 morts37 »). Un lot ne s'arrête plus quand une source porte déjà le bon nom.
