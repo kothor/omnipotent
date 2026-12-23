@@ -2,6 +2,7 @@
 
 from omnipotent.edition.ecrire_calculs import EcrireCalculs
 from omnipotent.edition.ecrire_catalogue import EcrireCatalogue
+from omnipotent.edition.ecrire_certitudes import EcrireCertitudes
 from omnipotent.edition.ecrire_choix import EcrireChoix
 from omnipotent.edition.ecrire_citations import EcrireCitations
 from omnipotent.edition.ecrire_conversion import EcrireConversion
@@ -19,6 +20,6 @@ from omnipotent.edition.socle import Socle
 
 class Edition(EcrireFiches, EcrireLiens, EcrireCitations, EcrireCatalogue, EcrireModeles, EcrireProprietes, EcrireProprietesFiche,
               EcrireTags, EcrireConversion, EcrireChoix, EcrireCalculs, EcrireRemonter, EcrireTextesSources, EcrireHierarchie,
-              Socle):
+              EcrireCertitudes, Socle):
     """Modifications d'un auteur, chacune dans une transaction, avec historique."""
 

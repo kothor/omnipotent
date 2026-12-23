@@ -55,22 +55,20 @@ def executer(a) -> int:
         return _rendre(a, _lot(a, e))
     if a.commande not in ("fusionner", "pointer-citations", "modele"):
         f = filtre_de(a)
-    seules = {"--dater-pages-notion": a.commande == "modifier" and a.dater_pages_notion,
-              "--ranger-citations": a.commande == "modifier" and a.ranger_citations}
-    if sum(seules.values()) > 1:
-        raise ed.ErreurEdition("--dater-pages-notion et --ranger-citations se donnent séparément")
-    if a.commande == "modifier" and a.ranger_citations:
+    seules = [o for o in ("dater_pages_notion", "ranger_citations", "ranger_sujets") if getattr(a, o, False)]
+    if seules:
+        nom = "--" + seules[0].replace("_", "-")
         autres = [a.classer, a.declasser, a.etat, a.nouveau_type, a.champ, a.retirer_champ, a.ajout_note, a.sources,
                   a.statut, a.nom, a.alias, a.note, a.note_fichier]
-        if any(autres):
-            raise ed.ErreurEdition("--ranger-citations se donne seul (pas avec d'autres changements)")
+        if any(autres) or len(seules) > 1:
+            raise ed.ErreurEdition(f"{nom} se donne seul (pas avec d'autres changements)")
+    if "ranger_citations" in seules:
         from omnipotent.masse_ranger import ranger_citations
         b = ranger_citations(e, f, a.appliquer)
-    elif a.commande == "modifier" and a.dater_pages_notion:
-        autres = [a.classer, a.declasser, a.etat, a.nouveau_type, a.champ, a.retirer_champ, a.ajout_note, a.sources,
-                  a.statut, a.nom, a.alias, a.note, a.note_fichier]
-        if any(autres):
-            raise ed.ErreurEdition("--dater-pages-notion se donne seul (pas avec d'autres changements)")
+    elif "ranger_sujets" in seules:
+        from omnipotent.masse_sujets import ranger_sujets
+        b = ranger_sujets(e, f, a.appliquer)
+    elif "dater_pages_notion" in seules:
         b = masse.dater_pages_notion(e, f, a.appliquer)
     elif a.commande == "modifier":
         for option, nom in ((a.nom, "--nom"), (a.alias, "--alias"), (a.retirer_alias, "--retirer-alias"),

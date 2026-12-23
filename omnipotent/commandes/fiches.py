@@ -51,6 +51,9 @@ def ajouter_commandes(sous) -> None:
     c.add_argument("--ranger-citations", action="store_true",
                    help="sans fiche : ranger les anciennes citations de toute la fiche sur un passage (repères ¹ ² de "
                         "la note) ou sur la propriété qui a la date qu'elles donnent")
+    c.add_argument("--ranger-sujets", action="store_true",
+                   help="sans fiche : chaque ligne « • Pouvoir : … » de la note devient un sujet « ## Pouvoir » (texte et "
+                        "renvois inchangés)")
     c.add_argument("--dater-pages-notion", action="store_true",
                    help="sans fiche : écrire sur la provenance « Export Notion » de chaque fiche (du filtre, ou toutes) "
                         "le jour de création de sa page Notion, lu dans l'identifiant de la page")
@@ -129,6 +132,8 @@ def executer(a, cx) -> tuple[object, str] | None:
     elif a.commande == "modifier":
         if a.ranger_citations:
             raise ed.ErreurEdition("--ranger-citations se donne sans fiche (toutes les fiches, ou celles du filtre)")
+        if a.ranger_sujets:
+            raise ed.ErreurEdition("--ranger-sujets se donne sans fiche (toutes les fiches, ou celles du filtre)")
         if a.dater_pages_notion:
             raise ed.ErreurEdition("--dater-pages-notion se donne sans fiche (toutes les fiches, ou celles du "
                                    "filtre)")

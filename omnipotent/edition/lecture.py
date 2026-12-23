@@ -4,7 +4,7 @@ import json
 import re
 import sqlite3
 
-from omnipotent import calendriers, choix, fichiers, formes, modeles, tableaux, tags
+from omnipotent import calendriers, choix, fichiers, formes, modeles, sujets, tableaux, tags
 from omnipotent.edition.catalogue import (
     libelle_famille,
 )
@@ -451,6 +451,7 @@ def fiche(cx: sqlite3.Connection, o: str, limite_relations: int | None = 50, ent
         "cite_par": cite_par, "cite_par_total": cite_total,
         "relations": sortantes, "relations_entrantes": entrantes,
         "note": note[0] if note else "", "note_affichee": note_affichee(cx, note[0] if note else ""),
+        "article": sujets.decouper(note[0] if note else ""),
         "citations": citations,
         "citations_proprietes": cites_proprietes,
         "desaccords": _desaccords(cx, cites_proprietes),
