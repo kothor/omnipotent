@@ -30,11 +30,12 @@ TEXTES = {".txt": "text/plain", ".md": "text/markdown", ".html": "text/html", ".
 
 
 class ErreurCopie(Exception):
-    """``ralentir`` : le site demande de revenir plus tard, dans ``attendre`` secondes s'il le dit."""
+    """``ralentir`` : le site demande de revenir plus tard, dans ``attendre`` secondes s'il le dit ; ``code`` : sa
+    réponse (404…), None s'il n'a pas répondu."""
 
-    def __init__(self, message: str, ralentir: bool = False, attendre: int | None = None):
+    def __init__(self, message: str, ralentir: bool = False, attendre: int | None = None, code: int | None = None):
         super().__init__(message)
-        self.ralentir, self.attendre = ralentir, attendre
+        self.ralentir, self.attendre, self.code = ralentir, attendre, code
 
 
 # --- format du fichier ----------------------------------------------------------------------------
@@ -77,7 +78,8 @@ def _telecharger(url: str, taille_max: int = TAILLE_MAX) -> tuple[bytes, str]:
         delai = str((getattr(e, "headers", None) or {}).get("Retry-After") or "")
         raise ErreurCopie(f"page illisible ({getattr(e, 'code', None) or getattr(e, 'reason', None) or e}) : "
                           "la citation peut toujours être copiée à la main",
-                          getattr(e, "code", None) == 429, int(delai) if delai.isdigit() else None) from None
+                          getattr(e, "code", None) == 429, int(delai) if delai.isdigit() else None,
+                          getattr(e, "code", None)) from None
     if len(contenu) > taille_max:
         raise ErreurCopie(f"page trop grande (plus de {taille_max // 1024 // 1024} Mo)")
     return contenu, type_
