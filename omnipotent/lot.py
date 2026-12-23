@@ -14,7 +14,8 @@ commande. Le fichier est en JSON :
 - ``{{CLÉ: bout => traduction}}`` : une citation de la source CLÉ, sur ce qui précède (passage de la note, ou valeur de
   la propriété). Si la source a un ``texte`` (fichier de ce qui a été lu, rangé à côté du lot), la phrase entière y est
   retrouvée (``extraits.py``) : absente ou dans plusieurs phrases, c'est une erreur. Sans ``texte``, l'extrait est
-  gardé tel quel et compté comme non vérifié. « début … fin » : seulement ce morceau, sans le reste de la phrase.
+  gardé tel quel et compté comme non vérifié. « début … fin » : seulement ce morceau, sans le reste de la phrase. Si le
+  texte vient d'un PDF, la citation dit la page où la phrase a été trouvée.
 - ``proprietes`` : par leur nom, champs et liens confondus. Une fiche liée se désigne par son nom exact, « [Type] Nom »
   ou son identifiant ; elle peut être dans le lot, avant ou après, ou décrite sur place (un objet JSON).
 - ``fiche`` au lieu de ``type`` et ``nom`` : la fiche existe déjà, on la modifie.
@@ -116,7 +117,7 @@ class _Sources:
         s = self.declarees.get(cle)
         if s is None:
             raise ErreurEdition(f"source inconnue : « {cle} » (celles du lot : {', '.join(self.declarees) or 'aucune'})")
-        extrait = (bout or "").strip() or None
+        extrait, localisation = (bout or "").strip() or None, s.get("localisation")
         if extrait and s.get("texte"):
             if cle not in self.textes:
                 contenu = (self.dossier / s["texte"]).read_bytes()
@@ -128,10 +129,12 @@ class _Sources:
                 extrait = self.textes[cle].extrait(extrait)
             except ErreurExtrait as x:
                 raise ErreurEdition(f"source « {cle} », {x}") from None
+            if page := self.textes[cle].page(extrait):
+                localisation = f"{localisation}, page {page} du PDF" if localisation else f"page {page} du PDF"
         elif extrait:
             self.non_verifies += 1
         self.citees.setdefault(s["adresse"], cle)
-        return {"adresse": s["adresse"], "localisation": s.get("localisation"), "extrait": extrait}
+        return {"adresse": s["adresse"], "localisation": localisation, "extrait": extrait}
 
     def marques(self, texte: str) -> tuple[str, list[tuple[int, dict]]]:
         """Le texte sans ses « {{…}} », et pour chacune sa place dans ce texte et sa citation."""

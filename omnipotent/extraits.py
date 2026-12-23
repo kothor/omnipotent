@@ -16,6 +16,7 @@ _FIN = re.compile(r"[.!?…][\"»”’')]*\s+(?=[«\"“(]?\s?[A-ZÀ-ÖØ-Þ])"
 _INITIALE = re.compile(r"(?:^|[\s(])[A-ZÀ-ÖØ-Þ]\.\s+$")  # « J. Nehru » : pas une fin de phrase
 _ABREGE = re.compile(r"(?:^|[\s(])[A-ZÀ-ÖØ-Þ]\w{0,3}\.\s+$")  # « Pub. L. 88 » : non plus, devant une initiale
 _DEVANT_INITIALE = re.compile(r"[A-ZÀ-ÖØ-Þ]\.\s")
+_PAGE = re.compile(r"## Page (\d+)")  # titre posé par « charger-sources » devant chaque page d'un PDF
 _ENTRE = re.compile(r"\s+(?:…|\.\.\.)\s+")
 _PAREILS = str.maketrans({"’": "'", "‘": "'", "ʼ": "'", "“": '"', "”": '"', "–": "-", "‑": "-"})
 
@@ -38,8 +39,11 @@ class Texte:
 
     def __init__(self, texte: str):
         self.phrases: list[str] = []
+        titres: list[tuple[int, str]] = []  # rang de la phrase qui commence une page, numéro de cette page
         for paragraphe in re.split(r"\s*\n\s*", _net(texte)):
             p, debut = " ".join(paragraphe.split()), 0
+            if m := _PAGE.fullmatch(p):
+                titres.append((len(self.phrases), m[1]))
             for m in _FIN.finditer(p):
                 avant = p[debut:m.end()]
                 if not (_INITIALE.search(avant) or _ABREGE.search(avant) and _DEVANT_INITIALE.match(p, m.end())):
@@ -49,6 +53,11 @@ class Texte:
                 self.phrases.append(p[debut:].strip())
         self._tout = " ".join(self.phrases)
         self._cle = _cle(self._tout)
+        places, position = [], 0
+        for p in self.phrases:
+            places.append(position)
+            position += len(p) + 1
+        self._pages = [(places[rang], n) for rang, n in titres]
 
     def extrait(self, bout: str) -> str:
         """La phrase (ou les phrases qui se suivent) contenant ``bout`` ; « début … fin » : le morceau de texte qui va
@@ -80,6 +89,16 @@ class Texte:
             espace = self._tout.rfind(" ", i + len(cherche), d)
             d = espace if espace > 0 else i + len(cherche)
         return ("…" if g > a else "") + self._tout[g:d].strip() + ("…" if d < b else "")
+
+    def page(self, extrait: str) -> str | None:
+        """Le numéro de la page du PDF où commence cet extrait ; rien si le texte n'a pas de pages, ou si le même
+        extrait est sur plusieurs."""
+        cherche, trouvees = _cle(extrait.strip("…")), set()
+        i = self._cle.find(cherche) if self._pages else -1
+        while i >= 0:
+            trouvees.add(next((n for place, n in reversed(self._pages) if place <= i), None))
+            i = self._cle.find(cherche, i + 1)
+        return trouvees.pop() if len(trouvees) == 1 else None
 
     def _morceau(self, bout: str, debut: str, fin: str) -> str:
         trouves, i = {}, self._cle.find(debut)  # le même passage écrit deux fois n'en fait qu'un

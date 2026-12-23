@@ -214,3 +214,19 @@ def test_index_de_recherche_sans_parcours_pour_une_fiche_creee(dossier):
     e.modifier(o, ajout_note="Fin.")
     assert cx.execute("SELECT count(*) FROM recherche WHERE objet_id = ?", (o,)).fetchone()[0] == 1
     cx.close()
+
+
+def test_citation_d_un_pdf_donne_sa_page(dossier):
+    (dossier / "greve.txt").write_text(
+        "Une préface.\n\n## Page 11\n\nLa grève commence le 3 mai. Répétée.\n\n"
+        "## Page 12\n\nElle finit le 9 juin. Répétée.", encoding="utf-8")
+    lot = _lot(dossier, {"type": "Événement", "nom": "Grève d'essai",
+                         "note": "Début.{{g: 3 mai}} Fin.{{g: finit … 9 juin}} Deux pages.{{g: Répétée}} Avant.{{g: préface}}",
+                         "proprietes": {"Géographie": ["Ville d'essai {{g: 9 juin}}"]}})
+    _cli(dossier, "creer", "--fichier", lot, "--appliquer", "--journal", "-")
+    cx = ouvrir(dossier / "t.db")
+    lues = dict(cx.execute("SELECT extrait, localisation FROM citation WHERE extrait IS NOT NULL AND extrait != ''"))
+    cx.close()
+    assert lues["La grève commence le 3 mai."] == "version 7, page 11 du PDF"
+    assert lues["finit le 9 juin"] == lues["Elle finit le 9 juin."] == "version 7, page 12 du PDF"
+    assert lues["Répétée."] == lues["Une préface."] == "version 7"
