@@ -8,6 +8,9 @@ from omnipotent import calendriers, choix, fichiers, formes, modeles, sujets, ta
 from omnipotent.edition.catalogue import (
     libelle_famille,
 )
+from omnipotent.edition.certitudes import (
+    lister_certitudes,
+)
 from omnipotent.edition.changements import (
     resumer_changement,
 )
@@ -467,6 +470,8 @@ def fiche(cx: sqlite3.Connection, o: str, limite_relations: int | None = 50, ent
                      "proprietes": [], "pointent_ici": [], "parents": [], "sous_elements": {}}
         del resultat["_type_id"]
         return resultat
+    resultat["article_affiche"] = sujets.a_afficher(resultat["note_affichee"])
+    resultat["certitudes"] = lister_certitudes(cx)
     resultat["dates_calendriers"] = calendriers.dates_de_la_fiche(cx, o)
     resultat["encart"] = encart(cx, o, resultat) if avec_encart else []
     resultat["defauts"] = modeles.defauts_fiche(cx, o)

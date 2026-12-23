@@ -874,3 +874,20 @@ form.edition fieldset > legend { font-family: var(--police-titre); font-stretch:
 .pastille-camps { display: inline-block; margin-left: 6px; padding: 0 8px; border-radius: 999px; font-size: 0.8rem; font-weight: normal; vertical-align: middle; }
 .pastille-camps.recoupee { color: var(--ok); border: 1px solid var(--ok); }
 .pastille-camps.meme-camp { background: var(--attention-clair); color: var(--attention); border: 1px solid var(--attention); }
+
+/* article d'une fiche : introduction puis sujets (Kothor, 23/12) */
+.article .sujet { margin: 24px 0; }
+.sujet-tete { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.note.article .sujet-tete h2 { margin: 0; padding: 0; font-size: 19px; line-height: 1.25; color: inherit; }
+.puce.certitude { white-space: nowrap; font-size: 13px; }
+.raisonnement > summary { cursor: pointer; color: var(--discret); font-size: 13px; }
+.raisonnement-texte { border-left: 2px solid var(--bord); padding-left: 12px; margin: 8px 0; }
+.raisonnement-texte ul { padding-left: 18px; margin: 4px 0; }
+.raisonnement-texte li { margin: 6px 0; }
+.sujet-saisie { border: 1px solid var(--bord); border-radius: 8px; background: var(--panneau); padding: 10px 12px;
+  display: flex; flex-direction: column; gap: 10px; }
+.sujet-saisie p { margin: 0; }
+.sujet-saisie button { background: var(--fond); }
+.sujet-ligne { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.sujet-duo { display: flex; flex-wrap: wrap; gap: 10px; }
+.sujet-duo label:first-child { flex: 1 1 220px; }

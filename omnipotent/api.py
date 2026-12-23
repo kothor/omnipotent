@@ -20,7 +20,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from starlette.concurrency import run_in_threadpool
 
-from omnipotent import api_sources, calendriers, copies, fichiers, modeles, presence, tableaux, vues
+from omnipotent import api_sources, calendriers, copies, fichiers, modeles, presence, sujets, tableaux, vues
 from omnipotent import edition as ed
 from omnipotent.base import ouvrir
 from omnipotent.edition import citations as citations_fiche
@@ -176,6 +176,20 @@ class Apercus(BaseModel):
     ids: list[str]
 
 
+class Sujet(BaseModel):
+    titre: str = ""
+    certitude: str | None = None
+    texte: str = ""
+    raisonnement: str = ""
+
+
+class Article(BaseModel):
+    """La note écrite sujet par sujet (mode Modifier), voir ``omnipotent/sujets.py``."""
+    introduction: str = ""
+    sujets: list[Sujet] = []
+    niveau: int = 2
+
+
 class Modification(BaseModel):
     nom: str | None = None
     alias: list[str] = []
@@ -238,6 +252,7 @@ class Jointure(BaseModel):
 
 class Enregistrement(Modification):
     """Un « Enregistrer » du mode Modifier : les changements de la fiche et ceux de ses liens, d'un bloc."""
+    article: Article | None = None  # à la place de ``note``
     lier: list[Lien] = []
     delier: list[Lien] = []
     joindre: list[Jointure] = []  # images envoyées dans le formulaire (en attente), jointes à l'enregistrement
@@ -812,6 +827,8 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
         modif = d.model_dump(exclude={"lier", "delier", "joindre", "detacher", "sous_elements"}, exclude_defaults=True)
         if "type" in modif:
             modif["type_code"] = modif.pop("type")
+        if modif.pop("article", None) is not None:
+            modif["note"] = sujets.depuis_l_ecran(**d.article.model_dump())
         for x in d.joindre:
             if fichiers.trouver([dossier_attente, dossier_fichiers], x.chemin) is None:
                 raise ed.ErreurEdition(f"image « {x.nom or x.chemin} » introuvable : l'ajouter à nouveau")
