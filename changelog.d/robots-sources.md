@@ -1,1 +1,0 @@
-- Charger plusieurs sources : `charger-sources` suit les règles que chaque site donne aux robots (une page fermée n'est pas lue, deux pages d'un même site sont espacées de la pause demandée).

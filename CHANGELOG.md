@@ -1,6 +1,7 @@
 # Journal des changements
 
 ## v0.0.2 (en cours)
+- Charger plusieurs sources : `charger-sources` suit les règles que chaque site donne aux robots (une page fermée n'est pas lue, deux pages d'un même site sont espacées de la pause demandée).
 - Charger plusieurs sources en une fois (demandé par Kothor) : `charger-sources ADRESSE… --dossier D` télécharge le texte des pages et des PDF, avec leur titre, leurs auteurs et leur date quand la page les donne. Un lot de fiches reprend ce fichier tel quel, remplit les propriétés des sources, garde la copie du texte et retire les citations dont le repère a disparu de la nouvelle note.
 - Une source qui en reprend une autre est du même camp (demandé par Kothor) : quand une source pointe vers une autre source (elle la recopie ou la cite), les deux comptent pour un seul camp, et la reprise parle d'où parle l'original.
 - Chercher et lire plusieurs fiches à la fois (demandé par Kothor) : `chercher` accepte une liste de noms et dit pour chacun s'il existe, ce qui lui ressemble, ou rien ; `lire` accepte plusieurs fiches et n'en montre que l'essentiel. Les accents, les majuscules et la ponctuation ne comptent plus.
