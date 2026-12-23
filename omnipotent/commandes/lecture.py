@@ -1,12 +1,10 @@
 """Commandes de lecture : chercher, lire, types, champs, types de lien, termes, historique, corbeille, calendriers, dates, divergence."""
 
 
-import sys
-from pathlib import Path
 
 from omnipotent import calendriers as cal
 from omnipotent import edition as ed
-from omnipotent.commandes.communs import parseur
+from omnipotent.commandes.communs import lignes_de, parseur
 from omnipotent.edition import plusieurs
 
 COMMANDES = {'chercher', 'lire', 'types', 'champs', 'types-relation', 'reciproques', 'termes', 'corbeille', 'calendriers', 'divergence', 'date', 'historique'}
@@ -46,21 +44,11 @@ def ajouter_commandes(sous) -> None:
     c.add_argument("ligne", nargs="?", help="ligne temporelle (ex. Thanarchy) ; sans : les lignes connues")
 
 
-def _lignes(fichier: str | None) -> list[str]:
-    if not fichier:
-        return []
-    try:
-        texte = sys.stdin.read() if fichier == "-" else Path(fichier).read_text(encoding="utf-8")
-    except OSError as x:
-        raise ed.ErreurEdition(f"fichier illisible : {x}") from None
-    return [x.strip() for x in texte.splitlines() if x.strip()]
-
-
 def executer(a, cx) -> tuple[object, str]:
     sortie = None
     texte = None
     if a.commande == "chercher":
-        textes = [*a.textes, *_lignes(a.fichier)]
+        textes = [*a.textes, *lignes_de(a.fichier)]
         if not textes:
             raise ed.ErreurEdition("donner un texte à chercher, ou --fichier")
         if len(textes) == 1 and not a.fichier:
