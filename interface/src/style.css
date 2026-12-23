@@ -186,6 +186,10 @@ h2 { font-size: 16px; font-weight: 600; margin: 22px 0 6px; border-bottom: 1px s
 table.liste { width: 100%; border-collapse: collapse; }
 table.liste th { text-align: left; color: var(--discret); font-weight: 500; border-bottom: 1px solid var(--bord); padding: 4px; }
 table.liste td { padding: 4px; border-bottom: 1px solid var(--bord); }
+/* l'introduction d'une fiche sous son nom, sur une seule ligne coupée (Kothor, 23/12) : elle n'élargit jamais sa colonne */
+.introduction { width: 0; min-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  color: var(--discret); font-size: 13px; }
+table.liste td:has(> .introduction) { min-width: min(340px, 50vw); }
 table.liste tr:hover td { background: var(--panneau); cursor: pointer; }
 table.copies tr:hover td { cursor: default; }
 table.copies td { vertical-align: middle; }
@@ -874,8 +878,3 @@ form.edition fieldset > legend { font-family: var(--police-titre); font-stretch:
 .pastille-camps { display: inline-block; margin-left: 6px; padding: 0 8px; border-radius: 999px; font-size: 0.8rem; font-weight: normal; vertical-align: middle; }
 .pastille-camps.recoupee { color: var(--ok); border: 1px solid var(--ok); }
 .pastille-camps.meme-camp { background: var(--attention-clair); color: var(--attention); border: 1px solid var(--attention); }
-
-/* l'introduction d'une fiche sous son nom, sur une seule ligne coupée (Kothor, 23/12) : elle n'élargit jamais sa colonne */
-.introduction { width: 0; min-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
-  color: var(--discret); font-size: 13px; }
-table.liste td:has(> .introduction) { min-width: min(340px, 50vw); }
