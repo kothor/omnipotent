@@ -435,7 +435,8 @@ class _Lot:
         s = self.sources.declarees[cle]
         proprietes = {**self.lot["commun"].get("sources", {}).get("proprietes", {}), **s.get("proprietes", {})}
         sid = self.e._source(adresse)[0]
-        if s.get("nom") and nom_principal(self.cx, sid) == titre_depuis_url(lecture_textes.adresse(self.cx, sid) or ""):
+        actuel = nom_principal(self.cx, sid)
+        if s.get("nom") not in (None, "", actuel) and actuel == titre_depuis_url(lecture_textes.adresse(self.cx, sid) or ""):
             self.e.modifier(sid, nom=s["nom"])
         for nom, valeurs in proprietes.items():
             for v in _liste(valeurs):
