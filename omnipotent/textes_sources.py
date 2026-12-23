@@ -219,10 +219,13 @@ class _Texte(HTMLParser):
         self.titre_page = ""
         self.dans_title = False
         self.niveau = 0
+        self.vers_une_note = False  # dans un lien vers un endroit de la page (« #note37 »)
 
     def handle_starttag(self, tag, attrs):
         if tag in self.IGNORES:
             self.ignore += 1
+        elif tag == "a":
+            self.vers_une_note = (dict(attrs).get("href") or "").startswith("#")
         elif tag == "title":
             self.dans_title = not self.titre_page  # le premier : les suivants titrent des images SVG
         elif re.fullmatch(r"h[1-6]", tag) and not self.ignore:
@@ -234,6 +237,8 @@ class _Texte(HTMLParser):
     def handle_endtag(self, tag):
         if tag in self.IGNORES:
             self.ignore = max(0, self.ignore - 1)
+        elif tag == "a":
+            self.vers_une_note = False
         elif tag == "title":
             self.dans_title = False
         elif re.fullmatch(r"h[1-6]", tag) and not self.ignore:
@@ -245,8 +250,22 @@ class _Texte(HTMLParser):
     def handle_data(self, data):
         if self.dans_title:
             self.titre_page += data
-        elif not self.ignore:
+        elif not self.ignore and not self._appel_de_note(data):
+            if self._numero_de_paragraphe(data):
+                self.morceaux.pop()
             self.morceaux.append(re.sub(r"\s+", " ", data))
+
+    def _numero_de_paragraphe(self, data: str) -> bool:
+        """Le morceau d'avant n'est qu'un numéro en début de paragraphe, collé à la phrase (« 13Bien que… »)."""
+        return len(self.morceaux) > 1 and re.fullmatch(r"\d{1,4}", self.morceaux[-1]) is not None \
+            and self.morceaux[-2].endswith("\n") and data[:1].isalpha() and data[:1].isupper()
+
+    def _appel_de_note(self, data: str) -> bool:
+        """Le numéro d'une note collé au texte (« 70 000 morts³⁷ ») : il fausserait la phrase citée. Le numéro en tête
+        de la note elle-même, en début de ligne, reste."""
+        avant = self.morceaux[-1] if self.morceaux else ""
+        return self.vers_une_note and bool(re.fullmatch(r"\s*[\[(]?(\d{1,3}|\*+)[\])]?\s*", data)) \
+            and bool(avant) and not avant[-1].isspace()
 
 
 def html_en_texte(html: str) -> tuple[str | None, str]:

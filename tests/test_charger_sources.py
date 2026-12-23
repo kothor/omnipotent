@@ -48,6 +48,14 @@ def test_ce_que_la_page_dit_d_elle_meme():
     assert c["titre"] == "Seul" and "auteurs" not in c and "parution" not in c
 
 
+def test_numeros_de_note_et_de_paragraphe_hors_des_phrases():
+    page = """<html><body><p><span class="n">13</span>Autour de 70 000 morts<a href="#note37">37</a>. Voir <a href="#t2">le tableau 2</a>
+    et <a href="https://exemple.org">12</a>.</p><p><b>3</b> morts.</p>
+    <p><a href="#appel37">37</a> Selon un historien.</p></body></html>"""
+    assert textes_sources.charger(URL, _site({URL: page}))["texte"].split("\n\n") == [
+        "Autour de 70 000 morts. Voir le tableau 2 et 12.", "3 morts.", "37 Selon un historien."]
+
+
 def test_vieilles_pages_accentuees():
     page = "<html><body><p>La vérité</p></body></html>".encode("cp1252")
     assert textes_sources.charger(URL, lambda u: (page, "text/html"))["texte"] == "La vérité"
@@ -144,6 +152,17 @@ def test_lot_complete_ses_sources_et_garde_la_copie(base, tmp_path):
     copie = ed.textes_sources.copie(base.cx, s["id"])
     lue = textes_sources.lire((tmp_path / "fichiers" / copie["chemin"]).read_bytes())
     assert copie["sorte"] == "copie" and "3 mai 1901" in lue["texte"] and lue["lien"] == URL
+
+
+def test_source_qui_porte_deja_le_nom_du_lot(base, tmp_path):
+    """Le nom fait de l'adresse est déjà le bon (Wikipédia) : rien à renommer, ce n'est pas une erreur."""
+    d = _sources(tmp_path)
+    _lot(base, tmp_path, {"type": "Événement", "nom": "Autre grève", "proprietes": {"début": "1901"}})
+    base.citer(ed.resoudre(base.cx, "Autre grève"), [URL], extrait="x")
+    d["greve"]["nom"] = ed.nom_principal(base.cx, _source(base)["id"])
+    (tmp_path / "sources.json").write_text(json.dumps(d), encoding="utf-8")
+    _lot(base, tmp_path, FICHE)
+    assert ed.nom_principal(base.cx, _source(base)["id"]) == d["greve"]["nom"]
 
 
 def test_le_nom_donne_a_la_main_reste(base, tmp_path):
