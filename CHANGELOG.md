@@ -1,6 +1,7 @@
 # Journal des changements
 
 ## v0.0.2 (en cours)
+- Charger plusieurs sources en une fois (demandé par Kothor) : `charger-sources ADRESSE… --dossier D` télécharge le texte des pages et des PDF, avec leur titre, leurs auteurs et leur date quand la page les donne. Un lot de fiches reprend ce fichier tel quel, remplit les propriétés des sources, garde la copie du texte et retire les citations dont le repère a disparu de la nouvelle note.
 - Une source qui en reprend une autre est du même camp (demandé par Kothor) : quand une source pointe vers une autre source (elle la recopie ou la cite), les deux comptent pour un seul camp, et la reprise parle d'où parle l'original.
 - Chercher et lire plusieurs fiches à la fois (demandé par Kothor) : `chercher` accepte une liste de noms et dit pour chacun s'il existe, ce qui lui ressemble, ou rien ; `lire` accepte plusieurs fiches et n'en montre que l'essentiel. Les accents, les majuscules et la ponctuation ne comptent plus.
 - Créer ou modifier tout un lot de fiches depuis un fichier (demandé par Kothor) : `creer --fichier` et `modifier --fichier` font d'un coup les fiches, leurs liens, leurs notes et leurs citations. Quelques mots suffisent pour citer : la phrase exacte est retrouvée dans le texte de la source, et une phrase introuvable, une fiche en double ou un nom ambigu bloquent tout le lot avant d'écrire. Créer et sourcer une fiche est aussi environ quatre fois plus rapide.
