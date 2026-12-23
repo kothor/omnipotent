@@ -87,3 +87,31 @@ def test_fiche_dit_d_ou_parle_chaque_source(e):
     situees = {c["localisation"]: [a["nom"] for a in c["situee"]] for c in f["citations_proprietes"]}
     assert situees == {"https://journal-a.org": ["Journal A"], "https://seule.org": []}
     assert all("situee" in c for c in f["citations"])
+
+
+def _reprend(e, copie, original):
+    if not e.cx.execute("SELECT 1 FROM type_relation WHERE code = 'Source:Reprend'").fetchone():
+        e.creer_type_relation("Source:Reprend", "Reprend")
+    e.lier(copie, "Source:Reprend", original)
+
+
+def test_source_qui_en_reprend_une_autre_meme_camp(e):
+    original = _source(e, "https://agence.org/depeche")  # ne dit pas d'où elle parle
+    copie = _source(e, "https://site.org/reprise")
+    autre_copie = _source(e, "https://blog.org/reprise")
+    ailleurs = _source(e, "https://ailleurs.org")
+    _reprend(e, copie, original)
+    _reprend(e, autre_copie, original)
+    assert recoupement.camps(e.cx, [original, copie, ailleurs]) == [[original, copie], [ailleurs]]
+    assert recoupement.camps(e.cx, [autre_copie, copie]) == [[autre_copie, copie]]  # l'original n'est pas cité
+
+
+def test_reprise_dans_le_camp_de_l_original_de_proche_en_proche(e):
+    original = _source(e, "https://journal-a.org/1", "Journal A")
+    copie = _source(e, "https://site.org/1")
+    copie_de_copie = _source(e, "https://blog.org/1")
+    groupe = _source(e, "https://groupe.org/1", "Groupe de presse")
+    _reprend(e, copie, original)
+    _reprend(e, copie_de_copie, copie)
+    _reprend(e, original, copie_de_copie)  # une boucle ne bloque pas
+    assert recoupement.camps(e.cx, [groupe, copie_de_copie]) == [[groupe, copie_de_copie]]

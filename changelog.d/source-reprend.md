@@ -1,0 +1,1 @@
+- Une source qui en reprend une autre est du même camp (demandé par Kothor) : quand une source pointe vers une autre source (elle la recopie ou la cite), les deux comptent pour un seul camp, et la reprise parle d'où parle l'original.
