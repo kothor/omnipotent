@@ -102,15 +102,51 @@ def test_fiche_sans_lignee_seule_sur_sa_ligne(cx):
     assert vide["blocs"] == [] and vide["axe"] is None
 
 
-def test_un_tres_long_premier_regime_est_coupe(cx):
+def test_vue_de_depart_calee_sur_la_fiche_ouverte(cx):
     e = ed.Edition(cx, "Claude")
     e.creer_type_relation("Lignée:Hérite de", "Hérite de (essai)", "Héritage (essai)", role="precedent")
     ancien = _regime(e, "Ancien régime d'essai", "481", "1789")
-    suivant = _regime(e, "Suivant d'essai", "1789", "1850")
+    suivant = _regime(e, "Suivant d'essai", "1789", "1889")
+    actuel = _regime(e, "Actuel d'essai", "1889")
     e.lier(suivant, "Lignée:Hérite de", ancien)
+    e.lier(actuel, "Lignée:Hérite de", suivant)
     f = ed.frise(cx, suivant)
-    premier = next(b for b in f["blocs"] if b["nom"] == "Ancien régime d'essai")
-    assert premier.get("coupe") and 1700 < f["axe"]["de"] < 1789
+    assert 1770 < f["axe"]["de"] < 1780 and 1900 < f["axe"]["a"] < 1910  # la fiche et 14 % de chaque côté
+    assert f["etendue"]["de"] < 482 and f["etendue"]["a"] > 2020         # « Tout voir » : toute la lignée
+    assert not any(b.get("coupe") for b in f["blocs"])
+    # une fiche encore là aujourd'hui : presque rien après aujourd'hui
+    vue = ed.frise(cx, actuel)["axe"]
+    ouverte = next(b for b in ed.frise(cx, actuel)["blocs"] if b["ouverte"])
+    assert ouverte["a1"] < vue["a"] < ouverte["a1"] + 5
+    # une origine qui commence peu avant la fiche est dans la vue
+    proche = _regime(e, "Proche d'essai", "1770", "1789")
+    e.lier(suivant, "Lignée:Hérite de", proche)
+    assert ed.frise(cx, suivant)["axe"]["de"] < 1770
+
+
+def test_liens_de_la_lignee_et_poids(cx):
+    p = _pays(cx)
+    f = ed.frise(cx, p["republique"])
+    noms = {b["id"]: b["nom"] for b in f["blocs"]}
+    assert {(noms[x["de"]], noms[x["vers"]], x["interlude"]) for x in f["liens"]} == {
+        ("Royaume d'essai", "République d'essai", False), ("République d'essai", "Empire d'essai", False),
+        ("République d'essai", "Commune d'essai", False), ("République d'essai", "Terreur d'essai", True)}
+    e = ed.Edition(cx, "Claude")
+    e.creer_type_relation("Essai:Concerne", "Concerne (essai)", "Concernée par (essai)")
+    autre = e.creer("Événement", "Petit fait d'essai", champs={"début": "1805"}, classements=REEL)
+    for x in (p["bataille"], autre):
+        e.lier(x, "Essai:Concerne", p["republique"])
+    e.lier(p["commune"], "Essai:Concerne", p["bataille"])  # la bataille est citée par une autre fiche : plus lourde
+    poids = {x["nom"]: x["poids"] for x in ed.frise(cx, p["republique"])["evenements"]}
+    assert poids["Bataille d'essai"] > poids["Petit fait d'essai"]
+
+
+def test_un_evenement_a_une_seule_date_est_un_point(cx):
+    p = _pays(cx)
+    f = ed.frise(cx, p["bataille"])
+    bloc = next(b for b in f["blocs"] if b["ouverte"])
+    assert bloc["ponctuel"] and bloc["a0"] == bloc["a1"]
+    assert 1790 < f["axe"]["de"] < 1800 and 1810 < f["axe"]["a"] < 1820
 
 
 def test_poser_le_role_d_un_type_de_lien_existant(tmp_path):
@@ -183,7 +219,7 @@ def test_lignes_par_modele_et_etendue_pour_dezoomer(cx):
         e.lier(_duree(e, modele, nom, "1800", "1810"), "Essai:Concerne", suivant)
     f = ed.frise(cx, suivant)
     assert {(d["type"], d["voie"]) for d in f["durees"]} == {("Événement prolongé", 0), ("Période", 0)}
-    # la vue de départ coupe le très long premier régime ; « etendue » va jusqu'au bout (pour dézoomer)
+    # la vue de départ laisse de côté le très long premier régime ; « etendue » va jusqu'au bout (pour dézoomer)
     assert f["etendue"]["de"] < 481 and f["axe"]["de"] > 1700
 
 
@@ -194,7 +230,7 @@ def test_zoom_deplacement_et_curseur_dans_l_interface():
     assert "onpointerdown={appuyer}" in frise and "onpointermove={bouger}" in frise  # glisser
     assert 'class="frise-mini"' in frise and 'class="frise-fenetre"' in frise        # mini-frise
     assert 'class="frise-curseur"' in frise and 'class="frise-bulle"' in frise       # trait vertical
-    assert 'class="frise-bande"' in frise                                            # périodes en fond
+    assert 'title={titre(p)}' in frise                        # nom entier et dates au survol
     assert "{#each groupes as g (g.type)}" in frise                                  # une ligne par modèle
 
 
@@ -217,16 +253,16 @@ def test_hauteur_limitee_a_la_moitie_de_l_ecran_et_bouton_masquer():
     assert ".frise-masquer {" in style and "margin-left: auto" in style  # en haut à droite
 
 
-def test_dates_en_haut_et_en_bas_et_molette_maj_ctrl():
+def test_une_seule_ligne_de_dates_et_molette_maj_ctrl():
     frise = (SRC / "Frise.svelte").read_text(encoding="utf-8")
-    assert frise.count('class="frise-voie frise-axe') == 2  # dates en haut et en bas
+    assert frise.count("frise-axe") == 1  # les dates une seule fois, en haut
     style = (SRC / "style.css").read_text(encoding="utf-8")
-    for ligne in (".frise-axe-haut {", ".frise-axe-bas {"):  # toujours visibles quand on fait défiler la frise
-        assert ligne in style and "position: sticky" in style[style.index(ligne):].split("}")[0]
+    assert "position: sticky" in style[style.index(".frise-axe {"):].split("}")[0]  # visible quand on descend
     zoom = frise[frise.index("function zoomer(e)"):]
     zoom = zoom[: zoom.index("\n  }\n")]
     assert "e.ctrlKey" in zoom and "dock.scrollTop" in zoom  # Ctrl + molette : haut / bas
     assert "e.shiftKey" in zoom  # Maj + molette : gauche / droite
+    assert "Vue de départ" in frise and "Tout voir" in frise and "aria-expanded={aide}" in frise
 
 
 def test_mini_frise_fixe_molette_et_calendrier_choisi():
@@ -234,8 +270,9 @@ def test_mini_frise_fixe_molette_et_calendrier_choisi():
     style = (SRC / "style.css").read_text(encoding="utf-8")
     app = (SRC / "App.svelte").read_text(encoding="utf-8")
     cal = (SRC / "calendriers.js").read_text(encoding="utf-8")
-    mini = style[style.index(".frise-mini-ligne {"):]
-    assert "position: sticky" in mini[: mini.index("}")]  # la mini-frise reste en haut quand on descend
+    # la mini-frise est dans la ligne du titre, qui reste en haut quand on descend
+    assert frise.index('class="frise-titre"') < frise.index('class="frise-mini"') < frise.index('class="frise-masquer"')
+    assert "position: sticky" in style[style.index(".frise-tete {"):].split("}")[0]
     assert 'addEventListener("wheel", defilerMini' in frise  # molette sur la mini-frise : gauche / droite
     assert "export function reperesDansLeCalendrierActif" in cal and "reperesDansLeCalendrierActif(" in frise
     assert "{#key `${version}|${calendrier.choix}`}<Frise" in app  # redessinée quand on change de calendrier
@@ -244,13 +281,10 @@ def test_mini_frise_fixe_molette_et_calendrier_choisi():
 def test_le_haut_de_la_frise_ne_se_decale_pas_en_defilant():
     # chaque ligne fixe se colle exactement là où elle est déjà : pas de marge entre elles, pas de « -6px »
     style = (SRC / "style.css").read_text(encoding="utf-8")
-    frise = style[style.index(".frise-dock {"): style.index(".frise-mini span")]
-    collees = [r for r in frise.split("}") if "position: sticky" in r]
-    assert len(collees) >= 5 and not any("top: -" in r or "bottom: -" in r for r in collees)
-    tete = frise[frise.index(".frise-tete {"):]
-    assert "top: 0" in tete[: tete.index("}")] and "margin-bottom" not in tete[: tete.index("}")]
-    mini = frise[frise.index(".frise-mini-ligne {"):]
-    assert "top: var(--frise-tete);" in mini[: mini.index("}")]
+    regle = {n: style[style.index(n + " {"):].split("}")[0] for n in (".frise-tete", ".frise-axe")}
+    assert all("position: sticky" in r and "top: -" not in r for r in regle.values())
+    assert "top: 0" in regle[".frise-tete"] and "margin-bottom" not in regle[".frise-tete"]
+    assert "top: var(--frise-tete);" in regle[".frise-axe"]
 
 
 def test_rien_de_date_frise_repliee_et_bouton_grise():
@@ -269,4 +303,5 @@ def test_rien_de_date_frise_repliee_et_bouton_grise():
 def test_la_frise_ne_monte_pas_plus_haut_que_ses_lignes():
     frise = (SRC / "Frise.svelte").read_text(encoding="utf-8")
     assert 'style:max-height={hauteur !== null && !replie ? hauteur + "px" : null}' in frise
-    assert "style:height=" not in frise
+    dock = frise[frise.index('<section class="frise-dock"'):]
+    assert "style:height" not in dock[: dock.index(">")]
