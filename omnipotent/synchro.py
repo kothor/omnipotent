@@ -55,6 +55,38 @@ def _a_une_origine(dossier: Path) -> bool:
     return _ok(dossier, "remote", "get-url", "origin")
 
 
+def _branche_partagee(dossier: Path) -> str:
+    """Branche principale du dépôt partagé, celle que tout le monde récupère. Lue dans la copie locale, sinon
+    demandée au dépôt ; vide s'il n'y en a pas, ou si on ne peut pas savoir (dépôt encore vide, pas d'internet)."""
+    if not _a_une_origine(dossier):
+        return ""
+    try:
+        return _git(dossier, "symbolic-ref", "-q", "--short", "refs/remotes/origin/HEAD").removeprefix("origin/")
+    except ErreurSynchro:
+        pass
+    try:
+        reponse = _git(dossier, "ls-remote", "--symref", "origin", "HEAD")
+    except ErreurSynchro:
+        return ""
+    for ligne in reponse.splitlines():
+        if ligne.startswith("ref: refs/heads/"):
+            return ligne.split("\t")[0].removeprefix("ref: refs/heads/")
+    return ""
+
+
+def _verifier_branche(donnees: Path) -> None:
+    """Refuse d'envoyer ailleurs que sur la branche partagée : l'envoi réussirait, mais personne ne le recevrait
+    en synchronisant (six envois égarés le 23/12). Rien n'est écrit, les changements restent dans la base."""
+    partagee = _branche_partagee(donnees)
+    if not partagee or _branche(donnees) == partagee:
+        return
+    raise ErreurSynchro(
+        f"Rien n'a été envoyé : le dossier des données est sur la branche « {_branche(donnees)} », et non sur celle "
+        f"que tout le monde récupère (« {partagee} »). Les changements restent dans la base.\n"
+        f"Pour y revenir, dans {donnees} : « git fetch origin {partagee} », puis « git checkout -B {partagee} "
+        f"origin/{partagee} » ; ensuite « recuperer », puis « envoyer » à nouveau.")
+
+
 def _en_avance(dossier: Path) -> bool:
     """Des changements déjà enregistrés localement n'ont pas encore été envoyés."""
     if not _a_une_origine(dossier) or not _ok(dossier, "rev-parse", "--verify", "HEAD"):
@@ -408,6 +440,7 @@ def envoyer(donnees: str | Path, base: str | Path, message: str, auteur: str = "
     la base réécrire des fiches qu'elle n'a pas changées (voulu : réimport…). ``bilan`` : rempli avec le compte
     rendu de l'envoi (voir ``bilan_envoi``)."""
     donnees, base = Path(donnees), Path(base)
+    _verifier_branche(donnees)
     attendues = non_envoyes(base) + len(_fiches_deja_enregistrees(donnees))
     sur_l_origine = _poser_changements(donnees, base)
     _git(donnees, "add", "-A")
@@ -541,6 +574,7 @@ def synchroniser(donnees: str | Path, base: str | Path, auteur: str = "Kothor", 
     """Récupère puis envoie, en une fois : ce que fait le bouton « Synchroniser » (et la sauvegarde
     automatique). Le message, s'il n'est pas donné, est écrit à partir des fiches changées."""
     donnees, base = Path(donnees), Path(base)
+    _verifier_branche(donnees)
     message = message or message_automatique(base) if base.exists() else (message or "Synchronisation")
     enregistrer_localement(donnees, base, auteur, message, progres, poste, maximum, tout_remplacer)
     for essai in range(2):
