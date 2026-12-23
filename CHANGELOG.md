@@ -1,6 +1,7 @@
 # Journal des changements
 
 ## v0.0.2 (en cours)
+- Envoi refusé hors de la base partagée (demandé par Kothor) : quand le dossier des données est réglé sur une autre branche que celle que tout le monde récupère, « envoyer » et « Synchroniser » s'arrêtent et disent comment y revenir. Avant, l'envoi partait à côté, sans que personne le voie, en affichant qu'il était bien reçu.
 - Page des citations tirées d'un PDF (chantier des sources contradictoires, demandé par Kothor) : dans un lot de fiches, une citation retrouvée dans un PDF dit toute seule la page où se trouve la phrase.
 - Copie du texte d'une source : les numéros de note et de paragraphe ne se collent plus aux phrases citées (« 70 000 morts37 »). Un lot ne s'arrête plus quand une source porte déjà le bon nom.
 - Charger plusieurs sources : `charger-sources` suit les règles que chaque site donne aux robots (une page fermée n'est pas lue, deux pages d'un même site sont espacées de la pause demandée).
