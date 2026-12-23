@@ -24,7 +24,7 @@ from omnipotent.base import ouvrir
 
 CATALOGUES = ["type", "champ", "axe", "terme", "synonyme", "axe_type", "type_relation", "type_relation_admis",
               "regle_lien", "regle_propriete", "limite_propriete", "tag_modele", "tag_regle",
-              "cible_lien", "propriete_calculee"]
+              "cible_lien", "propriete_calculee", "certitude"]
 
 # tables rattachées à un objet : (table, colonne qui désigne l'objet propriétaire)
 ENFANTS = [

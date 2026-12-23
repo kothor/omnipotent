@@ -9,7 +9,7 @@ from omnipotent.cibles import simple
 from omnipotent.commandes.communs import JOURNAUX, parseur
 from omnipotent.edition.commun import regroupe
 
-COMMANDES = {'type-lien', 'nouveau-champ', 'terme', 'ligne', 'modele', 'calendrier'}
+COMMANDES = {'type-lien', 'nouveau-champ', 'terme', 'ligne', 'modele', 'calendrier', 'certitude'}
 
 
 def ajouter_commandes(sous) -> None:
@@ -164,6 +164,15 @@ def ajouter_commandes(sous) -> None:
     c.add_argument("--pour", action="append", default=[], metavar="UNIVERS", help="univers qui l'utilise (répétable)")
     c.add_argument("--par-defaut", action="store_true", help="calendrier par défaut de ces univers")
     c.add_argument("--auteur", default="Claude")
+    c = ajouter("certitude", "les certitudes d'un sujet (« Certitude : X » sous son titre) : les lister, en créer une "
+                "(--creer), la renommer, la définir, la ranger, la retirer (--supprimer) (catalogue)")
+    c.add_argument("nom", nargs="?", help="sans nom : la liste, avec le nombre de sujets")
+    c.add_argument("--creer", action="store_true")
+    c.add_argument("--renommer", metavar="NOUVEAU", help="nouveau nom, aussi dans les sujets qui la portent")
+    c.add_argument("--definition", help="ce qu'elle veut dire (vide : aucune)")
+    c.add_argument("--place", type=int, metavar="N", help="sa place dans la liste (1 = la plus sûre)")
+    c.add_argument("--supprimer", action="store_true", help="la retirer (seulement si aucun sujet ne la porte)")
+    c.add_argument("--auteur", default="Claude")
 
 
 def executer(a, cx) -> tuple[object, str]:
@@ -178,6 +187,8 @@ def executer(a, cx) -> tuple[object, str]:
             raise ed.ErreurEdition(f"--definition : JSON illisible ({err})") from None
         o = e.calendrier(a.nom, definition, a.pour, a.par_defaut)
         texte = f"Calendrier enregistré : {o}"
+    elif a.commande == "certitude":
+        return _certitude(e, a)
     elif a.commande == "type-lien":
         from omnipotent import masse
         if a.supprimer:
@@ -251,6 +262,34 @@ def executer(a, cx) -> tuple[object, str]:
         o = e.regler_ligne(a.univers, a.parente, a.divergence, a.aucune)
         texte = f"Ligne temporelle réglée : {a.univers.strip()} (fiche {o})"
     return {"id": o}, texte
+
+
+def _certitude(e, a) -> tuple[object, str]:
+    changements = [a.renommer, a.definition, a.place]
+    if not a.nom:
+        if a.creer or a.supprimer or any(x is not None for x in changements):
+            raise ed.ErreurEdition("donner le nom de la certitude")
+        portees = {k: len(v) for k, v in ed.sujets_par_certitude(e.cx).items()}
+        liste = [{**c, "sujets": portees.pop(c["nom"], 0)} for c in ed.lister_certitudes(e.cx)]
+        lignes = [f"{c['ordre']}. {c['nom']} ({c['sujets']} sujets)" + (f" : {c['definition']}" if c["definition"] else "")
+                  for c in liste] or ["Aucune certitude (en créer une : « certitude NOM --creer »)."]
+        lignes += [f"Hors de la liste : « {k} » ({n} sujets)" for k, n in sorted(portees.items())]
+        return {"certitudes": liste, "hors_liste": portees}, "\n".join(lignes)
+    if a.supprimer:
+        if a.creer or any(x is not None for x in changements):
+            raise ed.ErreurEdition("--supprimer s'emploie seul")
+        nom = e.supprimer_certitude(a.nom)
+        return {"id": nom}, f"Certitude retirée : {nom} (catalogue : à envoyer)"
+    if a.creer:
+        if a.renommer is not None:
+            raise ed.ErreurEdition("--creer et --renommer : la créer directement sous son nom")
+        nom = e.creer_certitude(a.nom, a.definition, a.place)
+        return {"id": nom}, f"Certitude créée : {nom} (catalogue : à envoyer)"
+    if all(x is None for x in changements):
+        raise ed.ErreurEdition("rien à changer : --creer, --renommer, --definition, --place ou --supprimer")
+    nom, fiches = e.modifier_certitude(a.nom, a.renommer, a.definition, a.place)
+    return {"id": nom, "fiches": fiches}, (f"Certitude modifiée : {nom}" + (f" ({fiches} fiche(s) réécrite(s))" if fiches else "")
+                                           + " (catalogue : à envoyer)")
 
 
 def _modele(cx, a) -> tuple[object, str]:

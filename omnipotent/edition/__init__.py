@@ -27,6 +27,7 @@ from omnipotent.edition.catalogue import (
     reciproques,
     types_relation_proposes,
 )
+from omnipotent.edition.certitudes import lister_certitudes, sujets_par_certitude
 from omnipotent.edition.changements import (
     AUTEURS_MACHINE,
     apercus,
@@ -159,6 +160,7 @@ __all__ = [
     "libelle_famille",
     "libelles_types",
     "lister",
+    "lister_certitudes",
     "lister_champs",
     "lister_termes",
     "lister_types",
@@ -172,6 +174,7 @@ __all__ = [
     "resoudre",
     "resoudre_type",
     "resumer_changement",
+    "sujets_par_certitude",
     "texte_duree",
     "type_de",
     "types_relation_proposes",

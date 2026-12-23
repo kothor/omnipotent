@@ -75,6 +75,14 @@ récents qui l'ont touchée (du plus récent au plus ancien, un `envoyer` entre 
 Une fiche créée par l'envoi va à la corbeille. L'historique garde le lot et ajoute « annulation de l'envoi … ».
 Pas de `git revert` à la main : il bloque tout au moindre recoupement et efface la trace du lot.
 
+## La note d'une fiche : une introduction, puis des sujets
+
+Première ligne : l'introduction, une phrase d'environ 120 caractères au plus. Ensuite, seulement des sujets (forme exacte : haut
+de `omnipotent/sujets.py`) : `## Titre` qui nomme la chose (« Les marins », jamais une question ni « Déroulement »), dessous
+`Certitude : X` si ses sources ont été croisées, le texte (ce qui s'est passé et ce qu'on en conclut), puis
+`### Raisonnement` (preuves, « Contre : … », « À vérifier : … »). Les certitudes et leur sens : `certitude` (`--creer`,
+`--renommer`, `--definition`, `--place`, `--supprimer`).
+
 ## Chercher et lire plusieurs fiches : une seule commande
 
 `chercher "Nom A" "Nom B" …` ou `chercher --fichier noms.txt` (un par ligne, `-` : entrée standard) : une ligne par nom,
@@ -108,6 +116,7 @@ sautée et comptée « Sautés »).
 | `fusionner GARDEE FONDUE…` ou `--paires FICHIER` | fond des fiches en double : la gardée garde titre, type et valeurs, reçoit les autres noms (alias), la note (« Note de la fiche fondue »), champs et classements manquants, sources, fichiers et liens ; la fondue va à la corbeille ; paire refusée par le modèle (ex. 2 apparitions) = sautée : fondre d'abord les événements liés |
 | `citation FICHE --source S [--sur PROPRIÉTÉ[=VALEUR]] [--identifiant ENDROIT] [--extrait X] [--traduction X] [--commentaire X] [--sens confirme\|contredit\|nuance]` | ajoute une citation à la fiche ou à une de ses propriétés (une valeur, un lien : « Naissance », « Membre de=Armée… ») ; une adresse déjà connue sous une autre écriture (`%28`, `www.`, mobile, ancre) retombe sur la même source ; citation identique = rien d'ajouté ; `--passage TEXTE` : appuie ce passage de la note (repère `[^N]` posé après lui, numéroté dans l'ordre d'apparition) ; `--sur P --valeur V` : la source dit autre chose (sens contredit ; retenue d'office : la valeur qu'appuient le plus de camps, puis la source la plus fiable, propriété « Fiabilité » du modèle Source ; un camp = des sources qui remontent à une même fiche par leurs propriétés « fiches » (Auteurs, Liée à…) et les Éléments parents, `edition/recoupement.py` ; une valeur sans source compte pour un camp) ; `citation FICHE N --sur P --retenir` : retenir à la main la valeur de cette citation ; `citation FICHE N [--sur P] --retirer` ou `--sens`, `--identifiant`… pour la changer ; `fusionner SOURCE_GARDÉE SOURCE_DOUBLON` reporte les citations |
 | `modifier [filtre] --ranger-citations` | range les anciennes citations « de toute la fiche » : les repères Notion de la note (¹ ²…) deviennent ceux de leur citation (repère k = k-ième citation ; fiche à plusieurs citations : seulement si une année de la phrase se retrouve dans la citation) ; une citation qui donne une date complète (AAAA-MM-JJ) va sur la propriété qui a cette date (valeur, ou date de la fiche liée) ; le reste ne bouge pas |
+| `modifier [filtre] --ranger-sujets` | chaque ligne « • Pouvoir : … » d'une note devient un sujet « ## Pouvoir » ; texte et renvois inchangés ; une note qui a déjà des titres avant ces lignes est laissée |
 | `modifier [filtre] --dater-pages-notion` | écrit sur la provenance « Export Notion » de chaque fiche le jour de création de sa page Notion (lu dans l'identifiant) ; sans critère : toutes les fiches |
 
 Filtre commun (critères cumulés ; pour les liens, il porte sur la fiche qui porte le lien) : `--type CODE`
