@@ -978,6 +978,26 @@ def _noms(cx: sqlite3.Connection, o: str) -> set[str]:
     return {r[0].strip().casefold() for r in cx.execute("SELECT texte FROM nom WHERE objet_id=?", (o,))}
 
 
+def _reporter_citations(cx: sqlite3.Connection, g: str, f: str, note: str) -> dict[int, int]:
+    """Donne à ``g`` les citations de la fiche ``f`` qu'elle n'a pas : celles que cite la note de ``f``, et celles des
+    sources que ``g`` ne cite pas. Leur rang suit ceux de ``g`` : sans cela, un repère [^2] désignerait deux
+    citations. Renvoie {ancien rang: nouveau rang}, pour les repères de la note reportée."""
+    lire = ("SELECT id, source_id, localisation, extrait, role, rang FROM citation "
+            "WHERE cible_table='objet' AND cible_id=? ORDER BY rang IS NULL, rang, id")
+    siennes = cx.execute(lire, (g,)).fetchall()
+    pareilles = {tuple(c[1:5]): c[5] for c in siennes if c[5] is not None}
+    sources, suivant = {c[1] for c in siennes}, max((c[5] or 0 for c in siennes), default=0) + 1
+    dans_la_note, renvois = {int(n) for n in citations.REPERE.findall(note)}, {}
+    for cid, *cle, rang in cx.execute(lire, (f,)).fetchall():
+        if rang in dans_la_note and tuple(cle) in pareilles:
+            renvois[rang] = pareilles[tuple(cle)]  # la même citation : son repère suffit
+        elif rang in dans_la_note or cle[0] not in sources:
+            cx.execute("UPDATE citation SET cible_id=?, rang=? WHERE id=?", (g, None if rang is None else suivant, cid))
+            if rang is not None:
+                renvois[rang], suivant = suivant, suivant + 1
+    return renvois
+
+
 def _fusionner_une(e: Edition, fiches: _Fiches, b: Bilan, g: str, f: str, appliquer: bool) -> None:
     """Fond la fiche ``f`` dans ``g`` (voir ``fusionner``). Lève ``modeles.ErreurModele`` si un lien reporté
     est refusé par le modèle de ``g`` : la paire entière est alors annulée par l'appelant."""
@@ -995,9 +1015,11 @@ def _fusionner_une(e: Edition, fiches: _Fiches, b: Bilan, g: str, f: str, appliq
             deja.add(texte.strip().casefold())
     # note : à la suite, sous un titre qui dit d'où elle vient
     note = cx.execute("SELECT markdown FROM note WHERE objet_id=?", (f,)).fetchone()
+    renvois = _reporter_citations(cx, g, f, note[0] if note else "")
     if note and note[0].strip():
         ancienne = cx.execute("SELECT markdown FROM note WHERE objet_id=?", (g,)).fetchone()
-        ajout = f"## Note de la fiche fondue « {titre_f} »\n\n{note[0].strip()}"
+        reportee = citations.REPERE.sub(lambda m: citations.repere(renvois.get(int(m[1]), int(m[1]))), note[0].strip())
+        ajout = f"## Note de la fiche fondue « {titre_f} »\n\n{reportee}"
         texte = (ancienne[0].rstrip() + "\n\n" + ajout) if ancienne and ancienne[0].strip() else ajout
         cx.execute("INSERT OR REPLACE INTO note (objet_id, markdown) VALUES (?,?)", (g, texte))
     # champs : seulement ceux que la gardée n'a pas (sa valeur l'emporte)
@@ -1006,9 +1028,7 @@ def _fusionner_une(e: Edition, fiches: _Fiches, b: Bilan, g: str, f: str, appliq
     # classements manuels qu'elle n'a pas (les calculés seront refaits)
     cx.execute("UPDATE classement SET objet_id=? WHERE objet_id=? AND provenance='manuel' AND terme_id NOT IN "
                "(SELECT terme_id FROM classement WHERE objet_id=?)", (g, f, g))
-    # sources de la fiche, fichiers joints
-    cx.execute("UPDATE citation SET cible_id=? WHERE cible_table='objet' AND cible_id=? AND source_id NOT IN "
-               "(SELECT source_id FROM citation WHERE cible_table='objet' AND cible_id=?)", (g, f, g))
+    # fichiers joints (les sources de la fiche sont passées avec la note)
     cx.execute("UPDATE piece_jointe SET objet_id=? WHERE objet_id=?", (g, f))
     # deux sources en double : les citations de la fondue passent sur la gardée (sans doublon)
     for porteur in citations.fiches_qui_citent(cx, f):
