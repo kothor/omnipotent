@@ -149,3 +149,18 @@ def test_les_reperes_de_la_note_reportee_gardent_leur_citation(cx):
     note = cx.execute("SELECT markdown FROM note WHERE objet_id=?", (g,)).fetchone()[0]
     assert note.startswith("Un fait.[^1] Un autre.[^2]")
     assert note.endswith("Pareil.[^2] Ailleurs.[^3] Autre page.[^4]")
+
+
+def test_fondre_deux_sources_garde_les_reperes_des_notes(cx):
+    e = ed.Edition(cx, "Kothor")
+    f = e.creer("Faction", "Citante", note="Un fait. Un autre.")
+    gardee, fondue = "https://exemple.org/page", "https://exemple.org/page-en-double"
+    e.citer(f, [gardee], extrait="un", passage="Un fait.")
+    e.citer(f, [fondue], extrait="un", passage="Un autre.")
+    sources = [r[0] for r in cx.execute("SELECT source_id FROM citation WHERE cible_id = ? ORDER BY rang", (f,))]
+    cx.execute("UPDATE citation SET localisation = NULL WHERE cible_id = ?", (f,))
+    cx.commit()
+    b = masse.fusionner(ed.Edition(cx, "Claude"), [tuple(sources)], appliquer=True)
+    assert (b.compte, b.refus) == (1, [])
+    assert [r[0] for r in cx.execute("SELECT rang FROM citation WHERE cible_id = ?", (f,))] == [1]
+    assert cx.execute("SELECT markdown FROM note WHERE objet_id = ?", (f,)).fetchone()[0] == "Un fait.[^1] Un autre.[^1]"
