@@ -1,0 +1,1 @@
+- Fondre deux sources en double (ménage de la base, 25/12) : dans les notes, les renvois vers la citation retirée pointent maintenant vers la citation gardée, au lieu de rester vides. `modifier --ranger-citations` donne un numéro à chaque citation quand plusieurs portaient le même.
