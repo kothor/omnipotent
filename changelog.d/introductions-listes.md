@@ -1,0 +1,1 @@
+- L'introduction dans les listes (demandé par Kothor) : sous le nom de chaque fiche, dans les listes et la recherche, la première phrase de son texte s'affiche sur une seule ligne, coupée si elle est trop longue.

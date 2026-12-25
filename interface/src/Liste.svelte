@@ -339,7 +339,7 @@
     {#each page.lignes as l (l.id)}
       <tr onclick={() => aller("objet", l.id)}>
         <td class="col-pastilles">{#each l.univers as u}<Pastille univers={u.libelle} pastille={u.pastille} />{/each}</td>
-        <td><a href={"#/objet/" + l.id}>{l.nom}</a></td>
+        <td><a href={"#/objet/" + l.id}>{l.nom}</a>{#if l.introduction}<div class="introduction">{l.introduction}</div>{/if}</td>
         {#each page.colonnes as c, i (cle(c))}<td class="discret">{#if c.obligatoire && (l.valeurs[i] == null || l.valeurs[i] === "" || (Array.isArray(l.valeurs[i]) && !l.valeurs[i].length))}<span class="a-remplir" title="Obligatoire dans le modèle : à remplir">à remplir</span>{:else}{@render cellule(c, l.valeurs[i])}{/if}</td>{/each}
       </tr>
     {/each}
