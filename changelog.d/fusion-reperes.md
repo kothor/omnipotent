@@ -1,1 +1,0 @@
-- Fondre deux fiches : les renvois restent justes : quand la note de la fiche en double est ajoutée à celle qu'on garde, chaque numéro de source montre toujours la bonne source.

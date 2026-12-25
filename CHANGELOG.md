@@ -1,6 +1,7 @@
 # Journal des changements
 
 ## v0.0.2 (en cours)
+- Fondre deux fiches : les renvois restent justes : quand la note de la fiche en double est ajoutée à celle qu'on garde, chaque numéro de source montre toujours la bonne source.
 - Sujets d'une fiche, la base (demandé par Kothor) : omnipotent sait lire une fiche comme une introduction suivie de sujets, chacun avec son texte, son raisonnement et sa certitude. La liste des certitudes et leur définition se règlent (commande `certitude`), et les anciennes lignes « • Pouvoir : … » peuvent devenir des sujets (`modifier --ranger-sujets`). Aucun écran ne change encore.
 - Envoi refusé hors de la base partagée (demandé par Kothor) : quand le dossier des données est réglé sur une autre branche que celle que tout le monde récupère, « envoyer » et « Synchroniser » s'arrêtent et disent comment y revenir. Avant, l'envoi partait à côté, sans que personne le voie, en affichant qu'il était bien reçu.
 - Page des citations tirées d'un PDF (chantier des sources contradictoires, demandé par Kothor) : dans un lot de fiches, une citation retrouvée dans un PDF dit toute seule la page où se trouve la phrase.
