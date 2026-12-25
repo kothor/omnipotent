@@ -1,26 +1,36 @@
+<script module>
+  // lignes dépliées ou repliées à la main (clé : fiche et ligne), gardées tant que l'appli est ouverte
+  const choixLignes = $state({});
+</script>
+
 <script>
-  // Frise du temps, en bas de l'écran, toujours ouverte : l'histoire de la dernière fiche ouverte (sa lignée,
-  // ses périodes en bandes de fond, ses durées sur une ligne par modèle, ses événements ; calculée par le
-  // serveur, voir omnipotent/edition/frise.py). Elle reste affichée sur les autres pages et suit la fiche
-  // suivante. Molette : zoom ; Maj + molette (ou glisser) : vers la gauche ou la droite ; Ctrl + molette : vers le
-  // haut ou le bas de la frise ; la mini-frise du haut montre tout
-  // et la partie visible ; les dates sont en haut et en bas. Un trait vertical suit la souris : date, durée écoulée, événement le plus proche.
-  // Un clic sur un bloc ou un trait ouvre la fiche. Le bord du haut se glisse pour changer la hauteur de la
-  // frise, jusqu'à la moitié de l'écran (gardée d'une fois sur l'autre ; double-clic : hauteur d'origine). Le
-  // bouton en haut à droite la masque (seule la ligne du titre reste) ou la réaffiche ; ce choix est gardé.
-  // Elle ne monte pas plus haut que ses lignes. Rien de daté (un modèle, une fiche sans aucune date, ou rien
-  // d'ouvert) : la frise est repliée et son bouton « Afficher » grisé ; elle ne garde pas l'ancienne fiche.
+  // Frise du temps, en bas de l'écran, toujours ouverte : l'histoire de la fiche ouverte (sa lignée, ses périodes,
+  // ses événements, ses durées sur une ligne par modèle ; calculée par le serveur, voir omnipotent/edition/frise.py ;
+  // placée à l'écran par frise.js). Refaite le 23/12 (Kothor : « assez illisible ») : elle s'ouvre calée sur la fiche,
+  // tout ce qui est dessiné en entier a son nom, ce qui n'a pas la place est compté (« +12 », un clic zoome) ou en
+  // trait fin ; un modèle = une ligne, dépliée d'un clic sur son nom ; les barres de la lignée se fondent l'une dans
+  // l'autre (fusion) ou se divisent (scission).
+  // Molette : zoom ; Maj + molette (ou glisser) : vers la gauche ou la droite ; Ctrl + molette : vers le haut ou le
+  // bas de la frise ; la mini-frise du haut montre tout et la partie visible. Un trait vertical suit la souris : date,
+  // durée écoulée, événement le plus proche. Un clic sur un élément ouvre sa fiche. Le bord du haut se glisse pour
+  // changer la hauteur de la frise, jusqu'à la moitié de l'écran (gardée d'une fois sur l'autre ; double-clic :
+  // hauteur d'origine). Le bouton en haut à droite la masque (seule la ligne du titre reste) ou la réaffiche ; ce
+  // choix est gardé. Elle ne monte pas plus haut que ses lignes. Rien de daté (un modèle, une fiche sans aucune date,
+  // ou rien d'ouvert) : la frise est repliée et son bouton « Afficher » grisé ; elle ne garde pas l'ancienne fiche.
   import { api } from "./api.js";
   import { aller } from "./route.svelte.js";
   import { dateFr } from "./format.js";
   import { reperesDansLeCalendrierActif } from "./calendriers.js";
+  import { BARRE, compter, nomsCourts, placerBarres, placerEvenements, placerLignee } from "./frise.js";
 
   let { id } = $props();
   let f = $state(null);
   let erreur = $state("");
   let vue = $state({ de: 0, a: 1 });  // partie visible de l'axe du temps (en années)
   let corps = $state(null), mini = $state(null), dock = $state(null);
-  let hauteurTete = $state(24), hauteurMini = $state(34);  // hauteur de la ligne du titre : la ligne des dates du haut reste juste dessous
+  let largeur = $state(0);            // de la partie datée, en pixels
+  let aide = $state(false);           // explication ouverte (« ? »)
+  let hauteurTete = $state(24);       // hauteur de la ligne du titre : la ligne des dates reste juste dessous
   let curseur = $state(null);         // position de la souris, en années (null : hors de la frise)
   // Sa hauteur à l'écran (variable --frise-hauteur de la page) : les bords qui élargissent la barre de gauche et
   // l'aperçu s'arrêtent au-dessus de la frise, qui prend toute la largeur (Kothor, 18/12).
@@ -88,27 +98,63 @@
   const vide = $derived(!id || (f !== null && !f.axe && !erreur));
   const replie = $derived(masquee || vide);
   const etendue = $derived(Math.max(vue.a - vue.de, 1e-6));
-  const pos = (a) => ((a - vue.de) / etendue) * 100;
-  // un bloc à l'écran : coupé aux bords de la partie visible ; null s'il est entièrement dehors
-  const place = (a0, a1) => {
-    if (a1 < vue.de || a0 > vue.a) return null;
-    const g = Math.max(pos(a0), -1), d = Math.min(pos(a1), 101);
-    const largeur = Math.max(d - g, 0.2);
-    return { left: g + "%", width: largeur + "%", texte: largeur > 2 };  // trop étroit : sans texte (nom au survol)
-  };
+  const x = $derived.by(() => {
+    const { de } = vue, l = largeur, e = etendue;
+    return (a) => ((a - de) / e) * l;
+  });
 
-  const voies = (elements) => {
-    const n = elements.length ? Math.max(0, ...elements.map((e) => e.voie ?? 0)) + 1 : 0;
-    return Array.from({ length: n }, (_, i) => elements.filter((e) => e.voie === i));
+  // largeur d'un nom à l'écran (gardée : la même pour toute la frise) ; remesurée une fois les polices chargées
+  let polices = $state(0);
+  document.fonts?.ready.then(() => (polices += 1));
+  const mesurer = $derived.by(() => {
+    void polices;
+    const crayon = document.createElement("canvas").getContext("2d"), connus = new Map();
+    const famille = getComputedStyle(document.body).fontFamily;
+    return (nom, gras = false) => {
+      const cle = (gras ? "*" : "") + nom;
+      if (!connus.has(cle)) {
+        crayon.font = `${gras ? "700 " : ""}12.5px ${famille}`;
+        connus.set(cle, Math.ceil(crayon.measureText(nom).width) + 3);
+      }
+      return connus.get(cle);
+    };
+  });
+
+  const deplie = (ligne, dOrigine = false) => choixLignes[`${id}|${ligne}`] ?? dOrigine;
+  const basculerLigne = (ligne, dOrigine = false) => {
+    if (!aGlisse) choixLignes[`${id}|${ligne}`] = !deplie(ligne, dOrigine);
   };
-  const lignee = $derived(f ? voies(f.blocs) : []);
-  const periodes = $derived(f ? voies(f.periodes ?? []) : []);
-  // une ligne (ou plusieurs, si elles se chevauchent) par modèle, dans l'ordre où le serveur les range
+  const cadre = $derived({ x, largeur, mesurer });
+
+  const dansLaVue = (e) => e.a1 >= vue.de && e.a0 <= vue.a;
+  const periodesVues = $derived((f?.periodes ?? []).filter(dansLaVue));
+  const courts = $derived(nomsCourts(periodesVues));
+  const lignesPeriodes = $derived.by(() => {
+    const n = deplie(":periodes") ? Infinity : 1, res = [];
+    for (const p of periodesVues) if (p.voie < n) (res[p.voie] ??= []).push(p);
+    return res.filter(Boolean).map((l) => l.sort((p, q) => p.a0 - q.a0));
+  });
+
+  // l'ordre des branches est cherché à l'ouverture de la fiche, puis gardé : en zoomant, rien ne change de côté
+  let rangs = { cle: "", valeur: null };
+  const lignee = $derived.by(() => {
+    if (!f || !largeur) return null;
+    const toute = deplie(":lignee"), cle = `${f.id}|${toute}|${polices}`;
+    const l = placerLignee(f.blocs, f.liens, { ...cadre, deplie: toute, rangs: rangs.cle === cle ? rangs.valeur : null });
+    rangs = { cle, valeur: l.rangs };
+    return l;
+  });
+
+  const evenements = $derived(f && largeur
+    ? placerEvenements(f.evenements, { ...cadre, lignes: deplie(":evenements", true) ? 3 : 1 }) : null);
+
+  // une ligne par modèle, celui qui a le plus de barres visibles d'abord
   const groupes = $derived.by(() => {
-    if (!f) return [];
+    if (!f || !largeur) return [];
     const parType = new Map();
-    for (const d of f.durees) (parType.get(d.type) ?? parType.set(d.type, []).get(d.type)).push(d);
-    return [...parType].map(([type, liste]) => ({ type, voies: voies(liste) }));
+    for (const d of f.durees) if (dansLaVue(d)) (parType.get(d.type) ?? parType.set(d.type, []).get(d.type)).push(d);
+    return [...parType].sort((p, q) => q[1].length - p[1].length || p[0].localeCompare(q[0], "fr"))
+      .map(([type, liste]) => ({ type, ...placerBarres(liste, { ...cadre, deplie: deplie(type) }) }));
   });
 
   // années repères : un pas rond pour une dizaine de graduations (du mois au millénaire), dans le calendrier
@@ -124,6 +170,16 @@
     return res;
   }
   const graduations = $derived(f?.axe ? reperes(vue.de, vue.a, 10, 40) : []);
+  // événements sans place, comptés par demi-graduation (jamais trop étroite pour son « +12 »)
+  const comptes = $derived.by(() => {
+    if (!evenements?.restes.length) return [];
+    const g = graduations.map((r) => r.y);
+    const bornes = [vue.de];
+    for (const b of g.flatMap((y, i) => (i + 1 < g.length ? [y, (y + g[i + 1]) / 2] : [y])))
+      if (x(b) - x(bornes.at(-1)) >= 40 && largeur - x(b) >= 40) bornes.push(b);
+    return compter(evenements.restes, [...bornes, vue.a]);
+  });
+  const zoomerSur = (c) => { if (!aGlisse) vue = bornerVue(c.de - (c.a - c.de) * 0.05, c.a + (c.a - c.de) * 0.05); };
   // une position sur l'axe (années) → date lisible, au mois près quand on est assez zoomé
   const dateDe = (y, auMois) => {
     const an = Math.floor(y + 1e-9);
@@ -132,9 +188,8 @@
     return dateFr(`${an}-${String(mois).padStart(2, "0")}`);
   };
 
-  const an = (texte) => (texte ? dateFr(/^-?\d+/.exec(texte)?.[0] ?? texte) : "");
-  const bornes = (b) => `${an(b.debut)} – ${b.en_cours ? "aujourd'hui" : b.fin ? an(b.fin) : "?"}`;
-  const titre = (b) => `${b.nom} (${b.type})\n${dateFr(b.debut)} – ${b.en_cours ? "en cours" : b.fin ? dateFr(b.fin) : "fin inconnue"}`;
+  const titre = (b) => `${b.nom} (${b.type})\n${dateFr(b.debut)}${b.ponctuel ? "" : " – "}${b.ponctuel ? "" : b.en_cours ? "en cours" : b.fin ? dateFr(b.fin) : "fin inconnue"}`;
+  const titreEvenement = (e) => `${e.nom} (${e.type})\n${dateFr(e.date)}`;
 
   // --- molette : zoom ; Maj + molette : gauche/droite ; Ctrl + molette : haut/bas ; glisser : se déplacer ---
   const piste = () => corps?.querySelector(".frise-piste");
@@ -182,7 +237,8 @@
     aGlisse = false;
   }
   function bouger(e) {
-    curseur = anneeA(e.clientX);
+    const a = anneeA(e.clientX);
+    curseur = a >= vue.de && a <= vue.a ? a : null;  // null : sur les noms des lignes
     if (!glisse) return;
     const r = piste()?.getBoundingClientRect();
     if (!r) return;
@@ -198,6 +254,7 @@
 
   // mini-frise : toute l'étendue, la partie visible encadrée ; un clic (ou un glissement) y déplace la vue
   const lim = $derived(f?.etendue ?? f?.axe ?? { de: 0, a: 1 });
+  const finAujourdhui = $derived(Math.abs(lim.a - new Date().getFullYear()) < (lim.a - lim.de) * 0.05);
   const posMini = (a) => ((a - lim.de) / Math.max(lim.a - lim.de, 1e-6)) * 100;
   let surMini = false;
   function viserMini(e) {
@@ -206,7 +263,6 @@
     const centre = lim.de + ((e.clientX - r.left) / r.width) * (lim.a - lim.de);
     vue = bornerVue(centre - etendue / 2, centre + etendue / 2);
   }
-  const graduationsMini = $derived(reperes(lim.de, lim.a, 8, 20));
   // molette sur la mini-frise : vers la gauche ou la droite
   function defilerMini(e) {
     if (!f?.axe || !mini) return;
@@ -237,7 +293,17 @@
   });
 </script>
 
-<section class="frise-dock" bind:this={dock} bind:offsetHeight={hauteurDock} class:masquee={replie} style:--frise-tete={hauteurTete + "px"} style:--frise-mini={hauteurMini + "px"}
+{#snippet etiquette(nom, nombre, ligne, dOrigine = false, fermee = true)}
+  <div class="frise-etiquette">
+    {#if ligne}
+      <button class="frise-deplier" onclick={() => basculerLigne(ligne, dOrigine)} aria-expanded={deplie(ligne, dOrigine)}
+        title={deplie(ligne, dOrigine) ? `${nom} : replier` : `${nom} : déplier`}>
+        <i>{fermee ? "▸" : "▾"}</i><span>{nom}</span><small>{nombre}</small></button>
+    {:else}<span>{nom}</span>{/if}
+  </div>
+{/snippet}
+
+<section class="frise-dock" bind:this={dock} bind:offsetHeight={hauteurDock} class:masquee={replie} style:--frise-tete={hauteurTete + "px"}
   style:max-height={hauteur !== null && !replie ? hauteur + "px" : null} aria-label="Frise du temps">
   {#if !replie}
     <div class="frise-bord" role="separator" aria-orientation="horizontal" aria-label="Hauteur de la frise"
@@ -245,26 +311,12 @@
       onpointerdown={tirerBord} onpointermove={bougerBord} onpointerup={lacherBord} onpointercancel={lacherBord}
       ondblclick={bordParDefaut}></div>
   {/if}
-  <div class="frise-tete" bind:clientHeight={hauteurTete}><b>Frise{f ? " : " + f.nom : ""}</b>
-    {#if vide}
-      {#if id && f}<span class="discret">aucune date pour cette fiche ni pour ce qui lui est lié</span>{/if}
-    {:else if f && !erreur && !masquee}
-      {#if f.axe}
-        <span class="discret">molette : zoomer · Maj + molette ou glisser : gauche/droite · Ctrl + molette : haut/bas</span>
-        <button class="lien" onclick={() => (vue = { ...f.axe })}>Vue de départ</button>
-        {#if f.etendue}<button class="lien" onclick={() => (vue = { ...f.etendue })}>Tout voir</button>{/if}
-      {:else}<span class="discret">aucune date pour cette fiche ni pour ce qui lui est lié</span>{/if}
-    {/if}
-    <button class="frise-masquer" onclick={basculer} aria-expanded={!replie} disabled={vide}
-      title={vide ? "Rien de daté à montrer" : masquee ? "Afficher la frise" : "Masquer la frise"}>{replie ? "▴ Afficher" : "▾ Masquer"}</button>
-  </div>
-  {#if replie}
-  {:else if erreur}
-    <p class="erreur">Frise : {erreur}</p>
-  {:else if f}
-    {#if f.axe}
-      <div class="frise-mini-ligne" bind:clientHeight={hauteurMini}>
-        <span class="frise-etiquette"></span>
+  <div class="frise-tete" bind:clientHeight={hauteurTete}>
+    <div class="frise-titre"><b>Frise{f ? " : " + f.nom : ""}</b>
+      {#if vide}
+        {#if id && f}<span class="discret">aucune date pour cette fiche ni pour ce qui lui est lié</span>{/if}
+      {:else if f?.axe && !erreur && !masquee}
+        <span class="discret">{dateDe(lim.de, false)}</span>
         <!-- svelte-ignore a11y_no_static_element_interactions -->
         <div class="frise-mini" bind:this={mini} title="Toute la frise : cliquer pour y aller"
              onpointerdown={(e) => { surMini = true; viserMini(e); }} onpointermove={(e) => surMini && viserMini(e)}
@@ -273,94 +325,118 @@
             <i class:alterne={i % 2} style:left={posMini(b.a0) + "%"} style:width={Math.max(posMini(b.a1) - posMini(b.a0), 0.2) + "%"}></i>
           {/each}
           <div class="frise-fenetre" style:left={posMini(vue.de) + "%"} style:width={Math.max(posMini(vue.a) - posMini(vue.de), 0.5) + "%"}></div>
-          {#each graduationsMini as g (g.y)}<span style:left={posMini(g.y) + "%"}>{g.texte}</span>{/each}
         </div>
-      </div>
-      <!-- svelte-ignore a11y_no_static_element_interactions -->
-      <div class="frise-corps" class:glisse={!!glisse} bind:this={corps} onpointerdown={appuyer} onpointermove={bouger}
-           onpointerup={lacher} onpointerleave={() => { lacher(); curseur = null; }}>
-        <div class="frise-reperes">
-          {#each graduations as g (g.y)}<div class="frise-repere" style:left={pos(g.y) + "%"}></div>{/each}
-          {#each periodes[0] ?? [] as p, j (p.id)}
-            {@const ici = place(p.a0, p.a1)}
-            {#if ici}<div class="frise-bande" class:alterne={j % 2} style:left={ici.left} style:width={ici.width}></div>{/if}
-          {/each}
-          {#if bulle !== null}<div class="frise-curseur" style:left={pos(curseur) + "%"}></div>{/if}
-        </div>
-        <div class="frise-voie frise-axe frise-axe-haut">
-          <span class="frise-etiquette"></span>
-          <div class="frise-piste">
-            {#each graduations as g (g.y)}<span style:left={pos(g.y) + "%"}>{g.texte}</span>{/each}
-          </div>
-        </div>
-        <div class="frise-voie frise-ligne-bulle">
-          <span class="frise-etiquette"></span>
-          <div class="frise-piste">{#if bulle !== null}<span class="frise-bulle" style:left={`clamp(15%, ${pos(curseur)}%, 85%)`}>{bulle}</span>{/if}</div>
-        </div>
-        {#each periodes as voie, i (i)}
-          <div class="frise-voie fine">
-            <span class="frise-etiquette">{i === 0 ? "Périodes" : ""}</span>
-            <div class="frise-piste">
-              {#each voie as p (p.id)}
-                {@const ici = place(p.a0, p.a1)}
-                {#if ici}<button class="frise-periode" style:left={ici.left} style:width={ici.width} title={titre(p)}
-                                 onclick={() => ouvrir(p.id)}>{ici.texte ? p.nom : ""}</button>{/if}
-              {/each}
-            </div>
-          </div>
-        {/each}
-        {#each lignee as voie, i (i)}
-          <div class="frise-voie" class:mince={i > 0}>
-            <span class="frise-etiquette">{i === 0 ? (f.blocs.length > 1 ? "Lignée" : "Fiche") : ""}</span>
-            <div class="frise-piste">
-              {#each voie as b (b.id)}
-                {@const ici = place(b.a0, b.a1)}
-                {#if ici}
-                  <button class="frise-bloc" class:alterne={f.blocs.indexOf(b) % 2} class:interlude={b.interlude}
-                          class:ouverte={b.ouverte} class:coupe={b.a0 < vue.de} class:sans-fin={b.fin_inconnue}
-                          style:left={ici.left} style:width={ici.width} title={titre(b)} onclick={() => ouvrir(b.id)}>
-                    {#if ici.texte}{b.a0 < vue.de ? "← " : ""}{b.nom}{#if b.voie === 0}<small>{bornes(b)}</small>{/if}{/if}
-                  </button>
-                {/if}
-              {/each}
-            </div>
-          </div>
-        {/each}
-        {#if f.evenements.length}
-          <div class="frise-voie mince">
-            <span class="frise-etiquette">Événements</span>
-            <div class="frise-piste">
-              {#each f.evenements as e (e.id)}
-                {#if e.a >= vue.de && e.a <= vue.a}
-                  <button class="frise-trait" class:passage={e.passage} style:left={pos(e.a) + "%"}
-                          title={`${e.nom} (${e.type})\n${dateFr(e.date)}`} aria-label={e.nom}
-                          onclick={() => ouvrir(e.id)}></button>
-                {/if}
-              {/each}
-            </div>
-          </div>
-        {/if}
-        {#each groupes as g (g.type)}
-          {#each g.voies as voie, i (i)}
-            <div class="frise-voie mince">
-              <span class="frise-etiquette" title={g.type}>{i === 0 ? g.type : ""}</span>
-              <div class="frise-piste">
-                {#each voie as d (d.id)}
-                  {@const ici = place(d.a0, d.a1)}
-                  {#if ici}<button class="frise-bloc duree" style:left={ici.left} style:width={ici.width}
-                                   title={titre(d)} onclick={() => ouvrir(d.id)}>{ici.texte ? d.nom : ""}</button>{/if}
-                {/each}
-              </div>
-            </div>
-          {/each}
-        {/each}
-        <div class="frise-voie frise-axe frise-axe-bas">
-          <span class="frise-etiquette"></span>
-          <div class="frise-piste">
-            {#each graduations as g (g.y)}<span style:left={pos(g.y) + "%"}>{g.texte}</span>{/each}
-          </div>
-        </div>
-      </div>
+        <span class="discret">{finAujourdhui ? "aujourd'hui" : dateDe(lim.a, false)}</span>
+        <button onclick={() => (vue = { ...f.axe })}>Vue de départ</button>
+        <button onclick={() => (vue = { ...f.etendue })}>Tout voir</button>
+        <button onclick={() => (aide = !aide)} aria-expanded={aide} title="Comment lire la frise et s'y déplacer">?</button>
+      {/if}
+      <button class="frise-masquer" onclick={basculer} aria-expanded={!replie} disabled={vide}
+        title={vide ? "Rien de daté à montrer" : masquee ? "Afficher la frise" : "Masquer la frise"}>{replie ? "▴ Afficher" : "▾ Masquer"}</button>
+    </div>
+    {#if aide && !replie}
+      <p class="frise-aide discret">Molette : zoomer · Maj + molette ou glisser : gauche/droite · Ctrl + molette : haut/bas ·
+        clic sur un élément : ouvrir sa fiche · clic sur le nom d'une ligne : la déplier.<br>
+        <span class="frise-point passage"></span> ouvre ou ferme une fiche de la lignée ·
+        <span class="frise-point"></span> autre événement · <span class="frise-compte">+12</span> événements sans place
+        pour leur nom (un clic zoome dessus) · trait fin : barre sans place pour son nom.</p>
     {/if}
+  </div>
+  {#if replie}
+  {:else if erreur}
+    <p class="erreur">Frise : {erreur}</p>
+  {:else if f?.axe}
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <div class="frise-corps" class:glisse={!!glisse} bind:this={corps} onpointerdown={appuyer} onpointermove={bouger}
+         onpointerup={lacher} onpointerleave={() => { lacher(); curseur = null; }}>
+      <div class="frise-reperes">
+        {#each graduations as g (g.y)}<div class="frise-repere" style:left={x(g.y) + "px"}></div>{/each}
+      </div>
+      <div class="frise-ligne frise-axe">
+        {@render etiquette("")}
+        <div class="frise-piste" bind:clientWidth={largeur}>
+          {#each graduations as g (g.y)}<span style:left={Math.max(24, Math.min(x(g.y), largeur - 24)) + "px"}>{g.texte}</span>{/each}
+          {#if bulle !== null}<span class="frise-bulle" style:left={`clamp(15%, ${x(curseur)}px, 85%)`}>{bulle}</span>{/if}
+        </div>
+      </div>
+      {#if periodesVues.length}
+        <div class="frise-ligne">
+          {@render etiquette("Périodes", periodesVues.length, ":periodes", false, !deplie(":periodes"))}
+          <div class="frise-piste" style:height={lignesPeriodes.length * 22 + 2 + "px"}>
+            {#each lignesPeriodes as ligne, i (i)}
+              {#each ligne as p, k (p.id)}
+                {@const g = Math.max(0, x(p.a0))}
+                {@const place = (k + 1 < ligne.length ? x(ligne[k + 1].a0) : largeur) - g}
+                <button class="frise-periode" style:left={g + "px"} style:top={i * 22 + 2 + "px"} style:width={Math.max(2, place) + "px"}
+                        title={titre(p)} onclick={() => ouvrir(p.id)}>{place > 60 ? courts.get(p.id) : ""}</button>
+              {/each}
+            {/each}
+          </div>
+        </div>
+      {/if}
+      {#if lignee?.barres.length}
+        <div class="frise-ligne">
+          {#if lignee.total > 1}{@render etiquette("Lignée", lignee.total, ":lignee", false, lignee.caches > 0)}
+          {:else}{@render etiquette("Fiche")}{/if}
+          <div class="frise-piste" style:height={lignee.hauteur + 8 + "px"}>
+            <div class="frise-lignee">
+              <svg aria-hidden="true">
+                {#each lignee.virages as v, i (v.de + v.vers)}
+                  <linearGradient id={"frise-virage-" + i} gradientUnits="userSpaceOnUse" x1={v.x0} x2={v.x1} y1="0" y2="0">
+                    <stop offset="0" class:ouverte={v.de === f.id}></stop><stop offset="1" class:ouverte={v.vers === f.id}></stop>
+                  </linearGradient>
+                  <path d={v.chemin} fill={`url(#frise-virage-${i})`}></path>
+                {/each}
+              </svg>
+              {#each lignee.barres as l (l.b.id)}
+                <button class="frise-bloc" class:ouverte={l.b.ouverte} class:interlude={l.b.interlude} class:sans-fin={l.b.fin_inconnue}
+                        class:suite-gauche={l.jointure === "gauche"} class:suite-droite={l.jointure === "droite"} aria-label={l.b.nom}
+                        style:left={l.x0 + "px"} style:top={l.y - BARRE / 2 + "px"} style:width={l.x1 - l.x0 + "px"} style:height={BARRE + "px"}
+                        title={titre(l.b)} onclick={() => ouvrir(l.b.id)}></button>
+              {/each}
+              {#each lignee.barres.filter((l) => l.texte) as l (l.b.id)}
+                <button class="frise-nom" class:ouverte={l.b.ouverte} tabindex="-1" style:left={l.texte.x + "px"} style:top={l.texte.y - 9 + "px"}
+                        style:max-width={l.texte.l + 2 + "px"} title={titre(l.b)} onclick={() => ouvrir(l.b.id)}>{l.b.nom}</button>
+              {/each}
+            </div>
+          </div>
+        </div>
+      {/if}
+      {#if evenements && (evenements.poses.length || evenements.restes.length)}
+        <div class="frise-ligne">
+          {@render etiquette("Événements", evenements.poses.length + evenements.restes.length, ":evenements", true, !deplie(":evenements", true))}
+          <div class="frise-piste" style:height={evenements.lignes * 20 + 4 + (comptes.length ? 20 : 0) + "px"}>
+            {#each evenements.poses as p (p.e.id)}
+              <button class="frise-point" class:passage={p.e.passage} style:left={p.x - 4 + "px"} style:top={p.ligne * 20 + 8 + "px"}
+                      title={titreEvenement(p.e)} aria-label={p.e.nom} onclick={() => ouvrir(p.e.id)}></button>
+              <button class="frise-nom" tabindex="-1" style:left={p.texte + "px"} style:top={p.ligne * 20 + 3 + "px"} style:max-width={p.l + 2 + "px"}
+                      title={titreEvenement(p.e)} onclick={() => ouvrir(p.e.id)}>{p.e.nom}</button>
+            {/each}
+            {#each comptes as c (c.de)}
+              <button class="frise-compte" style:left={(x(c.de) + x(c.a)) / 2 + "px"} style:top={evenements.lignes * 20 + 4 + "px"}
+                      title={`${c.n} événement${c.n > 1 ? "s" : ""} de plus ici : cliquer pour zoomer`} onclick={() => zoomerSur(c)}>+{c.n}</button>
+            {/each}
+          </div>
+        </div>
+      {/if}
+      {#each groupes as g (g.type)}
+        <div class="frise-ligne">
+          {@render etiquette(g.type, g.total, g.type, false, !deplie(g.type))}
+          <div class="frise-piste" style:height={Math.max(1, g.lignes) * 21 + (g.restes.length ? 10 : 4) + "px"}>
+            {#each g.poses as p (p.b.id)}
+              <button class="frise-duree" style:left={p.x0 + "px"} style:top={p.ligne * 21 + 2 + "px"} style:width={p.x1 - p.x0 + "px"}
+                      title={titre(p.b)} aria-label={p.b.nom} onclick={() => ouvrir(p.b.id)}></button>
+              {#if p.texte}<button class="frise-nom" tabindex="-1" style:left={p.texte.x + "px"} style:top={p.ligne * 21 + 2 + "px"}
+                      style:max-width={p.texte.l + 2 + "px"} title={titre(p.b)} onclick={() => ouvrir(p.b.id)}>{p.b.nom}</button>{/if}
+            {/each}
+            {#each g.restes as p (p.b.id)}
+              <button class="frise-duree fine" style:left={p.x0 + "px"} style:width={p.x1 - p.x0 + "px"} title={titre(p.b)}
+                      aria-label={p.b.nom} onclick={() => ouvrir(p.b.id)}></button>
+            {/each}
+          </div>
+        </div>
+      {/each}
+      {#if bulle !== null}<div class="frise-reperes"><div class="frise-curseur" style:left={x(curseur) + "px"}></div></div>{/if}
+    </div>
   {/if}
 </section>

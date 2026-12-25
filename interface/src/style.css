@@ -25,8 +25,8 @@
   /* bouton de mode de la barre (Kothor, 16/12) : « Fiches » est un bouton comme « Page aléatoire » ; « Modèles » prend
      les couleurs de bouton de l'autre thème (beige : charbon ; sombre : beige) */
   --mode-modeles-fond: #24221f; --mode-modeles-texte: #efe8dc;
-  --frise-1: #d9c3a5; --frise-2: #c9a98a; --frise-interlude: #ead9bd; --frise-duree: #d6d9de;
-  --frise-bande-1: rgba(122,92,20,.06); --frise-bande-2: rgba(122,92,20,.13);
+  /* frise : barres de la lignée, fiche ouverte, durées (guerres, crises…) */
+  --frise-lignee: #cdb193; --frise-ouverte: #dd9a80; --frise-duree: #b3c0cd;
   font-family: var(--police-texte); font-size: 15px; color: var(--texte);
   background: var(--fond);
 }
@@ -48,8 +48,7 @@
     --tag-modele-fond: #46201b; --tag-modele-texte: #f29a8e;
     --a-choisir: #e57fb0;
     --mode-modeles-fond: #e5dccb; --mode-modeles-texte: #201c18;
-    --frise-1: #5e4433; --frise-2: #4b3528; --frise-interlude: #6e5a3e; --frise-duree: #343a42;
-    --frise-bande-1: rgba(227,194,122,.04); --frise-bande-2: rgba(227,194,122,.10);
+    --frise-lignee: #715643; --frise-ouverte: #844936; --frise-duree: #526579;
   }
 }
 * { box-sizing: border-box; }
@@ -577,67 +576,74 @@ ul.recentes .discret { display: block; font-size: .82em; }
 
 /* frise du temps, en bas de l'écran (Frise.svelte) : toujours visible, suit la dernière fiche ouverte ; sur toute la
    largeur, sous la barre de gauche, la page et l'aperçu (Kothor, 18/12) */
-.frise-dock { --frise-etiquette: 130px; grid-column: 1 / -1; grid-row: 2; position: relative; z-index: 4; background: var(--fond);
+.frise-dock { --frise-etiquette: clamp(150px, 17vw, 270px); grid-column: 1 / -1; grid-row: 2; position: relative; z-index: 4; background: var(--fond);
   border-top: 2px solid var(--accent); padding: 0 16px; max-height: 50vh; overflow-y: auto; }
 .frise-dock.masquee { overflow: hidden; padding-bottom: 4px; }
 .frise-bord { position: sticky; top: 0; height: 8px; margin: 0 -16px -8px; cursor: ns-resize; touch-action: none; z-index: 5; }
 .frise-bord:hover { background: var(--accent); opacity: .5; }
-/* le haut (titre, mini-frise, dates) reste en place quand on descend : ces lignes se suivent sans marge, et
-   chacune se colle juste sous la précédente, à l'endroit exact où elle est déjà (aucun décalage en défilant) */
-.frise-tete { font-size: 14px; display: flex; gap: 10px; align-items: baseline;
-  position: sticky; top: 0; z-index: 4; background: var(--fond); padding: 6px 0 4px; }
-.frise-corps { position: relative; background: var(--panneau); border: 1px solid var(--bord); border-radius: 8px 8px 0 0; border-bottom: none; padding: 0 8px 0 0; }
-.frise-reperes { position: absolute; top: 0; bottom: 0; left: var(--frise-etiquette); right: 8px; pointer-events: none; }
-.frise-repere { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--bord); opacity: .6; pointer-events: none; }
-.frise-voie { display: flex; height: 34px; margin: 2px 0; position: relative; }
-.frise-voie.mince { height: 20px; }
-.frise-voie.mince .frise-bloc { font-size: 11px; padding: 1px 4px; }
-.frise-etiquette { flex: 0 0 var(--frise-etiquette); font-size: 12px; color: var(--discret); padding-left: 8px; align-self: center;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.frise-piste { position: relative; flex: 1; }
-.frise-bloc { position: absolute; top: 1px; bottom: 1px; padding: 2px 4px; border-radius: 4px; border: 1px solid var(--bord);
-  background: var(--frise-1); font-size: 11.5px; line-height: 1.15; text-align: left; overflow: hidden; white-space: nowrap;
-  text-overflow: ellipsis; min-width: 3px; }
-.frise-bloc small { display: block; color: var(--discret); font-size: 10.5px; }
-.frise-bloc.alterne { background: var(--frise-2); }
-.frise-bloc.interlude { background: var(--frise-interlude); border-style: dashed; }
-.frise-bloc.duree { background: var(--frise-duree); font-size: 11px; padding: 1px 4px; }
-.frise-bloc.ouverte { border: 2px solid var(--accent); font-weight: 600; }
-.frise-bloc.coupe { border-left-style: dashed; border-top-left-radius: 0; border-bottom-left-radius: 0; }
-.frise-bloc.sans-fin { border-right-style: dashed; }
-.frise-bloc:hover { border-color: var(--accent); }
-.frise-trait { position: absolute; top: 3px; width: 2px; height: 14px; padding: 0; margin-left: -1px; border: none;
-  border-radius: 1px; background: var(--discret); }
-.frise-trait { opacity: .55; }
-.frise-trait.passage { background: var(--accent); opacity: 1; width: 3px; }
-.frise-trait:hover { background: var(--texte); }
-.frise-axe { height: 18px; }
-.frise-axe-haut { position: sticky; top: calc(var(--frise-tete) + var(--frise-mini) + 1px); z-index: 3; background: var(--panneau);
-  margin-top: 0; padding-top: 4px; height: 22px; }
-.frise-axe-bas { position: sticky; bottom: 0; z-index: 3; background: var(--panneau); margin-bottom: 0; }
-.frise-axe .frise-piste span { position: absolute; top: 2px; font-size: 11px; color: var(--discret); transform: translateX(-50%); }
-.frise-tete button.lien { font-size: 13px; }
+/* le haut (titre et mini-frise, puis dates) reste en place quand on descend : la ligne des dates se colle juste sous
+   le titre, à l'endroit exact où elle est déjà (aucun décalage en défilant) */
+.frise-tete { font-size: 14px; position: sticky; top: 0; z-index: 4; background: var(--fond); padding: 7px 0 6px; }
+.frise-titre { display: flex; gap: 10px; align-items: center; }
+.frise-titre > b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.frise-titre > .discret { font-size: 12px; white-space: nowrap; }
+.frise-titre button { font-size: 13px; padding: 2px 10px; flex: none; }
+.frise-titre .frise-masquer { margin-left: auto; }
 .frise-masquer { margin-left: auto; font-size: 13px; padding: 2px 10px; }
-.frise-mini-ligne { display: flex; padding-bottom: 18px; position: sticky; top: var(--frise-tete); z-index: 4;
-  background: var(--fond); }
-.frise-mini { position: relative; flex: 1; height: 16px; margin-right: 8px; background: var(--panneau); border: 1px solid var(--bord);
+.frise-aide { margin: 6px 0 0; font-size: 12.5px; line-height: 1.6; }
+.frise-aide .frise-point, .frise-aide .frise-compte { position: static; display: inline-block; transform: none; }
+.frise-mini { position: relative; flex: 1; min-width: 80px; height: 14px; background: var(--panneau); border: 1px solid var(--bord);
   border-radius: 5px; cursor: pointer; touch-action: none; }
-.frise-mini i { position: absolute; top: 3px; height: 8px; border-radius: 2px; background: var(--frise-1); }
-.frise-mini i.alterne { background: var(--frise-2); }
+.frise-mini i { position: absolute; top: 3px; height: 6px; border-radius: 2px; background: var(--frise-lignee); }
+.frise-mini i.alterne { opacity: .7; }
 .frise-fenetre { position: absolute; top: -3px; bottom: -3px; border: 2px solid var(--accent); border-radius: 4px; background: var(--accent-clair); opacity: .7; }
-.frise-mini span { position: absolute; top: 17px; font-size: 10.5px; color: var(--discret); transform: translateX(-50%); pointer-events: none; }
-.frise-corps { cursor: grab; touch-action: none; user-select: none; overflow: clip; }
+.frise-corps { position: relative; background: var(--panneau); border: 1px solid var(--bord); border-radius: 8px; margin-bottom: 8px;
+  cursor: grab; touch-action: none; user-select: none; overflow: clip; }
 .frise-corps.glisse { cursor: grabbing; }
-.frise-bande { position: absolute; top: 0; bottom: 0; background: var(--frise-bande-1); }
-.frise-bande.alterne { background: var(--frise-bande-2); }
+.frise-reperes { position: absolute; top: 0; bottom: 0; left: var(--frise-etiquette); right: 0; pointer-events: none; }
+.frise-repere { position: absolute; top: 0; bottom: 0; width: 1px; background: var(--bord); opacity: .75; }
 .frise-curseur { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1.5px solid var(--accent); }
-.frise-voie.fine { height: 16px; }
-.frise-periode { position: absolute; top: 0; bottom: 0; padding: 0 4px; border: none; border-left: 1px dashed var(--bord); background: none;
-  font-size: 10.5px; color: var(--discret); text-align: left; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.frise-periode:hover { color: var(--accent); }
-.frise-ligne-bulle { height: 22px; }
-.frise-bulle { position: absolute; top: 2px; transform: translateX(-50%); background: var(--texte); color: var(--fond); font-size: 11.5px;
-  padding: 2px 8px; border-radius: 5px; white-space: nowrap; pointer-events: none; }
+.frise-ligne { display: flex; position: relative; border-top: 1px solid var(--bord); }
+.frise-etiquette { flex: 0 0 var(--frise-etiquette); display: flex; font-size: 12.5px; border-right: 1px solid var(--bord);
+  background: var(--panneau); z-index: 1; min-width: 0; align-items: center; }
+.frise-etiquette > span { padding-left: 27px; }
+.frise-deplier { flex: 1; min-width: 0; align-self: stretch; display: flex; align-items: center; gap: 6px; padding: 0 10px; border: none;
+  border-radius: 0; background: none; font-size: inherit; color: var(--texte); text-align: left; }
+.frise-deplier:hover { color: var(--accent); }
+.frise-deplier i { flex: 0 0 11px; font-style: normal; font-size: 10px; color: var(--discret); }
+.frise-deplier span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.frise-deplier small { margin-left: auto; color: var(--discret); }
+.frise-piste { position: relative; flex: 1; min-width: 0; overflow: hidden; }
+.frise-axe { position: sticky; top: var(--frise-tete); z-index: 3; background: var(--panneau); border-top: none; height: 23px; }
+.frise-axe .frise-piste { overflow: visible; }
+.frise-axe .frise-piste span { position: absolute; top: 3px; font-size: 12px; color: var(--discret); transform: translateX(-50%); white-space: nowrap; }
+.frise-axe .frise-piste .frise-bulle { background: var(--texte); color: var(--fond); font-size: 11.5px; padding: 2px 8px; top: 1px;
+  border-radius: 5px; pointer-events: none; }
+.frise-nom, .frise-bloc, .frise-duree, .frise-point, .frise-periode, .frise-compte { position: absolute; padding: 0; border: none; }
+.frise-nom, .frise-periode { background: none; color: var(--texte); font-size: 12.5px; line-height: 18px; text-align: left;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.frise-nom.ouverte { font-weight: 700; }
+.frise-nom:hover, .frise-periode:hover { text-decoration: underline; }
+.frise-periode { height: 20px; padding: 0 6px; border-left: 2px solid var(--accent2); border-radius: 0; }
+.frise-lignee { position: absolute; inset: 4px 0; }
+.frise-lignee svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.frise-lignee stop { stop-color: var(--frise-lignee); }
+.frise-lignee stop.ouverte { stop-color: var(--frise-ouverte); }
+.frise-bloc { background: var(--frise-lignee); border-radius: 0; }
+.frise-bloc.ouverte { background: var(--frise-ouverte); }
+.frise-bloc.interlude { border: 1px dashed var(--texte); }
+.frise-bloc.sans-fin { border-right: 2px dashed var(--texte); }
+.frise-bloc.suite-gauche { border-left: 2px solid var(--panneau); }  /* deux régimes qui se suivent */
+.frise-bloc.suite-droite { border-right: 2px solid var(--panneau); }
+.frise-duree { height: 18px; background: var(--frise-duree); border-radius: 3px; }
+.frise-duree.fine { height: 3px; bottom: 3px; opacity: .7; border-radius: 2px; }
+.frise-bloc:hover, .frise-duree:hover { outline: 1px solid var(--accent); }
+.frise-point { width: 9px; height: 9px; border-radius: 50%; background: var(--texte); }
+.frise-point.passage { background: var(--accent); }
+.frise-point:hover { outline: 2px solid var(--accent); }
+.frise-compte { font-size: 11.5px; line-height: 15px; padding: 0 6px; border-radius: 8px; background: var(--neutre-fond); color: var(--neutre-texte);
+  transform: translateX(-50%); }
+.frise-compte:hover { color: var(--accent); }
 .ligne-objet.en-attente { background: var(--accent-clair); box-shadow: inset 3px 0 0 var(--accent); }
 .ligne-objet.glissee { opacity: 0.4; }
 .ligne-objet[draggable="true"] { cursor: grab; }

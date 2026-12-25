@@ -12,7 +12,11 @@ Tout est calculé à partir des liens, rien n'est recopié ni codé en dur :
 - **les durées** : les fiches de l'arbre d'Histoire liées à la lignée qui ont un début et une fin (guerres,
   crises…), rangées sur une ligne par modèle ; pour un événement, toutes les fiches datées qu'il touche ;
 - **les événements** : celles qui n'ont qu'une date, et les événements qui ouvrent ou ferment chaque fiche
-  de la lignée (changements de régime).
+  de la lignée (changements de régime) ;
+- **les liens de la lignée** (« liens ») : qui vient de qui, pour dessiner les fusions et les scissions ;
+- **le poids** de chaque élément : l'interface nomme d'abord les plus lourds, quand la place manque.
+
+La vue de départ (« axe ») est calée sur la fiche ouverte ; « etendue » va de la première à la dernière date.
 
 Les dates sont celles de la fiche (champs « début », « fin ») ou, à défaut, celles des événements de rôle
 « debut » et « fin » (Apparition, Disparition, Naissance, Mort…), comme dans la fiche.
@@ -27,6 +31,11 @@ from omnipotent.edition.lecture import _date_champ, _date_effective, _date_parts
 
 # rôles des types de lien qui forment la lignée, et celui des périodes (colonne type_relation.role_temps)
 PRECEDENT, INTERLUDE, PERIODE = "precedent", "interlude", "periode"
+# poids d'un élément (ordre dans lequel les noms sont placés) : ses liens reçus, puis la longueur de sa note
+POIDS_LIEN, POIDS_NOTE_MAX = 400, 4000
+MARGE_VUE = 0.14          # vue de départ : part de la durée de la fiche laissée de chaque côté
+MARGE_ORIGINES = 0.25     # … élargie aux origines qui commencent jusqu'à cette part de sa durée avant elle
+MARGE_PONCTUEL = 10       # … pour une fiche à une seule date : années de chaque côté
 LIGNEE_PLAFOND = 150      # fiches de la lignée au plus (la plus grande, dans la vraie base : 113)
 EVENEMENTS_PLAFOND = 5000  # fiches liées lues au plus (garde-fou de vitesse ; la France entière : ~700)
 
@@ -92,12 +101,68 @@ def _ranger(elements: list[dict]) -> None:
         e["voie"] = voie
 
 
+def _liens_lignee(cx: sqlite3.Connection, ids: list[str]) -> list[dict]:
+    """Les liens entre les fiches de la lignée : « de » (l'ancienne) → « vers » (la nouvelle) ; un interlude va de
+    la fiche interrompue vers celle qui l'interrompt."""
+    marques = ",".join("?" * len(ids))
+    vus = {}
+    for s, c, role in cx.execute(
+            f"SELECT r.source_id, r.cible_id, t.role_temps FROM relation r JOIN type_relation t "
+            f"ON t.id = r.type_relation_id WHERE t.role_temps IN (?, ?) AND r.source_id IN ({marques}) "
+            f"AND r.cible_id IN ({marques}) ORDER BY r.id", (PRECEDENT, INTERLUDE, *ids, *ids)):
+        interlude = role == INTERLUDE
+        de, vers = (s, c) if interlude else (c, s)
+        if de != vers:
+            vus.setdefault((de, vers), {"de": de, "vers": vers, "interlude": interlude})
+    return list(vus.values())
+
+
+def _peser(cx: sqlite3.Connection, elements: list[dict]) -> None:
+    """Pose le « poids » de chaque élément (voir POIDS_LIEN) : une lecture pour tous."""
+    parts = [elements[i:i + 500] for i in range(0, len(elements), 500)]
+    for part in parts:
+        ids = [e["id"] for e in part]
+        marques = ",".join("?" * len(ids))
+        liens = dict(tuple(r) for r in cx.execute(
+            f"SELECT cible_id, count(*) FROM relation WHERE cible_id IN ({marques}) GROUP BY cible_id", ids))
+        notes = dict(tuple(r) for r in cx.execute(
+            f"SELECT objet_id, length(markdown) FROM note WHERE objet_id IN ({marques})", ids))
+        for e in part:
+            e["poids"] = POIDS_LIEN * liens.get(e["id"], 0) + min(notes.get(e["id"]) or 0, POIDS_NOTE_MAX)
+
+
+def _vue_de_depart(blocs: list[dict], liens: list[dict], maintenant: float) -> dict | None:
+    """La fiche ouverte, une marge de chaque côté, et ses origines si elles commencent peu avant ; None si elle
+    n'est pas datée."""
+    o = next((b for b in blocs if b["ouverte"]), None)
+    if o is None:
+        return None
+    if o["ponctuel"]:
+        return {"de": o["a0"] - MARGE_PONCTUEL, "a": o["a0"] + MARGE_PONCTUEL}
+    duree = max(o["a1"] - o["a0"], 0.1)
+    debuts = {b["id"]: b["a0"] for b in blocs}
+    origines, a_voir, de = {o["id"]}, [o["id"]], o["a0"]
+    while a_voir:
+        x = a_voir.pop()
+        for lien in liens:
+            p = lien["de"]
+            if lien["vers"] == x and not lien["interlude"] and p not in origines and p in debuts:
+                origines.add(p)
+                a_voir.append(p)
+                if debuts[p] >= o["a0"] - duree * MARGE_ORIGINES:
+                    de = min(de, debuts[p] - duree * 0.02)
+    apres = 0.02 if o["a1"] >= maintenant else MARGE_VUE  # encore là aujourd'hui : rien à montrer après
+    return {"de": min(de, o["a0"] - duree * MARGE_VUE), "a": o["a1"] + duree * apres}
+
+
 def frise(cx: sqlite3.Connection, o: str) -> dict:
     """L'histoire d'une fiche, prête à dessiner : lignée (blocs), durées, événements, et l'axe du temps."""
     maintenant = annee(datetime.now(UTC).date().isoformat())
     ids, interludes = _lignee(cx, o)
+    datees = formes.types_dates(cx)
     blocs: list[dict] = []
     evenements: dict[str, dict] = {}
+    est_evenement = cx.execute("SELECT type_id FROM objet WHERE id=?", (o,)).fetchone()[0] in datees
     for x in ids:
         b = _bornes(cx, x)
         a0, a1 = annee(b["debut"]), annee(b["fin"])
@@ -107,17 +172,19 @@ def frise(cx: sqlite3.Connection, o: str) -> dict:
                 evenements.setdefault(ev["id"], {**ev, "type": type_de(cx, ev["id"]), "passage": True})
         if a0 is None:
             continue  # pas datée : pas sur la frise
+        # une fiche à une seule date (un événement) : un point, pas une barre jusqu'à aujourd'hui
+        ponctuel = a1 is None and not b.get("en_cours") and formes.forme(cx, x) == "ponctuel"
+        if ponctuel:
+            a1 = a0
         ouverte = a1 is None
         blocs.append({"id": x, "nom": nom_principal(cx, x), "type": type_de(cx, x), "debut": b["debut"],
                       "fin": b["fin"], "en_cours": bool(b.get("en_cours")), "fin_inconnue": ouverte and
                       not b.get("en_cours"), "a0": a0, "a1": max(a1 if a1 is not None else maintenant, a0),
-                      "interlude": x in interludes, "ouverte": x == o})
+                      "ponctuel": ponctuel, "interlude": x in interludes, "ouverte": x == o})
     dans_lignee = set(ids)
     # les fiches datées liées à la lignée (dans un sens ou dans l'autre) : périodes, durées et événements.
     # Pour un événement : tout ce qu'il touche (factions, personnes…) ; pour le reste : ce qui lui est arrivé
     # (les fiches de l'arbre d'Histoire).
-    datees = formes.types_dates(cx)
-    est_evenement = cx.execute("SELECT type_id FROM objet WHERE id=?", (o,)).fetchone()[0] in datees
     marques_l = ",".join("?" * len(ids))
     filtre = "" if est_evenement or not datees else f"AND x.type_id IN ({','.join('?' * len(datees))})"
     lies = cx.execute(
@@ -148,9 +215,9 @@ def frise(cx: sqlite3.Connection, o: str) -> dict:
         _ranger([d for d in durees if d["type"] == t])
     durees.sort(key=lambda d: (d["type"], d["voie"], d["a0"]))
     evs = sorted(evenements.values(), key=lambda e: e["a"])
-    # l'axe : de la première à la dernière date (« etendue », pour dézoomer). La vue de départ (« axe ») ne
-    # laisse pas un premier bloc très long (« ancien régime » depuis 481) écraser le reste : elle n'en montre
-    # que le bout, marqué comme coupé (on le voit en entier en dézoomant).
+    liens = _liens_lignee(cx, ids)
+    _peser(cx, [*blocs, *periodes, *durees, *evs])
+    # l'axe : « etendue » va de la première à la dernière date (pour dézoomer) ; « axe » est la vue de départ
     points = [b["a0"] for b in blocs] + [b["a1"] for b in blocs] + [d["a0"] for d in durees] + \
         [d["a1"] for d in durees] + [e["a"] for e in evs]
     axe = etendue = None
@@ -158,15 +225,7 @@ def frise(cx: sqlite3.Connection, o: str) -> dict:
         lo, hi = min(points), max(points)
         marge = max((hi - lo) * 0.01, 0.5)
         etendue = {"de": lo - marge, "a": hi + marge}
-        if len(blocs) > 1:
-            premier = min(blocs, key=lambda b: b["a0"])
-            reste = [p for p in points if p >= premier["a1"]]
-            if reste and premier["a0"] == lo:
-                etendue_reste = max(reste) - premier["a1"]
-                if premier["a1"] - premier["a0"] > 2 * max(etendue_reste, 1):
-                    lo = premier["a1"] - max(etendue_reste, 1) * 0.25
-                    premier["coupe"] = True
-        marge = max((hi - lo) * 0.01, 0.5)
-        axe = {"de": lo - marge, "a": hi + marge}
-    return {"id": o, "nom": nom_principal(cx, o), "blocs": blocs, "durees": durees, "periodes": periodes,
-            "evenements": evs, "axe": axe, "etendue": etendue}
+        axe = _vue_de_depart(blocs, liens, maintenant) or dict(etendue)
+        etendue = {"de": min(etendue["de"], axe["de"]), "a": max(etendue["a"], axe["a"])}
+    return {"id": o, "nom": nom_principal(cx, o), "blocs": blocs, "liens": liens, "durees": durees,
+            "periodes": periodes, "evenements": evs, "axe": axe, "etendue": etendue}
