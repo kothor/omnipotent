@@ -24,6 +24,7 @@ import re
 
 CERTITUDE = "Certitude"
 RAISONNEMENT = "Raisonnement"
+TRAVAIL = ("À revoir",)  # anciennes notes de travail : un sujet gardé replié à l'écran
 
 TITRE = re.compile(r"^(#{1,6})[ \t]+(.+?)[ \t]*#*[ \t]*$")
 LIGNE_CERTITUDE = re.compile(rf"^{CERTITUDE}[ \t\u00a0\u202f]*:[ \t\u00a0\u202f]*(\S.*?)[ \t]*$", re.IGNORECASE)
@@ -74,6 +75,15 @@ def decouper(note: str | None) -> dict:
     return {"introduction": introduction, "sujets": sujets, "niveau": niveau}
 
 
+def a_afficher(note: str | None) -> dict | None:
+    """L'article à montrer sujet par sujet, si la note en a la forme : une introduction et des sujets tous titrés. Chaque
+    sujet dit s'il s'agit de notes de travail (« travail »). None : une ancienne note, montrée telle quelle."""
+    article = decouper(note)
+    if not article["introduction"] or not article["sujets"] or not all(s["titre"] for s in article["sujets"]):
+        return None
+    return {**article, "sujets": [{**s, "travail": s["titre"] in TRAVAIL} for s in article["sujets"]]}
+
+
 def assembler(introduction: str, sujets: list[dict], niveau: int = 2) -> str:
     """La note de cette introduction et de ces sujets (l'inverse de ``decouper``)."""
     blocs = [introduction.strip()]
@@ -85,6 +95,17 @@ def assembler(introduction: str, sujets: list[dict], niveau: int = 2) -> str:
         if (s.get("raisonnement") or "").strip():
             blocs += [f"{'#' * (niveau + 1)} {RAISONNEMENT}", s["raisonnement"].strip("\n")]
     return "\n\n".join(b for b in blocs if b.strip())
+
+
+def depuis_l_ecran(introduction: str, sujets: list[dict], niveau: int = 2) -> str:
+    """``assembler``, après contrôle : un sujet entièrement vide est oublié, les autres ont un titre (seul le premier peut
+    s'en passer : le texte d'une ancienne note)."""
+    from omnipotent.edition import ErreurEdition
+    gardes = [s for s in sujets if any((s.get(k) or "").strip() for k in ("titre", "texte", "raisonnement"))]
+    for i, s in enumerate(gardes):
+        if not s["titre"].strip() and (i or s.get("certitude") or s["raisonnement"].strip()):
+            raise ErreurEdition("donner un titre à chaque sujet")
+    return assembler(introduction, gardes, niveau)
 
 
 def etiquettes_en_sujets(note: str) -> tuple[str, list[str]]:
