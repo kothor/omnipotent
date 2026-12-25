@@ -130,3 +130,22 @@ def test_commande_avec_fichier_de_paires(cx, tmp_path):
     r = subprocess.run([sys.executable, "-m", "omnipotent", "--base", str(tmp_path / "t.db"), "fusionner", "--help"],
                        capture_output=True, text=True, encoding="utf-8", check=False)
     assert "--paires" in r.stdout
+
+
+def test_les_reperes_de_la_note_reportee_gardent_leur_citation(cx):
+    e = ed.Edition(cx, "Kothor")
+    commune, autre = "https://exemple.org/commune", "https://exemple.org/autre"
+    g = e.creer("Faction", "Gardée", note="Un fait. Un autre.")
+    f = e.creer("Faction", "Fondue", note="Pareil. Ailleurs. Autre page.")
+    for o, citees in ((g, [("Un fait.", commune, "un"), ("Un autre.", commune, "deux")]),
+                      (f, [("Pareil.", commune, "deux"), ("Ailleurs.", commune, "trois"), ("Autre page.", autre, "quatre")])):
+        for passage, source, extrait in citees:
+            e.citer(o, [source], extrait=extrait, passage=passage)
+    b = masse.fusionner(ed.Edition(cx, "Claude"), [(g, f)], appliquer=True)
+    assert (b.compte, b.refus) == (1, [])
+    par_rang = cx.execute("SELECT rang, extrait FROM citation WHERE cible_table='objet' AND cible_id=? ORDER BY rang",
+                          (g,)).fetchall()
+    assert [tuple(r) for r in par_rang] == [(1, "un"), (2, "deux"), (3, "trois"), (4, "quatre")]
+    note = cx.execute("SELECT markdown FROM note WHERE objet_id=?", (g,)).fetchone()[0]
+    assert note.startswith("Un fait.[^1] Un autre.[^2]")
+    assert note.endswith("Pareil.[^2] Ailleurs.[^3] Autre page.[^4]")
