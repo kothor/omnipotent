@@ -27,7 +27,7 @@ from omnipotent.edition.catalogue import (
     reciproques,
     types_relation_proposes,
 )
-from omnipotent.edition.certitudes import lister_certitudes, sujets_par_certitude
+from omnipotent.edition.certitudes import introductions, lister_certitudes, sujets_par_certitude
 from omnipotent.edition.changements import (
     AUTEURS_MACHINE,
     apercus,
@@ -155,6 +155,7 @@ __all__ = [
     "fichiers_joints",
     "frise",
     "historique",
+    "introductions",
     "jeu_de_donnees",
     "jeux_de_donnees",
     "libelle_famille",

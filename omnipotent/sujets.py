@@ -155,3 +155,15 @@ def etiquettes_en_sujets(note: str) -> tuple[str, list[str]]:
         if i + 1 < len(lignes) and i + 1 in titres:
             sortie.append("")
     return "\n".join(sortie), [m.group(1) for m in etiquettes.values()]
+
+
+# ce que la mise en forme ajoute au texte : repères de citation, liens et images, gras, italique, code
+LIEN = re.compile(r"!?\[([^\]]*)\]\([^)\s]*(?:\s+\"[^\"]*\")?\)")
+FORME = re.compile(r"[ \t]*\[\^\d+\]|(?<!m)[⁰¹²³⁴⁵⁶⁷⁸⁹]+(?=[\s.,;:)]|$)|\*{1,3}|(?<!\w)_{1,2}|_{1,2}(?!\w)|`"
+                   r"|</?(?:br|u|b|i|em|strong|span|sub|sup|mark|abbr)(?:\s[^>]*)?/?>")  # pas « <nom provisoire> »
+
+
+def introduction_nue(note: str | None) -> str:
+    """L'introduction d'une note, entière, en texte simple, pour les listes et la recherche."""
+    premiere = (note or "").lstrip().split("\n", 1)[0]  # l'introduction tient sur la première ligne
+    return FORME.sub("", LIEN.sub(r"\1", decouper(premiere)["introduction"])).strip()
