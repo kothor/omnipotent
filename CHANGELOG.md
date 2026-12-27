@@ -1,6 +1,7 @@
 # Journal des changements
 
 ## v0.0.2 (en cours)
+- L'introduction dans les listes (demandé par Kothor) : sous le nom de chaque fiche, dans les listes et les résultats de recherche, l'introduction de son texte s'affiche en entier ; un bouton « Cacher les introductions » / « Montrer les introductions » les cache ou les montre toutes, et ce choix est gardé.
 - L'article d'une fiche en sujets (demandé par Kothor) : une fiche se lit comme une introduction puis des sujets, chacun avec sa certitude à droite du titre et son raisonnement replié. Dans le mode Modifier, les sujets s'ajoutent, se déplacent, se retirent et s'écrivent un par un. Les anciennes notes sans titres gardent leur affichage.
 - Fondre deux sources en double (ménage de la base, 25/12) : dans les notes, les renvois vers la citation retirée pointent maintenant vers la citation gardée, au lieu de rester vides. `modifier --ranger-citations` donne un numéro à chaque citation quand plusieurs portaient le même.
 - Fondre deux fiches : les renvois restent justes : quand la note de la fiche en double est ajoutée à celle qu'on garde, chaque numéro de source montre toujours la bonne source.
