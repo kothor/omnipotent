@@ -100,8 +100,8 @@ def fiches_qui_citent(cx: sqlite3.Connection, source: str) -> list[str]:
 
 def dedoublonner_citations(cx: sqlite3.Connection, source: str) -> int:
     """Retire les citations de ``source`` en double sur une même cible (même endroit, à l'écriture de l'adresse
-    près ; l'adresse de la source elle-même ne dit pas d'endroit ; même extrait) : la plus ancienne reste et reçoit traduction et commentaire qui lui manquent. Renvoie
-    le nombre retiré."""
+    près ; l'adresse de la source elle-même ne dit pas d'endroit ; même extrait) : la plus ancienne reste et reçoit traduction et commentaire qui lui manquent.
+    Dans la note, le repère d'une citation retirée devient celui de la citation gardée. Renvoie le nombre retiré."""
     from omnipotent import references
 
     propre = {references.cle_url(u) for (u,) in cx.execute(
@@ -115,7 +115,7 @@ def dedoublonner_citations(cx: sqlite3.Connection, source: str) -> int:
 
     gardees: dict[tuple, int] = {}
     retirees = 0
-    for c in cx.execute("SELECT id, cible_table, cible_id, localisation, extrait, traduction, commentaire, role "
+    for c in cx.execute("SELECT id, cible_table, cible_id, localisation, extrait, traduction, commentaire, role, rang "
                         "FROM citation WHERE source_id = ? ORDER BY id", (source,)).fetchall():
         k = (c["cible_table"], c["cible_id"], cle(c["localisation"]), (c["extrait"] or "").strip(), c["role"])
         if k not in gardees:
@@ -126,7 +126,25 @@ def dedoublonner_citations(cx: sqlite3.Connection, source: str) -> int:
                 cx.execute(f"UPDATE citation SET {col} = ? WHERE id = ? AND {col} IS NULL", (c[col], gardees[k]))
         cx.execute("DELETE FROM citation WHERE id = ?", (c["id"],))
         retirees += 1
+        if c["cible_table"] == "objet" and c["rang"] is not None:
+            _reporter_repere(cx, c["cible_id"], c["rang"], gardees[k])
     return retirees
+
+
+def _reporter_repere(cx: sqlite3.Connection, o: str, rang: int, gardee: int) -> None:
+    """La citation n° ``rang`` de la fiche ``o`` vient d'être retirée au profit de la citation ``gardee`` : son repère
+    dans la note devient celui de ``gardee`` (sauf si une autre citation porte le même numéro)."""
+    note = cx.execute("SELECT markdown FROM note WHERE objet_id = ?", (o,)).fetchone()
+    if not note or repere(rang) not in note[0] or cx.execute(
+            "SELECT 1 FROM citation WHERE cible_table = 'objet' AND cible_id = ? AND rang = ?", (o, rang)).fetchone():
+        return
+    nouveau = cx.execute("SELECT rang FROM citation WHERE id = ?", (gardee,)).fetchone()[0]
+    if nouveau is None:
+        cx.execute("UPDATE citation SET rang = ? WHERE id = ?", (rang, gardee))
+        return
+    r = re.escape(repere(nouveau))
+    texte = re.sub(f"{r}(?:[ ·]*{r})+", repere(nouveau), note[0].replace(repere(rang), repere(nouveau)))
+    cx.execute("UPDATE note SET markdown = ? WHERE objet_id = ?", (texte, o))
 
 
 # -- fiabilité d'une source --------------------------------------------------------------------------

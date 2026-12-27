@@ -305,7 +305,8 @@ def tableau(cx: sqlite3.Connection, type_code: str, colonnes: list[dict] | None 
     codes_types = dict(cx.execute("SELECT objet_id, code FROM type").fetchall())
     pastilles = ed.pastilles_univers(cx)
     leurs_univers = ed.univers_precis(cx, ids)
-    resultat = [{"id": r[0], "nom": r[1] or r[0], "valeurs": [],
+    textes = ed.introductions(cx, ids)
+    resultat = [{"id": r[0], "nom": r[1] or r[0], "introduction": textes.get(r[0], ""), "valeurs": [],
                  "univers": [{"libelle": u, "pastille": pastilles.get(u)} for u in leurs_univers.get(r[0], [])]}
                 for r in lignes]
     marques = ",".join("?" * len(ids))

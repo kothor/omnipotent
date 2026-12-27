@@ -81,3 +81,21 @@ def test_commande(cx, capsys):
     assert "se donne seul" in capsys.readouterr().err
     assert main(["--base", base, "modifier", "Traité d'essai", "--ranger-citations"]) != 0
     assert "sans fiche" in capsys.readouterr().err
+
+
+def test_numeros_repetes_deviennent_uniques(cx):
+    e = ed.Edition(cx, "Claude")
+    e.creer("Événement", "Numéros d'essai", note="Un.[^1] Deux.[^2]")
+    f = ed.resoudre(cx, "Numéros d'essai")
+    for n in "abc":
+        e.citer(f, [f"https://exemple.org/{n}"], f"« {n} »")
+    cx.execute("UPDATE citation SET rang = 1 WHERE cible_id = ? AND rang = 3", (f,))  # comme d'anciennes fusions
+    cx.commit()
+    lire = lambda: [tuple(r) for r in cx.execute(
+        "SELECT extrait, rang FROM citation WHERE cible_id = ? ORDER BY id", (f,))]
+    ranger_citations(e, ESSAI)
+    assert [r for _, r in lire()] == [1, 2, 1]  # aperçu
+    ranger_citations(e, ESSAI, appliquer=True)
+    assert [r for _, r in lire()] == [1, 2, 3]
+    e.modifier_citation(f, 3, retirer=True)  # la citation redevient modifiable
+    assert len(lire()) == 2

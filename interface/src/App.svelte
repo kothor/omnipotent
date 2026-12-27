@@ -5,6 +5,8 @@
   import { route, aller, ficheOuverte } from "./route.svelte.js";
   import Recherche from "./Recherche.svelte";
   import Liste from "./Liste.svelte";
+  import BoutonIntroductions from "./BoutonIntroductions.svelte";
+  import { introductions } from "./introductions.svelte.js";
   import Fiche from "./Fiche.svelte";
   import Tableau from "./Tableau.svelte";
   import Nouveau from "./Nouveau.svelte";
@@ -633,8 +635,9 @@
         {#if !corbeille.length}<p class="discret">La corbeille est vide.</p>{/if}
       {:else if route.page === "chercher"}
         <h1>Résultats pour « {route.param} »</h1>
+        {#if resultats.some((r) => r.introduction)}<div class="outils"><BoutonIntroductions /></div>{/if}
         <ul class="resultats">
-          {#each resultats as r (r.id)}<li><a href={"#/objet/" + r.id}>{r.nom}</a> <span class="discret">{r.type}</span></li>{/each}
+          {#each resultats as r (r.id)}<li><a href={"#/objet/" + r.id}>{r.nom}</a> <span class="discret">{r.type}</span>{#if introductions.montrees && r.introduction}<div class="introduction">{r.introduction}</div>{/if}</li>{/each}
         </ul>
         {#if !resultats.length}<p class="discret">Aucun résultat.</p>{/if}
       {:else}
