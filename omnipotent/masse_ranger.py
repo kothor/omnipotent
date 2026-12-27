@@ -9,6 +9,8 @@ ou sur une propriété, plus sur toute la fiche) : ``modifier [filtre] --ranger-
 2. Citation qui donne une date complète (« date de naissance (P569) : 1809-01-15 », « … le 1919-09-26 ») : elle va
    sur la propriété de la fiche qui a cette date (sa valeur, ou la date de la fiche liée : Naissance, Mort…), sur
    chacune s'il y en a plusieurs. Aucun nom de propriété n'est écrit en dur : seule la date compte.
+3. Numéro porté par plusieurs citations de la fiche (anciennes fusions) : la première le garde, chaque autre prend le
+   suivant libre. Un repère [^R] de la note désigne la première : à relire dans les fiches du journal.
 Le reste reste sur toute la fiche (« Sources de toute la fiche »), à ranger à la main."""
 
 import re
@@ -66,6 +68,19 @@ def _dates_des_proprietes(cx, o: str) -> list[tuple[dict, set[str]]]:
     return res
 
 
+def _numeros_repetes(citations: list) -> dict[int, int]:
+    """{id de citation: nouveau rang} : celles dont le numéro est déjà pris par une citation plus ancienne."""
+    pris, res = set(), {}
+    suivant = max((c["rang"] or 0 for c in citations), default=0) + 1
+    for c in citations:  # par rang, puis de la plus ancienne à la plus récente
+        if c["rang"] is None:
+            continue
+        if c["rang"] in pris:
+            res[c["id"]], suivant = suivant, suivant + 1
+        pris.add(c["rang"])
+    return res
+
+
 def ranger_citations(e: Edition, filtre: Filtre | None = None, appliquer: bool = False) -> Bilan:
     cx = e.cx
     b = Bilan("ranger-citations", "anciennes citations rangées sur un passage ou une propriété", appliquer)
@@ -81,6 +96,13 @@ def ranger_citations(e: Edition, filtre: Filtre | None = None, appliquer: bool =
             citations = cx.execute(
                 "SELECT * FROM citation WHERE cible_table = 'objet' AND cible_id = ? "
                 "AND coalesce(role, '') NOT IN ('provenance', 'non retenue') ORDER BY rang, id", (o,)).fetchall()
+            repetes = _numeros_repetes(citations)
+            for cid, rang in repetes.items():
+                cx.execute("UPDATE citation SET rang = ? WHERE id = ?", (rang, cid))
+            if repetes:
+                citations = cx.execute("SELECT * FROM citation WHERE cible_table = 'objet' AND cible_id = ? AND "
+                                       "coalesce(role, '') NOT IN ('provenance', 'non retenue') ORDER BY rang, id",
+                                       (o,)).fetchall()
             note = e._note(o)
             deja = {int(r) for r in cit.REPERE.findall(note)}
             libres = [c for c in citations if c["rang"] not in deja]
@@ -88,6 +110,9 @@ def ranger_citations(e: Edition, filtre: Filtre | None = None, appliquer: bool =
             # photo réduite pour l'historique (la photo complète de 40 000 fiches prendrait des heures) : la note
             # avant / après, et les citations déplacées (l'annulation d'un envoi, elle, relit les fichiers)
             avant, apres = {"note": note}, {}
+            if repetes:
+                changements.append(f"{len(repetes)} citation(s) renumérotée(s) (numéro déjà pris)")
+                apres["citations_renumerotees"] = sorted(repetes.values())
             # 1. repères Notion de la note
             places = reperes_notion(note, citations) if len(libres) == len(citations) else []
             if places:
