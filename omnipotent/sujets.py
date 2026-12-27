@@ -12,10 +12,12 @@
     - Ce que disent les sources, et leur croisement.[^2]
 
 - introduction : la première ligne de la note, si c'est du texte (pas un titre, une liste, une image…) ;
-- sujet : un titre du plus haut niveau de la note, et tout ce qui le suit jusqu'au prochain ;
+- sujet : un titre du plus haut niveau de la note, et tout ce qui le suit jusqu'au prochain. Si un titre plus bas a une
+  certitude ou un raisonnement, c'est lui qui donne le niveau des sujets (ancienne note « # Références » suivie de
+  sujets « ## ») ; un titre plus haut est alors un sujet aussi, et garde son niveau ;
 - certitude : la ligne « Certitude : X » juste sous le titre, facultative. Les valeurs et ce qu'elles veulent dire sont
   dans la table ``certitude`` (commande ``certitude``), pas ici ;
-- raisonnement : ce qui suit un sous-titre « Raisonnement ».
+- raisonnement : ce qui suit un sous-titre « Raisonnement ». Juste après l'introduction, il fait un sujet sans titre.
 
 Du texte entre l'introduction et le premier titre fait un sujet sans titre : une ancienne note se lit donc sans rien
 perdre. ``assembler`` refait la note."""
@@ -24,6 +26,7 @@ import re
 
 CERTITUDE = "Certitude"
 RAISONNEMENT = "Raisonnement"
+TRAVAIL = ("À revoir",)  # anciennes notes de travail : un sujet gardé replié à l'écran
 
 TITRE = re.compile(r"^(#{1,6})[ \t]+(.+?)[ \t]*#*[ \t]*$")
 LIGNE_CERTITUDE = re.compile(rf"^{CERTITUDE}[ \t\u00a0\u202f]*:[ \t\u00a0\u202f]*(\S.*?)[ \t]*$", re.IGNORECASE)
@@ -45,24 +48,41 @@ def _titres(lignes: list[str]) -> dict[int, tuple[int, str]]:
     return res
 
 
+def _est_raisonnement(titre: str) -> bool:
+    return titre.casefold() == RAISONNEMENT.casefold()
+
+
+def _niveau(lignes: list[str], titres: dict[int, tuple[int, str]]) -> int:
+    """Le niveau des titres de sujets : voir « sujet » en haut de ce fichier."""
+    candidats = [min((n for n, t in titres.values() if not _est_raisonnement(t)), default=0)]
+    if raisonnements := [n for n, t in titres.values() if _est_raisonnement(t)]:
+        candidats.append(min(raisonnements) - 1)
+    for i, (n, _) in titres.items():
+        suite = next((x for x in lignes[i + 1:] if x.strip()), "")
+        if LIGNE_CERTITUDE.match(suite.strip()):
+            candidats.append(n)
+    return max(candidats) or (1 if titres else 2)
+
+
 def _sujet(titre: str, lignes: list[str], niveau: int) -> dict:
     certitude = None
     premiere = next((i for i, x in enumerate(lignes) if x.strip()), None)
     if titre and premiere is not None and (m := LIGNE_CERTITUDE.match(lignes[premiere].strip())):
         certitude, lignes = m.group(1), lignes[premiere + 1:]
     coupe = next((i for i, (n, t) in _titres(lignes).items()
-                  if n > niveau and t.casefold() == RAISONNEMENT.casefold()), None)
+                  if n > niveau and _est_raisonnement(t)), None)
     texte, raisonnement = (lignes, []) if coupe is None else (lignes[:coupe], lignes[coupe + 1:])
     return {"titre": titre, "certitude": certitude, "texte": "\n".join(texte).strip("\n"),
             "raisonnement": "\n".join(raisonnement).strip("\n")}
 
 
 def decouper(note: str | None) -> dict:
-    """{"introduction", "sujets": [{"titre", "certitude", "texte", "raisonnement"}], "niveau"} (niveau des titres)."""
+    """{"introduction", "sujets": [{"titre", "certitude", "texte", "raisonnement"}], "niveau"} (niveau des titres ; un
+    sujet dont le titre est plus haut a aussi le sien)."""
     lignes = (note or "").replace("\r\n", "\n").split("\n")
     titres = _titres(lignes)
-    niveau = min((n for n, _ in titres.values()), default=2)
-    debuts = [i for i, (n, _) in titres.items() if n == niveau]
+    niveau = _niveau(lignes, titres)
+    debuts = [i for i, (n, _) in titres.items() if n <= niveau]
     avant = lignes[:debuts[0]] if debuts else lignes
     introduction = ""
     premiere = next((i for i, x in enumerate(avant) if x.strip()), None)
@@ -70,8 +90,20 @@ def decouper(note: str | None) -> dict:
         introduction, avant = avant[premiere].strip(), avant[premiere + 1:]
     sujets = [_sujet("", avant, niveau)] if any(x.strip() for x in avant) else []
     for debut, fin in zip(debuts, [*debuts[1:], len(lignes)], strict=False):
-        sujets.append(_sujet(titres[debut][1], lignes[debut + 1:fin], niveau))
+        n, titre = titres[debut]
+        sujets.append({**_sujet(titre, lignes[debut + 1:fin], niveau), **({"niveau": n} if n != niveau else {})})
     return {"introduction": introduction, "sujets": sujets, "niveau": niveau}
+
+
+def a_afficher(note: str | None) -> dict | None:
+    """L'article à montrer sujet par sujet, si la note en a la forme : une introduction et des sujets tous titrés (sauf un
+    raisonnement seul, juste après l'introduction). Chaque sujet dit s'il s'agit de notes de travail (« travail »).
+    None : une ancienne note, montrée telle quelle."""
+    article = decouper(note)
+    if not article["introduction"] or not article["sujets"] or any(
+            s["texte"].strip() and not s["titre"] for s in article["sujets"]):
+        return None
+    return {**article, "sujets": [{**s, "travail": s["titre"] in TRAVAIL} for s in article["sujets"]]}
 
 
 def assembler(introduction: str, sujets: list[dict], niveau: int = 2) -> str:
@@ -79,12 +111,23 @@ def assembler(introduction: str, sujets: list[dict], niveau: int = 2) -> str:
     blocs = [introduction.strip()]
     for s in sujets:
         if s.get("titre"):
-            tete = f"{'#' * niveau} {s['titre'].strip()}"
+            tete = f"{'#' * (s.get('niveau') or niveau)} {s['titre'].strip()}"
             blocs.append(tete + (f"\n{CERTITUDE} : {s['certitude']}" if s.get("certitude") else ""))
         blocs.append((s.get("texte") or "").strip("\n"))
         if (s.get("raisonnement") or "").strip():
             blocs += [f"{'#' * (niveau + 1)} {RAISONNEMENT}", s["raisonnement"].strip("\n")]
     return "\n\n".join(b for b in blocs if b.strip())
+
+
+def depuis_l_ecran(introduction: str, sujets: list[dict], niveau: int = 2) -> str:
+    """``assembler``, après contrôle : un sujet entièrement vide est oublié, les autres ont un titre (seul le premier peut
+    s'en passer : le texte d'une ancienne note, ou un raisonnement seul)."""
+    from omnipotent.edition import ErreurEdition
+    gardes = [s for s in sujets if any((s.get(k) or "").strip() for k in ("titre", "texte", "raisonnement"))]
+    for i, s in enumerate(gardes):
+        if not s["titre"].strip() and (i or s.get("certitude")):
+            raise ErreurEdition("donner un titre à chaque sujet")
+    return assembler(introduction, gardes, niveau)
 
 
 def etiquettes_en_sujets(note: str) -> tuple[str, list[str]]:

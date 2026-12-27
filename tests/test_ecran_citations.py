@@ -31,7 +31,8 @@ def test_sources_numerotees_modifiables():
 
 def test_fiche_citer_partout():
     s = _lire("Fiche.svelte")
-    assert "+ Citer le passage sélectionné" in s and "onselect={selectionNote}" in s  # la note du mode Modifier
+    assert "+ Citer le passage sélectionné" in s and "onselection={selectionNote}" in s  # l'article du mode Modifier
+    assert _lire("ArticleSaisie.svelte").count("onselect={onselection}") == 3  # introduction, texte, raisonnement
     assert 'class="renvoi"' in s and "sources en désaccord" in s and "retenir celle-ci" in s
     assert "{@render citations({ libelle: e.libelle" in s  # numéros aussi dans l'encart
     assert "{#if edition}<button type=\"button\" class=\"lien citer-propriete\"" in s

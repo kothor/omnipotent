@@ -10,6 +10,8 @@
   import Fichiers from "./Fichiers.svelte";
   import Citer from "./Citer.svelte";
   import SourcesFiche from "./SourcesFiche.svelte";
+  import Article from "./Article.svelte";
+  import ArticleSaisie from "./ArticleSaisie.svelte";
   import ChaineTags from "./ChaineTags.svelte";
   import SousElements from "./SousElements.svelte";
   import { dateFr, horodatage, differences, nombreFr, nombre } from "./format.js";
@@ -187,7 +189,8 @@
 
   async function commencerEdition() {
     form = {
-      nom: f.noms[0]?.texte ?? "", alias: "", etat: f.etat_redaction, statut: f.statut_canonique, note: f.note,
+      nom: f.noms[0]?.texte ?? "", alias: "", etat: f.etat_redaction, statut: f.statut_canonique,
+      article: structuredClone($state.snapshot(f.article)),  // introduction et sujets
       champs: Object.fromEntries(f.champs.map((c) => [c.champ, c.valeur])),
       axe: "", terme: "", calendriers: {}, initiaux: {},
       // classements et liens changés : rien n'est écrit avant « Enregistrer » (« Annuler » les oublie)
@@ -292,7 +295,7 @@
     if (form.aRetirerAlias.length) d.retirer_alias = form.aRetirerAlias;
     if (form.etat !== f.etat_redaction) d.etat = form.etat;
     if (form.statut !== f.statut_canonique) d.statut = form.statut;
-    if (form.note !== f.note) d.note = form.note;
+    if (articleChange()) d.article = form.article;
     const avant = Object.fromEntries(f.champs.map((c) => [c.champ, c.valeur]));
     d.champs = {}; d.retirer_champs = [];
     const nouvelles = lireNouvelles();
@@ -496,7 +499,7 @@
     if (form.nom !== (f.noms[0]?.texte ?? "")) r.push("nom");
     if (form.etat !== f.etat_redaction) r.push("état");
     if (form.statut !== f.statut_canonique) r.push("statut");
-    if ((form.note ?? "") !== (f.note ?? "")) r.push("note");
+    if (articleChange()) r.push("article");
     n(champs, "champ", "champs");
     n((form.alias.trim() ? 1 : 0) + form.aRetirerAlias.length, "autre nom", "autres noms");
     n(form.aClasser.length + form.aDeclasser.length, "tag", "tags");
@@ -532,9 +535,12 @@
     const el = e.currentTarget;
     passage = el.value.slice(el.selectionStart, el.selectionEnd).trim();
   }
+  const articleChange = () => JSON.stringify(form.article) !== JSON.stringify(f.article);
   const occurrences = (texte, morceau) => texte.split(morceau).length - 1;
   function citerPassage() {
-    const n = occurrences(form.note ?? "", passage);
+    const a = form.article;
+    const n = [a.introduction, ...a.sujets.flatMap((s) => [s.titre, s.texte, s.raisonnement])]
+      .reduce((total, texte) => total + occurrences(texte ?? "", passage), 0);
     if (n !== 1) { erreur = n ? "Ce passage est plusieurs fois dans la note : en sélectionner un plus long." : "Passage introuvable dans la note."; return; }
     ouvrirCiter({ libelle: "passage du texte", passage });
   }
@@ -886,7 +892,9 @@
 
   <!-- la note juste sous le titre, comme dans Notion ; une longue note garde ses sections de travail
        (À revoir, Ancienne note…) repliées -->
-  {#if f.note && !edition}
+  {#if f.article_affiche && !edition}
+    <Article article={f.article_affiche} citations={f.citations} certitudes={f.certitudes} html={noteHtml} onclic={clicNote} />
+  {:else if f.note && !edition}
     {@const parties = decouperNote(f.note_affichee ?? f.note)}
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
     <div class="note note-haut" onclick={clicNote}>{@html noteHtml(parties.debut)}</div>
@@ -990,8 +998,7 @@
         {#if avisPropriete}<p class="erreur avis-propriete">{avisPropriete}</p>{/if}
         <div><button type="button" onclick={ajouterPropriete}>+ Ajouter une propriété à cette fiche</button></div>
       </fieldset>
-      <label>Note (Markdown) <textarea rows={Math.min(40, Math.max(12, (form.note ?? "").split("\n").length + 3))} bind:value={form.note}
-        onselect={selectionNote} onmouseup={selectionNote} onkeyup={selectionNote}></textarea></label>
+      <ArticleSaisie bind:article={form.article} certitudes={f.certitudes} onselection={selectionNote} />
       <!-- un passage sélectionné dans la note : le citer (son repère « [^N] » est posé à l'enregistrement) -->
       <!-- les citations des passages, enregistrées ou à ajouter : mêmes pastilles que sur les propriétés -->
       {#each (f.citations ?? []).filter((c) => c.passage && c.numero) as c (c.rang)}
@@ -1002,7 +1009,7 @@
       {/each}
       <div class="citer-passage">
         {#if passage}<button type="button" class="lien" onclick={citerPassage}>+ Citer le passage sélectionné : « {passage.length > 60 ? passage.slice(0, 60) + "…" : passage} »</button>
-        {:else}<span class="discret">Sélectionner un passage de la note pour le citer. Les « [^N] » sont les repères des citations.</span>{/if}
+        {:else}<span class="discret">Sélectionner un passage du texte ou du raisonnement pour le citer. Les « [^N] » sont les repères des citations.</span>{/if}
       </div>
     </form>
   {:else if proprietesPage.length || champsManquants.length || liensManquants.length || autresChamps.length || sortantesPage.length}

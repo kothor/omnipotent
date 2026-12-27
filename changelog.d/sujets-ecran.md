@@ -1,0 +1,1 @@
+- L'article d'une fiche en sujets (demandé par Kothor) : une fiche se lit comme une introduction puis des sujets, chacun avec sa certitude à droite du titre et son raisonnement replié. Dans le mode Modifier, les sujets s'ajoutent, se déplacent, se retirent et s'écrivent un par un. Les anciennes notes sans titres gardent leur affichage.
