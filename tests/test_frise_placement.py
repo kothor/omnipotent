@@ -118,3 +118,20 @@ def test_noms_courts_des_periodes():
     noms = ["Pays — Première période (1800–1848)", "Pays — Seconde (1848-1900)", "Ailleurs — Autre", "Élections (essai)"]
     r = _js("[...F.nomsCourts(D.p).values()]", p=[{"id": str(i), "nom": n} for i, n in enumerate(noms)])
     assert r == ["Première période", "Seconde", "Ailleurs — Autre", "Élections (essai)"]
+
+
+def test_la_place_de_la_lignee_est_reservee_pour_toutes_les_vues():
+    """La place réservée à l'ouverture suffit partout, à un bout de nom près (une vue qui en demande plus agrandit la
+    ligne une fois pour toutes, dans une frise de même taille)."""
+    r = _js("(() => { const cadre = (v) => ({ ...C, x: (a) => (a - v.de) / (v.a - v.de) * 1000 });"
+            " const depart = { de: 1935, a: 1985 }, etendue = { de: 1900, a: 2000 };"
+            " const vues = F.vuesTypes(depart, etendue); let rangs = null;"
+            " const mesure = (v) => { const p = F.placerLignee(D.blocs, D.liens, { ...cadre(v), rangs });"
+            "   rangs ??= p.rangs; return [p.racine, p.hauteur - p.racine]; };"
+            " const reserve = vues.map(mesure), autres = [];"
+            " for (let l = 20; l <= 100; l += 8) for (let de = 1900; de + l <= 2000; de += 5) autres.push(mesure({ de, a: de + l }));"
+            " return { vues, reserve, autres }; })()", **FUSION)
+    assert r["vues"][0] == {"de": 1935, "a": 1985} and {"de": 1900, "a": 2000} in r["vues"]
+    assert all(1900 <= v["de"] < v["a"] <= 2000.001 for v in r["vues"])
+    for cote in (0, 1):
+        assert max(m[cote] for m in r["autres"]) <= max(m[cote] for m in r["reserve"]) + 12

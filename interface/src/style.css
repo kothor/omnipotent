@@ -628,7 +628,7 @@ ul.recentes .discret { display: block; font-size: .82em; }
 .frise-nom.ouverte { font-weight: 700; }
 .frise-nom:hover, .frise-periode:hover { text-decoration: underline; }
 .frise-periode { height: 20px; padding: 0 6px; border-left: 2px solid var(--accent2); border-radius: 0; }
-.frise-lignee { position: absolute; inset: 4px 0; }
+.frise-lignee { position: absolute; left: 0; right: 0; top: 4px; bottom: 0; }
 .frise-lignee svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .frise-lignee stop { stop-color: var(--frise-lignee); }
 .frise-lignee stop.ouverte { stop-color: var(--frise-ouverte); }

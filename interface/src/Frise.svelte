@@ -14,14 +14,16 @@
   // bas de la frise ; la mini-frise du haut montre tout et la partie visible. Un trait vertical suit la souris : date,
   // durée écoulée, événement le plus proche. Un clic sur un élément ouvre sa fiche. Le bord du haut se glisse pour
   // changer la hauteur de la frise, jusqu'à la moitié de l'écran (gardée d'une fois sur l'autre ; double-clic :
-  // hauteur d'origine). Le bouton en haut à droite la masque (seule la ligne du titre reste) ou la réaffiche ; ce
+  // hauteur d'origine) ; elle ne change pas quand on se déplace ou qu'on zoome (Kothor, 27/12). Le bouton en haut à
+  // droite la masque (seule la ligne du titre reste) ou la réaffiche ; ce
   // choix est gardé. Elle ne monte pas plus haut que ses lignes. Rien de daté (un modèle, une fiche sans aucune date,
   // ou rien d'ouvert) : la frise est repliée et son bouton « Afficher » grisé ; elle ne garde pas l'ancienne fiche.
+  import { tick } from "svelte";
   import { api } from "./api.js";
   import { aller } from "./route.svelte.js";
   import { dateFr } from "./format.js";
   import { reperesDansLeCalendrierActif } from "./calendriers.js";
-  import { BARRE, compter, nomsCourts, placerBarres, placerEvenements, placerLignee } from "./frise.js";
+  import { BARRE, compter, nomsCourts, placerBarres, placerEvenements, placerLignee, vuesTypes } from "./frise.js";
 
   let { id } = $props();
   let f = $state(null);
@@ -125,36 +127,68 @@
     if (!aGlisse) choixLignes[`${id}|${ligne}`] = !deplie(ligne, dOrigine);
   };
   const cadre = $derived({ x, largeur, mesurer });
+  const cadreDe = (v) => ({ x: (a) => ((a - v.de) / Math.max(v.a - v.de, 1e-6)) * largeur, largeur, mesurer });
+
+  // Hauteur stable : la place de chaque ligne est réservée d'après des vues réparties sur toute la frise ; une vue
+  // qui en demande encore plus (« tenir ») l'agrandit, et on ne la reprend pas en se déplaçant.
+  let departs = $state(0);  // « Vue de départ » : les hauteurs d'origine aussi
+  const reserve = $derived.by(() => {
+    void departs;
+    const r = {};
+    if (!f?.axe || !largeur) return r;
+    const parType = Object.groupBy(f.durees, (d) => d.type);
+    for (const v of vuesTypes(f.axe, f.etendue)) {
+      const c = cadreDe(v);
+      tenirLignee(r, disposer(c));
+      tenirEvenements(r, placerEvenements(f.evenements, { ...c, lignes: lignesEvenements }));
+      for (const type in parType) if (!deplie(type)) tenir(r, `${type}|traits`, placerBarres(parType[type], c).restes.length ? 1 : 0);
+    }
+    return r;
+  });
+  const tenir = (r, cle, n) => (r[cle] = Math.max(r[cle] ?? 0, n));
+  const tenirLignee = (r, l) => ({ dessus: tenir(r, ":dessus", l.racine), dessous: tenir(r, ":dessous", l.hauteur - l.racine) });
+  const tenirEvenements = (r, p) => ({ hauteur: tenir(r, ":evenements", p.lignes), comptes: tenir(r, ":comptes", p.restes.length ? 1 : 0) });
 
   const dansLaVue = (e) => e.a1 >= vue.de && e.a0 <= vue.a;
   const periodesVues = $derived((f?.periodes ?? []).filter(dansLaVue));
   const courts = $derived(nomsCourts(periodesVues));
   const lignesPeriodes = $derived.by(() => {
-    const n = deplie(":periodes") ? Infinity : 1, res = [];
-    for (const p of periodesVues) if (p.voie < n) (res[p.voie] ??= []).push(p);
-    return res.filter(Boolean).map((l) => l.sort((p, q) => p.a0 - q.a0));
+    const n = deplie(":periodes") ? Math.max(0, ...(f?.periodes ?? []).map((p) => p.voie)) + 1 : 1;
+    return Array.from({ length: n }, (_, voie) => periodesVues.filter((p) => p.voie === voie).sort((p, q) => p.a0 - q.a0));
   });
 
   // l'ordre des branches est cherché à l'ouverture de la fiche, puis gardé : en zoomant, rien ne change de côté
   let rangs = { cle: "", valeur: null };
-  const lignee = $derived.by(() => {
-    if (!f || !largeur) return null;
+  function disposer(c) {
     const toute = deplie(":lignee"), cle = `${f.id}|${toute}|${polices}`;
-    const l = placerLignee(f.blocs, f.liens, { ...cadre, deplie: toute, rangs: rangs.cle === cle ? rangs.valeur : null });
+    const l = placerLignee(f.blocs, f.liens, { ...c, deplie: toute, rangs: rangs.cle === cle ? rangs.valeur : null });
     rangs = { cle, valeur: l.rangs };
     return l;
+  }
+  const lignee = $derived.by(() => {
+    if (!f || !largeur) return null;
+    const r = reserve, l = disposer(cadre), { dessus, dessous } = tenirLignee(r, l);
+    return { ...l, hauteur: dessus + dessous, decalage: dessus - l.racine };  // la fiche ouverte reste à sa hauteur
   });
 
-  const evenements = $derived(f && largeur
-    ? placerEvenements(f.evenements, { ...cadre, lignes: deplie(":evenements", true) ? 3 : 1 }) : null);
+  const lignesEvenements = $derived(deplie(":evenements", true) ? 3 : 1);
+  const evenements = $derived.by(() => {
+    if (!f || !largeur) return null;
+    const p = placerEvenements(f.evenements, { ...cadre, lignes: lignesEvenements }), t = tenirEvenements(reserve, p);
+    return { ...p, lignes: t.hauteur, place: t.hauteur * 20 + 4 + t.comptes * 20 };
+  });
 
-  // une ligne par modèle, celui qui a le plus de barres visibles d'abord
+  // une ligne par modèle, toujours les mêmes et dans le même ordre : d'abord celui qui a le plus de barres au départ
   const groupes = $derived.by(() => {
     if (!f || !largeur) return [];
-    const parType = new Map();
-    for (const d of f.durees) if (dansLaVue(d)) (parType.get(d.type) ?? parType.set(d.type, []).get(d.type)).push(d);
-    return [...parType].sort((p, q) => q[1].length - p[1].length || p[0].localeCompare(q[0], "fr"))
-      .map(([type, liste]) => ({ type, ...placerBarres(liste, { ...cadre, deplie: deplie(type) }) }));
+    const auDepart = (liste) => liste.filter((d) => d.a1 >= f.axe.de && d.a0 <= f.axe.a).length;
+    return Object.entries(Object.groupBy(f.durees, (d) => d.type))
+      .sort((p, q) => auDepart(q[1]) - auDepart(p[1]) || p[0].localeCompare(q[0], "fr"))
+      .map(([type, liste]) => {
+        const g = placerBarres(liste, { ...cadre, deplie: deplie(type) });
+        const lignes = tenir(reserve, `${type}|lignes`, Math.max(1, g.lignes));
+        return { type, ...g, place: lignes * 21 + (tenir(reserve, `${type}|traits`, g.restes.length ? 1 : 0) ? 10 : 4) };
+      });
   });
 
   // années repères : un pas rond pour une dizaine de graduations (du mois au millénaire), dans le calendrier
@@ -178,6 +212,14 @@
     for (const b of g.flatMap((y, i) => (i + 1 < g.length ? [y, (y + g[i + 1]) / 2] : [y])))
       if (x(b) - x(bornes.at(-1)) >= 40 && largeur - x(b) >= 40) bornes.push(b);
     return compter(evenements.restes, [...bornes, vue.a]);
+  });
+  // la frise elle-même garde la hauteur de ses lignes à l'ouverture : elle n'est remesurée que si on déplie ou replie
+  // une ligne, ouvre l'aide, revient au départ ou change la taille de la fenêtre (jamais en se déplaçant)
+  let fige = $state(null), largeurFenetre = $state(0);
+  $effect(() => {
+    void [f, largeur > 0, polices, aide, replie, departs, largeurFenetre, JSON.stringify(choixLignes)];
+    fige = null;
+    tick().then(() => (fige = dock && !replie && f?.axe ? dock.scrollHeight + dock.offsetHeight - dock.clientHeight : null));
   });
   const zoomerSur = (c) => { if (!aGlisse) vue = bornerVue(c.de - (c.a - c.de) * 0.05, c.a + (c.a - c.de) * 0.05); };
   // une position sur l'axe (années) → date lisible, au mois près quand on est assez zoomé
@@ -303,8 +345,9 @@
   </div>
 {/snippet}
 
+<svelte:window bind:innerWidth={largeurFenetre} />
 <section class="frise-dock" bind:this={dock} bind:offsetHeight={hauteurDock} class:masquee={replie} style:--frise-tete={hauteurTete + "px"}
-  style:max-height={hauteur !== null && !replie ? hauteur + "px" : null} aria-label="Frise du temps">
+  style:height={fige !== null && !replie ? fige + "px" : null} style:max-height={hauteur !== null && !replie ? hauteur + "px" : null} aria-label="Frise du temps">
   {#if !replie}
     <div class="frise-bord" role="separator" aria-orientation="horizontal" aria-label="Hauteur de la frise"
       title="Glisser pour agrandir ou réduire la frise (jusqu'à la moitié de l'écran) ; double-clic : hauteur d'origine"
@@ -327,7 +370,7 @@
           <div class="frise-fenetre" style:left={posMini(vue.de) + "%"} style:width={Math.max(posMini(vue.a) - posMini(vue.de), 0.5) + "%"}></div>
         </div>
         <span class="discret">{finAujourdhui ? "aujourd'hui" : dateDe(lim.a, false)}</span>
-        <button onclick={() => (vue = { ...f.axe })}>Vue de départ</button>
+        <button onclick={() => { vue = { ...f.axe }; departs += 1; }}>Vue de départ</button>
         <button onclick={() => (vue = { ...f.etendue })}>Tout voir</button>
         <button onclick={() => (aide = !aide)} aria-expanded={aide} title="Comment lire la frise et s'y déplacer">?</button>
       {/if}
@@ -359,7 +402,7 @@
           {#if bulle !== null}<span class="frise-bulle" style:left={`clamp(15%, ${x(curseur)}px, 85%)`}>{bulle}</span>{/if}
         </div>
       </div>
-      {#if periodesVues.length}
+      {#if f.periodes.length}
         <div class="frise-ligne">
           {@render etiquette("Périodes", periodesVues.length, ":periodes", false, !deplie(":periodes"))}
           <div class="frise-piste" style:height={lignesPeriodes.length * 22 + 2 + "px"}>
@@ -374,12 +417,12 @@
           </div>
         </div>
       {/if}
-      {#if lignee?.barres.length}
+      {#if lignee && f.blocs.length}
         <div class="frise-ligne">
-          {#if lignee.total > 1}{@render etiquette("Lignée", lignee.total, ":lignee", false, lignee.caches > 0)}
+          {#if f.blocs.length > 1}{@render etiquette("Lignée", lignee.total, ":lignee", false, lignee.caches > 0)}
           {:else}{@render etiquette("Fiche")}{/if}
           <div class="frise-piste" style:height={lignee.hauteur + 8 + "px"}>
-            <div class="frise-lignee">
+            <div class="frise-lignee" style:top={lignee.decalage + 4 + "px"}>
               <svg aria-hidden="true">
                 {#each lignee.virages as v, i (v.de + v.vers)}
                   <linearGradient id={"frise-virage-" + i} gradientUnits="userSpaceOnUse" x1={v.x0} x2={v.x1} y1="0" y2="0">
@@ -402,10 +445,10 @@
           </div>
         </div>
       {/if}
-      {#if evenements && (evenements.poses.length || evenements.restes.length)}
+      {#if evenements && f.evenements.length}
         <div class="frise-ligne">
           {@render etiquette("Événements", evenements.poses.length + evenements.restes.length, ":evenements", true, !deplie(":evenements", true))}
-          <div class="frise-piste" style:height={evenements.lignes * 20 + 4 + (comptes.length ? 20 : 0) + "px"}>
+          <div class="frise-piste" style:height={evenements.place + "px"}>
             {#each evenements.poses as p (p.e.id)}
               <button class="frise-point" class:passage={p.e.passage} style:left={p.x - 4 + "px"} style:top={p.ligne * 20 + 8 + "px"}
                       title={titreEvenement(p.e)} aria-label={p.e.nom} onclick={() => ouvrir(p.e.id)}></button>
@@ -422,7 +465,7 @@
       {#each groupes as g (g.type)}
         <div class="frise-ligne">
           {@render etiquette(g.type, g.total, g.type, false, !deplie(g.type))}
-          <div class="frise-piste" style:height={Math.max(1, g.lignes) * 21 + (g.restes.length ? 10 : 4) + "px"}>
+          <div class="frise-piste" style:height={g.place + "px"}>
             {#each g.poses as p (p.b.id)}
               <button class="frise-duree" style:left={p.x0 + "px"} style:top={p.ligne * 21 + 2 + "px"} style:width={p.x1 - p.x0 + "px"}
                       title={titre(p.b)} aria-label={p.b.nom} onclick={() => ouvrir(p.b.id)}></button>

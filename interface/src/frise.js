@@ -67,6 +67,21 @@ export function placerBarres(barres, { x, largeur, mesurer, deplie = false }) {
   return { poses, restes, lignes: lignes.length, total: visibles.length };
 }
 
+// Quelques vues réparties sur toute la frise, à plusieurs zooms (la vue de départ d'abord) : la place que chaque
+// ligne y demande est réservée dès l'ouverture, pour que la frise garde la même hauteur quand on s'y déplace.
+export function vuesTypes(depart, etendue, zooms = 10, combien = 10) {
+  const total = etendue.a - etendue.de, petite = (depart.a - depart.de) / 4, vues = [depart];
+  for (let z = 0; z < zooms; z++) {
+    const l = total * (petite / total) ** (z / (zooms - 1));
+    const n = z ? Math.min(combien, Math.ceil((2 * (total - l)) / l) + 1) : 1;
+    for (let i = 0; i < n; i++) {
+      const de = etendue.de + (n > 1 ? ((total - l) * i) / (n - 1) : 0);
+      vues.push({ de, a: de + l });
+    }
+  }
+  return vues;
+}
+
 // --- lignée : une barre par fiche, qui se fond dans la suivante (fusion) ou se divise (scission) ---
 
 // Les fiches à montrer : celles d'où vient la fiche ouverte et celles qui viennent d'elle, les plus proches d'abord ;
@@ -124,7 +139,7 @@ const secoupent = (r, s) => r[0] < s[1] && s[0] < r[1] && r[2] < s[3] && s[2] < 
 export function placerLignee(blocs, liens, { x, largeur, mesurer, deplie = false, rangs = null }) {
   const visible = (b) => x(b.a1) >= 0 && x(b.a0) <= largeur;
   const { ids, parent, total } = choisirLignee(blocs, liens, { visible, deplie });
-  if (!ids.length) return { barres: [], virages: [], hauteur: 0, total, caches: 0, rangs: rangs ?? {} };
+  if (!ids.length) return { barres: [], virages: [], hauteur: 0, racine: 0, total, caches: 0, rangs: rangs ?? {} };
   const N = Object.fromEntries(blocs.map((b) => [b.id, b]));
   const ici = new Set(ids);
   const suites = liens.filter((l) => !l.interlude && ici.has(l.de) && ici.has(l.vers));
@@ -265,7 +280,8 @@ export function placerLignee(blocs, liens, { x, largeur, mesurer, deplie = false
       b: N[id], x0: debut[id], x1: Math.max(debut[id] + 3, Math.min(fin[id], arret[id] ?? fin[id])),
       y: Y(id), jointure: !suivi[id] ? null : N[id].a0 >= N[parent[id].de].a0 ? "gauche" : "droite", texte: mieux.textes[id] ? { ...mieux.textes[id], y: mieux.textes[id].y - mieux.haut } : null,
     })),
-    virages, hauteur: mieux.bas - mieux.haut, total, caches: total - ids.length, rangs,
+    virages, hauteur: mieux.bas - mieux.haut, racine: -mieux.haut,  // racine : hauteur de la fiche ouverte
+    total, caches: total - ids.length, rangs,
   };
 }
 

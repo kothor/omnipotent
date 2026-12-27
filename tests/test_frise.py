@@ -303,5 +303,14 @@ def test_rien_de_date_frise_repliee_et_bouton_grise():
 def test_la_frise_ne_monte_pas_plus_haut_que_ses_lignes():
     frise = (SRC / "Frise.svelte").read_text(encoding="utf-8")
     assert 'style:max-height={hauteur !== null && !replie ? hauteur + "px" : null}' in frise
-    dock = frise[frise.index('<section class="frise-dock"'):]
-    assert "style:height" not in dock[: dock.index(">")]
+
+
+def test_la_hauteur_ne_change_pas_quand_on_se_deplace():
+    frise = (SRC / "Frise.svelte").read_text(encoding="utf-8")
+    effet = frise[frise.index("let fige = $state(null)"):]
+    cle = effet[effet.index("void ["):effet.index("];")]
+    # remesurée quand on déplie, ouvre l'aide ou change de fiche ; jamais quand la partie visible change
+    assert "choixLignes" in cle and "aide" in cle and "vue" not in cle and "cadre" not in cle
+    assert 'style:height={fige !== null && !replie ? fige + "px" : null}' in frise
+    assert "vuesTypes(f.axe, f.etendue)" in frise  # la place de chaque ligne est réservée dès l'ouverture
+    assert "if (dansLaVue(d)) (parType" not in frise  # les lignes des modèles ne vont et viennent pas
