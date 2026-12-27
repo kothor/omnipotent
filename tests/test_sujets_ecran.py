@@ -115,4 +115,5 @@ def test_ecran_lecture_et_modifier():
     for x in ("+ Ajouter un sujet", "Supprimer le sujet", "Monter", "Descendre", "Certitude", "Raisonnement"):
         assert x in saisie, x
     assert saisie.index("<legend>Article</legend>") < saisie.index("+ Ajouter un sujet") < saisie.index("{#each article.sujets")
+    assert "onclick={ajouter} disabled={enCours}" in saisie  # un seul nouveau sujet à la fois (Kothor, 27/12)
     assert "f.article_affiche && !edition" in fiche and "<ArticleSaisie" in fiche

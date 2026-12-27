@@ -4,6 +4,8 @@
   let { article = $bindable(), certitudes = [], onselection } = $props();
 
   let ouverts = $state([]);  // les sujets ouverts (objets de ``article.sujets``)
+  let nouveau = $state(null);  // le sujet ajouté : un seul à la fois, jusqu'à « Enregistrer » ou « Supprimer le sujet »
+  const enCours = $derived(article.sujets.includes(nouveau));
   const lignes = (texte, min) => Math.min(40, Math.max(min, Math.ceil((texte ?? "").length / 85) + (texte ?? "").split("\n").length));
   const definition = (nom) => certitudes.find((c) => c.nom === nom)?.definition ?? "";
   function basculer(s) {
@@ -21,7 +23,8 @@
   function ajouter() {
     const i = article.sujets.length && !article.sujets[0].titre.trim() ? 1 : 0;
     article.sujets.splice(i, 0, { titre: "", certitude: null, texte: "", raisonnement: "" });
-    ouverts = [...ouverts, article.sujets[i]];
+    nouveau = article.sujets[i];
+    ouverts = [...ouverts, nouveau];
   }
 </script>
 
@@ -30,7 +33,8 @@
     oninput={(e) => (article.introduction = e.currentTarget.value.replace(/\s*\n\s*/g, " "))}
     onselect={onselection} onmouseup={onselection} onkeyup={onselection}></textarea></label>
 <fieldset class="sujets-saisie"><legend>Article</legend>
-  <div><button type="button" onclick={ajouter}>+ Ajouter un sujet</button></div>
+  <div><button type="button" onclick={ajouter} disabled={enCours}
+    title={enCours ? "Un seul nouveau sujet à la fois : enregistrer la fiche, ou supprimer ce sujet" : null}>+ Ajouter un sujet</button></div>
   {#each article.sujets as s, i (s)}
     {@const ouvert = ouverts.includes(s)}
     <div class="sujet-saisie">
