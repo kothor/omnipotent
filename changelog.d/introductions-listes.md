@@ -1,1 +1,1 @@
-- L'introduction dans les listes (demandé par Kothor) : sous le nom de chaque fiche, dans les listes et la recherche, la première phrase de son texte s'affiche sur une seule ligne, coupée si elle est trop longue.
+- L'introduction dans les listes (demandé par Kothor) : sous le nom de chaque fiche, dans les listes et les résultats de recherche, l'introduction de son texte s'affiche en entier ; un bouton « Cacher les introductions » / « Montrer les introductions » les cache ou les montre toutes, et ce choix est gardé.

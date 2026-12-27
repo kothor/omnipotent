@@ -1,4 +1,5 @@
-"""L'introduction d'une fiche sous son nom, sur une ligne, dans les listes et la recherche (Kothor, 23/12)."""
+"""L'introduction d'une fiche sous son nom, en entier, dans les listes et la recherche (Kothor, 23 et 27/12) ;
+un bouton les cache ou les montre."""
 
 from pathlib import Path
 
@@ -38,7 +39,7 @@ def test_dans_la_recherche(cx):
     ("Il couvre 30 km² en 1802².", "Il couvre 30 km² en 1802."),
     ("Créé pour <être un ennemi>, en <br/>secret.", "Créé pour <être un ennemi>, en secret."),
     ("Le code_interne reste.", "Le code_interne reste."),
-    ("a" * 300, "a" * 240 + "…"),
+    ("\n\n" + "a" * 5000 + "\nSuite.", "a" * 5000),
     (None, ""),
 ])
 def test_texte_simple(note, attendu):
@@ -46,8 +47,11 @@ def test_texte_simple(note, attendu):
     assert introduction_nue(note) == attendu
 
 
-def test_une_seule_ligne_a_l_ecran():
+def test_entieres_avec_un_bouton():
+    lire = lambda nom: (SRC / nom).read_text(encoding="utf-8")
     for nom in ("Liste.svelte", "App.svelte"):
-        assert '<div class="introduction">' in (SRC / nom).read_text(encoding="utf-8"), nom
-    css = (SRC / "style.css").read_text(encoding="utf-8").split(".introduction {")[1].split("}")[0]
-    assert "nowrap" in css and "ellipsis" in css
+        assert "introductions.montrees && " in lire(nom) and "<BoutonIntroductions />" in lire(nom), nom
+    css = lire("style.css").split(".introduction {")[1].split("}")[0]
+    assert "nowrap" not in css and "ellipsis" not in css
+    for x in ("Cacher les introductions", "Montrer les introductions"):
+        assert x in lire("BoutonIntroductions.svelte"), x

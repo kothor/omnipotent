@@ -120,7 +120,7 @@ FORME = re.compile(r"[ \t]*\[\^\d+\]|(?<!m)[⁰¹²³⁴⁵⁶⁷⁸⁹]+(?=[\s.
                    r"|</?(?:br|u|b|i|em|strong|span|sub|sup|mark|abbr)(?:\s[^>]*)?/?>")  # pas « <nom provisoire> »
 
 
-def introduction_nue(note: str | None, longueur: int = 240) -> str:
-    """L'introduction d'une note en texte simple, pour les listes et la recherche (coupée au-delà de ``longueur``)."""
-    texte = FORME.sub("", LIEN.sub(r"\1", decouper((note or "")[:4000])["introduction"])).strip()
-    return texte if len(texte) <= longueur else texte[:longueur].rstrip() + "…"
+def introduction_nue(note: str | None) -> str:
+    """L'introduction d'une note, entière, en texte simple, pour les listes et la recherche."""
+    premiere = (note or "").lstrip().split("\n", 1)[0]  # l'introduction tient sur la première ligne
+    return FORME.sub("", LIEN.sub(r"\1", decouper(premiere)["introduction"])).strip()
