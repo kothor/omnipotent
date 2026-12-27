@@ -114,4 +114,5 @@ def test_ecran_lecture_et_modifier():
     assert '<details class="raisonnement">' in lecture
     for x in ("+ Ajouter un sujet", "Supprimer le sujet", "Monter", "Descendre", "Certitude", "Raisonnement"):
         assert x in saisie, x
+    assert saisie.index("<legend>Article</legend>") < saisie.index("+ Ajouter un sujet") < saisie.index("{#each article.sujets")
     assert "f.article_affiche && !edition" in fiche and "<ArticleSaisie" in fiche

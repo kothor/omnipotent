@@ -17,9 +17,11 @@
     const [s] = article.sujets.splice(i, 1);
     ouverts = ouverts.filter((x) => x !== s);
   }
+  // le nouveau sujet s'ouvre sous le bouton, en tête ; le texte sans titre d'une ancienne note reste le premier
   function ajouter() {
-    article.sujets.push({ titre: "", certitude: null, texte: "", raisonnement: "" });
-    ouverts = [...ouverts, article.sujets.at(-1)];
+    const i = article.sujets.length && !article.sujets[0].titre.trim() ? 1 : 0;
+    article.sujets.splice(i, 0, { titre: "", certitude: null, texte: "", raisonnement: "" });
+    ouverts = [...ouverts, article.sujets[i]];
   }
 </script>
 
@@ -28,6 +30,7 @@
     oninput={(e) => (article.introduction = e.currentTarget.value.replace(/\s*\n\s*/g, " "))}
     onselect={onselection} onmouseup={onselection} onkeyup={onselection}></textarea></label>
 <fieldset class="sujets-saisie"><legend>Article</legend>
+  <div><button type="button" onclick={ajouter}>+ Ajouter un sujet</button></div>
   {#each article.sujets as s, i (s)}
     {@const ouvert = ouverts.includes(s)}
     <div class="sujet-saisie">
@@ -59,5 +62,4 @@
       {/if}
     </div>
   {/each}
-  <div><button type="button" onclick={ajouter}>+ Ajouter un sujet</button></div>
 </fieldset>
