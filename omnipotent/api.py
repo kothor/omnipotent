@@ -181,6 +181,7 @@ class Sujet(BaseModel):
     certitude: str | None = None
     texte: str = ""
     raisonnement: str = ""
+    niveau: int | None = None  # celui de son titre, s'il n'est pas celui de l'article
 
 
 class Article(BaseModel):

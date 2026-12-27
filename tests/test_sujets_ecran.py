@@ -36,6 +36,12 @@ def _fiche(client, nom):
     return client.get(f"/api/objets/{o}").json()
 
 
+def _nouvelle(client, nom, note):
+    r = client.post("/api/objets", json={"type": "Événement", "nom": nom, "note": note})
+    assert r.status_code == 200, r.text
+    return _fiche(client, nom)
+
+
 def test_article_a_afficher(client):
     f = _fiche(client, "Révolte d'essai")
     a = f["article_affiche"]
@@ -65,6 +71,33 @@ def test_sujet_sans_titre_refuse(client):
     r = client.post(f"/api/objets/{f['id']}/enregistrer", json={"article": f["article"]})
     assert r.status_code == 400 and "titre" in r.text
     assert _fiche(client, "Révolte d'essai")["note"] == ARTICLE
+
+
+MELEE = ("Pays d'essai.\n\n# Références\n\nUne date.\n\n## Le port\nCertitude : Probable\n\nLe port ferme.\n\n"
+         "### Raisonnement\n\n- Une source.\n\n## La grève\n\nElle dure un mois.")
+
+
+def test_titre_plus_haut_devant_les_sujets(client):
+    """« # Références » puis des sujets « ## » : chacun est un sujet, rien n'est caché dans le raisonnement du premier."""
+    f = _nouvelle(client, "Pays d'essai", MELEE)
+    assert [(s["titre"], s["raisonnement"]) for s in f["article_affiche"]["sujets"]] == [
+        ("Références", ""), ("Le port", "- Une source."), ("La grève", "")]
+    f["article"]["sujets"][2]["texte"] = "Elle dure deux mois."
+    client.post(f"/api/objets/{f['id']}/enregistrer", json={"article": f["article"]})
+    assert _fiche(client, "Pays d'essai")["note"] == MELEE.replace("un mois", "deux mois")  # titres au même niveau
+
+
+@pytest.mark.parametrize(("texte", "affiche"), [("", True), ("Un texte sans titre.\n\n", False)])
+def test_raisonnement_sans_sujet(client, texte, affiche):
+    """Un raisonnement juste après l'introduction reste un raisonnement, à l'écran et à l'enregistrement."""
+    note = f"Naissance d'essai.\n\n{texte}### Raisonnement\n\n- Une seule source."
+    f = _nouvelle(client, "Naissance d'essai", note)
+    assert bool(f["article_affiche"]) is affiche
+    assert [(s["titre"], s["raisonnement"]) for s in f["article"]["sujets"]] == [("", "- Une seule source.")]
+    f["article"]["introduction"] = "Naissance changée."
+    r = client.post(f"/api/objets/{f['id']}/enregistrer", json={"article": f["article"]})
+    assert r.status_code == 200, r.text
+    assert _fiche(client, "Naissance d'essai")["note"] == note.replace("Naissance d'essai", "Naissance changée")
 
 
 def test_ancienne_note_modifiee_sans_perte(client):

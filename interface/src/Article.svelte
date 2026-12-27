@@ -20,10 +20,12 @@
     {:else}
       {@const n = nombreSources(s)}
       <section class="sujet">
-        <div class="sujet-tete">
-          <h2>{s.titre}</h2>
-          {#if s.certitude}<span class="puce certitude" title={definition(s.certitude)}>{s.certitude}</span>{/if}
-        </div>
+        {#if s.titre}
+          <div class="sujet-tete">
+            <h2>{s.titre}</h2>
+            {#if s.certitude}<span class="puce certitude" title={definition(s.certitude)}>{s.certitude}</span>{/if}
+          </div>
+        {/if}
         {@html html(s.texte)}
         {#if s.raisonnement}
           <details class="raisonnement">
