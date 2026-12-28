@@ -138,6 +138,11 @@ def ajouter_commandes(sous) -> None:
                    help="ce que TOUS les sous-modèles directs de TYPE déclarent pareil (propriétés et leurs valeurs, "
                         "liens, nombres, classements, tags, calculs, encart) est déclaré une seule fois sur TYPE, "
                         "dont ils héritent (bilan ; --appliquer pour le faire)")
+    c.add_argument("--descendre", action="append", default=[], metavar="PROPRIETE",
+                   help="la propriété déclarée sur TYPE ne l'est plus que sur le sous-modèle --vers, avec ses valeurs "
+                        "(répétable ; refusé si une fiche hors de --vers y a une valeur ; bilan ; --appliquer pour "
+                        "le faire)")
+    c.add_argument("--vers", metavar="MODELE", help="avec --descendre : le sous-modèle qui garde la propriété")
     c.add_argument("--reprendre-axe", metavar="AXE",
                    help="les termes de l'axe deviennent des sous-modèles de TYPE, et leurs fiches y passent "
                         "(bilan ; --appliquer pour le faire)")
@@ -376,6 +381,14 @@ def _modele(cx, a) -> tuple[object, str]:
         lignes.append(f"{b['fiches']} fiches dont une valeur change de propriété (même valeur)")
         lignes.append("Fait." if a.appliquer else "Rien n'est écrit (relancer avec --appliquer).")
         return b, "\n".join(lignes)
+    if a.descendre or a.vers:
+        if not (a.descendre and a.vers):
+            raise ed.ErreurEdition("--descendre PROPRIETE et --vers MODELE vont ensemble")
+        b = ed.Edition(cx, a.auteur).descendre_proprietes(a.type, a.descendre, a.vers, a.appliquer)
+        return b, "\n".join([f"{len(b['champs'])} propriétés passent de {b['modele']} à {b['vers']} : "
+                             + ", ".join(b["champs"]),
+                             f"{b['fiches']} fiches dont une valeur change de propriété (même valeur)",
+                             "Fait." if a.appliquer else "Rien n'est écrit (relancer avec --appliquer)."])
     if a.deplacer:
         parent = None if a.deplacer.casefold() == "racine" else a.deplacer
         ed.Edition(cx, a.auteur).deplacer_modele(a.type, parent, famille=a.famille)
