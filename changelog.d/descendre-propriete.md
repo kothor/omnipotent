@@ -1,0 +1,1 @@
+- Réserver une propriété à un sous-modèle (demandé par Kothor) : une propriété déclarée trop haut (Mana, Rareté… sur tous les tickets) peut descendre sur le sous-modèle qui s'en sert, avec ses valeurs ; les autres fiches ne la montrent plus « à remplir ». Commande `modele TYPE --descendre PROPRIÉTÉ --vers SOUS-MODÈLE`.
