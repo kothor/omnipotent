@@ -626,6 +626,8 @@ ul.recentes .discret { display: block; font-size: .82em; }
 .frise-nom, .frise-periode { background: none; color: var(--texte); font-size: 12.5px; line-height: 18px; text-align: left;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .frise-nom.ouverte { font-weight: 700; }
+.frise-nom.ici { font-weight: 700; background: var(--frise-ouverte); border-radius: 2px; box-shadow: 0 0 0 2px var(--frise-ouverte); }
+.frise-point.ici { outline: 2px solid var(--texte); }
 .frise-nom:hover, .frise-periode:hover { text-decoration: underline; }
 .frise-periode { height: 20px; padding: 0 6px; border-left: 2px solid var(--accent2); border-radius: 0; }
 .frise-lignee { position: absolute; left: 0; right: 0; top: 4px; bottom: 0; }

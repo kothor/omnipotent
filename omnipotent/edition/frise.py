@@ -16,6 +16,9 @@ Tout est calculé à partir des liens, rien n'est recopié ni codé en dur :
 - **les liens de la lignée** (« liens ») : qui vient de qui, pour dessiner les fusions et les scissions ;
 - **le poids** de chaque élément : l'interface nomme d'abord les plus lourds, quand la place manque.
 
+Un événement qui ouvre ou ferme une fiche (la naissance d'un personnage, la fin d'un régime) n'a pas de frise à lui :
+c'est celle de cette fiche, où il est montré (« fiche » : la fiche demandée ; « id » : celle dont c'est la frise).
+
 La vue de départ (« axe ») est calée sur la fiche ouverte ; « etendue » va de la première à la dernière date.
 
 Les dates sont celles de la fiche (champs « début », « fin ») ou, à défaut, celles des événements de rôle
@@ -229,3 +232,23 @@ def frise(cx: sqlite3.Connection, o: str) -> dict:
         etendue = {"de": min(etendue["de"], axe["de"]), "a": max(etendue["a"], axe["a"])}
     return {"id": o, "nom": nom_principal(cx, o), "blocs": blocs, "liens": liens, "durees": durees,
             "periodes": periodes, "evenements": evs, "axe": axe, "etendue": etendue}
+
+
+def _hote(cx: sqlite3.Connection, o: str) -> str | None:
+    """La fiche que l'événement ``o`` ouvre (sinon ferme) ; s'il y en a plusieurs, la plus lourde."""
+    fiches = [{"id": x, "ouvre": ouvre} for x, ouvre in cx.execute(
+        "SELECT r.source_id, max(t.role_temps = 'debut') FROM relation r JOIN type_relation t "
+        "ON t.id = r.type_relation_id JOIN objet x ON x.id = r.source_id WHERE t.role_temps IN ('debut', 'fin') "
+        "AND t.symetrique = 0 AND r.cible_id = ? AND x.supprime_le IS NULL GROUP BY r.source_id ORDER BY 1", (o,))]
+    _peser(cx, fiches)
+    return max(fiches, key=lambda x: (x["ouvre"], x["poids"]))["id"] if fiches else None
+
+
+def frise_a_montrer(cx: sqlite3.Connection, o: str) -> dict:
+    """La frise à montrer pour une fiche : la sienne, ou celle de la fiche qu'elle ouvre ou ferme."""
+    hote = _hote(cx, o)
+    if hote and hote != o:
+        f = frise(cx, hote)
+        if any(e["id"] == o for e in f["evenements"]):
+            return {**f, "fiche": o}
+    return {**frise(cx, o), "fiche": o}

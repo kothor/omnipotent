@@ -135,3 +135,9 @@ def test_la_place_de_la_lignee_est_reservee_pour_toutes_les_vues():
     assert all(1900 <= v["de"] < v["a"] <= 2000.001 for v in r["vues"])
     for cote in (0, 1):
         assert max(m[cote] for m in r["autres"]) <= max(m[cote] for m in r["reserve"]) + 12
+
+
+def test_l_evenement_ou_l_on_est_a_toujours_son_nom():
+    evs = [{"id": str(i), "nom": "Événement d'essai", "a": 1950, "poids": 10 - i, "passage": True} for i in range(6)]
+    r = _js("F.placerEvenements(D.evs, { ...C, lignes: 1, ici: '5' })", evs=evs)
+    assert [p["e"]["id"] for p in r["poses"]] == ["5"]

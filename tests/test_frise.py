@@ -314,3 +314,39 @@ def test_la_hauteur_ne_change_pas_quand_on_se_deplace():
     assert 'style:height={fige !== null && !replie ? fige + "px" : null}' in frise
     assert "vuesTypes(f.axe, f.etendue)" in frise  # la place de chaque ligne est réservée dès l'ouverture
     assert "if (dansLaVue(d)) (parType" not in frise  # les lignes des modèles ne vont et viennent pas
+
+
+def test_ouvrir_la_naissance_garde_la_frise_du_personnage(cx):
+    e = ed.Edition(cx, "Claude")
+    nom = "Personne d'essai"
+    p = e.creer("Personnage", nom, classements=REEL)
+    naissance = e.creer("Événement", f"Naissance ({nom})", champs={"début": "1900"}, classements=REEL)
+    mort = e.creer("Événement", f"Mort ({nom})", champs={"début": "1960"}, classements=REEL)
+    e.lier(p, "Personnages:Naissance", naissance)
+    e.lier(p, "Personnages:Mort", mort)
+    sienne = ed.frise_a_montrer(cx, p)
+    assert (sienne["id"], sienne["fiche"]) == (p, p)
+    for ev in (naissance, mort):  # la même frise, avec la fiche où l'on est
+        assert ed.frise_a_montrer(cx, ev) == {**sienne, "fiche": ev}
+
+
+def test_un_evenement_qui_ferme_une_fiche_et_en_ouvre_une_autre(cx):
+    e = ed.Edition(cx, "Claude")
+    e.creer_type_relation("Essai:Concerne", "Concerne (essai)", "Concernée par (essai)")
+    avant, apres = _regime(e, "Avant d'essai", "1800"), _regime(e, "Après d'essai", "1850")
+    charniere = ed.frise_a_montrer(cx, apres)["evenements"][0]["id"]
+    e.lier(avant, "Factions:Disparition", charniere)
+    for i in range(3):  # même si la fiche fermée est plus lourde, c'est celle qu'il ouvre
+        e.lier(e.creer("Événement", f"Fait {i} d'essai", champs={"début": "1810"}, classements=REEL), "Essai:Concerne", avant)
+    assert ed.frise_a_montrer(cx, charniere)["id"] == apres
+    # un événement ordinaire garde sa propre frise
+    fait = ed.resoudre(cx, "Fait 0 d'essai")
+    assert ed.frise_a_montrer(cx, fait)["id"] == fait
+
+
+def test_ouvrir_un_evenement_de_la_frise_ne_la_change_pas():
+    frise = (SRC / "Frise.svelte").read_text(encoding="utf-8")
+    effet = frise[frise.index("const la = untrack(() => f);"):]
+    assert effet.index("surLaFrise(la, ici)") < effet.index("return;") < effet.index("api.frise(hote)")
+    assert "class:ouverte={l.b.id === id}" in frise and "class:ici={p.e.id === id}" in frise  # la couleur suit la fiche ouverte
+    assert ".frise-nom.ici {" in (SRC / "style.css").read_text(encoding="utf-8")

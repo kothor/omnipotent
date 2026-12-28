@@ -1,0 +1,1 @@
+- Frise : ouvrir la naissance ou la mort d'un personnage, ou un événement montré sur la frise, ne la change plus (demandé par Kothor) ; un fond rouge montre la fiche où l'on est.
