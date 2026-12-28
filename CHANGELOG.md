@@ -1,6 +1,7 @@
 # Journal des changements
 
 ## v0.0.2 (en cours)
+- Réserver une propriété à un sous-modèle (demandé par Kothor) : une propriété déclarée trop haut (Mana, Rareté… sur tous les tickets) peut descendre sur le sous-modèle qui s'en sert, avec ses valeurs ; les autres fiches ne la montrent plus « à remplir ». Commande `modele TYPE --descendre PROPRIÉTÉ --vers SOUS-MODÈLE`.
 - Frise du bas refaite (demandé par Kothor) : elle s'ouvre calée sur la fiche ; les fusions et les scissions se voient (les barres se rejoignent ou se divisent) ; les événements importants ont leur nom, les autres sont comptés (« +12 », un clic zoome) ; guerres, crises… tiennent chacune sur une ligne, dépliée d'un clic sur son nom ; une seule ligne de dates, et l'aide est derrière le bouton « ? » ; la frise garde la même hauteur quand on s'y déplace.
 - L'introduction dans les listes (demandé par Kothor) : sous le nom de chaque fiche, dans les listes et les résultats de recherche, l'introduction de son texte s'affiche en entier ; un bouton « Cacher les introductions » / « Montrer les introductions » les cache ou les montre toutes, et ce choix est gardé.
 - L'article d'une fiche en sujets (demandé par Kothor) : une fiche se lit comme une introduction puis des sujets, chacun avec sa certitude à droite du titre et son raisonnement replié. Dans le mode Modifier, les sujets s'ajoutent, se déplacent, se retirent et s'écrivent un par un. Les anciennes notes sans titres gardent leur affichage.
