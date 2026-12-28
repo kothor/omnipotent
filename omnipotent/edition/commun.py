@@ -101,9 +101,11 @@ NATURE_BOOLEEN = "booléen"  # case à cocher : valeur « oui », ou pas de vale
 
 
 # rôles temporels d'un type de lien (colonne type_relation.role_temps, voir migrations/0005_role_temps.sql) ;
-# « precedent » et « interlude » tracent la lignée d'une fiche sur la frise, « periode » ses bandes de fond
+# « precedent » et « interlude » tracent la lignée d'une fiche sur la frise, « periode » ses périodes,
+# « etape » les fiches qui se succèdent dans une autre (les régimes d'une entité), « statut » les états datés d'une fiche
 # (voir edition/frise.py)
-ROLES_TEMPS = ("debut", "fin", "lieu", "lieu-debut", "lieu-fin", "precedent", "interlude", "periode", "parent")
+ROLES_TEMPS = ("debut", "fin", "lieu", "lieu-debut", "lieu-fin", "precedent", "interlude", "periode", "parent",
+              "etape", "statut")
 
 
 def regroupe(cx: sqlite3.Connection, type_id: str) -> bool:

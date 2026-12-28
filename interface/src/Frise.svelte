@@ -23,7 +23,7 @@
   import { aller } from "./route.svelte.js";
   import { dateFr } from "./format.js";
   import { reperesDansLeCalendrierActif } from "./calendriers.js";
-  import { BARRE, compter, nomsCourts, placerBarres, placerEvenements, placerLignee, vuesTypes } from "./frise.js";
+  import { BARRE, compter, nomsCourts, nomsSansRepetition, placerBarres, placerEvenements, placerLignee, placerSuite, vuesTypes } from "./frise.js";
 
   let { id } = $props();
   let f = $state(null);
@@ -140,6 +140,7 @@
     for (const v of vuesTypes(f.axe, f.etendue)) {
       const c = cadreDe(v);
       tenirLignee(r, disposer(c));
+      for (const s of suitesNommees) tenirSuite(r, s, placerSuite(s.barres, { ...c, cotes: s.cotes }));
       tenirEvenements(r, placerEvenements(f.evenements, { ...c, lignes: lignesEvenements }));
       for (const type in parType) if (!deplie(type)) tenir(r, `${type}|traits`, placerBarres(parType[type], c).restes.length ? 1 : 0);
     }
@@ -148,6 +149,8 @@
   const tenir = (r, cle, n) => (r[cle] = Math.max(r[cle] ?? 0, n));
   const tenirLignee = (r, l) => ({ dessus: tenir(r, ":dessus", l.racine), dessous: tenir(r, ":dessous", l.hauteur - l.racine) });
   const tenirEvenements = (r, p) => ({ hauteur: tenir(r, ":evenements", p.lignes), comptes: tenir(r, ":comptes", p.restes.length ? 1 : 0) });
+
+  const tenirSuite = (r, s, p) => ({ dessus: tenir(r, `suite|${s.nom}|dessus`, p.dessus), dessous: tenir(r, `suite|${s.nom}|dessous`, p.dessous) });
 
   const dansLaVue = (e) => e.a1 >= vue.de && e.a0 <= vue.a;
   const periodesVues = $derived((f?.periodes ?? []).filter(dansLaVue));
@@ -170,6 +173,19 @@
     const r = reserve, l = disposer(cadre), { dessus, dessous } = tenirLignee(r, l);
     return { ...l, hauteur: dessus + dessous, decalage: dessus - l.racine };  // la fiche ouverte reste à sa hauteur
   });
+
+  // étapes de la fiche (régimes d'une entité) et ses états datés (niveaux de souveraineté), une ligne par sorte ; un
+  // état daté se nomme par ce qu'il dit (« Sous tutelle · France »)
+  const suitesNommees = $derived((f?.suites ?? []).map((s) => {
+    const courts = nomsSansRepetition(s.barres);
+    return { ...s, cotes: s.barres.some((b) => b.rang != null),
+      barres: s.barres.map((b) => ({ ...b, entier: b.nom, nom: b.dit || courts.get(b.id) })) };
+  }));
+  const suites = $derived(!f || !largeur ? [] : suitesNommees.map((s) => {
+    const p = placerSuite(s.barres, { ...cadre, cotes: s.cotes }), t = tenirSuite(reserve, s, p);
+    return { nom: s.nom, total: s.barres.length, barres: p.barres, dessus: t.dessus, hauteur: t.dessus + t.dessous };
+  }));
+  const titreSuite = (b) => titre({ ...b, nom: b.entier });
 
   const lignesEvenements = $derived(deplie(":evenements", true) ? 3 : 1);
   const evenements = $derived.by(() => {
@@ -341,7 +357,7 @@
       <button class="frise-deplier" onclick={() => basculerLigne(ligne, dOrigine)} aria-expanded={deplie(ligne, dOrigine)}
         title={deplie(ligne, dOrigine) ? `${nom} : replier` : `${nom} : déplier`}>
         <i>{fermee ? "▸" : "▾"}</i><span>{nom}</span><small>{nombre}</small></button>
-    {:else}<span>{nom}</span>{/if}
+    {:else}<span>{nom}</span>{#if nombre}<small>{nombre}</small>{/if}{/if}
   </div>
 {/snippet}
 
@@ -445,6 +461,24 @@
           </div>
         </div>
       {/if}
+      {#each suites as s (s.nom)}
+        <div class="frise-ligne">
+          {@render etiquette(s.nom, s.total)}
+          <div class="frise-piste" style:height={s.hauteur + 8 + "px"}>
+            <div class="frise-lignee" style:top={s.dessus + 4 + "px"}>
+              {#each s.barres as p (p.b.id)}
+                <button class="frise-bloc suite" class:dessus={p.b.voie > 0} class:statut={p.b.rang != null} class:sans-fin={p.b.fin_inconnue}
+                        style:--rang={p.b.rang} style:left={p.x0 + "px"} style:top={p.y - BARRE / 2 + "px"} style:width={p.x1 - p.x0 + "px"}
+                        style:height={BARRE + "px"} aria-label={p.b.entier} title={titreSuite(p.b)} onclick={() => ouvrir(p.b.id)}></button>
+                {#if p.texte?.trait}<i class="frise-rappel" style:left={p.x0 + 1 + "px"} style:top={Math.min(p.y, p.texte.y) + 9 + "px"}
+                    style:height={Math.abs(p.y - p.texte.y) - 18 + "px"}></i>{/if}
+                {#if p.texte}<button class="frise-nom" tabindex="-1" style:left={p.texte.x + "px"} style:top={p.texte.y - 9 + "px"}
+                        style:max-width={p.texte.l + 2 + "px"} title={titreSuite(p.b)} onclick={() => ouvrir(p.b.id)}>{p.b.nom}</button>{/if}
+              {/each}
+            </div>
+          </div>
+        </div>
+      {/each}
       {#if evenements && f.evenements.length}
         <div class="frise-ligne">
           {@render etiquette("Événements", evenements.poses.length + evenements.restes.length, ":evenements", true, !deplie(":evenements", true))}

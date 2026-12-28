@@ -35,6 +35,10 @@ SPECIALES: tuple[dict, ...] = (
      "usage": "pause dans une lignée, sur la frise"},
     {"code": "periode", "libelle": "Période", "role": "periode", "type": "fiches", "plusieurs": True,
      "usage": "les fiches d'une période, sur la frise"},
+    {"code": "etape", "libelle": "Étape", "role": "etape", "type": "fiches", "plusieurs": True,
+     "usage": "les fiches qui se succèdent dans celle-ci (régimes d'une entité) : une ligne de sa frise"},
+    {"code": "statut", "libelle": "Statut de", "role": "statut", "type": "fiches", "plusieurs": True,
+     "usage": "la fiche dont celle-ci est un état daté (niveau de souveraineté) : une ligne de sa frise"},
 )
 PAR_CODE = {s["code"]: s for s in SPECIALES}
 # spéciales de lien qu'une famille impose à chacun de ses modèles (Kothor, 20/12) : une Entité a un début et une fin

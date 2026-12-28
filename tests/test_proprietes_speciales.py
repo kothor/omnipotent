@@ -36,9 +36,10 @@ def _ligne(cx, modele, libelle):
 def test_la_liste_est_fixe():
     assert [s["libelle"] for s in speciales.SPECIALES] == [
         "Date", "Début", "Fin", "En cours", "Lieu", "Lieu du début", "Lieu de la fin", "Élément parent", "Précédent",
-        "Interlude", "Période"]
+        "Interlude", "Période", "Étape", "Statut de"]
     # plusieurs « Précédent » sur un modèle (Hérite de, Scission de) ; Interlude et Période aussi (Kothor, 20/12)
-    assert {s["code"] for s in speciales.SPECIALES if s.get("plusieurs")} == {"precedent", "interlude", "periode"}
+    assert {s["code"] for s in speciales.SPECIALES if s.get("plusieurs")} == {
+        "precedent", "interlude", "periode", "etape", "statut"}
     assert "parent" in ed.ROLES_TEMPS
 
 
