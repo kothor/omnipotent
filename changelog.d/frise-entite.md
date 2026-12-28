@@ -1,0 +1,1 @@
+- Frise d'une entité (demandé par Kothor) : ses régimes se suivent sur une ligne, ses niveaux de souveraineté sur une autre, et les événements, guerres et périodes de tous ses régimes y sont réunis. Rien n'est en dur : ces lignes viennent des rôles « etape » et « statut » posés sur les types de lien (`type-lien CODE --role etape`).

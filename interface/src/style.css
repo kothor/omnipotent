@@ -610,6 +610,7 @@ ul.recentes .discret { display: block; font-size: .82em; }
 .frise-etiquette { flex: 0 0 var(--frise-etiquette); display: flex; font-size: 12.5px; border-right: 1px solid var(--bord);
   background: var(--panneau); z-index: 1; min-width: 0; align-items: center; }
 .frise-etiquette > span { padding-left: 27px; }
+.frise-etiquette > small { margin: 0 10px 0 auto; color: var(--discret); }
 .frise-deplier { flex: 1; min-width: 0; align-self: stretch; display: flex; align-items: center; gap: 6px; padding: 0 10px; border: none;
   border-radius: 0; background: none; font-size: inherit; color: var(--texte); text-align: left; }
 .frise-deplier:hover { color: var(--accent); }
@@ -638,6 +639,10 @@ ul.recentes .discret { display: block; font-size: .82em; }
 .frise-bloc.sans-fin { border-right: 2px dashed var(--texte); }
 .frise-bloc.suite-gauche { border-left: 2px solid var(--panneau); }  /* deux régimes qui se suivent */
 .frise-bloc.suite-droite { border-right: 2px solid var(--panneau); }
+.frise-bloc.suite { border-left: 2px solid var(--panneau); }
+.frise-bloc.dessus { background: color-mix(in srgb, var(--frise-lignee) 75%, var(--texte)); }
+.frise-bloc.statut { background: color-mix(in srgb, var(--accent2) calc(14% + var(--rang) * 42%), var(--panneau)); }
+.frise-rappel { position: absolute; width: 1px; background: var(--discret); }
 .frise-duree { height: 18px; background: var(--frise-duree); border-radius: 3px; }
 .frise-duree.fine { height: 3px; bottom: 3px; opacity: .7; border-radius: 2px; }
 .frise-bloc:hover, .frise-duree:hover { outline: 1px solid var(--accent); }

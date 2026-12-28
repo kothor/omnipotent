@@ -299,6 +299,48 @@ export function ruban(x, y, x2, y2) {
     + ` V${y + s * (e + r * 0.7)} C${g},${y + s * (e + 1)} ${g - (g - x) * 0.4},${y + s * e} ${a},${y + s * e} Z`;
 }
 
+// --- suites : des fiches bout à bout (étapes d'une fiche, états datés) ---
+// Une seule ligne ; celles qui en chevauchent une autre passent au-dessus (« voie »). Le nom est dedans, sinon au plus
+// près, là où c'est libre (`cotes` : à droite et à gauche d'abord) ; à deux lignes de sa barre, un trait l'y rattache.
+// Rend les barres (y = 0 : la ligne du bas) et la place prise au-dessus et au-dessous.
+export function placerSuite(barres, { x, largeur, mesurer, cotes = false }) {
+  const poses = barres.filter((b) => x(b.a1) >= 0 && x(b.a0) <= largeur).map((b) => {
+    const x0 = Math.max(0, Math.min(x(b.a0), largeur - 3));
+    return { b, x0, x1: Math.min(largeur, Math.max(x(b.a1), x0 + 3)), y: -b.voie * (BARRE + 4), texte: null };
+  });
+  const pris = poses.map((p) => [p.x0, p.x1, p.y - BARRE / 2, p.y + BARRE / 2]);
+  let haut = Math.min(0, ...poses.map((p) => p.y)) - BARRE / 2, bas = BARRE / 2;
+  for (const p of [...poses].sort((q, r) => r.x1 - r.x0 - (q.x1 - q.x0))) {
+    const w = p.x1 - p.x0, l = mesurer(p.b.nom);
+    if (l + 14 <= w || w > NOM_COUPE_LISIBLE) { p.texte = { x: p.x0 + 7, y: p.y, l: Math.min(l, w - 10) }; continue; }
+    const places = cotes || p.b.voie ? [[p.x1 + 6, p.y], [p.x0 - 6 - l, p.y]] : [];
+    for (const rang of [1, -1, 2, -2])
+      for (const px of [p.x0, p.x1 - l, (p.x0 + p.x1 - l) / 2]) places.push([px, p.y + rang * BARRE]);
+    const libre = places.find(([px, py]) => {
+      if (px < 2 || px + l > largeur - 2) return false;
+      const cadres = [[px - 4, px + l + 4, py - 8, py + 8]];
+      if (Math.abs(py - p.y) > BARRE) cadres.push([p.x0 - 1, p.x0 + 4, Math.min(py, p.y) + 9, Math.max(py, p.y) - 9.6]);
+      return !pris.some((q) => cadres.some((c) => secoupent(c, q)));
+    });
+    if (libre) {
+      p.texte = { x: libre[0], y: libre[1], l, trait: Math.abs(libre[1] - p.y) > BARRE };
+      pris.push([libre[0] - 4, libre[0] + l + 4, libre[1] - 8, libre[1] + 8]);
+      haut = Math.min(haut, libre[1] - 9);
+      bas = Math.max(bas, libre[1] + 9);
+    } else if (w > NOM_COUPE) p.texte = { x: p.x0 + 7, y: p.y, l: w - 10 };
+  }
+  return { barres: poses, dessus: -haut, dessous: bas };
+}
+
+// Noms sans ce que la plupart répètent : « Bolivie (gouvernement de Villarroel) » → « Gouvernement de Villarroel ».
+export function nomsSansRepetition(barres) {
+  const parties = barres.map((b) => /^(.+?) \((.+)\)$/.exec(b.nom));
+  const debuts = parties.map((p) => p?.[1]).filter(Boolean);
+  const commun = debuts.find((d) => debuts.filter((v) => v === d).length > barres.length / 2);
+  return new Map(barres.map((b, i) => [b.id, commun && parties[i]?.[1] === commun
+    ? parties[i][2][0].toLocaleUpperCase("fr") + parties[i][2].slice(1) : b.nom]));
+}
+
 // Noms des périodes sans ce que la frise dit déjà : les dates entre parenthèses à la fin, et le début commun à la
 // plupart de celles qui en ont un (« France — »).
 export function nomsCourts(periodes) {
