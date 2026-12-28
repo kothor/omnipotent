@@ -1,6 +1,8 @@
 <script module>
   // lignes dépliées ou repliées à la main (clé : fiche et ligne), gardées tant que l'appli est ouverte
   const choixLignes = $state({});
+  // la frise où l'on a ouvert un événement : gardée si l'écran est redessiné (après un enregistrement)
+  let gardee = { fiche: null, hote: null };
 </script>
 
 <script>
@@ -10,6 +12,8 @@
   // tout ce qui est dessiné en entier a son nom, ce qui n'a pas la place est compté (« +12 », un clic zoome) ou en
   // trait fin ; un modèle = une ligne, dépliée d'un clic sur son nom ; les barres de la lignée se fondent l'une dans
   // l'autre (fusion) ou se divisent (scission).
+  // Ouvrir un événement montré sur la frise ne la change pas : seule la couleur dit sur quelle fiche on est (Kothor,
+  // 28/12) ; la naissance ou la mort d'un personnage ouvre toujours la frise du personnage.
   // Molette : zoom ; Maj + molette (ou glisser) : vers la gauche ou la droite ; Ctrl + molette : vers le haut ou le
   // bas de la frise ; la mini-frise du haut montre tout et la partie visible. Un trait vertical suit la souris : date,
   // durée écoulée, événement le plus proche. Un clic sur un élément ouvre sa fiche. Le bord du haut se glisse pour
@@ -18,7 +22,7 @@
   // droite la masque (seule la ligne du titre reste) ou la réaffiche ; ce
   // choix est gardé. Elle ne monte pas plus haut que ses lignes. Rien de daté (un modèle, une fiche sans aucune date,
   // ou rien d'ouvert) : la frise est repliée et son bouton « Afficher » grisé ; elle ne garde pas l'ancienne fiche.
-  import { tick } from "svelte";
+  import { tick, untrack } from "svelte";
   import { api } from "./api.js";
   import { aller } from "./route.svelte.js";
   import { dateFr } from "./format.js";
@@ -82,6 +86,15 @@
     localStorage.removeItem(CLE_HAUTEUR);
   }
 
+  const surLaFrise = (r, fiche) => r.evenements.find((e) => e.id === fiche);
+  // l'événement où l'on est, hors de la partie visible : on s'y déplace, sans changer le zoom
+  function montrer(fiche) {
+    const e = f && surLaFrise(f, fiche);
+    if (!e || (e.a >= vue.de && e.a <= vue.a)) return;
+    const demi = (vue.a - vue.de) / 2;
+    vue = bornerVue(e.a - demi, e.a + demi);
+  }
+
   $effect(() => {
     const ici = id;
     if (!ici) {
@@ -89,10 +102,19 @@
       return;
     }
     erreur = "";
-    api.frise(ici).then((r) => {
+    const la = untrack(() => f);
+    if (la && (la.id === ici || surLaFrise(la, ici))) {
+      gardee = { fiche: ici, hote: la.id };
+      untrack(() => montrer(ici));
+      return;
+    }
+    const hote = gardee.fiche === ici ? gardee.hote : ici;
+    api.frise(hote).then((r) => (r.id === ici || hote === ici || surLaFrise(r, ici) ? r : api.frise(ici))).then((r) => {
       if (id !== ici) return;
       f = r;
+      gardee = { fiche: ici, hote: r.id };
       if (r.axe) vue = { ...r.axe };
+      montrer(ici);
     }).catch((e) => (erreur = e.message));
   });
 
@@ -122,12 +144,12 @@
     };
   });
 
-  const deplie = (ligne, dOrigine = false) => choixLignes[`${id}|${ligne}`] ?? dOrigine;
+  const deplie = (ligne, dOrigine = false) => choixLignes[`${f?.id}|${ligne}`] ?? dOrigine;
   const basculerLigne = (ligne, dOrigine = false) => {
-    if (!aGlisse) choixLignes[`${id}|${ligne}`] = !deplie(ligne, dOrigine);
+    if (!aGlisse) choixLignes[`${f?.id}|${ligne}`] = !deplie(ligne, dOrigine);
   };
-  const cadre = $derived({ x, largeur, mesurer });
-  const cadreDe = (v) => ({ x: (a) => ((a - v.de) / Math.max(v.a - v.de, 1e-6)) * largeur, largeur, mesurer });
+  const cadre = $derived({ x, largeur, mesurer, ici: id });
+  const cadreDe = (v) => ({ x: (a) => ((a - v.de) / Math.max(v.a - v.de, 1e-6)) * largeur, largeur, mesurer, ici: id });
 
   // Hauteur stable : la place de chaque ligne est réservée d'après des vues réparties sur toute la frise ; une vue
   // qui en demande encore plus (« tenir ») l'agrandit, et on ne la reprend pas en se déplaçant.
@@ -382,7 +404,8 @@
         clic sur un élément : ouvrir sa fiche · clic sur le nom d'une ligne : la déplier.<br>
         <span class="frise-point passage"></span> ouvre ou ferme une fiche de la lignée ·
         <span class="frise-point"></span> autre événement · <span class="frise-compte">+12</span> événements sans place
-        pour leur nom (un clic zoome dessus) · trait fin : barre sans place pour son nom.</p>
+        pour leur nom (un clic zoome dessus) · trait fin : barre sans place pour son nom ·
+        fond rouge : la fiche ouverte.</p>
     {/if}
   </div>
   {#if replie}
@@ -426,19 +449,19 @@
               <svg aria-hidden="true">
                 {#each lignee.virages as v, i (v.de + v.vers)}
                   <linearGradient id={"frise-virage-" + i} gradientUnits="userSpaceOnUse" x1={v.x0} x2={v.x1} y1="0" y2="0">
-                    <stop offset="0" class:ouverte={v.de === f.id}></stop><stop offset="1" class:ouverte={v.vers === f.id}></stop>
+                    <stop offset="0" class:ouverte={v.de === id}></stop><stop offset="1" class:ouverte={v.vers === id}></stop>
                   </linearGradient>
                   <path d={v.chemin} fill={`url(#frise-virage-${i})`}></path>
                 {/each}
               </svg>
               {#each lignee.barres as l (l.b.id)}
-                <button class="frise-bloc" class:ouverte={l.b.ouverte} class:interlude={l.b.interlude} class:sans-fin={l.b.fin_inconnue}
+                <button class="frise-bloc" class:ouverte={l.b.id === id} class:interlude={l.b.interlude} class:sans-fin={l.b.fin_inconnue}
                         class:suite-gauche={l.jointure === "gauche"} class:suite-droite={l.jointure === "droite"} aria-label={l.b.nom}
                         style:left={l.x0 + "px"} style:top={l.y - BARRE / 2 + "px"} style:width={l.x1 - l.x0 + "px"} style:height={BARRE + "px"}
                         title={titre(l.b)} onclick={() => ouvrir(l.b.id)}></button>
               {/each}
               {#each lignee.barres.filter((l) => l.texte) as l (l.b.id)}
-                <button class="frise-nom" class:ouverte={l.b.ouverte} tabindex="-1" style:left={l.texte.x + "px"} style:top={l.texte.y - 9 + "px"}
+                <button class="frise-nom" class:ouverte={l.b.id === id} tabindex="-1" style:left={l.texte.x + "px"} style:top={l.texte.y - 9 + "px"}
                         style:max-width={l.texte.l + 2 + "px"} title={titre(l.b)} onclick={() => ouvrir(l.b.id)}>{l.b.nom}</button>
               {/each}
             </div>
@@ -450,9 +473,9 @@
           {@render etiquette("Événements", evenements.poses.length + evenements.restes.length, ":evenements", true, !deplie(":evenements", true))}
           <div class="frise-piste" style:height={evenements.place + "px"}>
             {#each evenements.poses as p (p.e.id)}
-              <button class="frise-point" class:passage={p.e.passage} style:left={p.x - 4 + "px"} style:top={p.ligne * 20 + 8 + "px"}
+              <button class="frise-point" class:passage={p.e.passage} class:ici={p.e.id === id} style:left={p.x - 4 + "px"} style:top={p.ligne * 20 + 8 + "px"}
                       title={titreEvenement(p.e)} aria-label={p.e.nom} onclick={() => ouvrir(p.e.id)}></button>
-              <button class="frise-nom" tabindex="-1" style:left={p.texte + "px"} style:top={p.ligne * 20 + 3 + "px"} style:max-width={p.l + 2 + "px"}
+              <button class="frise-nom" class:ici={p.e.id === id} tabindex="-1" style:left={p.texte + "px"} style:top={p.ligne * 20 + 3 + "px"} style:max-width={p.l + 2 + "px"}
                       title={titreEvenement(p.e)} onclick={() => ouvrir(p.e.id)}>{p.e.nom}</button>
             {/each}
             {#each comptes as c (c.de)}

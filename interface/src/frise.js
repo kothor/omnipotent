@@ -15,15 +15,15 @@ const plusLourdDAbord = (p, q) => (q.poids ?? 0) - (p.poids ?? 0) || p.a0 - q.a0
 const separes = (occupes, d, f, ecart = 8) => occupes.every(([p, q]) => f + ecart <= p || d >= q + ecart);
 
 // --- événements : un point et un nom, sur `lignes` lignes au plus ; ceux qui n'ont pas la place sont comptés ---
-export function placerEvenements(evenements, { x, largeur, mesurer, lignes = 3, nomMax = 320 }) {
+export function placerEvenements(evenements, { x, largeur, mesurer, ici = null, lignes = 3, nomMax = 320 }) {
   const occupes = Array.from({ length: lignes }, () => []);
   const poses = [], restes = [];
-  // les changements de régime d'abord, puis les fiches les plus lourdes
-  const ordre = [...evenements].sort((p, q) => (q.passage ? 1 : 0) - (p.passage ? 1 : 0) || (q.poids ?? 0) - (p.poids ?? 0) || p.a - q.a);
+  // la fiche où l'on est d'abord (« ici »), puis les changements de régime, puis les fiches les plus lourdes
+  const ordre = [...evenements].sort((p, q) => (q.id === ici ? 1 : 0) - (p.id === ici ? 1 : 0) || (q.passage ? 1 : 0) - (p.passage ? 1 : 0) || (q.poids ?? 0) - (p.poids ?? 0) || p.a - q.a);
   for (const e of ordre) {
     const px = x(e.a);
     if (px < 0 || px > largeur) continue;
-    const l = Math.min(mesurer(e.nom), nomMax);
+    const l = Math.min(mesurer(e.nom, ici != null && e.id === ici), nomMax);
     const aGauche = px + 10 + l > largeur;
     const d = aGauche ? px - 10 - l : px - 5, f = aGauche ? px + 5 : px + 10 + l;
     const ligne = d < 0 ? -1 : occupes.findIndex((o) => separes(o, d, f));

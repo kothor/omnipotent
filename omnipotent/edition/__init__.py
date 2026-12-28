@@ -62,7 +62,7 @@ from omnipotent.edition.commun import (
 )
 from omnipotent.edition.ecrire_citations import ROLES as ROLES_CITATION
 from omnipotent.edition.ecriture import Edition
-from omnipotent.edition.frise import frise
+from omnipotent.edition.frise import frise, frise_a_montrer
 from omnipotent.edition.lecture import (
     DATE_DANS_LE_NOM,
     ENCART_PLAFOND,
@@ -154,6 +154,7 @@ __all__ = [
     "fiches_du_fichier",
     "fichiers_joints",
     "frise",
+    "frise_a_montrer",
     "historique",
     "introductions",
     "jeu_de_donnees",

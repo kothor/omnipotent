@@ -690,7 +690,7 @@ def creer_app(base: str | Path, donnees: str | Path | None = None, auteur: str =
     @app.get("/api/objets/{ref}/frise")
     def frise(ref: str):
         c = cx()
-        return ed.frise(c, ed.resoudre(c, ref))
+        return ed.frise_a_montrer(c, ed.resoudre(c, ref))
 
     @app.get("/api/objets/{ref}/historique")
     def historique(ref: str):
